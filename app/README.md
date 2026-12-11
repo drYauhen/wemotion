@@ -27,6 +27,16 @@ Projects save automatically a moment after each change. An image that is missing
 and the preview shows a warning. Loose scene files still open (⌘O); More → Import Scene File… turns one into a project.
 On first launch the demo scenes from `scenes/` are imported as sample projects.
 
+## Slides
+A project is a sequence of slides. Each slide is a small scene of its own: layers, slices, animations, duration.
+- The **sequence view** shows all slides on one timeline. Slides play back to back; a slide's *Gap before* adds a
+  pause after the previous slide, a negative gap overlaps it. Click a slide to select it, double-click (or ⌘↩) to edit it.
+- Inside a slide you get the usual editor; **All Slides** in the toolbar (⌘0) goes back.
+- Add slides with + in the slide list or the Slides menu (⇧⌘N blank). Dropping several images on the sequence view
+  creates one slide per image, in file name order. Right-click a slide to duplicate, move or delete it.
+- Render always exports the whole sequence as one clip.
+- A project with one slide opens straight into that slide; older single-scene projects load as one slide.
+
 ## Editing modes
 The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):
 - **Edit** — the composition at rest, no animation, so nothing is hidden. Click to select a layer or a region of a
@@ -38,7 +48,7 @@ Under the canvas, a timeline shows one row per layer and per region with its In 
 Click a row to select it; click or drag on the bars to move the playhead (switches to Animate).
 Dropping images on the Projects grid starts a new Image project with them.
 
-## What it does (v0.4)
+## What it does (v0.5)
 - Open/save YAML scenes (⌘O / ⌘S / ⇧⌘S), new scene ⌘N.
 - Layers: text, image, shape. Drop a PNG on the window to add it as a layer.
 - Reorder layers by dragging in the list (top = frontmost), duplicate ⌘D, delete ⌫.

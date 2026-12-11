@@ -1,0 +1,37 @@
+# A sequence of slides in one clip: each slide is its own little scene, played back to back.
+# `gap` pauses before a slide (negative = overlap the previous one). `styles` are reusable named animations.
+width: 1920
+height: 1080
+fps: 30
+preview_bg: "#2E4057"
+styles:
+  band_from_right: {preset: back_in, duration: 0.8, params: {from: right}}
+  band_from_left: {preset: back_in, duration: 0.8, params: {from: left}}
+slides:
+  - name: Poster
+    duration: 3.0
+    layers:
+      - type: image
+        src: assets/poster.png
+        width: 1000
+        position: [960, 540]
+        guides: {h: [0.33, 0.69]}
+        regions:
+          - in: {style: band_from_right}
+          - in: {preset: spring_pop, delay: 0.4, duration: 0.9}
+            idle: {preset: heartbeat, params: {period: 1.2, amp: 0.1}}
+          - in: {style: band_from_left, delay: 0.2}
+        out: {preset: zoom_out, at: 2.6, duration: 0.4, easing: inCubic}
+  - name: Title
+    gap: -0.2
+    duration: 2.5
+    layers:
+      - type: text
+        text: "SEE YOU THERE"
+        font: Inter-Black
+        size: 170
+        color: "#FFFFFF"
+        stroke: {width: 10, color: "#1B1B2F"}
+        split: chars
+        in: {preset: bounce_in, duration: 0.6, stagger: 0.04}
+        out: {preset: fade, at: 2.1, duration: 0.4}

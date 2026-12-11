@@ -44,7 +44,8 @@ def catalog():
 _ORDER = ["type", "text", "src", "shape", "font", "size", "width", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "split", "seed", "start",
           "in", "idle", "out", "guides", "regions"]
-_SCENE_ORDER = ["width", "height", "fps", "duration", "preview_bg", "layers"]
+_SCENE_ORDER = ["width", "height", "fps", "duration", "preview_bg", "styles", "layers", "slides"]
+_SLIDE_ORDER = ["name", "gap", "duration", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 
@@ -55,17 +56,26 @@ def _ordered(d, order):
 
 
 def save_yaml(spec, path):
-    import yaml
     spec = _ordered(spec, _SCENE_ORDER)
-    layers = []
-    for l in spec.get("layers", []):
-        l = _ordered(l, _ORDER)
-        for k in ("in", "idle", "out"):
-            if isinstance(l.get(k), dict): l[k] = _ordered(l[k], _ANIM_ORDER)
-        for k in ("stroke", "shadow"):
-            if isinstance(l.get(k), dict): l[k] = _ordered(l[k], _SUB_ORDER)
-        layers.append(l)
-    spec["layers"] = layers
+    def order_layers(src):
+        return [_order_layer(l) for l in src]
+    if "layers" in spec: spec["layers"] = order_layers(spec["layers"])
+    if "slides" in spec:
+        spec["slides"] = [{**_ordered(sl, _SLIDE_ORDER), "layers": order_layers(sl.get("layers", []))} for sl in spec["slides"]]
+    _dump_yaml(spec, path)
+
+
+def _order_layer(l):
+    l = _ordered(l, _ORDER)
+    for k in ("in", "idle", "out"):
+        if isinstance(l.get(k), dict): l[k] = _ordered(l[k], _ANIM_ORDER)
+    for k in ("stroke", "shadow"):
+        if isinstance(l.get(k), dict): l[k] = _ordered(l[k], _SUB_ORDER)
+    return l
+
+
+def _dump_yaml(spec, path):
+    import yaml
     class Dumper(yaml.SafeDumper): pass
     def _str(d, v):  # multiline text as a | block, not a quoted string with blank lines
         return d.represent_scalar("tag:yaml.org,2002:str", v, style="|" if "\n" in v else None)
@@ -100,7 +110,7 @@ def serve():
                     img = img.resize((round(img.width * k), round(img.height * k)))
                 img.save(req["path"])
                 resp = {"ok": True, "path": req["path"], "frames": scene.frames, "warnings": scene.warnings,
-                        "layout": scene.layout()}
+                        "layout": scene.layout(), "duration": scene.duration, "slides": scene.slide_times()}
             elif cmd == "catalog":
                 resp = {"ok": True, "catalog": catalog()}
             elif cmd == "save_yaml":

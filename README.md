@@ -47,6 +47,27 @@ An exit (`out`) plays any enter preset backwards.
 Easings: the full Penner set (`in/out/inOut` × Sine, Quad, Cubic, Quart, Quint, Expo, Circ, Back, Elastic, Bounce),
 `linear` and `spring`. See `motion/easing.py`.
 
+## Slides
+A scene can be a sequence of slides, each a scene of its own with `name`, `duration`, `layers` and an optional `gap`
+(pause after the previous slide; negative overlaps it). The clip length is the end of the last slide.
+Project-wide `styles` are named animations; any in/idle/out can use one with `{style: name}` plus overrides.
+
+    width: 1920
+    height: 1080
+    styles:
+      band_from_right: {preset: back_in, duration: 0.8, params: {from: right}}
+    slides:
+      - name: Poster
+        duration: 3
+        layers: [...]
+      - name: Title
+        gap: -0.2
+        duration: 2.5
+        layers:
+          - {type: text, text: SEE YOU THERE, in: {style: band_from_right}}
+
+Try `scenes/sequence.yaml`.
+
 ## Slicing an image
 Guides cut a static image into a grid of regions; each region can have its own in/idle/out.
 Guides are fractions of the image height (`h`) and width (`v`). Regions are numbered row by row from the top left;

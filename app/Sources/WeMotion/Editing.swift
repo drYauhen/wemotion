@@ -37,6 +37,7 @@ extension AppModel {
 
     func modeChanged() {
         playing = false
+        if level == .sequence && mode == .edit { mode = .animate; return }
         switch mode {
         case .edit, .animate: schedulePreview()
         case .video: ensureVideo()
@@ -129,15 +130,15 @@ extension AppModel {
 
     /// Renders a preview video for the current scene unless the last one is still current.
     func ensureVideo() {
-        guard videoScene != scene || videoURL == nil else { return }
+        guard videoScene != activeJSON || videoURL == nil else { return }
         videoJob?.cancel()
         do {
             let dir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("wemotion-video-\(ProcessInfo.processInfo.processIdentifier)")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let snapshot = scene
+            let snapshot = activeJSON
             let file = dir.appendingPathComponent("clip.json")
-            try JSONSerialization.data(withJSONObject: JSONValue.object(snapshot.json).any).write(to: file)
+            try JSONSerialization.data(withJSONObject: JSONValue.object(snapshot).any).write(to: file)
             let job = RenderJob()
             videoRendering = true; videoProgress = 0
             try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: dir, formats: ["preview"],
@@ -233,7 +234,7 @@ struct VideoPane: View {
                 }
                 .padding(16)
                 .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-            } else if model.videoScene != model.scene && model.videoURL != nil {
+            } else if model.videoScene != model.activeJSON && model.videoURL != nil {
                 VStack {
                     Spacer()
                     Button("Scene changed — re-render video") { model.ensureVideo() }

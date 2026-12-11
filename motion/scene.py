@@ -38,6 +38,17 @@ def _open_image(src, scene):
     return img
 
 
+def apply_style(anim, styles):
+    """An animation may name a project style: {style: stripe_up, delay: 0.3} = the style's settings + overrides."""
+    if not isinstance(anim, dict) or "style" not in anim: return anim
+    base = dict(styles.get(anim["style"]) or {})
+    over = {k: v for k, v in anim.items() if k != "style"}
+    if "params" in over and isinstance(base.get("params"), dict):
+        over["params"] = {**base["params"], **over["params"]}
+    base.update(over)
+    return base
+
+
 def _pivot(mode, size):
     w, h = size
     return {"center": (w / 2, h / 2), "bottom": (w / 2, h), "left": (0, h / 2), "top": (w / 2, 0),
@@ -52,7 +63,10 @@ class Unit:
 class Layer:
     def __init__(self, spec, scene):
         self.spec = spec; self.start = spec.get("start", 0.0)
-        self.anim_in = spec.get("in"); self.anim_out = spec.get("out"); self.anim_idle = spec.get("idle")
+        st = scene.get("styles") or {}
+        self.anim_in = apply_style(spec.get("in"), st)
+        self.anim_out = apply_style(spec.get("out"), st)
+        self.anim_idle = apply_style(spec.get("idle"), st)
         default_pivot = presets.DEFAULTS.get(self.anim_in["preset"], {}).get("pivot", "center") if self.anim_in else "center"
         self.pivot = spec.get("pivot", default_pivot)
         self.units = getattr(self, "build_" + spec["type"])(spec, scene)
@@ -115,7 +129,7 @@ class Layer:
                 i = r * (len(xs) - 1) + c
                 if x1 <= x0 or y1 <= y0: continue
                 ov = overrides[i] if i < len(overrides) and isinstance(overrides[i], dict) else {}
-                anims = {k: ov[k] for k in ("in", "idle", "out") if k in ov}
+                anims = {k: apply_style(ov[k], scene.get("styles") or {}) for k in ("in", "idle", "out") if k in ov}
                 own_in = anims.get("in") or self.anim_in
                 pivot = ov.get("pivot") or (presets.DEFAULTS.get(own_in["preset"], {}).get("pivot", "center")
                                             if own_in and own_in.get("preset") else self.pivot)
@@ -172,9 +186,28 @@ class Scene:
         """base: folder that relative asset paths are resolved against (the scene's project folder)."""
         spec = dict(spec); spec["_base"] = base; spec["_warnings"] = []
         self.spec = spec; self.w, self.h = spec["width"], spec["height"]
-        self.fps = spec.get("fps", 30); self.duration = spec["duration"]
-        self.layers = [Layer(l, spec) for l in spec["layers"]]
+        self.fps = spec.get("fps", 30)
+        self.slides = []   # (start, duration, Scene) when the project is a sequence of slides
+        if "slides" in spec:
+            t = 0.0
+            for sl in spec["slides"]:
+                start = max(0.0, t + sl.get("gap", 0.0)); dur = sl.get("duration", 3.0)
+                sub = {k: spec[k] for k in ("width", "height", "fps", "preview_bg", "styles") if k in spec}
+                sub.update(duration=dur, layers=sl.get("layers", []))
+                sc = Scene(sub, base)
+                spec["_warnings"] += [f"{sl.get('name', 'Slide')}: {w}" for w in sc.warnings]
+                self.slides.append((start, dur, sc))
+                t = start + dur
+            self.duration = max([a + b for a, b, _ in self.slides] or [0.0])
+            self.layers = []
+        else:
+            self.duration = spec["duration"]
+            self.layers = [Layer(l, spec) for l in spec["layers"]]
         self.warnings = spec["_warnings"]
+
+    def slide_times(self):
+        """[(start, duration)] of each slide on the project timeline."""
+        return [(a, b) for a, b, _ in self.slides]
 
     @property
     def frames(self): return round(self.duration * self.fps)
@@ -183,6 +216,9 @@ class Scene:
         """rest=True draws every layer at rest (no animation) — the editor's composition view."""
         from .graphics import place
         canvas = Image.new("RGBA", (self.w, self.h))
+        for start, dur, sc in self.slides:   # slides: each plays its own scene in its time window
+            if start <= t < start + dur or (t >= self.duration and start + dur >= self.duration):
+                canvas.alpha_composite(sc.render(min(t - start, dur - 1e-6), rest))
         for layer in self.layers:
             for u in layer.units: place(canvas, u.sprite, {} if rest else layer.state(u, t))
         return canvas

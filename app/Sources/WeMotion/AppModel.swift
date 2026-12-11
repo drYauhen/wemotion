@@ -5,8 +5,17 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class AppModel: ObservableObject {
-    // scene and selection
-    @Published var scene = SceneDoc.blank()
+    // project = a sequence of slides; `scene` is the slide being edited
+    @Published var project = ProjectDoc.blank()
+    @Published private(set) var savedProject = ProjectDoc.blank()
+    @Published var slideIndex = 0
+    /// Sequence: all slides on one timeline. Slide: inside one slide, editing its layers.
+    enum Level { case sequence, slide }
+    @Published var level: Level = .slide
+    private var syncing = false
+    @Published var scene = SceneDoc.blank() {
+        didSet { if !syncing { project.apply(scene, to: slideIndex) } }
+    }
     @Published var selection: Layer.ID? {
         didSet { if selection != oldValue { selectedRegion = nil } }
     }
@@ -25,10 +34,10 @@ final class AppModel: ObservableObject {
     @Published var videoURL: URL?
     @Published var videoRendering = false
     @Published var videoProgress: Double = 0
-    var videoScene: SceneDoc?
+    /// What the current preview video was rendered from.
+    var videoScene: Dict?
     var videoJob: RenderJob?
     @Published var fileURL: URL?
-    @Published private(set) var savedScene = SceneDoc.blank()
 
     // preview
     @Published var time: Double = 0
@@ -61,6 +70,11 @@ final class AppModel: ObservableObject {
     @Published var warnings: [String] = []
     var autosaveTask: Task<Void, Never>?
 
+    // slide thumbnails for the sequence view
+    @Published var slideThumbs: [Slide.ID: NSImage] = [:]
+    var slideThumbKeys: [Slide.ID: Dict] = [:]
+    var thumbTask: Task<Void, Never>?
+
     let server: EngineServer
     private var renderJob: RenderJob?
     private var previewBusy = false
@@ -86,8 +100,32 @@ final class AppModel: ObservableObject {
         Task { await boot() }
     }
 
-    var isDirty: Bool { scene != savedScene }
-    func setSaved(_ s: SceneDoc? = nil) { savedScene = s ?? scene }
+    var isDirty: Bool { project != savedProject }
+    func setSaved(_ p: ProjectDoc? = nil) { savedProject = p ?? project }
+
+    /// Replaces the whole document (open, new, import).
+    func loadDoc(_ p: ProjectDoc) {
+        syncing = true
+        project = p; savedProject = p; slideIndex = 0; scene = p.scene(0)
+        syncing = false
+        slideThumbs = [:]; slideThumbKeys = [:]
+        selection = nil
+        level = p.slides.count > 1 ? .sequence : .slide
+        if level == .sequence && mode == .edit { mode = .animate }
+    }
+
+    /// Points `scene` at slide i without counting it as an edit.
+    func setSlide(_ i: Int) {
+        let i = i.clamped(0, project.slides.count - 1)
+        syncing = true
+        slideIndex = i; scene = project.scene(i)
+        syncing = false
+        selection = nil
+    }
+
+    /// The scene the engine draws right now: the whole project or the open slide.
+    var activeJSON: Dict { level == .sequence ? project.json : scene.json }
+    var activeDuration: Double { level == .sequence ? project.duration : scene.duration }
     var sceneName: String {
         projectDir?.lastPathComponent ?? fileURL?.deletingPathExtension().lastPathComponent ?? "untitled"
     }
@@ -135,7 +173,7 @@ final class AppModel: ObservableObject {
 
     func newScene() {
         guard confirmDiscard() else { return }
-        scene = .blank(); savedScene = scene; fileURL = nil; selection = nil; time = 0
+        loadDoc(.blank()); fileURL = nil; time = 0
         schedulePreview()
     }
 
@@ -152,8 +190,8 @@ final class AppModel: ObservableObject {
         await leaveProject()
         do {
             let r = try await server.call(["cmd": "load", "path": url.path])
-            scene = SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:])
-            savedScene = scene; fileURL = url; selection = nil; time = min(time, scene.duration)
+            loadDoc(ProjectDoc(json: JSONValue(any: r["scene"]).object ?? [:]))
+            fileURL = url; time = min(time, activeDuration)
             screen = .editor
             schedulePreview()
         } catch {
@@ -178,14 +216,15 @@ final class AppModel: ObservableObject {
 
     private func write(to url: URL) async {
         do {
-            let json = JSONValue.object(scene.json).any
+            let snapshot = project
+            let json = JSONValue.object(snapshot.flatJSON ?? snapshot.json).any
             if url.pathExtension.lowercased() == "json" {
                 let data = try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
                 try data.write(to: url)
             } else {
                 _ = try await server.call(["cmd": "save_yaml", "scene": json, "path": url.path])
             }
-            savedScene = scene; fileURL = url
+            setSaved(snapshot); fileURL = url
         } catch {
             alert("Couldn't save", error.localizedDescription)
         }
@@ -318,8 +357,9 @@ final class AppModel: ObservableObject {
     func schedulePreview() {
         if previewBusy { previewPending = true; return }
         previewBusy = true
-        let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(scene.json).any,
-                                  "t": time, "path": previewPath.path, "max_width": 1280, "rest": mode == .edit,
+        let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(activeJSON).any,
+                                  "t": time, "path": previewPath.path, "max_width": 1280,
+                                  "rest": mode == .edit && level == .slide,
                                   "base": assetBase?.path ?? root.path]
         Task {
             do {
@@ -347,7 +387,7 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_000_000_000 / 30)
                 let now = Date(); let dt = now.timeIntervalSince(last); last = now
                 var t = time + dt
-                if t > scene.duration { t = 0 }
+                if t > activeDuration { t = 0 }
                 time = t
             }
         }
@@ -379,7 +419,7 @@ final class AppModel: ObservableObject {
             let outDir = renderDir
             try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
             let file = dir.appendingPathComponent(sceneName + ".json")
-            try JSONSerialization.data(withJSONObject: JSONValue.object(scene.json).any).write(to: file)
+            try JSONSerialization.data(withJSONObject: JSONValue.object(project.json).any).write(to: file)
             let job = RenderJob()
             rendering = true; renderProgress = 0; renderMessage = "Rendering…"; lastOutputs = []
             try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: outDir, formats: fmts,

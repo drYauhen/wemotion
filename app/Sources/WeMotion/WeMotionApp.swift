@@ -25,6 +25,15 @@ struct WeMotionApp: App {
                 Button("Save") { model.save() }.keyboardShortcut("s")
                 Button("Save As…") { model.saveAs() }.keyboardShortcut("s", modifiers: [.command, .shift])
             }
+            CommandMenu("Slides") {
+                Button("All Slides") { model.showSequence() }.keyboardShortcut("0")
+                Button("Edit Selected Slide") { model.enterSlide(model.slideIndex) }.keyboardShortcut(.return, modifiers: .command)
+                Divider()
+                Button("New Blank Slide") { model.addBlankSlide() }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("New Slides from Images…") { model.chooseImageSlides() }
+                Button("Duplicate Slide") { model.duplicateSlide(model.slideIndex) }
+                Button("Delete Slide") { model.deleteSlide(model.slideIndex) }.disabled(model.project.slides.count < 2)
+            }
             CommandMenu("Mode") {
                 Button("Edit") { model.mode = .edit }.keyboardShortcut("1")
                 Button("Animate") { model.mode = .animate }.keyboardShortcut("2")

@@ -33,7 +33,7 @@ struct SceneInspector: View {
             NumField(label: "Width", value: p.num("width", 1920))
             NumField(label: "Height", value: p.num("height", 1080))
             NumField(label: "FPS", value: p.num("fps", 30))
-            NumField(label: "Duration, s", value: p.num("duration", 3))
+            NumField(label: "Slide duration, s", value: p.num("duration", 3))
             ColorPicker("Preview background", selection: p.color("preview_bg", "#2B2F3A"), supportsOpacity: false)
         }
         Section("File") {

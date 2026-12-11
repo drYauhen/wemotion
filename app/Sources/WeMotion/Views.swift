@@ -23,19 +23,23 @@ struct EditorView: View {
 
     var body: some View {
         NavigationSplitView {
-            LayerList()
+            Group {
+                if model.level == .sequence { SlideList() } else { LayerList() }
+            }
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 360)
         } detail: {
             VStack(spacing: 0) {
                 if model.mode == .video { VideoPane() } else { PreviewCanvas() }
                 Divider()
-                if model.mode == .animate { TimelineBar(); Divider() }
-                TimelineStrip()
+                if model.mode == .animate || model.level == .sequence { TimelineBar(); Divider() }
+                if model.level == .sequence { SlideTimeline() } else { TimelineStrip() }
                 Divider()
                 RenderBar()
             }
             .inspector(isPresented: $showInspector) {
-                Inspector()
+                Group {
+                    if model.level == .sequence { Form { SlideInspector() }.formStyle(.grouped) } else { Inspector() }
+                }
                     .inspectorColumnWidth(min: 300, ideal: 340, max: 460)
             }
         }
@@ -44,28 +48,30 @@ struct EditorView: View {
                 Button { model.showLibrary() } label: { Label("Projects", systemImage: "square.grid.2x2") }
                     .help("Back to all projects")
             }
+            ToolbarItem(placement: .navigation) { Breadcrumbs() }
             ToolbarItem(placement: .principal) {
                 Picker("Mode", selection: $model.mode) {
-                    ForEach(AppModel.Mode.allCases, id: \.self) { m in Text(m.rawValue).tag(m) }
+                    ForEach(AppModel.Mode.allCases.filter { model.level == .slide || $0 != .edit }, id: \.self) { m in
+                        Text(m.rawValue).tag(m)
+                    }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 240)
+                .frame(width: model.level == .slide ? 240 : 160)
                 .help("Edit: composition at rest · Animate: live preview · Video: smooth preview render")
             }
             ToolbarItemGroup {
                 if model.projectDir == nil {
                     Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
                 }
-                Button { model.render() } label: {
-                    Label(model.rendering ? "Stop" : "Render", systemImage: model.rendering ? "stop.fill" : "film")
-                }
                 Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
             }
         }
-        .onChange(of: model.scene) { _, _ in
+        .onChange(of: model.project) { _, _ in
             if model.mode != .video { model.schedulePreview() }
+            if model.level == .sequence { model.refreshSlideThumbs() }
             model.sceneChanged()
         }
+        .onChange(of: model.level) { _, _ in model.schedulePreview() }
         .onChange(of: model.time) { _, _ in model.schedulePreview() }
     }
 }
@@ -180,7 +186,7 @@ struct PreviewCanvas: View {
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
         .background(Color(nsColor: .underPageBackgroundColor))
-        .dropDestination(for: URL.self) { urls, _ in model.addImages(urls) } isTargeted: { dropping = $0 }
+        .dropDestination(for: URL.self) { urls, _ in model.dropImages(urls) } isTargeted: { dropping = $0 }
         .overlay(alignment: .top) {
             if let e = model.engineError ?? model.previewError ?? (model.warnings.isEmpty ? nil : model.warnings.joined(separator: "\n")) {
                 Text(e).font(.callout).foregroundStyle(.white).padding(8)
@@ -189,7 +195,9 @@ struct PreviewCanvas: View {
             }
         }
         .overlay(alignment: .bottomLeading) {
-            Text(model.mode == .edit
+            Text(model.level == .sequence
+                 ? "Sequence: all slides in time. Double-click a slide below to edit it. Drop images to add one slide per image."
+                 : model.mode == .edit
                  ? "Edit: everything at rest. Click to select a layer or region, drag to move, corner handle to resize. Drop images here."
                  : "Animate: live engine preview — may skip frames. Video gives smooth playback.")
                 .font(.caption).foregroundStyle(.secondary).padding(8)
@@ -221,8 +229,8 @@ struct TimelineBar: View {
             Button { model.togglePlay() } label: {
                 Image(systemName: model.playing ? "pause.fill" : "play.fill").frame(width: 16)
             }
-            Slider(value: $model.time, in: 0...max(model.scene.duration, 0.01))
-            Text("\(fmt(model.time)) / \(fmt(model.scene.duration)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
+            Slider(value: $model.time, in: 0...max(model.activeDuration, 0.01))
+            Text("\(fmt(model.time)) / \(fmt(model.activeDuration)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
             Toggle("Background", isOn: $model.showBackground).toggleStyle(.checkbox)
                 .help("Show the preview on preview_bg instead of the transparency checkerboard")
         }

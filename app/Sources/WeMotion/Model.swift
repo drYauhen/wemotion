@@ -202,3 +202,110 @@ extension Color {
 extension Comparable {
     func clamped(_ lo: Self, _ hi: Self) -> Self { min(max(self, lo), hi) }
 }
+
+extension SceneDoc {
+    init(props: Dict, layers: [Layer]) { self.init(json: props); self.layers = layers }
+}
+
+// MARK: - Project: a sequence of slides
+
+/// One slide of a project: its own little scene (layers, duration), placed on the project timeline.
+struct Slide: Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    /// Pause before this slide after the previous one ends; negative overlaps the previous slide.
+    var gap: Double = 0
+    var duration: Double = 3
+    var layers: [Layer] = []
+    var extra: Dict = [:]   // keys the editor doesn't know, kept as-is
+
+    init(name: String, gap: Double = 0, duration: Double = 3, layers: [Layer] = []) {
+        self.name = name; self.gap = gap; self.duration = duration; self.layers = layers
+    }
+
+    init(json o: Dict, index: Int) {
+        var d = o
+        name = d.removeValue(forKey: "name")?.string ?? "Slide \(index + 1)"
+        gap = d.removeValue(forKey: "gap")?.double ?? 0
+        duration = d.removeValue(forKey: "duration")?.double ?? 3
+        layers = (d.removeValue(forKey: "layers")?.array ?? []).compactMap { $0.object.map { Layer(d: $0) } }
+        extra = d
+    }
+
+    var json: Dict {
+        var o = extra
+        o["name"] = .string(name)
+        if gap != 0 { o["gap"] = .number(gap) }
+        o["duration"] = .number(duration)
+        o["layers"] = .array(layers.map { .object($0.d) })
+        return o
+    }
+}
+
+/// The whole project file. Old single-scene files load as one slide.
+struct ProjectDoc: Equatable {
+    var props: Dict          // width, height, fps, preview_bg, styles, ...
+    var slides: [Slide]
+
+    static let slideKeys: Set<String> = ["layers", "duration", "slides"]
+
+    init(json: Dict) {
+        var p = json
+        if let arr = p.removeValue(forKey: "slides")?.array {
+            slides = arr.enumerated().compactMap { i, v in v.object.map { Slide(json: $0, index: i) } }
+        } else {
+            let layers = (p.removeValue(forKey: "layers")?.array ?? []).compactMap { $0.object.map { Layer(d: $0) } }
+            slides = [Slide(name: "Slide 1", duration: p.removeValue(forKey: "duration")?.double ?? 3, layers: layers)]
+        }
+        p.removeValue(forKey: "duration"); p.removeValue(forKey: "layers")
+        if slides.isEmpty { slides = [Slide(name: "Slide 1")] }
+        props = p
+    }
+
+    static func blank(width: Double = 1920, height: Double = 1080) -> ProjectDoc {
+        ProjectDoc(json: ["width": .number(width), "height": .number(height), "fps": .number(30),
+                          "preview_bg": .string("#2B2F3A"), "duration": .number(4)])
+    }
+
+    /// Full project for the engine and for saving.
+    var json: Dict {
+        var o = props
+        o["slides"] = .array(slides.map { .object($0.json) })
+        return o
+    }
+
+    /// Single-scene form (for loose scene files that had no slides).
+    var flatJSON: Dict? {
+        guard slides.count == 1, slides[0].gap == 0, slides[0].extra.isEmpty, slides[0].name == "Slide 1" else { return nil }
+        var o = props
+        o["duration"] = .number(slides[0].duration)
+        o["layers"] = .array(slides[0].layers.map { .object($0.d) })
+        return o
+    }
+
+    /// Slide i as an editable scene (keeps layer identities).
+    func scene(_ i: Int) -> SceneDoc {
+        let s = slides[i.clamped(0, slides.count - 1)]
+        var p = props
+        p["duration"] = .number(s.duration)
+        return SceneDoc(props: p, layers: s.layers)
+    }
+
+    /// Writes an edited slide scene back.
+    mutating func apply(_ s: SceneDoc, to i: Int) {
+        guard slides.indices.contains(i) else { return }
+        var p = s.props
+        slides[i].duration = p.removeValue(forKey: "duration")?.double ?? slides[i].duration
+        slides[i].layers = s.layers
+        props = p
+    }
+
+    /// Start time of every slide on the project timeline (mirrors motion/scene.py).
+    var starts: [Double] {
+        var t = 0.0, out: [Double] = []
+        for s in slides { let a = max(0, t + s.gap); out.append(a); t = a + s.duration }
+        return out
+    }
+
+    var duration: Double { zip(starts, slides).map { $0 + $1.duration }.max() ?? 0 }
+}
