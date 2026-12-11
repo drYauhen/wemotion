@@ -1,20 +1,20 @@
 import Foundation
 
-/// Связь с Python-движком (`python -m motion`). Приложение — только оболочка:
-/// превью и все операции со сценой делает тот же код, что и CLI.
+/// Bridge to the Python engine (`python -m motion`). The app is only a shell:
+/// previews and all scene operations run the same code as the CLI.
 enum EngineError: LocalizedError {
     case noPython(String), dead, python(String)
     var errorDescription: String? {
         switch self {
-        case .noPython(let p): return "Не найден Python движка: \(p)\nСоздай окружение: cd <папка wemotion> && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"
-        case .dead: return "Движок неожиданно завершился (см. консоль)"
+        case .noPython(let p): return "Engine Python not found: \(p)\nCreate the environment: cd <wemotion folder> && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"
+        case .dead: return "The engine exited unexpectedly (see the console)"
         case .python(let e): return e
         }
     }
 }
 
 enum EnginePaths {
-    /// Папка wemotion (где лежат motion/, scenes/, .venv). По умолчанию — относительно исходников приложения.
+    /// The wemotion folder (with motion/, scenes/, .venv). Defaults to the location of the app's sources.
     static var defaultRoot: URL {
         URL(fileURLWithPath: #filePath)            // app/Sources/WeMotion/Engine.swift
             .deletingLastPathComponent()           // WeMotion
@@ -25,7 +25,7 @@ enum EnginePaths {
 
     static func python(_ root: URL) -> URL { root.appendingPathComponent(".venv/bin/python") }
 
-    /// У приложений, запущенных из Finder, PATH урезан — добавляем Homebrew, чтобы нашёлся ffmpeg.
+    /// Apps launched from Finder get a minimal PATH; add Homebrew so ffmpeg is found.
     static var environment: [String: String] {
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
@@ -34,7 +34,7 @@ enum EnginePaths {
     }
 }
 
-/// Долгоживущий процесс `python -m motion --serve`: запрос и ответ — по строке JSON.
+/// Long-lived `python -m motion --serve` process: one JSON line per request and per reply.
 final class EngineServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "wemotion.engine")
     private var proc: Process?
@@ -107,14 +107,14 @@ final class LineReader {
     }
 }
 
-/// Рендер одной сцены в файлы отдельным процессом CLI (как из терминала).
+/// Renders one scene to files with a separate CLI process (same as from the terminal).
 final class RenderJob {
     let process = Process()
     private var outBuf = Data()
     private var errBuf = Data()
     private(set) var outputs: [String] = []
 
-    /// onProgress(done, total) и onFinish(ok, outputs, stderr) вызываются на главном потоке.
+    /// onProgress(done, total) and onFinish(ok, outputs, stderr) are called on the main thread.
     func start(root: URL, sceneFile: URL, outDir: URL, formats: [String],
                onProgress: @escaping (Int, Int) -> Void,
                onFinish: @escaping (Bool, [String], String) -> Void) throws {

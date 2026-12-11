@@ -1,4 +1,4 @@
-# Плашка-титр: полоса «вытирается» слева, слова заголовка выезжают, подпись проявляется из размытия
+# Lower third: the bar wipes in from the left, title words slide in, the caption un-blurs
 width: 1920
 height: 1080
 fps: 30
@@ -14,7 +14,7 @@ layers:
     in:  {preset: wipe, duration: 0.6}
     out: {preset: wipe, at: 3.3, duration: 0.4, easing: inCubic}
   - type: text
-    text: "Евгений Мотион"
+    text: "Eugene Motion"
     font: InterDisplay-ExtraBold
     size: 96
     align: left

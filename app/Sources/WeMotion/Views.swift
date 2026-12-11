@@ -26,12 +26,12 @@ struct ContentView: View {
         .navigationTitle(model.title)
         .toolbar {
             ToolbarItemGroup {
-                Button { model.open() } label: { Label("Открыть", systemImage: "folder") }
-                Button { model.save() } label: { Label("Сохранить", systemImage: "square.and.arrow.down") }
+                Button { model.open() } label: { Label("Open", systemImage: "folder") }
+                Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
                 Button { model.render() } label: {
-                    Label(model.rendering ? "Стоп" : "Рендер", systemImage: model.rendering ? "stop.fill" : "film")
+                    Label(model.rendering ? "Stop" : "Render", systemImage: model.rendering ? "stop.fill" : "film")
                 }
-                Button { showInspector.toggle() } label: { Label("Свойства", systemImage: "sidebar.right") }
+                Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
             }
         }
         .onChange(of: model.scene) { _, _ in model.schedulePreview() }
@@ -39,7 +39,7 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Список слоёв
+// MARK: - Layer list
 
 struct LayerList: View {
     @EnvironmentObject var model: AppModel
@@ -49,25 +49,25 @@ struct LayerList: View {
             List(selection: $model.selection) {
                 Section {
                     Button { model.selection = nil } label: {
-                        Label("Холст \(Int(model.scene.width))×\(Int(model.scene.height)), \(fmt(model.scene.duration)) с",
+                        Label("Canvas \(Int(model.scene.width))×\(Int(model.scene.height)), \(fmt(model.scene.duration)) s",
                               systemImage: "rectangle.dashed")
                             .foregroundStyle(model.selection == nil ? Color.accentColor : .primary)
                     }
                     .buttonStyle(.plain)
                 }
-                Section("Слои — сверху передний план") {
-                    // показываем в обратном порядке: верх списка рисуется поверх остальных
+                Section("Layers — top is frontmost") {
+                    // shown reversed: the top of the list draws over the rest
                     ForEach(model.scene.layers.reversed()) { layer in
                         Label(layer.title, systemImage: layer.icon)
                             .lineLimit(1)
                             .tag(layer.id)
                             .contextMenu {
-                                Button("Дублировать") { model.selection = layer.id; model.duplicateSelected() }
-                                Button("Удалить", role: .destructive) { model.selection = layer.id; model.deleteSelected() }
+                                Button("Duplicate") { model.selection = layer.id; model.duplicateSelected() }
+                                Button("Delete", role: .destructive) { model.selection = layer.id; model.deleteSelected() }
                             }
                     }
                     .onMove { from, to in
-                        // индексы в перевёрнутом списке -> в массиве сцены
+                        // indices in the reversed list -> in the scene array
                         var rev = Array(model.scene.layers.reversed())
                         rev.move(fromOffsets: from, toOffset: to)
                         model.scene.layers = rev.reversed()
@@ -80,22 +80,22 @@ struct LayerList: View {
             Divider()
             HStack(spacing: 4) {
                 Menu {
-                    Button("Текст") { model.addText() }
-                    Button("Картинка…") { model.chooseImages() }
-                    Button("Фигура") { model.addShape() }
+                    Button("Text") { model.addText() }
+                    Button("Image…") { model.chooseImages() }
+                    Button("Shape") { model.addShape() }
                 } label: { Image(systemName: "plus") }
                 .menuStyle(.borderlessButton).fixedSize()
                 Button { model.deleteSelected() } label: { Image(systemName: "minus") }
                     .buttonStyle(.borderless).disabled(model.selection == nil)
                 Spacer()
-                Text("PNG можно бросить сюда").font(.caption).foregroundStyle(.secondary)
+                Text("Drop PNGs here").font(.caption).foregroundStyle(.secondary)
             }
             .padding(8)
         }
     }
 }
 
-// MARK: - Превью
+// MARK: - Preview
 
 struct PreviewCanvas: View {
     @EnvironmentObject var model: AppModel
@@ -137,7 +137,7 @@ struct PreviewCanvas: View {
         }
         .overlay(alignment: .bottomLeading) {
             if model.selection != nil {
-                Text("Тяни мышью, чтобы двигать выбранный слой").font(.caption).foregroundStyle(.secondary).padding(8)
+                Text("Drag to move the selected layer").font(.caption).foregroundStyle(.secondary).padding(8)
             }
         }
     }
@@ -157,7 +157,7 @@ struct Checkerboard: View {
     }
 }
 
-// MARK: - Время
+// MARK: - Time
 
 struct TimelineBar: View {
     @EnvironmentObject var model: AppModel
@@ -168,15 +168,15 @@ struct TimelineBar: View {
                 Image(systemName: model.playing ? "pause.fill" : "play.fill").frame(width: 16)
             }
             Slider(value: $model.time, in: 0...max(model.scene.duration, 0.01))
-            Text("\(fmt(model.time)) / \(fmt(model.scene.duration)) с").monospacedDigit().frame(width: 100, alignment: .trailing)
-            Toggle("Фон", isOn: $model.showBackground).toggleStyle(.checkbox)
-                .help("Показать превью на цвете preview_bg вместо шахматки прозрачности")
+            Text("\(fmt(model.time)) / \(fmt(model.scene.duration)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
+            Toggle("Background", isOn: $model.showBackground).toggleStyle(.checkbox)
+                .help("Show the preview on preview_bg instead of the transparency checkerboard")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
     }
 }
 
-// MARK: - Рендер
+// MARK: - Render
 
 struct RenderBar: View {
     @EnvironmentObject var model: AppModel
@@ -197,8 +197,8 @@ struct RenderBar: View {
             } else if let m = model.renderMessage {
                 Text(m).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
-            Button("В Finder") { model.revealOutputs() }
-            Button(model.rendering ? "Стоп" : "Рендер") { model.render() }
+            Button("Show in Finder") { model.revealOutputs() }
+            Button(model.rendering ? "Stop" : "Render") { model.render() }
                 .keyboardShortcut("r")
                 .buttonStyle(.borderedProminent)
         }

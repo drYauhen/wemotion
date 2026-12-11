@@ -16,36 +16,36 @@ struct Inspector: View {
     }
 }
 
-// MARK: - Сцена
+// MARK: - Scene
 
 struct SceneInspector: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         let p = $model.scene.props
-        Section("Холст") {
-            Menu("Размер: \(Int(model.scene.width))×\(Int(model.scene.height))") {
-                Button("1920×1080 — горизонтальное") { set(1920, 1080) }
-                Button("1080×1920 — вертикальное (Reels, Shorts)") { set(1080, 1920) }
-                Button("1080×1080 — квадрат") { set(1080, 1080) }
+        Section("Canvas") {
+            Menu("Size: \(Int(model.scene.width))×\(Int(model.scene.height))") {
+                Button("1920×1080 — landscape") { set(1920, 1080) }
+                Button("1080×1920 — vertical (Reels, Shorts)") { set(1080, 1920) }
+                Button("1080×1080 — square") { set(1080, 1080) }
                 Button("3840×2160 — 4K") { set(3840, 2160) }
             }
-            NumField(label: "Ширина", value: p.num("width", 1920))
-            NumField(label: "Высота", value: p.num("height", 1080))
+            NumField(label: "Width", value: p.num("width", 1920))
+            NumField(label: "Height", value: p.num("height", 1080))
             NumField(label: "FPS", value: p.num("fps", 30))
-            NumField(label: "Длительность, с", value: p.num("duration", 3))
-            ColorPicker("Фон превью", selection: p.color("preview_bg", "#2B2F3A"), supportsOpacity: false)
+            NumField(label: "Duration, s", value: p.num("duration", 3))
+            ColorPicker("Preview background", selection: p.color("preview_bg", "#2B2F3A"), supportsOpacity: false)
         }
-        Section("Файл") {
-            Text(model.fileURL?.path ?? "не сохранён").font(.caption).textSelection(.enabled)
-            Text("Слоёв: \(model.scene.layers.count)").foregroundStyle(.secondary)
+        Section("File") {
+            Text(model.fileURL?.path ?? "not saved").font(.caption).textSelection(.enabled)
+            Text("Layers: \(model.scene.layers.count)").foregroundStyle(.secondary)
         }
-        Section("Движок") {
+        Section("Engine") {
             Text(model.root.path).font(.caption).textSelection(.enabled)
             HStack {
-                Button("Другая папка…") { model.chooseEngineRoot() }
-                Button("Перезапустить") { model.restartEngine() }
-                    .help("Нужно после правок в motion/*.py — например, нового пресета")
+                Button("Choose Folder…") { model.chooseEngineRoot() }
+                Button("Restart") { model.restartEngine() }
+                    .help("Needed after editing motion/*.py, e.g. adding a preset")
             }
         }
     }
@@ -55,7 +55,7 @@ struct SceneInspector: View {
     }
 }
 
-// MARK: - Слой
+// MARK: - Layer
 
 struct LayerInspector: View {
     @Binding var d: Dict
@@ -68,20 +68,20 @@ struct LayerInspector: View {
         case "text": TextSection(d: $d)
         case "image": ImageSection(d: $d)
         case "shape": ShapeSection(d: $d)
-        default: Text("Неизвестный тип слоя: \(type)")
+        default: Text("Unknown layer type: \(type)")
         }
         if type != "image" { FillSection(d: $d) }
         if type == "text" { StrokeShadowSection(d: $d) }
-        Section("Положение") {
+        Section("Position") {
             let c = [(model.scene.width / 2).rounded(), (model.scene.height / 2).rounded()]
-            NumField(label: "X центра", value: $d.item("position", 0, c))
-            NumField(label: "Y центра", value: $d.item("position", 1, c))
-            NumField(label: "Старт слоя, с", value: $d.num("start", 0))
-            Button("По центру") { d["position"] = .array(c.map { .number($0) }) }
+            NumField(label: "Center X", value: $d.item("position", 0, c))
+            NumField(label: "Center Y", value: $d.item("position", 1, c))
+            NumField(label: "Layer start, s", value: $d.num("start", 0))
+            Button("Center") { d["position"] = .array(c.map { .number($0) }) }
         }
-        AnimEditor(title: "Появление", key: "in", kind: .enter, d: $d)
-        AnimEditor(title: "Пока на экране", key: "idle", kind: .idle, d: $d)
-        AnimEditor(title: "Исчезновение", key: "out", kind: .out, d: $d)
+        AnimEditor(title: "In", key: "in", kind: .enter, d: $d)
+        AnimEditor(title: "Idle", key: "idle", kind: .idle, d: $d)
+        AnimEditor(title: "Out", key: "out", kind: .out, d: $d)
     }
 }
 
@@ -90,34 +90,34 @@ struct TextSection: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        Section("Текст") {
+        Section("Text") {
             TextEditor(text: $d.str("text", ""))
                 .font(.body).frame(minHeight: 50, maxHeight: 90)
             HStack {
-                TextField("Шрифт", text: $d.str("font", "Inter-ExtraBold"))
+                TextField("Font", text: $d.str("font", "Inter-ExtraBold"))
                 Menu {
                     let inter = model.catalog.fonts.filter { $0.hasPrefix("Inter") }
                     if !inter.isEmpty {
                         Section("Inter") { ForEach(inter, id: \.self) { f in Button(f) { d["font"] = .string(f) } } }
                     }
-                    Section("Все шрифты") {
+                    Section("All fonts") {
                         ForEach(model.catalog.fonts, id: \.self) { f in Button(f) { d["font"] = .string(f) } }
                     }
                 } label: { Image(systemName: "textformat") }
                 .menuStyle(.borderlessButton).fixedSize()
             }
             if let f = d["font"]?.string, !model.catalog.fonts.isEmpty, !model.catalog.fonts.contains(f), !f.contains("/") {
-                Text("Шрифт «\(f)» не найден").font(.caption).foregroundStyle(.red)
+                Text("Font “\(f)” not found").font(.caption).foregroundStyle(.red)
             }
-            NumField(label: "Размер", value: $d.num("size", 160))
-            Picker("Анимировать по", selection: $d.str("split", "chars")) {
-                Text("буквам").tag("chars"); Text("словам").tag("words"); Text("строкам").tag("lines")
+            NumField(label: "Size", value: $d.num("size", 160))
+            Picker("Animate by", selection: $d.str("split", "chars")) {
+                Text("characters").tag("chars"); Text("words").tag("words"); Text("lines").tag("lines")
             }
-            Picker("Выравнивание", selection: $d.str("align", "center")) {
-                Text("слева").tag("left"); Text("по центру").tag("center"); Text("справа").tag("right")
+            Picker("Alignment", selection: $d.str("align", "center")) {
+                Text("left").tag("left"); Text("center").tag("center"); Text("right").tag("right")
             }
-            NumField(label: "Трекинг", value: $d.num("tracking", 0))
-            NumField(label: "Межстрочный", value: $d.num("line_height", 1.15))
+            NumField(label: "Tracking", value: $d.num("tracking", 0))
+            NumField(label: "Line height", value: $d.num("line_height", 1.15))
         }
     }
 }
@@ -127,16 +127,16 @@ struct ImageSection: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        Section("Картинка") {
+        Section("Image") {
             HStack {
                 Text(d["src"]?.string ?? "—").lineLimit(2).truncationMode(.middle).font(.caption)
                 Spacer()
-                Button("Заменить…") {
+                Button("Replace…") {
                     let p = NSOpenPanel(); p.allowedContentTypes = [.image]
                     if p.runModal() == .OK, let u = p.url { d["src"] = .string(model.relativePath(u)) }
                 }
             }
-            NumField(label: "Ширина, px", value: $d.num("width", 500))
+            NumField(label: "Width, px", value: $d.num("width", 500))
         }
     }
 }
@@ -145,13 +145,13 @@ struct ShapeSection: View {
     @Binding var d: Dict
 
     var body: some View {
-        Section("Фигура") {
-            Picker("Форма", selection: $d.str("shape", "rect")) {
-                Text("прямоугольник").tag("rect"); Text("эллипс").tag("ellipse")
+        Section("Shape") {
+            Picker("Form", selection: $d.str("shape", "rect")) {
+                Text("rectangle").tag("rect"); Text("ellipse").tag("ellipse")
             }
-            NumField(label: "Ширина", value: $d.item("size", 0, [400, 40]))
-            NumField(label: "Высота", value: $d.item("size", 1, [400, 40]))
-            NumField(label: "Скругление", value: $d.num("radius", 0))
+            NumField(label: "Width", value: $d.item("size", 0, [400, 40]))
+            NumField(label: "Height", value: $d.item("size", 1, [400, 40]))
+            NumField(label: "Corner radius", value: $d.num("radius", 0))
         }
     }
 }
@@ -160,8 +160,8 @@ struct FillSection: View {
     @Binding var d: Dict
 
     var body: some View {
-        Section("Заливка") {
-            Picker("Тип", selection: Binding(
+        Section("Fill") {
+            Picker("Type", selection: Binding(
                 get: { d["gradient"] != nil },
                 set: { g in
                     if g {
@@ -169,14 +169,14 @@ struct FillSection: View {
                         d["gradient"] = .array([.string(c), .string("#FF8A1F")])
                     } else { d["gradient"] = nil }
                 })) {
-                Text("цвет").tag(false); Text("градиент").tag(true)
+                Text("color").tag(false); Text("gradient").tag(true)
             }
             .pickerStyle(.segmented)
             if d["gradient"] != nil {
-                ColorPicker("Сверху", selection: $d.gradientColor("gradient", 0), supportsOpacity: false)
-                ColorPicker("Снизу", selection: $d.gradientColor("gradient", 1), supportsOpacity: false)
+                ColorPicker("Top", selection: $d.gradientColor("gradient", 0), supportsOpacity: false)
+                ColorPicker("Bottom", selection: $d.gradientColor("gradient", 1), supportsOpacity: false)
             } else {
-                ColorPicker("Цвет", selection: $d.color("color", "#FFFFFF"), supportsOpacity: false)
+                ColorPicker("Color", selection: $d.color("color", "#FFFFFF"), supportsOpacity: false)
             }
         }
     }
@@ -186,30 +186,30 @@ struct StrokeShadowSection: View {
     @Binding var d: Dict
 
     var body: some View {
-        Section("Обводка") {
-            Toggle("Обводка", isOn: $d.has("stroke") { .object(["width": .number(8), "color": .string("#1B1B2F")]) })
+        Section("Stroke") {
+            Toggle("Stroke", isOn: $d.has("stroke") { .object(["width": .number(8), "color": .string("#1B1B2F")]) })
             if d["stroke"] != nil {
-                NumField(label: "Толщина", value: $d.obj("stroke").num("width", 8))
-                ColorPicker("Цвет обводки", selection: $d.obj("stroke").color("color", "#000000"), supportsOpacity: false)
+                NumField(label: "Width", value: $d.obj("stroke").num("width", 8))
+                ColorPicker("Stroke color", selection: $d.obj("stroke").color("color", "#000000"), supportsOpacity: false)
             }
         }
-        Section("Тень") {
-            Toggle("Тень", isOn: $d.has("shadow") {
+        Section("Shadow") {
+            Toggle("Shadow", isOn: $d.has("shadow") {
                 .object(["offset": .array([.number(8), .number(10)]), "blur": .number(6), "opacity": .number(0.5), "color": .string("#000000")])
             })
             if d["shadow"] != nil {
                 let s = $d.obj("shadow")
-                NumField(label: "Сдвиг X", value: s.item("offset", 0, [6, 8]))
-                NumField(label: "Сдвиг Y", value: s.item("offset", 1, [6, 8]))
-                NumField(label: "Размытие", value: s.num("blur", 0))
-                NumField(label: "Плотность 0…1", value: s.num("opacity", 0.6))
-                ColorPicker("Цвет тени", selection: s.color("color", "#000000"), supportsOpacity: false)
+                NumField(label: "Offset X", value: s.item("offset", 0, [6, 8]))
+                NumField(label: "Offset Y", value: s.item("offset", 1, [6, 8]))
+                NumField(label: "Blur", value: s.num("blur", 0))
+                NumField(label: "Opacity 0…1", value: s.num("opacity", 0.6))
+                ColorPicker("Shadow color", selection: s.color("color", "#000000"), supportsOpacity: false)
             }
         }
     }
 }
 
-// MARK: - Анимация
+// MARK: - Animation
 
 struct AnimEditor: View {
     enum Kind { case enter, idle, out }
@@ -225,28 +225,28 @@ struct AnimEditor: View {
 
     var body: some View {
         Section(title) {
-            Picker("Пресет", selection: Binding(get: { current }, set: setPreset)) {
-                Text("— нет —").tag("")
+            Picker("Preset", selection: Binding(get: { current }, set: setPreset)) {
+                Text("None").tag("")
                 ForEach(presets) { p in Text(p.name).tag(p.name) }
             }
             if let info {
                 if !info.doc.isEmpty { Text(info.doc).font(.caption).foregroundStyle(.secondary) }
                 let a = $d.obj(key)
                 if kind == .out {
-                    NumField(label: "Начать на, с", value: a.num("at", max(model.scene.duration - 0.5, 0)))
+                    NumField(label: "Starts at, s", value: a.num("at", max(model.scene.duration - 0.5, 0)))
                 }
                 if kind != .idle {
-                    NumField(label: "Длительность, с", value: a.num("duration", kind == .out ? 0.4 : 0.6))
-                    NumField(label: "Шаг между буквами, с", value: a.num("stagger", kind == .out ? 0 : 0.05))
+                    NumField(label: "Duration, s", value: a.num("duration", kind == .out ? 0.4 : 0.6))
+                    NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05))
                     Picker("Easing", selection: a.str("easing", kind == .out ? "inCubic" : info.easing)) {
                         ForEach(model.catalog.easings, id: \.self) { Text($0).tag($0) }
                     }
                 }
                 if kind == .enter {
-                    NumField(label: "Задержка, с", value: a.num("delay", 0))
-                    Picker("Порядок", selection: a.str("order", "forward")) {
-                        Text("по порядку").tag("forward"); Text("с конца").tag("reverse")
-                        Text("от центра").tag("center"); Text("случайно").tag("random")
+                    NumField(label: "Delay, s", value: a.num("delay", 0))
+                    Picker("Order", selection: a.str("order", "forward")) {
+                        Text("forward").tag("forward"); Text("reverse").tag("reverse")
+                        Text("from center").tag("center"); Text("random").tag("random")
                     }
                 }
                 ForEach(info.params, id: \.key) { p in
@@ -260,7 +260,7 @@ struct AnimEditor: View {
         if name.isEmpty { d[key] = nil; return }
         var a = d[key]?.object ?? [:]
         a["preset"] = .string(name)
-        // параметры прошлого пресета новому не нужны
+        // drop parameters the new preset doesn't have
         let known = Set(presets.first { $0.name == name }?.params.map { $0.key } ?? [])
         if var ps = a["params"]?.object {
             ps = ps.filter { known.contains($0.key) }
@@ -277,17 +277,17 @@ struct ParamField: View {
     let def: JSONValue
     @Binding var params: Dict
 
-    static let names = ["height": "Высота падения", "fall": "Доля падения", "squash": "Сплющивание",
-                        "amp": "Амплитуда", "speed": "Скорость", "phase": "Сдвиг фазы", "distance": "Дистанция",
-                        "tilt": "Наклон", "angle": "Угол", "from_scale": "Начальный масштаб", "scale": "Масштаб",
-                        "radius": "Размытие", "from": "Откуда"]
+    static let names = ["height": "Drop height", "fall": "Fall portion", "squash": "Squash",
+                        "amp": "Amplitude", "speed": "Speed", "phase": "Phase offset", "distance": "Distance",
+                        "tilt": "Tilt", "angle": "Angle", "from_scale": "Start scale", "scale": "Scale",
+                        "radius": "Blur", "from": "From"]
 
     var label: String { Self.names[key] ?? key }
 
     var body: some View {
         if key == "from" {
             Picker(label, selection: $params.str(key, def.string ?? "left")) {
-                Text("слева").tag("left"); Text("справа").tag("right"); Text("сверху").tag("up"); Text("снизу").tag("down")
+                Text("left").tag("left"); Text("right").tag("right"); Text("top").tag("up"); Text("bottom").tag("down")
             }
         } else if let n = def.double {
             NumField(label: label, value: $params.num(key, n))

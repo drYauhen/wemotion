@@ -1,4 +1,4 @@
-"""Растровые примитивы: шрифты, спрайты букв/картинок/фигур, аффинная композиция."""
+"""Raster primitives: fonts, sprites for glyphs/images/shapes, affine compositing."""
 import math, os, glob
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageColor, ImageChops
@@ -13,7 +13,7 @@ def find_font(name):
         for ext in ("ttf", "otf", "ttc"):
             hits = glob.glob(os.path.join(d, "**", f"{name}.{ext}"), recursive=True)
             if hits: return hits[0]
-    raise FileNotFoundError(f"Шрифт '{name}' не найден (ищу в {FONT_DIRS}); укажите путь к файлу")
+    raise FileNotFoundError(f"Font '{name}' not found (searched {FONT_DIRS}); pass a path to the file")
 
 @lru_cache(None)
 def load_font(name, size): return ImageFont.truetype(find_font(name), size)
@@ -24,7 +24,7 @@ def rgba(c, a=255):
     return r if len(r) == 4 else r + (a,)
 
 def gradient(size, colors):
-    """Вертикальный линейный градиент из списка цветов (сверху вниз)."""
+    """Vertical linear gradient from a list of colors (top to bottom)."""
     import numpy as np
     w, h = size; cols = np.array([rgba(c) for c in colors], dtype=float)
     f = np.linspace(0, len(cols) - 1, h); i = np.minimum(f.astype(int), len(cols) - 2); t = (f - i)[:, None]
@@ -32,7 +32,7 @@ def gradient(size, colors):
     return Image.fromarray(np.repeat(rows[:, None, :], w, axis=1).astype("uint8"), "RGBA")
 
 class Sprite:
-    """Картинка + точка привязки (pivot) в её координатах + позиция pivot'а на холсте."""
+    """An image + its pivot point in image coordinates + the pivot's position on the canvas."""
     def __init__(self, img, pivot, pos):
         self.img, self.pivot, self.pos = img, pivot, pos
 
@@ -74,7 +74,7 @@ def _fill(mask, color):
     layer.putalpha(ImageChops.multiply(layer.getchannel("A"), mask)); return layer
 
 def place(canvas, sprite, st):
-    """Нарисовать спрайт с трансформацией st (x, y, sx, sy, rot, opacity, blur)."""
+    """Draw a sprite with transform st (x, y, sx, sy, rot, opacity, blur)."""
     op = max(0.0, min(1.0, st.get("opacity", 1.0)))
     if op <= 0.003: return
     img = sprite.img
@@ -88,7 +88,7 @@ def place(canvas, sprite, st):
     if abs(sx) < 1e-3 or abs(sy) < 1e-3: return
     a = math.radians(-st.get("rot", 0.0)); ca, sa = math.cos(a), math.sin(a)
     tx, ty = sprite.pos[0] + st.get("x", 0.0), sprite.pos[1] + st.get("y", 0.0)
-    # прямое преобразование: canvas = T(tx,ty) * R * S * T(-pivot) * src
+    # forward transform: canvas = T(tx,ty) * R * S * T(-pivot) * src
     def fwd(u, v):
         u, v = (u - pvx) * sx, (v - pvy) * sy
         return tx + u * ca - v * sa, ty + u * sa + v * ca
@@ -98,14 +98,14 @@ def place(canvas, sprite, st):
     W, H = canvas.size
     if x1 <= 0 or y1 <= 0 or x0 >= W or y0 >= H: return
     ow, oh = x1 - x0, y1 - y0
-    # обратное преобразование для Image.transform: src = f(dst)
-    ia, ib = ca / sx, sa / sx      # строка для u
-    ic, id_ = -sa / sy, ca / sy    # строка для v
+    # inverse transform for Image.transform: src = f(dst)
+    ia, ib = ca / sx, sa / sx      # row for u
+    ic, id_ = -sa / sy, ca / sy    # row for v
     ox, oy = x0 - tx, y0 - ty
     coeffs = (ia, ib, ia * ox + ib * oy + pvx, ic, id_, ic * ox + id_ * oy + pvy)
     out = img.transform((ow, oh), Image.AFFINE, coeffs, resample=Image.BICUBIC)
     if op < 1: out.putalpha(out.getchannel("A").point(lambda v: int(v * op)))
-    # обрезка по холсту
+    # clip to the canvas
     cx0, cy0 = max(0, -x0), max(0, -y0)
     out = out.crop((cx0, cy0, min(ow, W - x0), min(oh, H - y0)))
     canvas.alpha_composite(out, (x0 + cx0, y0 + cy0))

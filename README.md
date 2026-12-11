@@ -1,52 +1,53 @@
-# motion — генератор анимированного текста с прозрачностью
+# wemotion — animated text with transparency
 
-Сцена описывается в YAML/JSON (текст, шрифт, пресеты анимации, тайминги),
-рендерится в кадры RGBA (Pillow) и кодируется FFmpeg в форматы с альфа-каналом.
+A scene is described in YAML/JSON (text, font, animation presets, timing),
+rendered to RGBA frames with Pillow and encoded by FFmpeg into formats with an alpha channel.
 
-## Установка (macOS)
+## Setup (macOS)
     brew install ffmpeg
-    brew install --cask font-inter        # сцены используют Inter
+    brew install --cask font-inter        # the scenes use Inter
     python3 -m venv .venv
     .venv/bin/pip install -r requirements.txt
-    source .venv/bin/activate             # дальше команды ниже работают как есть
+    source .venv/bin/activate             # the commands below then work as-is
 
-Рендеры складываются в `./out` и в git не попадают (см. `.gitignore`).
+Renders go to `./out` and are not committed (see `.gitignore`).
 
-## Редактор (окно)
-Есть оболочка на SwiftUI: слои, картинки мышью, пресеты, превью и рендер без терминала — см. [app/README.md](app/README.md).
+## Editor (GUI)
+A SwiftUI shell with layers, drag-and-drop images, presets, preview and rendering, no terminal needed.
+See [app/README.md](app/README.md).
 
     ./app/build_app.sh && open app/build/WeMotion.app
 
-## Запуск из терминала
-    python3 -m motion scenes/plop.yaml                       # mov + webm + превью mp4 в ./out
-    python3 -m motion scenes/plop.yaml -f mov,png            # ProRes 4444 + PNG-секвенция
-    python3 -m motion scenes/plop.yaml --still 1.2           # один кадр PNG для проверки
+## Command line
+    python3 -m motion scenes/plop.yaml                       # mov + webm + preview mp4 into ./out
+    python3 -m motion scenes/plop.yaml -f mov,png            # ProRes 4444 + PNG sequence
+    python3 -m motion scenes/plop.yaml --still 1.2           # a single PNG frame for a quick check
 
-## Форматы
-- `mov`  — ProRes 4444 с альфой. Основной формат для CapCut (Mac), Final Cut, DaVinci, Premiere.
-- `webm` — VP9 с альфой. Маленький; Blender, OBS, браузеры.
-- `png`  — PNG-секвенция. Универсально и без потерь (Blender VSE, After Effects, всё что угодно).
-- `preview` — mp4 поверх цветного фона, только чтобы посмотреть.
+## Formats
+- `mov` — ProRes 4444 with alpha. The main format for CapCut (Mac), Final Cut, DaVinci, Premiere.
+- `webm` — VP9 with alpha. Small; Blender, OBS, browsers.
+- `png` — PNG sequence. Universal and lossless (Blender VSE, After Effects, anything).
+- `preview` — mp4 over a solid background, just for viewing.
 
-## Слои
-- `text`  — `split: chars | words | lines`, `font`, `size`, `color` или `gradient`, `stroke`, `shadow`, `tracking`, `align`
-- `image` — любой PNG (например, из генератора картинок), `width`/`scale`
+## Layers
+- `text` — `split: chars | words | lines`, `font`, `size`, `color` or `gradient`, `stroke`, `shadow`, `tracking`, `align`
+- `image` — any PNG (for example from an image generator), `width`/`scale`
 - `shape` — `rect | ellipse`, `size`, `radius`, `color`/`gradient`
 
-## Анимация слоя
+## Layer animation
     in:   {preset: drop, duration: 0.9, stagger: 0.09, order: forward|reverse|center|random, easing: outBack, params: {...}}
-    idle: {preset: wave, params: {...}}     # пока на экране
+    idle: {preset: wave, params: {...}}     # while on screen
     out:  {preset: pop, at: 2.9, duration: 0.35, easing: inBack}
 
-Пресеты входа: fade, slide, pop, blur_in, spin, typewriter, wipe, drop («плюх»), rise.
-Idle: wave, float, pulse, shake. Easing: см. `motion/easing.py`.
+Enter presets: fade, slide, pop, blur_in, spin, typewriter, wipe, drop ("plop"), rise.
+Idle: wave, float, pulse, shake. Easings: see `motion/easing.py`.
 
-Новый пресет — функция с декоратором в `motion/presets.py`:
+A new preset is a decorated function in `motion/presets.py`:
 
     @enter("zoom_out", easing="outExpo")
     def zoom_out(p, k):
         s = 1 + 2 * (1 - p)
         return {"sx": s, "sy": s, "opacity": p}
 
-Шрифт задаётся именем файла без расширения (ищется в ./fonts, ~/Library/Fonts, /Library/Fonts,
-/System/Library/Fonts) или путём к .ttf/.otf.
+A font is given by its file name without extension (searched in ./fonts, ~/Library/Fonts, /Library/Fonts,
+/System/Library/Fonts) or by a path to a .ttf/.otf.

@@ -1,4 +1,4 @@
-# «Плюх»: буквы падают сверху, сплющиваются при ударе, потом покачиваются волной
+# Plop: letters drop from above, squash on impact, then sway in a wave
 width: 1920
 height: 1080
 fps: 30
@@ -6,7 +6,7 @@ duration: 3.5
 preview_bg: "#3A4A6B"
 layers:
   - type: text
-    text: "ПЛЮХ!"
+    text: "PLOP!"
     font: Inter-Black
     size: 260
     tracking: 8

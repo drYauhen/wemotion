@@ -1,4 +1,4 @@
-"""Служебные функции для графической оболочки: каталог пресетов, сохранение YAML, режим сервера превью."""
+"""Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
 import ast, glob, inspect, json, os, re, sys, traceback
 from . import easing, presets
 from .graphics import FONT_DIRS
@@ -7,7 +7,7 @@ _PARAM_RE = re.compile(r'k\.get\(\s*"(\w+)"\s*,\s*([^()]+?|\[[^\]]*\])\s*\)')
 
 
 def _params(fn):
-    """Параметры пресета и их значения по умолчанию — вытаскиваются из k.get("имя", default) в коде."""
+    """A preset's parameters and defaults, read from the k.get("name", default) calls in its code."""
     out = {}
     for name, default in _PARAM_RE.findall(inspect.getsource(fn)):
         try: out.setdefault(name, ast.literal_eval(default))
@@ -40,11 +40,13 @@ def catalog():
     }
 
 
-# порядок ключей в сохранённом YAML — чтобы файл читался глазами
+# key order in saved YAML, so the file reads naturally
 _ORDER = ["type", "text", "src", "shape", "font", "size", "width", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "split", "seed", "start",
           "in", "idle", "out"]
 _SCENE_ORDER = ["width", "height", "fps", "duration", "preview_bg", "layers"]
+_ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
+_SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 
 
 def _ordered(d, order):
@@ -55,9 +57,17 @@ def _ordered(d, order):
 def save_yaml(spec, path):
     import yaml
     spec = _ordered(spec, _SCENE_ORDER)
-    spec["layers"] = [_ordered(l, _ORDER) for l in spec.get("layers", [])]
+    layers = []
+    for l in spec.get("layers", []):
+        l = _ordered(l, _ORDER)
+        for k in ("in", "idle", "out"):
+            if isinstance(l.get(k), dict): l[k] = _ordered(l[k], _ANIM_ORDER)
+        for k in ("stroke", "shadow"):
+            if isinstance(l.get(k), dict): l[k] = _ordered(l[k], _SUB_ORDER)
+        layers.append(l)
+    spec["layers"] = layers
     class Dumper(yaml.SafeDumper): pass
-    def _str(d, v):  # многострочный текст — блоком |, а не в кавычках с пустыми строками
+    def _str(d, v):  # multiline text as a | block, not a quoted string with blank lines
         return d.represent_scalar("tag:yaml.org,2002:str", v, style="|" if "\n" in v else None)
     Dumper.add_representer(str, _str)
     with open(path, "w", encoding="utf-8") as f:
@@ -65,7 +75,7 @@ def save_yaml(spec, path):
 
 
 def serve():
-    """Читает по строке JSON из stdin, отвечает строкой JSON в stdout.
+    """Reads one JSON line from stdin, answers with one JSON line on stdout.
     {"id": 1, "cmd": "still", "scene": {...}, "t": 1.2, "path": "/tmp/f.png"}
     {"id": 2, "cmd": "catalog"}"""
     from .scene import Scene
@@ -95,7 +105,7 @@ def serve():
                 from .scene import load
                 resp = {"ok": True, "scene": load(req["path"])}
             else:
-                resp = {"ok": False, "error": f"неизвестная команда {cmd}"}
+                resp = {"ok": False, "error": f"unknown command {cmd}"}
         except Exception as e:
             cache_key = None
             resp = {"ok": False, "error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc(limit=3)}

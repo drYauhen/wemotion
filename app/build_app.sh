@@ -1,5 +1,5 @@
 #!/bin/bash
-# Собирает app/build/WeMotion.app (release). Запуск: ./app/build_app.sh && open app/build/WeMotion.app
+# Builds app/build/WeMotion.app (release). Usage: ./app/build_app.sh && open app/build/WeMotion.app
 set -euo pipefail
 cd "$(dirname "$0")"
 swift build -c release

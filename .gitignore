@@ -1,4 +1,4 @@
-# Рендеры
+# Renders
 out/
 renders/
 *.mov
@@ -12,7 +12,7 @@ venv/
 __pycache__/
 *.pyc
 
-# Локальные шрифты (лицензии, вес) — ставятся отдельно
+# Local fonts (licenses, size) are installed separately
 fonts/
 
 # macOS

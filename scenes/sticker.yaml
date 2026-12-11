@@ -1,4 +1,4 @@
-# PNG-ассет (например, из генератора картинок) + слово по слогам «поп»
+# A PNG asset (e.g. from an image generator) + text that pops in letter by letter
 width: 1080
 height: 1080
 fps: 30
@@ -13,7 +13,7 @@ layers:
     idle: {preset: pulse, params: {amp: 0.03, speed: 6}}
     out: {preset: pop, at: 2.55, duration: 0.3, easing: inBack}
   - type: text
-    text: "WOW\nНОВОЕ"
+    text: "WOW\nNEW"
     font: Inter-Black
     size: 150
     line_height: 1.0

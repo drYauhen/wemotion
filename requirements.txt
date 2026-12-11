@@ -1,4 +1,4 @@
 Pillow>=10
 numpy
 PyYAML
-# + системный ffmpeg (brew install ffmpeg)
+# + system ffmpeg (brew install ffmpeg)

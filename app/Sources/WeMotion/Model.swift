@@ -2,8 +2,8 @@ import Foundation
 import SwiftUI
 import AppKit
 
-/// Значение из JSON/YAML сцены. Сцена хранится как словарь, чтобы любые ключи,
-/// которые редактор пока не знает, сохранялись без потерь.
+/// A value from a scene's JSON/YAML. The scene is kept as a dictionary so that keys
+/// the editor doesn't know about yet survive a round trip.
 enum JSONValue: Hashable {
     case string(String), number(Double), bool(Bool), array([JSONValue]), object([String: JSONValue]), null
 
@@ -48,11 +48,11 @@ struct Layer: Identifiable, Equatable {
         switch type {
         case "text":
             let t = (d["text"]?.string ?? "").split(separator: "\n").joined(separator: " ")
-            return t.isEmpty ? "Текст" : t
+            return t.isEmpty ? "Text" : t
         case "image":
-            return URL(fileURLWithPath: d["src"]?.string ?? "картинка").lastPathComponent
+            return URL(fileURLWithPath: d["src"]?.string ?? "image").lastPathComponent
         case "shape":
-            return d["shape"]?.string == "ellipse" ? "Эллипс" : "Прямоугольник"
+            return d["shape"]?.string == "ellipse" ? "Ellipse" : "Rectangle"
         default: return type
         }
     }
@@ -94,7 +94,7 @@ struct SceneDoc: Equatable {
     }
 }
 
-// MARK: - Каталог пресетов (приходит из Python: python -m motion --catalog)
+// MARK: - Preset catalog (comes from Python: python -m motion --catalog)
 
 struct PresetInfo: Identifiable {
     var id: String { name }
@@ -128,7 +128,7 @@ struct Catalog {
     }
 }
 
-// MARK: - Привязки SwiftUI к полям словаря
+// MARK: - SwiftUI bindings to dictionary fields
 
 extension Binding where Value == Dict {
     func num(_ k: String, _ def: Double) -> Binding<Double> {
@@ -140,12 +140,12 @@ extension Binding where Value == Dict {
     func obj(_ k: String) -> Binding<Dict> {
         Binding<Dict>(get: { wrappedValue[k]?.object ?? [:] }, set: { wrappedValue[k] = .object($0) })
     }
-    /// Вкл/выкл необязательного блока (stroke, shadow...): при включении кладём make().
+    /// Toggles an optional block (stroke, shadow...): turning it on stores make().
     func has(_ k: String, make: @escaping () -> JSONValue) -> Binding<Bool> {
         Binding<Bool>(get: { wrappedValue[k] != nil && wrappedValue[k] != .null },
                       set: { wrappedValue[k] = $0 ? make() : nil })
     }
-    /// Элемент i массива чисел (position, size, offset).
+    /// Element i of a number array (position, size, offset).
     func item(_ k: String, _ i: Int, _ def: [Double]) -> Binding<Double> {
         Binding<Double>(
             get: { wrappedValue[k]?.array?[safe: i]?.double ?? def[i] },
@@ -160,7 +160,7 @@ extension Binding where Value == Dict {
         Binding<Color>(get: { Color(hex: wrappedValue[k]?.string ?? def) },
                        set: { wrappedValue[k] = .string($0.hex) })
     }
-    /// Цвет i градиента (список hex-строк).
+    /// Color i of a gradient (a list of hex strings).
     func gradientColor(_ k: String, _ i: Int) -> Binding<Color> {
         Binding<Color>(
             get: { Color(hex: wrappedValue[k]?.array?[safe: i]?.string ?? "#FFFFFF") },

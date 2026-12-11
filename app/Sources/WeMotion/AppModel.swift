@@ -5,25 +5,25 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class AppModel: ObservableObject {
-    // сцена и выделение
+    // scene and selection
     @Published var scene = SceneDoc.blank()
     @Published var selection: Layer.ID?
     @Published var fileURL: URL?
     @Published private(set) var savedScene = SceneDoc.blank()
 
-    // превью
+    // preview
     @Published var time: Double = 0
     @Published var previewImage: NSImage?
     @Published var previewError: String?
     @Published var showBackground = false
     @Published var playing = false
 
-    // движок и каталог пресетов
+    // engine and preset catalog
     @Published var catalog = Catalog()
     @Published var engineError: String?
     @Published var root: URL
 
-    // рендер
+    // render
     @Published var outputDir: URL
     @Published var formats: Set<String>
     @Published var rendering = false
@@ -54,9 +54,9 @@ final class AppModel: ObservableObject {
 
     var isDirty: Bool { scene != savedScene }
     var sceneName: String { fileURL?.deletingPathExtension().lastPathComponent ?? "untitled" }
-    var title: String { sceneName + (isDirty ? " — изменено" : "") }
+    var title: String { sceneName + (isDirty ? " — edited" : "") }
 
-    // MARK: запуск
+    // MARK: launch
 
     private func boot() async {
         await loadCatalog()
@@ -82,7 +82,7 @@ final class AppModel: ObservableObject {
     func chooseEngineRoot() {
         let p = NSOpenPanel()
         p.canChooseDirectories = true; p.canChooseFiles = false
-        p.message = "Папка wemotion (в ней motion/ и .venv)"
+        p.message = "The wemotion folder (contains motion/ and .venv)"
         p.directoryURL = root
         guard p.runModal() == .OK, let u = p.url else { return }
         root = u; defaults.set(u.path, forKey: "engineRoot")
@@ -95,7 +95,7 @@ final class AppModel: ObservableObject {
         Task { await loadCatalog(); schedulePreview() }
     }
 
-    // MARK: файлы
+    // MARK: files
 
     func newScene() {
         guard confirmDiscard() else { return }
@@ -120,7 +120,7 @@ final class AppModel: ObservableObject {
             defaults.set(url.path, forKey: "lastFile")
             schedulePreview()
         } catch {
-            alert("Не удалось открыть \(url.lastPathComponent)", error.localizedDescription)
+            alert("Couldn't open \(url.lastPathComponent)", error.localizedDescription)
         }
     }
 
@@ -150,20 +150,20 @@ final class AppModel: ObservableObject {
             savedScene = scene; fileURL = url
             defaults.set(url.path, forKey: "lastFile")
         } catch {
-            alert("Не удалось сохранить", error.localizedDescription)
+            alert("Couldn't save", error.localizedDescription)
         }
     }
 
     private func confirmDiscard() -> Bool {
         guard isDirty else { return true }
         let a = NSAlert()
-        a.messageText = "Сцена «\(sceneName)» изменена"
-        a.informativeText = "Несохранённые изменения пропадут."
-        a.addButton(withTitle: "Не сохранять"); a.addButton(withTitle: "Отмена")
+        a.messageText = "Scene “\(sceneName)” has unsaved changes"
+        a.informativeText = "Your changes will be lost."
+        a.addButton(withTitle: "Don't Save"); a.addButton(withTitle: "Cancel")
         return a.runModal() == .alertFirstButtonReturn
     }
 
-    // MARK: слои
+    // MARK: layers
 
     var selectedIndex: Int? { scene.layers.firstIndex { $0.id == selection } }
 
@@ -182,7 +182,7 @@ final class AppModel: ObservableObject {
     }
 
     func addText() {
-        add(Layer(d: ["type": .string("text"), "text": .string("Текст"), "font": .string(defaultFont),
+        add(Layer(d: ["type": .string("text"), "text": .string("Text"), "font": .string(defaultFont),
                       "size": .number(180), "color": .string("#FFFFFF"), "split": .string("chars"),
                       "position": center,
                       "in": .object(["preset": .string("pop"), "duration": .number(0.5), "stagger": .number(0.05)])]))
@@ -217,7 +217,7 @@ final class AppModel: ObservableObject {
         return added
     }
 
-    /// Путь внутри папки движка пишем относительным — так сцена переносима.
+    /// Paths inside the engine folder are stored relative, so the scene stays portable.
     func relativePath(_ u: URL) -> String {
         let p = u.standardizedFileURL.path, r = root.standardizedFileURL.path + "/"
         return p.hasPrefix(r) ? String(p.dropFirst(r.count)) : p
@@ -238,7 +238,7 @@ final class AppModel: ObservableObject {
         scene.layers.insert(l, at: i + 1); selection = l.id
     }
 
-    /// Перетаскивание выбранного слоя мышью в превью (смещение — в пикселях сцены).
+    /// Dragging the selected layer in the preview (offset in scene pixels).
     func dragSelected(by t: CGSize) {
         guard let i = selectedIndex else { return }
         let pos = scene.layers[i].d["position"]?.array?.compactMap { $0.double } ?? [scene.width / 2, scene.height / 2]
@@ -249,9 +249,9 @@ final class AppModel: ObservableObject {
 
     func endDrag() { dragOrigin = nil }
 
-    // MARK: превью
+    // MARK: preview
 
-    /// Просим у движка кадр; пока он рисует, новые запросы схлопываются в один.
+    /// Ask the engine for a frame; while it draws, new requests collapse into one.
     func schedulePreview() {
         if previewBusy { previewPending = true; return }
         previewBusy = true
@@ -286,13 +286,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // MARK: рендер
+    // MARK: render
 
     func chooseOutputDir() {
         let p = NSOpenPanel()
         p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
         p.directoryURL = outputDir
-        p.message = "Куда складывать рендеры"
+        p.message = "Where to put renders"
         guard p.runModal() == .OK, let u = p.url else { return }
         outputDir = u; defaults.set(u.path, forKey: "outputDir")
     }
@@ -305,7 +305,7 @@ final class AppModel: ObservableObject {
     func render() {
         if rendering { renderJob?.cancel(); return }
         let fmts = catalog.formats.filter { formats.contains($0) }
-        guard !fmts.isEmpty else { renderMessage = "Не выбран ни один формат"; return }
+        guard !fmts.isEmpty else { renderMessage = "No format selected"; return }
         do {
             let dir = FileManager.default.temporaryDirectory.appendingPathComponent("wemotion-render")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -313,7 +313,7 @@ final class AppModel: ObservableObject {
             let file = dir.appendingPathComponent(sceneName + ".json")
             try JSONSerialization.data(withJSONObject: JSONValue.object(scene.json).any).write(to: file)
             let job = RenderJob()
-            rendering = true; renderProgress = 0; renderMessage = "Рендер…"; lastOutputs = []
+            rendering = true; renderProgress = 0; renderMessage = "Rendering…"; lastOutputs = []
             try job.start(root: root, sceneFile: file, outDir: outputDir, formats: fmts,
                           onProgress: { [weak self] done, total in self?.renderProgress = Double(done) / Double(max(total, 1)) },
                           onFinish: { [weak self] ok, outs, err in
@@ -321,16 +321,16 @@ final class AppModel: ObservableObject {
                               self.rendering = false; self.renderJob = nil
                               if ok {
                                   self.lastOutputs = outs.map { URL(fileURLWithPath: $0) }
-                                  self.renderMessage = "Готово: " + self.lastOutputs.map { $0.lastPathComponent }.joined(separator: ", ")
+                                  self.renderMessage = "Done: " + self.lastOutputs.map { $0.lastPathComponent }.joined(separator: ", ")
                               } else {
-                                  self.renderMessage = "Ошибка рендера"
-                                  self.alert("Рендер не удался", err.isEmpty ? "Процесс остановлен" : err)
+                                  self.renderMessage = "Render failed"
+                                  self.alert("Render failed", err.isEmpty ? "The process was stopped" : err)
                               }
                           })
             renderJob = job
         } catch {
             rendering = false
-            alert("Рендер не запустился", error.localizedDescription)
+            alert("Render didn't start", error.localizedDescription)
         }
     }
 

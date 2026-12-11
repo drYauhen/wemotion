@@ -1,5 +1,5 @@
 // swift-tools-version:5.10
-// Открыть в Xcode: двойной клик по этому файлу (или File → Open… → папка app). Run — ⌘R.
+// Open in Xcode: double-click this file (or File → Open… → the app folder). Run with ⌘R.
 import PackageDescription
 
 let package = Package(

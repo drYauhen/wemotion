@@ -1,4 +1,4 @@
-"""Сцена: загрузка YAML/JSON, раскладка слоёв на «юниты» и расчёт трансформаций во времени."""
+"""Scene: loads YAML/JSON, splits layers into units and computes their transforms over time."""
 import json, random
 from PIL import Image, ImageDraw
 from . import easing, presets
@@ -34,7 +34,7 @@ class Layer:
         elif mode == "random": random.Random(spec.get("seed", 1)).shuffle(order)
         for rank, i in enumerate(order): self.units[i].order = rank
 
-    # ---------- построение юнитов ----------
+    # ---------- building units ----------
     def build_text(self, s, scene):
         style = {k: s[k] for k in ("font", "size", "color", "gradient", "stroke", "shadow") if k in s}
         style.setdefault("font", "Inter-ExtraBold"); style.setdefault("size", 160)
@@ -84,7 +84,7 @@ class Layer:
         cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2]); w, h = size; pv = self._pv(size)
         return (cx - w / 2 + pv[0], cy - h / 2 + pv[1])
 
-    # ---------- анимация ----------
+    # ---------- animation ----------
     def state(self, unit, t):
         st = {}; pin = 1.0
         a = self.anim_in

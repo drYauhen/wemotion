@@ -1,16 +1,16 @@
-"""Библиотека анимационных пресетов.
+"""Animation preset library.
 
-Пресет входа — функция (p, params) -> dict трансформации, где p идёт 0..1 (уже с easing).
-При p=1 юнит должен быть в "покое" (нулевая трансформация).
-Пресет выхода по умолчанию — тот же пресет, проигранный в обратную сторону.
-Idle-пресет — функция (t_seconds, index, params) -> dict, крутится пока юнит на экране.
+An enter preset is a function (p, params) -> transform dict, where p goes 0..1 (easing already applied).
+At p=1 the unit must be at rest (identity transform).
+An exit uses the same preset played backwards.
+An idle preset is a function (t_seconds, index, params) -> dict that runs while the unit is on screen.
 
-Чтобы добавить свой пресет, достаточно декоратора @enter("имя") или @idle("имя").
+To add a preset, decorate a function with @enter("name") or @idle("name").
 """
 import math
 
 ENTER, IDLE = {}, {}
-# easing и опорная точка (pivot) по умолчанию для пресета
+# default easing and pivot for each preset
 DEFAULTS = {}
 
 def enter(name, easing="outCubic", pivot="center"):
@@ -54,14 +54,14 @@ def wipe(p, k): return {"sx": max(p, 0.0001)}
 
 @enter("drop", easing="linear", pivot="bottom")
 def drop(p, k):
-    """«Плюх»: падение сверху с ускорением, удар, сплющивание и пружинистое затухание."""
+    """Plop: falls from above with acceleration, hits, squashes and settles with a damped spring."""
     h = k.get("height", 500); fall = k.get("fall", 0.45); squash = k.get("squash", 0.45)
     if p < fall:
         q = p / fall
-        stretch = 1 + 0.25 * q  # вытягивается при падении
+        stretch = 1 + 0.25 * q  # stretches while falling
         return {"y": -h * (1 - q * q), "sy": stretch, "sx": 1 / stretch, "opacity": min(1, q * 4)}
     q = (p - fall) / (1 - fall)
-    # затухающая пружина вокруг 1: в момент удара sy = 1 - squash
+    # damped spring around 1: at impact sy = 1 - squash
     osc = math.exp(-5 * q) * math.cos(q * math.pi * 3.5)
     sy = 1 - squash * osc
     return {"sy": sy, "sx": 1 / max(sy, 0.2)}

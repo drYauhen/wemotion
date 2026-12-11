@@ -1,1 +1,1 @@
-"""Motion — маленький декларативный рендерер анимированного текста с альфой."""
+"""Motion: a small declarative renderer for animated text with alpha."""

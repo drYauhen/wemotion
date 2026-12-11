@@ -15,24 +15,24 @@ struct WeMotionApp: App {
         }
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Новая сцена") { model.newScene() }.keyboardShortcut("n")
-                Button("Открыть…") { model.open() }.keyboardShortcut("o")
+                Button("New Scene") { model.newScene() }.keyboardShortcut("n")
+                Button("Open…") { model.open() }.keyboardShortcut("o")
             }
             CommandGroup(replacing: .saveItem) {
-                Button("Сохранить") { model.save() }.keyboardShortcut("s")
-                Button("Сохранить как…") { model.saveAs() }.keyboardShortcut("s", modifiers: [.command, .shift])
+                Button("Save") { model.save() }.keyboardShortcut("s")
+                Button("Save As…") { model.saveAs() }.keyboardShortcut("s", modifiers: [.command, .shift])
             }
-            CommandMenu("Сцена") {
-                Button("Добавить текст") { model.addText() }.keyboardShortcut("t", modifiers: [.command, .shift])
-                Button("Добавить картинку…") { model.chooseImages() }.keyboardShortcut("i", modifiers: [.command, .shift])
-                Button("Добавить фигуру") { model.addShape() }
-                Button("Дублировать слой") { model.duplicateSelected() }.keyboardShortcut("d")
+            CommandMenu("Scene") {
+                Button("Add Text") { model.addText() }.keyboardShortcut("t", modifiers: [.command, .shift])
+                Button("Add Image…") { model.chooseImages() }.keyboardShortcut("i", modifiers: [.command, .shift])
+                Button("Add Shape") { model.addShape() }
+                Button("Duplicate Layer") { model.duplicateSelected() }.keyboardShortcut("d")
                 Divider()
-                Button("Воспроизвести / пауза") { model.togglePlay() }.keyboardShortcut("p")
-                Button("Рендер") { model.render() }.keyboardShortcut("r")
-                Button("Показать рендеры в Finder") { model.revealOutputs() }
+                Button("Play / Pause") { model.togglePlay() }.keyboardShortcut("p")
+                Button("Render") { model.render() }.keyboardShortcut("r")
+                Button("Show Renders in Finder") { model.revealOutputs() }
                 Divider()
-                Button("Перезапустить движок") { model.restartEngine() }
+                Button("Restart Engine") { model.restartEngine() }
             }
         }
     }
@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         signal(SIGPIPE, SIG_IGN)
-        // запуск через `swift run` — без .app-бандла; делаем обычным приложением с иконкой в доке
+        // when launched via `swift run` there is no .app bundle; make it a regular app with a Dock icon
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }

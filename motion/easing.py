@@ -1,4 +1,4 @@
-"""Функции сглаживания (easing). t в диапазоне 0..1 -> 0..1 (может выходить за 1 у back/elastic)."""
+"""Easing functions. t in 0..1 -> 0..1 (back/elastic may overshoot 1)."""
 import math
 
 def linear(t): return t
@@ -37,5 +37,5 @@ EASINGS = {
 def get(name):
     if callable(name): return name
     if name not in EASINGS:
-        raise ValueError(f"Неизвестный easing '{name}'. Доступны: {', '.join(EASINGS)}")
+        raise ValueError(f"Unknown easing '{name}'. Available: {', '.join(EASINGS)}")
     return EASINGS[name]
