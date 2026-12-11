@@ -9,6 +9,7 @@ APP=build/WeMotion.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/WeMotion" "$APP/Contents/MacOS/WeMotion"
+cp icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"   # redraw with: .venv/bin/python app/icon/make_icon.py
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -18,6 +19,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>WeMotion</string>
   <key>CFBundleIdentifier</key><string>app.wemotion.editor</string>
   <key>CFBundleExecutable</key><string>WeMotion</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1</string>
   <key>CFBundleVersion</key><string>1</string>
