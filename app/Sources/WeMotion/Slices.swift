@@ -100,19 +100,15 @@ struct SlicesSection: View {
                 Button("Add Vertical") { $d.addGuide(.v) }
             }
             if $d.regionCount > 0 {
-                Text("\($d.regionCount) regions. Give each its own animation below; a region left on “Same as layer” uses the layer’s In / Idle / Out.")
+                Text("\($d.regionCount) regions. Click a region on the canvas (or its row in the timeline) to give it its own animation.")
                     .font(.caption).foregroundStyle(.secondary)
+                RegionButtons(d: $d)
             } else {
                 Text("Guides cut the image into regions that animate separately — e.g. the top flies in from the right, the bottom from the left. Drag guides in the preview.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         } header: {
             Text("Slices")
-        }
-        if $d.regionCount > 0 {
-            ForEach(0..<$d.regionCount, id: \.self) { i in
-                RegionEditor(index: i, d: $d)
-            }
         }
     }
 }
@@ -142,16 +138,26 @@ struct GuideRow: View {
     }
 }
 
-struct RegionEditor: View {
-    let index: Int
+struct RegionButtons: View {
     @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
 
     var body: some View {
-        let r = $d.region(index)
-        let name = regionName(index, rows: $d.regionRows, cols: $d.regionCols)
-        AnimEditor(title: name + " · In", key: "in", kind: .enter, d: r, inheritable: true)
-        AnimEditor(title: name + " · Idle", key: "idle", kind: .idle, d: r, inheritable: true)
-        AnimEditor(title: name + " · Out", key: "out", kind: .out, d: r, inheritable: true)
+        let cols = $d.regionCols
+        Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+            ForEach(0..<$d.regionRows, id: \.self) { r in
+                GridRow {
+                    ForEach(0..<cols, id: \.self) { c in
+                        let i = r * cols + c
+                        let own = !$d.region(i).wrappedValue.isEmpty
+                        Button { model.selectedRegion = i } label: {
+                            Text("\(i + 1)\(own ? " •" : "")").frame(maxWidth: .infinity)
+                        }
+                        .help(regionName(i, rows: $d.regionRows, cols: cols) + (own ? " — own animation" : " — same as layer"))
+                    }
+                }
+            }
+        }
     }
 }
 

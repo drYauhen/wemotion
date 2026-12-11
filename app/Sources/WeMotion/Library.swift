@@ -110,6 +110,7 @@ extension AppModel {
                 setSaved()
                 projectDir = p.url; fileURL = p.sceneURL
                 selection = nil; time = thumbTime(scene); lastOutputs = []; renderMessage = nil
+                videoURL = nil; videoScene = nil; mode = .edit
                 screen = .editor
                 schedulePreview()
             } catch {
@@ -191,7 +192,7 @@ extension AppModel {
         return "Untitled \(n)"
     }
 
-    func createProject(name: String, kind: ProjectKind, width: Double, height: Double) {
+    func createProject(name: String, kind: ProjectKind, width: Double, height: Double, images: [URL] = []) {
         Task {
             await leaveProject()
             let dir = uniqueProjectURL(name)
@@ -203,10 +204,11 @@ extension AppModel {
                 scene = s; setSaved(s)
                 projectDir = dir; fileURL = dir.appendingPathComponent("scene.yaml")
                 selection = nil; time = 0; lastOutputs = []; renderMessage = nil
+                mode = .edit
                 screen = .editor
                 switch kind {
                 case .text: addText()
-                case .image: chooseImages()
+                case .image: if images.isEmpty { chooseImages() } else { addImages(images) }
                 default: break
                 }
                 await saveProject()
@@ -327,6 +329,7 @@ extension AppModel {
 struct LibraryView: View {
     @EnvironmentObject var model: AppModel
     @State private var search = ""
+    @State private var dropping = false
 
     private var filtered: [ProjectInfo] {
         search.isEmpty ? model.projects : model.projects.filter { $0.name.localizedCaseInsensitiveContains(search) }
@@ -342,6 +345,21 @@ struct LibraryView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .searchable(text: $search, placement: .toolbar, prompt: "Search projects")
+        .dropDestination(for: URL.self) { urls, _ in
+            // dropping images on the grid starts an Image project with them
+            let imgs = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }
+            guard let first = imgs.first else { return false }
+            model.createProject(name: first.deletingPathExtension().lastPathComponent, kind: .image,
+                                width: 1920, height: 1080, images: imgs)
+            return true
+        } isTargeted: { dropping = $0 }
+        .overlay {
+            if dropping {
+                RoundedRectangle(cornerRadius: 12).stroke(Color.accentColor, lineWidth: 3).padding(8)
+                    .overlay(Text("Drop images to start a new project").font(.title3.bold()).foregroundStyle(Color.accentColor))
+                    .allowsHitTesting(false)
+            }
+        }
         .toolbar {
             ToolbarItemGroup {
                 Button { model.showNewProject = true } label: { Label("New Project", systemImage: "plus") }

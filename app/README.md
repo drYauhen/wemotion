@@ -27,15 +27,26 @@ Projects save automatically a moment after each change. An image that is missing
 and the preview shows a warning. Loose scene files still open (⌘O); More → Import Scene File… turns one into a project.
 On first launch the demo scenes from `scenes/` are imported as sample projects.
 
-## What it does (v0.3)
+## Editing modes
+The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):
+- **Edit** — the composition at rest, no animation, so nothing is hidden. Click to select a layer or a region of a
+  sliced image, drag to move, use the corner handle to resize, drag guides. Drop images from Finder onto the canvas.
+- **Animate** — live preview from the engine with a time slider. Exact pixels, but playback may skip frames.
+- **Video** — renders a quick preview video in the background and plays it smoothly in the window.
+
+Under the canvas, a timeline shows one row per layer and per region with its In (blue), Idle (green) and Out (orange).
+Click a row to select it; click or drag on the bars to move the playhead (switches to Animate).
+Dropping images on the Projects grid starts a new Image project with them.
+
+## What it does (v0.4)
 - Open/save YAML scenes (⌘O / ⌘S / ⇧⌘S), new scene ⌘N.
 - Layers: text, image, shape. Drop a PNG on the window to add it as a layer.
 - Reorder layers by dragging in the list (top = frontmost), duplicate ⌘D, delete ⌫.
 - Layer inspector: text, font, size, animate by characters/words/lines, color or gradient, stroke, shadow.
 - Animation: In, Idle and Out — a preset from the list, timing, easing and preset parameters
   (the list comes from `motion/presets.py`; a new preset shows up after Restart Engine).
-- Slices: select an image layer, add horizontal/vertical guides, drag them in the preview (right-click a guide to remove it).
-  Each numbered region gets its own In / Idle / Out, or stays on “Same as layer”.
+- Slices: select an image layer, add horizontal/vertical guides, drag them in Edit mode (right-click a guide to remove it).
+  Click a region to give it its own In / Idle / Out, or leave it on “Same as layer”.
 - Preview: time slider, ▶ (⌘P), transparency checkerboard or the scene background. Drag a layer in the preview to move it.
 - Render (⌘R): output folder, formats mov / webm / png / preview, progress, Show in Finder.
 

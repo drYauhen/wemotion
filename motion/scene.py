@@ -179,9 +179,28 @@ class Scene:
     @property
     def frames(self): return round(self.duration * self.fps)
 
-    def render(self, t):
+    def render(self, t, rest=False):
+        """rest=True draws every layer at rest (no animation) — the editor's composition view."""
         from .graphics import place
         canvas = Image.new("RGBA", (self.w, self.h))
         for layer in self.layers:
-            for u in layer.units: place(canvas, u.sprite, layer.state(u, t))
+            for u in layer.units: place(canvas, u.sprite, {} if rest else layer.state(u, t))
         return canvas
+
+    def layout(self):
+        """Rest-state boxes [x, y, w, h] in scene pixels: per layer, its bounding box and each unit's box.
+        For sliced images the units are the regions, in region order."""
+        out = []
+        for layer in self.layers:
+            boxes = []
+            for u in layer.units:
+                sp = u.sprite
+                boxes.append([sp.pos[0] - sp.pivot[0], sp.pos[1] - sp.pivot[1], sp.img.width, sp.img.height])
+            if boxes:
+                x0 = min(b[0] for b in boxes); y0 = min(b[1] for b in boxes)
+                x1 = max(b[0] + b[2] for b in boxes); y1 = max(b[1] + b[3] for b in boxes)
+                box = [x0, y0, x1 - x0, y1 - y0]
+            else:
+                box = [0, 0, 0, 0]
+            out.append({"box": box, "units": boxes, "sliced": bool(layer.spec.get("guides"))})
+        return out

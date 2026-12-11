@@ -91,7 +91,7 @@ def serve():
             if cmd == "still":
                 key = json.dumps([req["scene"], req.get("base")], sort_keys=True)
                 if key != cache_key: scene, cache_key = Scene(req["scene"], req.get("base")), key
-                img = scene.render(float(req.get("t", 0)))
+                img = scene.render(float(req.get("t", 0)), rest=bool(req.get("rest")))
                 if req.get("bg"):  # flatten onto a color (thumbnails)
                     from PIL import Image
                     flat = Image.new("RGBA", img.size, req["bg"]); flat.alpha_composite(img); img = flat
@@ -99,7 +99,8 @@ def serve():
                     k = req["max_width"] / img.width
                     img = img.resize((round(img.width * k), round(img.height * k)))
                 img.save(req["path"])
-                resp = {"ok": True, "path": req["path"], "frames": scene.frames, "warnings": scene.warnings}
+                resp = {"ok": True, "path": req["path"], "frames": scene.frames, "warnings": scene.warnings,
+                        "layout": scene.layout()}
             elif cmd == "catalog":
                 resp = {"ok": True, "catalog": catalog()}
             elif cmd == "save_yaml":

@@ -25,6 +25,11 @@ struct WeMotionApp: App {
                 Button("Save") { model.save() }.keyboardShortcut("s")
                 Button("Save As…") { model.saveAs() }.keyboardShortcut("s", modifiers: [.command, .shift])
             }
+            CommandMenu("Mode") {
+                Button("Edit") { model.mode = .edit }.keyboardShortcut("1")
+                Button("Animate") { model.mode = .animate }.keyboardShortcut("2")
+                Button("Video") { model.mode = .video }.keyboardShortcut("3")
+            }
             CommandMenu("Scene") {
                 Button("Add Text") { model.addText() }.keyboardShortcut("t", modifiers: [.command, .shift])
                 Button("Add Image…") { model.chooseImages() }.keyboardShortcut("i", modifiers: [.command, .shift])

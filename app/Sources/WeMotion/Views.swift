@@ -27,9 +27,10 @@ struct EditorView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 360)
         } detail: {
             VStack(spacing: 0) {
-                PreviewCanvas()
+                if model.mode == .video { VideoPane() } else { PreviewCanvas() }
                 Divider()
-                TimelineBar()
+                if model.mode == .animate { TimelineBar(); Divider() }
+                TimelineStrip()
                 Divider()
                 RenderBar()
             }
@@ -43,6 +44,14 @@ struct EditorView: View {
                 Button { model.showLibrary() } label: { Label("Projects", systemImage: "square.grid.2x2") }
                     .help("Back to all projects")
             }
+            ToolbarItem(placement: .principal) {
+                Picker("Mode", selection: $model.mode) {
+                    ForEach(AppModel.Mode.allCases, id: \.self) { m in Text(m.rawValue).tag(m) }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 240)
+                .help("Edit: composition at rest · Animate: live preview · Video: smooth preview render")
+            }
             ToolbarItemGroup {
                 if model.projectDir == nil {
                     Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
@@ -53,7 +62,10 @@ struct EditorView: View {
                 Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
             }
         }
-        .onChange(of: model.scene) { _, _ in model.schedulePreview(); model.sceneChanged() }
+        .onChange(of: model.scene) { _, _ in
+            if model.mode != .video { model.schedulePreview() }
+            model.sceneChanged()
+        }
         .onChange(of: model.time) { _, _ in model.schedulePreview() }
     }
 }
@@ -119,6 +131,7 @@ struct LayerList: View {
 struct PreviewCanvas: View {
     @EnvironmentObject var model: AppModel
     @State private var dropping = false
+    @State private var pressed = false
 
     var body: some View {
         GeometryReader { geo in
@@ -134,16 +147,35 @@ struct PreviewCanvas: View {
                 if let img = model.previewImage {
                     Image(nsImage: img).resizable().interpolation(.high)
                 }
-                SliceOverlay(k: k)
+                if model.mode == .edit {
+                    EditOverlay(k: k)
+                    SliceOverlay(k: k)
+                }
             }
             .frame(width: w, height: h)
             .coordinateSpace(name: "canvas")
             .clipped()
             .overlay(Rectangle().stroke(dropping ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: dropping ? 3 : 1))
             .gesture(
-                DragGesture(minimumDistance: 2)
-                    .onChanged { v in model.dragSelected(by: CGSize(width: v.translation.width / k, height: v.translation.height / k)) }
-                    .onEnded { _ in model.endDrag() }
+                // Edit mode: press selects what's under the pointer, dragging moves it
+                DragGesture(minimumDistance: 0, coordinateSpace: .named("canvas"))
+                    .onChanged { v in
+                        if !pressed {
+                            pressed = true
+                            let p = CGPoint(x: v.startLocation.x / k, y: v.startLocation.y / k)
+                            if let (id, region) = model.hit(p) {
+                                if model.selection != id { model.selection = id }
+                                model.selectedRegion = region
+                            } else {
+                                model.selection = nil
+                            }
+                        }
+                        if hypot(v.translation.width, v.translation.height) > 2 {
+                            model.dragSelected(by: CGSize(width: v.translation.width / k, height: v.translation.height / k))
+                        }
+                    }
+                    .onEnded { _ in pressed = false; model.endDrag() },
+                including: model.mode == .edit ? .all : .subviews
             )
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
@@ -157,9 +189,10 @@ struct PreviewCanvas: View {
             }
         }
         .overlay(alignment: .bottomLeading) {
-            if model.selection != nil {
-                Text("Drag to move the selected layer").font(.caption).foregroundStyle(.secondary).padding(8)
-            }
+            Text(model.mode == .edit
+                 ? "Edit: everything at rest. Click to select a layer or region, drag to move, corner handle to resize. Drop images here."
+                 : "Animate: live engine preview — may skip frames. Video gives smooth playback.")
+                .font(.caption).foregroundStyle(.secondary).padding(8)
         }
     }
 }

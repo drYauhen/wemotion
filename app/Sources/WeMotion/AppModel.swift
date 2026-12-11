@@ -7,7 +7,26 @@ import UniformTypeIdentifiers
 final class AppModel: ObservableObject {
     // scene and selection
     @Published var scene = SceneDoc.blank()
-    @Published var selection: Layer.ID?
+    @Published var selection: Layer.ID? {
+        didSet { if selection != oldValue { selectedRegion = nil } }
+    }
+    /// Selected region of a sliced image layer (index into its regions), nil = the whole layer.
+    @Published var selectedRegion: Int?
+
+    // editor mode
+    enum Mode: String, CaseIterable { case edit = "Edit", animate = "Animate", video = "Video" }
+    @Published var mode: Mode = .edit {
+        didSet { if mode != oldValue { modeChanged() } }
+    }
+    /// Rest-state boxes of layers and their units/regions, from the engine's last frame.
+    @Published var layout: [LayerBox] = []
+
+    // video mode
+    @Published var videoURL: URL?
+    @Published var videoRendering = false
+    @Published var videoProgress: Double = 0
+    var videoScene: SceneDoc?
+    var videoJob: RenderJob?
     @Published var fileURL: URL?
     @Published private(set) var savedScene = SceneDoc.blank()
 
@@ -47,7 +66,8 @@ final class AppModel: ObservableObject {
     private var previewBusy = false
     private var previewPending = false
     private var playTask: Task<Void, Never>?
-    private var dragOrigin: [Double]?
+    var dragOrigin: [Double]?
+    var resizeOrigin: Dict?
     private let previewPath = FileManager.default.temporaryDirectory
         .appendingPathComponent("wemotion-preview-\(ProcessInfo.processInfo.processIdentifier).png")
 
@@ -299,12 +319,13 @@ final class AppModel: ObservableObject {
         if previewBusy { previewPending = true; return }
         previewBusy = true
         let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(scene.json).any,
-                                  "t": time, "path": previewPath.path, "max_width": 1280,
+                                  "t": time, "path": previewPath.path, "max_width": 1280, "rest": mode == .edit,
                                   "base": assetBase?.path ?? root.path]
         Task {
             do {
                 let r = try await server.call(req)
                 warnings = r["warnings"] as? [String] ?? []
+                layout = LayerBox.parse(r["layout"])
                 if let data = try? Data(contentsOf: previewPath) { previewImage = NSImage(data: data) }
                 previewError = nil
             } catch {
@@ -316,6 +337,7 @@ final class AppModel: ObservableObject {
     }
 
     func togglePlay() {
+        if mode != .animate { mode = .animate }
         playing.toggle()
         playTask?.cancel()
         guard playing else { return }

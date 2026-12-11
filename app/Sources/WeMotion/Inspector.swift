@@ -64,12 +64,21 @@ struct LayerInspector: View {
     var type: String { d["type"]?.string ?? "" }
 
     var body: some View {
+        if type == "image", let r = model.selectedRegion, r < $d.regionCount {
+            RegionInspector(index: r, d: $d)
+        } else {
+            layerBody
+        }
+    }
+
+    @ViewBuilder private var layerBody: some View {
         switch type {
         case "text": TextSection(d: $d)
         case "image": ImageSection(d: $d)
         case "shape": ShapeSection(d: $d)
         default: Text("Unknown layer type: \(type)")
         }
+        if type == "image" { SlicesSection(d: $d) }
         if type != "image" { FillSection(d: $d) }
         if type == "text" { StrokeShadowSection(d: $d) }
         Section("Position") {
@@ -79,10 +88,39 @@ struct LayerInspector: View {
             NumField(label: "Layer start, s", value: $d.num("start", 0))
             Button("Center") { d["position"] = .array(c.map { .number($0) }) }
         }
-        AnimEditor(title: type == "image" && $d.regionCount > 0 ? "In — whole layer" : "In", key: "in", kind: .enter, d: $d)
-        AnimEditor(title: type == "image" && $d.regionCount > 0 ? "Idle — whole layer" : "Idle", key: "idle", kind: .idle, d: $d)
-        AnimEditor(title: type == "image" && $d.regionCount > 0 ? "Out — whole layer" : "Out", key: "out", kind: .out, d: $d)
-        if type == "image" { SlicesSection(d: $d) }
+        let sliced = type == "image" && $d.regionCount > 0
+        AnimEditor(title: sliced ? "In — all regions" : "In", key: "in", kind: .enter, d: $d)
+        AnimEditor(title: sliced ? "Idle — all regions" : "Idle", key: "idle", kind: .idle, d: $d)
+        AnimEditor(title: sliced ? "Out — all regions" : "Out", key: "out", kind: .out, d: $d)
+    }
+}
+
+/// One region of a sliced image: its own In / Idle / Out.
+struct RegionInspector: View {
+    let index: Int
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let name = regionName(index, rows: $d.regionRows, cols: $d.regionCols)
+        Section {
+            HStack {
+                Text(name).font(.headline)
+                Spacer()
+                Button("Whole Layer") { model.selectedRegion = nil }
+            }
+            Picker("Region", selection: Binding(get: { index }, set: { model.selectedRegion = $0 })) {
+                ForEach(0..<$d.regionCount, id: \.self) { i in
+                    Text(regionName(i, rows: $d.regionRows, cols: $d.regionCols)).tag(i)
+                }
+            }
+            Text("“Same as layer” uses the layer’s animation. Click another region on the canvas or in the timeline to switch.")
+                .font(.caption).foregroundStyle(.secondary)
+        } header: { Text("Region") }
+        let r = $d.region(index)
+        AnimEditor(title: "In", key: "in", kind: .enter, d: r, inheritable: true)
+        AnimEditor(title: "Idle", key: "idle", kind: .idle, d: r, inheritable: true)
+        AnimEditor(title: "Out", key: "out", kind: .out, d: r, inheritable: true)
     }
 }
 
@@ -249,13 +287,17 @@ struct AnimEditor: View {
                 }
                 if kind != .idle {
                     NumField(label: "Duration, s", value: a.num("duration", kind == .out ? 0.4 : 0.6))
-                    NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05))
+                    if !inheritable {
+                        NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05))
+                    }
                     Picker("Easing", selection: a.str("easing", kind == .out ? "inCubic" : info.easing)) {
                         ForEach(model.catalog.easings, id: \.self) { Text($0).tag($0) }
                     }
                 }
                 if kind == .enter {
                     NumField(label: "Delay, s", value: a.num("delay", 0))
+                }
+                if kind == .enter && !inheritable {
                     Picker("Order", selection: a.str("order", "forward")) {
                         Text("forward").tag("forward"); Text("reverse").tag("reverse")
                         Text("from center").tag("center"); Text("random").tag("random")

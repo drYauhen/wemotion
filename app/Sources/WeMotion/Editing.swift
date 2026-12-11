@@ -1,0 +1,389 @@
+import SwiftUI
+import AppKit
+import AVKit
+
+// Editor modes:
+//   Edit    — the composition at rest (no animation): select, move, resize, slice with guides
+//   Animate — live preview from the engine with a time slider
+//   Video   — a quick preview render played smoothly in the window
+
+struct LayerBox: Equatable {
+    var box: CGRect
+    var units: [CGRect]
+    var sliced: Bool
+
+    static func parse(_ any: Any?) -> [LayerBox] {
+        guard let arr = any as? [[String: Any]] else { return [] }
+        func rect(_ a: Any?) -> CGRect {
+            let v = (a as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue } ?? []
+            return v.count == 4 ? CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) : .zero
+        }
+        return arr.map { o in
+            LayerBox(box: rect(o["box"]), units: (o["units"] as? [Any] ?? []).map(rect), sliced: o["sliced"] as? Bool ?? false)
+        }
+    }
+}
+
+/// When a layer (or one of its regions) enters, idles and exits, in seconds.
+struct Spans {
+    var visible: ClosedRange<Double>
+    var enter: ClosedRange<Double>?
+    var idle: ClosedRange<Double>?
+    var exit: ClosedRange<Double>?
+}
+
+extension AppModel {
+    // MARK: modes
+
+    func modeChanged() {
+        playing = false
+        switch mode {
+        case .edit, .animate: schedulePreview()
+        case .video: ensureVideo()
+        }
+    }
+
+    // MARK: selection on the canvas
+
+    /// Picks the frontmost layer under a point (scene pixels); for a sliced image also the region.
+    func hit(_ p: CGPoint) -> (Layer.ID, Int?)? {
+        for i in scene.layers.indices.reversed() where i < layout.count {
+            let lb = layout[i]
+            guard lb.box.contains(p) else { continue }
+            if lb.sliced, let r = lb.units.firstIndex(where: { $0.contains(p) }) { return (scene.layers[i].id, r) }
+            if !lb.sliced { return (scene.layers[i].id, nil) }
+        }
+        return nil
+    }
+
+    func select(at p: CGPoint) {
+        guard let (id, region) = hit(p) else { selection = nil; return }
+        selection = id
+        selectedRegion = region
+    }
+
+    var selectedBox: LayerBox? {
+        guard let i = selectedIndex, i < layout.count else { return nil }
+        return layout[i]
+    }
+
+    /// Scales the selected layer from its size when the resize began.
+    func resizeSelected(by f: Double) {
+        guard let i = selectedIndex else { return }
+        if resizeOrigin == nil { resizeOrigin = scene.layers[i].d }
+        guard let o = resizeOrigin else { return }
+        let f = max(f, 0.05)
+        var d = scene.layers[i].d
+        switch d["type"]?.string {
+        case "image":
+            let base = o["width"]?.double ?? Double(selectedBox?.box.width ?? 500)
+            d["width"] = .number((base * f).rounded())
+            d["scale"] = nil
+        case "text":
+            d["size"] = .number(max(4, ((o["size"]?.double ?? 160) * f).rounded()))
+        case "shape":
+            let sz = o["size"]?.array?.compactMap { $0.double } ?? [400, 40]
+            d["size"] = .array(sz.map { .number(max(1, ($0 * f).rounded())) })
+        default: return
+        }
+        scene.layers[i].d = d
+    }
+
+    func endResize() { resizeOrigin = nil }
+
+    // MARK: timing (mirrors motion/scene.py)
+
+    func spans(layer d: Dict, units: Int, region r: Dict?) -> Spans {
+        func anim(_ k: String) -> (Dict?, Bool) {
+            if let r, let v = r[k] {
+                let o = v.object ?? [:]
+                return (o["preset"] == nil ? nil : o, true)
+            }
+            return (d[k]?.object, false)
+        }
+        let start = d["start"]?.double ?? 0
+        var enter: ClosedRange<Double>?, exit: ClosedRange<Double>?, idle: ClosedRange<Double>?
+        let (a, ownIn) = anim("in")
+        if let a {
+            let n = ownIn ? 1 : max(units, 1)
+            let t0 = start + (a["delay"]?.double ?? 0)
+            let t1 = t0 + Double(n - 1) * (ownIn ? 0 : (a["stagger"]?.double ?? 0.05)) + (a["duration"]?.double ?? 0.6)
+            enter = t0...max(t1, t0)
+        }
+        let (o, ownOut) = anim("out")
+        if let o {
+            let n = ownOut ? 1 : max(units, 1)
+            let t0 = o["at"]?.double ?? scene.duration
+            let t1 = t0 + Double(n - 1) * (ownOut ? 0 : (o["stagger"]?.double ?? 0)) + (o["duration"]?.double ?? 0.4)
+            exit = t0...max(t1, t0)
+        }
+        if anim("idle").0 != nil {
+            let a = enter?.upperBound ?? start, b = exit?.lowerBound ?? scene.duration
+            if b > a { idle = a...b }
+        }
+        let vEnd = min(exit?.upperBound ?? scene.duration, scene.duration)
+        return Spans(visible: start...max(vEnd, start), enter: enter, idle: idle, exit: exit)
+    }
+
+    // MARK: video mode
+
+    /// Renders a preview video for the current scene unless the last one is still current.
+    func ensureVideo() {
+        guard videoScene != scene || videoURL == nil else { return }
+        videoJob?.cancel()
+        do {
+            let dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wemotion-video-\(ProcessInfo.processInfo.processIdentifier)")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let snapshot = scene
+            let file = dir.appendingPathComponent("clip.json")
+            try JSONSerialization.data(withJSONObject: JSONValue.object(snapshot.json).any).write(to: file)
+            let job = RenderJob()
+            videoRendering = true; videoProgress = 0
+            try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: dir, formats: ["preview"],
+                          onProgress: { [weak self] a, b in self?.videoProgress = Double(a) / Double(max(b, 1)) },
+                          onFinish: { [weak self] ok, outs, err in
+                              guard let self else { return }
+                              self.videoRendering = false; self.videoJob = nil
+                              if ok, let p = outs.first(where: { $0.hasSuffix(".mp4") }) {
+                                  self.videoScene = snapshot
+                                  self.videoURL = URL(fileURLWithPath: p)
+                              } else if !err.isEmpty {
+                                  self.previewError = err
+                              }
+                          })
+            videoJob = job
+        } catch {
+            videoRendering = false
+            previewError = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Edit-mode overlay: selection box, resize handle, selected region
+
+struct EditOverlay: View {
+    @EnvironmentObject var model: AppModel
+    let k: CGFloat
+
+    var body: some View {
+        if let lb = model.selectedBox, lb.box.width > 0 {
+            let r = CGRect(x: lb.box.minX * k, y: lb.box.minY * k, width: lb.box.width * k, height: lb.box.height * k)
+            ZStack(alignment: .topLeading) {
+                Rectangle().stroke(Color.accentColor, lineWidth: 1.5)
+                    .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                    .allowsHitTesting(false)
+                if let ri = model.selectedRegion, ri < lb.units.count {
+                    let u = lb.units[ri]
+                    Rectangle().fill(Color.accentColor.opacity(0.18))
+                        .overlay(Rectangle().stroke(Color.accentColor, lineWidth: 3))
+                        .frame(width: u.width * k, height: u.height * k)
+                        .offset(x: u.minX * k, y: u.minY * k)
+                        .allowsHitTesting(false)
+                }
+                ResizeHandle(center: CGPoint(x: r.midX, y: r.midY))
+                    .offset(x: r.maxX - 6, y: r.maxY - 6)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+}
+
+struct ResizeHandle: View {
+    @EnvironmentObject var model: AppModel
+    let center: CGPoint
+    @State private var startCenter: CGPoint?
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 2)
+            .fill(Color.white)
+            .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color.accentColor, lineWidth: 2))
+            .frame(width: 12, height: 12)
+            .onHover { h in if h { NSCursor.crosshair.push() } else { NSCursor.pop() } }
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .named("canvas"))
+                    .onChanged { v in
+                        let c = startCenter ?? center
+                        if startCenter == nil { startCenter = center }
+                        let d0 = hypot(v.startLocation.x - c.x, v.startLocation.y - c.y)
+                        let d1 = hypot(v.location.x - c.x, v.location.y - c.y)
+                        if d0 > 1 { model.resizeSelected(by: Double(d1 / d0)) }
+                    }
+                    .onEnded { _ in startCenter = nil; model.endResize() }
+            )
+            .help("Drag to resize")
+    }
+}
+
+// MARK: - Video mode
+
+struct VideoPane: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        ZStack {
+            Color.black
+            if let u = model.videoURL {
+                LoopingPlayer(url: u)
+            }
+            if model.videoRendering {
+                VStack(spacing: 8) {
+                    ProgressView(value: model.videoProgress).frame(width: 220)
+                    Text("Rendering preview video…").font(.callout).foregroundStyle(.white)
+                }
+                .padding(16)
+                .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+            } else if model.videoScene != model.scene && model.videoURL != nil {
+                VStack {
+                    Spacer()
+                    Button("Scene changed — re-render video") { model.ensureVideo() }
+                        .buttonStyle(.borderedProminent).padding()
+                }
+            }
+        }
+    }
+}
+
+struct LoopingPlayer: NSViewRepresentable {
+    let url: URL
+
+    final class Coordinator { var looper: AVPlayerLooper?; var url: URL? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let v = AVPlayerView()
+        v.controlsStyle = .floating
+        v.showsFullScreenToggleButton = true
+        load(v, context)
+        return v
+    }
+
+    func updateNSView(_ v: AVPlayerView, context: Context) {
+        if context.coordinator.url != url { load(v, context) }
+    }
+
+    private func load(_ v: AVPlayerView, _ context: Context) {
+        let item = AVPlayerItem(url: url)
+        let q = AVQueuePlayer()
+        context.coordinator.looper = AVPlayerLooper(player: q, templateItem: item)
+        context.coordinator.url = url
+        v.player = q
+        q.play()
+    }
+}
+
+// MARK: - Timeline strip
+
+struct TimelineStrip: View {
+    @EnvironmentObject var model: AppModel
+    private let labelWidth: CGFloat = 150
+    private let rowHeight: CGFloat = 20
+
+    struct Row: Identifiable {
+        let id: String
+        let layerID: Layer.ID
+        let region: Int?
+        let title: String
+        let spans: Spans
+        let indent: Bool
+    }
+
+    private var rows: [Row] {
+        var out: [Row] = []
+        let layers = model.scene.layers
+        for i in layers.indices.reversed() {
+            let l = layers[i]
+            let lb = i < model.layout.count ? model.layout[i] : nil
+            let units = lb?.units.count ?? 1
+            out.append(Row(id: "\(l.id)", layerID: l.id, region: nil, title: l.title,
+                           spans: model.spans(layer: l.d, units: lb?.sliced == true ? 1 : units, region: nil), indent: false))
+            if lb?.sliced == true {
+                let b = model.layerBinding(l.id)
+                for r in 0..<units {
+                    out.append(Row(id: "\(l.id)-\(r)", layerID: l.id, region: r,
+                                   title: regionName(r, rows: b.regionRows, cols: b.regionCols),
+                                   spans: model.spans(layer: l.d, units: 1, region: b.region(r).wrappedValue), indent: true))
+                }
+            }
+        }
+        return out
+    }
+
+    var body: some View {
+        let rows = self.rows
+        VStack(spacing: 0) {
+            GeometryReader { geo in
+                let w = max(geo.size.width - labelWidth - 12, 10)
+                let dur = max(model.scene.duration, 0.01)
+                ScrollView(.vertical) {
+                    VStack(spacing: 2) {
+                        ForEach(rows) { row in
+                            rowView(row, width: w, duration: dur)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .overlay(alignment: .topLeading) {
+                    // playhead
+                    Rectangle().fill(Color.red).frame(width: 1.5)
+                        .offset(x: labelWidth + CGFloat(model.time / dur) * w)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .frame(height: min(CGFloat(rows.count) * (rowHeight + 2) + 10, 170))
+        .background(Color(nsColor: .controlBackgroundColor))
+    }
+
+    private func rowView(_ row: Row, width w: CGFloat, duration dur: Double) -> some View {
+        let selected = model.selection == row.layerID && model.selectedRegion == row.region
+        func x(_ t: Double) -> CGFloat { CGFloat(t / dur) * w }
+        func bar(_ r: ClosedRange<Double>?, _ c: Color) -> some View {
+            Group {
+                if let r {
+                    RoundedRectangle(cornerRadius: 3).fill(c)
+                        .frame(width: max(x(r.upperBound) - x(r.lowerBound), 3), height: rowHeight - 6)
+                        .offset(x: x(r.lowerBound))
+                }
+            }
+        }
+        return HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                if row.indent { Spacer().frame(width: 12) }
+                Text(row.title).font(.caption).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 0)
+            }
+            .frame(width: labelWidth - 8, alignment: .leading)
+            .padding(.leading, 8)
+            .contentShape(Rectangle())
+            .onTapGesture { pick(row) }
+
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Color.secondary.opacity(0.08))
+                RoundedRectangle(cornerRadius: 3).fill(Color.secondary.opacity(0.18))
+                    .frame(width: max(x(row.spans.visible.upperBound) - x(row.spans.visible.lowerBound), 2), height: rowHeight - 6)
+                    .offset(x: x(row.spans.visible.lowerBound))
+                bar(row.spans.idle, Color.green.opacity(0.45))
+                bar(row.spans.enter, Color.blue.opacity(0.8))
+                bar(row.spans.exit, Color.orange.opacity(0.85))
+            }
+            .frame(width: w, height: rowHeight)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        pick(row)
+                        if model.mode == .edit { model.mode = .animate }
+                        model.time = (Double(v.location.x / w) * dur).clamped(0, dur)
+                    }
+            )
+            Spacer(minLength: 0)
+        }
+        .background(selected ? Color.accentColor.opacity(0.18) : Color.clear)
+    }
+
+    private func pick(_ row: Row) {
+        model.selection = row.layerID
+        model.selectedRegion = row.region
+    }
+}
