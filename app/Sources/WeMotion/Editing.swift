@@ -130,13 +130,13 @@ extension AppModel {
 
     /// Renders a preview video for the current scene unless the last one is still current.
     func ensureVideo() {
-        guard videoScene != activeJSON || videoURL == nil else { return }
+        guard videoScene != videoKey || videoURL == nil else { return }
         videoJob?.cancel()
         do {
             let dir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("wemotion-video-\(ProcessInfo.processInfo.processIdentifier)")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let snapshot = activeJSON
+            let snapshot = videoKey
             let file = dir.appendingPathComponent("clip.json")
             try JSONSerialization.data(withJSONObject: JSONValue.object(snapshot).any).write(to: file)
             let job = RenderJob()
@@ -225,7 +225,7 @@ struct VideoPane: View {
         ZStack {
             Color.black
             if let u = model.videoURL {
-                LoopingPlayer(url: u)
+                LoopingPlayer(url: u, model: model)
             }
             if model.videoRendering {
                 VStack(spacing: 8) {
@@ -234,7 +234,7 @@ struct VideoPane: View {
                 }
                 .padding(16)
                 .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-            } else if model.videoScene != model.activeJSON && model.videoURL != nil {
+            } else if model.videoScene != model.videoKey && model.videoURL != nil {
                 VStack {
                     Spacer()
                     Button("Scene changed — re-render video") { model.ensureVideo() }
@@ -245,11 +245,28 @@ struct VideoPane: View {
     }
 }
 
+/// Plays the preview video in a loop and keeps the model's playhead on the video's time (and back).
 struct LoopingPlayer: NSViewRepresentable {
     let url: URL
+    let model: AppModel
 
-    final class Coordinator { var looper: AVPlayerLooper?; var url: URL? }
+    final class Coordinator {
+        var url: URL?
+        var player: AVPlayer?
+        var timeObserver: Any?
+        var endObserver: NSObjectProtocol?
+
+        func teardown() {
+            if let o = timeObserver { player?.removeTimeObserver(o) }
+            if let o = endObserver { NotificationCenter.default.removeObserver(o) }
+            player?.pause()
+            timeObserver = nil; endObserver = nil; player = nil
+        }
+        deinit { teardown() }
+    }
     func makeCoordinator() -> Coordinator { Coordinator() }
+
+    static func dismantleNSView(_ v: AVPlayerView, coordinator: Coordinator) { coordinator.teardown() }
 
     func makeNSView(context: Context) -> AVPlayerView {
         let v = AVPlayerView()
@@ -264,12 +281,25 @@ struct LoopingPlayer: NSViewRepresentable {
     }
 
     private func load(_ v: AVPlayerView, _ context: Context) {
-        let item = AVPlayerItem(url: url)
-        let q = AVQueuePlayer()
-        context.coordinator.looper = AVPlayerLooper(player: q, templateItem: item)
-        context.coordinator.url = url
-        v.player = q
-        q.play()
+        let c = context.coordinator
+        c.teardown()
+        let p = AVPlayer(url: url)
+        p.actionAtItemEnd = .pause
+        c.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime,
+                                                               object: p.currentItem, queue: .main) { [weak p] _ in
+            p?.seek(to: .zero); p?.play()
+        }
+        let model = self.model
+        c.timeObserver = p.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak p] t in
+            guard let p else { return }
+            MainActor.assumeIsolated { model.videoTick(t.seconds, playing: p.rate > 0) }
+        }
+        c.player = p; c.url = url
+        v.player = p
+        model.videoPlayer = p
+        // start where the playhead is
+        p.seek(to: CMTime(seconds: model.time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        p.play()
     }
 }
 
@@ -323,6 +353,15 @@ struct TimelineStrip: View {
                         }
                     }
                     .padding(.vertical, 4)
+                }
+                .overlay(alignment: .topLeading) {
+                    // markers of this slide
+                    if let s = model.currentSlide {
+                        ForEach(s.markers) { m in
+                            MarkerPin(slide: model.slideIndex, marker: m, lineHeight: max(geo.size.height - 16, 0))
+                                .offset(x: labelWidth + CGFloat(min(m.t, dur) / dur) * w)
+                        }
+                    }
                 }
                 .overlay(alignment: .topLeading) {
                     // playhead

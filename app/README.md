@@ -35,6 +35,13 @@ A project is a sequence of slides. Each slide is a small scene of its own: layer
 - Add slides with + in the slide list or the Slides menu (⇧⌘N blank). Dropping several images on the sequence view
   creates one slide per image, in file name order. Right-click a slide to duplicate, move or delete it.
 - Render always exports the whole sequence as one clip.
+- **Video and timeline stay in sync**: in Video mode the red playhead follows the playing video, and clicking or
+  dragging on a timeline seeks the video. In the sequence view the bar also shows which slide is under the playhead
+  and the time inside it (e.g. “Title · 1.35 s”).
+- **Markers**: pause where something looks wrong and press Marker (⇧⌘M) to give it a name. A marker belongs to the
+  slide under the playhead (the one that started last if slides overlap) and keeps its time inside that slide, so it
+  moves when the slide moves. Markers show on the sequence timeline and on the slide's own timeline; click one to go
+  there, right-click to rename or delete. They are saved in the project (`markers:` per slide) and don't affect renders.
 - A project with one slide opens straight into that slide; older single-scene projects load as one slide.
 
 ## Editing modes

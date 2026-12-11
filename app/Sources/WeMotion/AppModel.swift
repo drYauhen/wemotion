@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import AppKit
+import AVFoundation
 import UniformTypeIdentifiers
 
 @MainActor
@@ -40,7 +41,24 @@ final class AppModel: ObservableObject {
     @Published var fileURL: URL?
 
     // preview
-    @Published var time: Double = 0
+    @Published var time: Double = 0 {
+        didSet {
+            // in Video mode the playhead and the video move together
+            if mode == .video, !timeFromVideo, let p = videoPlayer, time != oldValue {
+                p.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            }
+        }
+    }
+    weak var videoPlayer: AVPlayer?
+    private var timeFromVideo = false
+
+    /// Called by the video player as it plays.
+    func videoTick(_ t: Double, playing isPlaying: Bool) {
+        timeFromVideo = true
+        if abs(t - time) > 0.0005 { time = min(max(t, 0), activeDuration) }
+        timeFromVideo = false
+        if playing != isPlaying { playing = isPlaying }
+    }
     @Published var previewImage: NSImage?
     @Published var previewError: String?
     @Published var showBackground = false
@@ -125,6 +143,13 @@ final class AppModel: ObservableObject {
 
     /// The scene the engine draws right now: the whole project or the open slide.
     var activeJSON: Dict { level == .sequence ? project.json : scene.json }
+    /// What a preview video depends on: the active scene without markers (they don't change the picture).
+    var videoKey: Dict {
+        guard level == .sequence else { return scene.json }
+        var p = project
+        for i in p.slides.indices { p.slides[i].markers = [] }
+        return p.json
+    }
     var activeDuration: Double { level == .sequence ? project.duration : scene.duration }
     var sceneName: String {
         projectDir?.lastPathComponent ?? fileURL?.deletingPathExtension().lastPathComponent ?? "untitled"
@@ -377,6 +402,10 @@ final class AppModel: ObservableObject {
     }
 
     func togglePlay() {
+        if mode == .video, let p = videoPlayer {
+            if p.rate > 0 { p.pause() } else { p.play() }
+            return
+        }
         if mode != .animate { mode = .animate }
         playing.toggle()
         playTask?.cancel()

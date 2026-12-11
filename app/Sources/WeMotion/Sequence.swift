@@ -281,6 +281,12 @@ struct SlideTimeline: View {
                     ForEach(Array(model.project.slides.enumerated()), id: \.element.id) { i, s in
                         block(i, s, pps: pps)
                     }
+                    ForEach(Array(model.project.slides.enumerated()), id: \.element.id) { i, s in
+                        ForEach(s.markers) { m in
+                            MarkerPin(slide: i, marker: m, lineHeight: 6 + lane * 2)
+                                .offset(x: 12 + CGFloat(((model.project.starts[safe: i] ?? 0) + m.t) * pps), y: 1)
+                        }
+                    }
                     Rectangle().fill(Color.red).frame(width: 1.5, height: 20 + lane * 2)
                         .offset(x: 12 + model.time * pps)
                         .allowsHitTesting(false)
@@ -367,6 +373,85 @@ struct SlideInspector: View {
             LabeledContent("Total length", value: "\(fmt(model.project.duration)) s")
             LabeledContent("Canvas", value: "\(Int(model.scene.width))×\(Int(model.scene.height)), \(Int(model.scene.fps)) fps")
             Text("Render exports all slides as one clip.").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+// MARK: - Markers
+
+extension AppModel {
+    /// Which slide the playhead is in, and the time inside that slide.
+    var playheadSlide: (index: Int, local: Double)? {
+        level == .sequence ? project.slide(at: time) : (slideIndex, time)
+    }
+
+    /// Adds a named marker at the playhead. It is stored in the slide, so it moves with the slide.
+    func addMarker() {
+        guard let (i, local) = playheadSlide, project.slides.indices.contains(i) else { return }
+        videoPlayer?.pause()
+        playing = false
+        let count = project.slides.reduce(0) { $0 + $1.markers.count }
+        guard let name = askText("Add Marker", info: "\(project.slides[i].name) · \(fmt(local)) s",
+                                 value: "Marker \(count + 1)") else { return }
+        project.slides[i].markers.append(Marker(t: local, name: name))
+    }
+
+    func renameMarker(slide i: Int, _ id: Marker.ID) {
+        guard let k = project.slides[safe: i]?.markers.firstIndex(where: { $0.id == id }),
+              let name = askText("Rename Marker", info: "", value: project.slides[i].markers[k].name) else { return }
+        project.slides[i].markers[k].name = name
+    }
+
+    func deleteMarker(slide i: Int, _ id: Marker.ID) {
+        guard project.slides.indices.contains(i) else { return }
+        project.slides[i].markers.removeAll { $0.id == id }
+    }
+
+    func jumpToMarker(slide i: Int, _ m: Marker) {
+        if level == .sequence { time = (project.starts[safe: i] ?? 0) + m.t }
+        else if i == slideIndex { time = min(m.t, scene.duration) }
+    }
+
+    func askText(_ title: String, info: String, value: String) -> String? {
+        let a = NSAlert()
+        a.messageText = title; a.informativeText = info
+        let f = NSTextField(string: value)
+        f.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        a.accessoryView = f
+        a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
+        a.window.initialFirstResponder = f
+        guard a.runModal() == .alertFirstButtonReturn else { return nil }
+        let s = f.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.isEmpty ? nil : s
+    }
+}
+
+/// A marker on a timeline: a flag with its name and a thin line down through the rows.
+struct MarkerPin: View {
+    @EnvironmentObject var model: AppModel
+    let slide: Int
+    let marker: Marker
+    let lineHeight: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 2) {
+                Image(systemName: "flag.fill").font(.system(size: 8))
+                Text(marker.name).font(.system(size: 9, weight: .medium)).lineLimit(1).fixedSize()
+            }
+            .padding(.horizontal, 3).padding(.vertical, 1)
+            .background(Color.yellow.opacity(0.9), in: RoundedRectangle(cornerRadius: 3))
+            .foregroundStyle(.black)
+            .onTapGesture(count: 2) { model.jumpToMarker(slide: slide, marker) }
+            .onTapGesture { model.jumpToMarker(slide: slide, marker) }
+            .contextMenu {
+                Button("Go to Marker") { model.jumpToMarker(slide: slide, marker) }
+                Button("Rename…") { model.renameMarker(slide: slide, marker.id) }
+                Button("Delete", role: .destructive) { model.deleteMarker(slide: slide, marker.id) }
+            }
+            .help("\(marker.name) — \(model.project.slides[safe: slide]?.name ?? "") · \(fmt(marker.t)) s. Click to go there.")
+            Rectangle().fill(Color.yellow.opacity(0.9)).frame(width: 1, height: lineHeight)
+                .allowsHitTesting(false)
         }
     }
 }

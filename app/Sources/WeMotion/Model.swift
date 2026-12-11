@@ -209,6 +209,13 @@ extension SceneDoc {
 
 // MARK: - Project: a sequence of slides
 
+/// A named note at a moment inside a slide (seconds from the slide's start), so it moves with the slide.
+struct Marker: Identifiable, Equatable {
+    var id = UUID()
+    var t: Double
+    var name: String
+}
+
 /// One slide of a project: its own little scene (layers, duration), placed on the project timeline.
 struct Slide: Identifiable, Equatable {
     var id = UUID()
@@ -217,6 +224,7 @@ struct Slide: Identifiable, Equatable {
     var gap: Double = 0
     var duration: Double = 3
     var layers: [Layer] = []
+    var markers: [Marker] = []
     var extra: Dict = [:]   // keys the editor doesn't know, kept as-is
 
     init(name: String, gap: Double = 0, duration: Double = 3, layers: [Layer] = []) {
@@ -229,6 +237,9 @@ struct Slide: Identifiable, Equatable {
         gap = d.removeValue(forKey: "gap")?.double ?? 0
         duration = d.removeValue(forKey: "duration")?.double ?? 3
         layers = (d.removeValue(forKey: "layers")?.array ?? []).compactMap { $0.object.map { Layer(d: $0) } }
+        markers = (d.removeValue(forKey: "markers")?.array ?? []).compactMap { v in
+            v.object.flatMap { o in o["t"]?.double.map { Marker(t: $0, name: o["name"]?.string ?? "") } }
+        }
         extra = d
     }
 
@@ -237,6 +248,11 @@ struct Slide: Identifiable, Equatable {
         o["name"] = .string(name)
         if gap != 0 { o["gap"] = .number(gap) }
         o["duration"] = .number(duration)
+        if !markers.isEmpty {
+            o["markers"] = .array(markers.sorted { $0.t < $1.t }.map {
+                .object(["t": .number(($0.t * 100).rounded() / 100), "name": .string($0.name)])
+            })
+        }
         o["layers"] = .array(layers.map { .object($0.d) })
         return o
     }
@@ -276,7 +292,8 @@ struct ProjectDoc: Equatable {
 
     /// Single-scene form (for loose scene files that had no slides).
     var flatJSON: Dict? {
-        guard slides.count == 1, slides[0].gap == 0, slides[0].extra.isEmpty, slides[0].name == "Slide 1" else { return nil }
+        guard slides.count == 1, slides[0].gap == 0, slides[0].extra.isEmpty, slides[0].markers.isEmpty,
+              slides[0].name == "Slide 1" else { return nil }
         var o = props
         o["duration"] = .number(slides[0].duration)
         o["layers"] = .array(slides[0].layers.map { .object($0.d) })
@@ -308,4 +325,15 @@ struct ProjectDoc: Equatable {
     }
 
     var duration: Double { zip(starts, slides).map { $0 + $1.duration }.max() ?? 0 }
+
+    /// The slide on screen at project time t (when slides overlap, the one that started last) and the time inside it.
+    func slide(at t: Double) -> (index: Int, local: Double)? {
+        let st = starts
+        var best: Int?
+        for i in slides.indices where st[i] <= t + 1e-6 && t < st[i] + slides[i].duration + 1e-6 {
+            if best == nil || st[i] >= st[best!] { best = i }
+        }
+        if best == nil, let last = slides.indices.last, t >= st[last] { best = last }
+        return best.map { ($0, min(max(t - st[$0], 0), slides[$0].duration)) }
+    }
 }

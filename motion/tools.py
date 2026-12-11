@@ -45,7 +45,7 @@ _ORDER = ["type", "text", "src", "shape", "font", "size", "width", "scale", "rad
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "split", "seed", "start",
           "in", "idle", "out", "guides", "regions"]
 _SCENE_ORDER = ["width", "height", "fps", "duration", "preview_bg", "styles", "layers", "slides"]
-_SLIDE_ORDER = ["name", "gap", "duration", "layers"]
+_SLIDE_ORDER = ["name", "gap", "duration", "markers", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 

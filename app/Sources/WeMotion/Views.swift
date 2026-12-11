@@ -31,7 +31,7 @@ struct EditorView: View {
             VStack(spacing: 0) {
                 if model.mode == .video { VideoPane() } else { PreviewCanvas() }
                 Divider()
-                if model.mode == .animate || model.level == .sequence { TimelineBar(); Divider() }
+                if model.mode != .edit || model.level == .sequence { TimelineBar(); Divider() }
                 if model.level == .sequence { SlideTimeline() } else { TimelineStrip() }
                 Divider()
                 RenderBar()
@@ -56,7 +56,7 @@ struct EditorView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: model.level == .slide ? 240 : 160)
+                .frame(width: model.level == .slide ? 210 : 150)
                 .help("Edit: composition at rest · Animate: live preview · Video: smooth preview render")
             }
             ToolbarItemGroup {
@@ -72,7 +72,7 @@ struct EditorView: View {
             model.sceneChanged()
         }
         .onChange(of: model.level) { _, _ in model.schedulePreview() }
-        .onChange(of: model.time) { _, _ in model.schedulePreview() }
+        .onChange(of: model.time) { _, _ in if model.mode != .video { model.schedulePreview() } }
     }
 }
 
@@ -231,6 +231,14 @@ struct TimelineBar: View {
             }
             Slider(value: $model.time, in: 0...max(model.activeDuration, 0.01))
             Text("\(fmt(model.time)) / \(fmt(model.activeDuration)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
+            if model.level == .sequence, let ps = model.playheadSlide, let s = model.project.slides[safe: ps.index] {
+                Text("\(s.name) · \(fmt(ps.local)) s")
+                    .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    .lineLimit(1).frame(minWidth: 120, alignment: .leading)
+                    .help("The slide under the playhead and the time inside it")
+            }
+            Button { model.addMarker() } label: { Label("Marker", systemImage: "flag") }
+                .help("Add a named marker at the playhead (⇧⌘M). It stays with its slide.")
             Toggle("Background", isOn: $model.showBackground).toggleStyle(.checkbox)
                 .help("Show the preview on preview_bg instead of the transparency checkerboard")
         }

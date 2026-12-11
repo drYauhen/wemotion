@@ -31,6 +31,8 @@ struct WeMotionApp: App {
                 Divider()
                 Button("New Blank Slide") { model.addBlankSlide() }.keyboardShortcut("n", modifiers: [.command, .shift])
                 Button("New Slides from Images…") { model.chooseImageSlides() }
+                Button("Add Marker…") { model.addMarker() }.keyboardShortcut("m", modifiers: [.command, .shift])
+                Divider()
                 Button("Duplicate Slide") { model.duplicateSlide(model.slideIndex) }
                 Button("Delete Slide") { model.deleteSlide(model.slideIndex) }.disabled(model.project.slides.count < 2)
             }
