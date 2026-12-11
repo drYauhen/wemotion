@@ -103,6 +103,9 @@ struct LayerList: View {
                                 Button("Delete", role: .destructive) { model.selection = layer.id; model.deleteSelected() }
                             }
                     }
+                    .onInsert(of: ImageDrop.types) { _, providers in
+                        ImageDrop.load(providers) { model.addImages($0) }
+                    }
                     .onMove { from, to in
                         // indices in the reversed list -> in the scene array
                         var rev = Array(model.scene.layers.reversed())
@@ -111,7 +114,6 @@ struct LayerList: View {
                     }
                 }
             }
-            .dropDestination(for: URL.self) { urls, _ in model.addImages(urls) }
             .onDeleteCommand { model.deleteSelected() }
 
             Divider()
@@ -186,7 +188,7 @@ struct PreviewCanvas: View {
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
         .background(Color(nsColor: .underPageBackgroundColor))
-        .dropDestination(for: URL.self) { urls, _ in model.dropImages(urls) } isTargeted: { dropping = $0 }
+        .imageDrop(isTargeted: $dropping) { model.dropImages($0) }
         .overlay(alignment: .top) {
             if let e = model.engineError ?? model.previewError ?? (model.warnings.isEmpty ? nil : model.warnings.joined(separator: "\n")) {
                 Text(e).font(.callout).foregroundStyle(.white).padding(8)

@@ -349,14 +349,12 @@ struct LibraryView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .searchable(text: $search, placement: .toolbar, prompt: "Search projects")
-        .dropDestination(for: URL.self) { urls, _ in
+        .imageDrop(isTargeted: $dropping) { imgs in
             // dropping images on the grid starts an Image project with them
-            let imgs = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }
-            guard let first = imgs.first else { return false }
+            guard let first = imgs.first else { return }
             model.createProject(name: first.deletingPathExtension().lastPathComponent, kind: .image,
                                 width: 1920, height: 1080, images: imgs)
-            return true
-        } isTargeted: { dropping = $0 }
+        }
         .overlay {
             if dropping {
                 RoundedRectangle(cornerRadius: 12).stroke(Color.accentColor, lineWidth: 3).padding(8)

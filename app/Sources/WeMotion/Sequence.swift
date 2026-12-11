@@ -52,9 +52,9 @@ extension AppModel {
 
     // MARK: editing the sequence
 
-    private func insertSlides(_ new: [Slide]) {
+    private func insertSlides(_ new: [Slide], at index: Int? = nil) {
         guard !new.isEmpty else { return }
-        let at = min(slideIndex + 1, project.slides.count)
+        let at = min(index ?? slideIndex + 1, project.slides.count)
         project.slides.insert(contentsOf: new, at: at)
         pickSlide(at + new.count - 1)
     }
@@ -73,7 +73,7 @@ extension AppModel {
 
     /// One slide per image, in file name order, after the selected slide.
     @discardableResult
-    func addImageSlides(_ urls: [URL]) -> Bool {
+    func addImageSlides(_ urls: [URL], at index: Int? = nil) -> Bool {
         let images = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         guard !images.isEmpty else { return false }
@@ -89,7 +89,7 @@ extension AppModel {
                                   "in": .object(["preset": .string("pop"), "duration": .number(0.5)])])
             return Slide(name: u.deletingPathExtension().lastPathComponent, duration: 3, layers: [layer])
         }
-        insertSlides(slides)
+        insertSlides(slides, at: index)
         return true
     }
 
@@ -194,6 +194,9 @@ struct SlideList: View {
                         }
                         .tag(s.id)
                     }
+                    .onInsert(of: ImageDrop.types) { index, providers in
+                        ImageDrop.load(providers) { model.addImageSlides($0, at: index) }
+                    }
                     .onMove { model.moveSlides(from: $0, to: $1) }
                 }
             }
@@ -204,7 +207,6 @@ struct SlideList: View {
             } primaryAction: { ids in
                 if let id = ids.first, let i = model.project.slides.firstIndex(where: { $0.id == id }) { model.enterSlide(i) }
             }
-            .dropDestination(for: URL.self) { urls, _ in model.addImageSlides(urls) }
             .onDeleteCommand { model.deleteSlide(model.slideIndex) }
 
             Divider()
@@ -296,7 +298,7 @@ struct SlideTimeline: View {
         }
         .frame(height: 20 + lane * 2 + 10)
         .background(dropping ? Color.accentColor.opacity(0.12) : Color.clear)
-        .dropDestination(for: URL.self) { urls, _ in model.addImageSlides(urls) } isTargeted: { dropping = $0 }
+        .imageDrop(isTargeted: $dropping) { model.addImageSlides($0) }
     }
 
     private func ruler(dur: Double, pps: Double) -> some View {
