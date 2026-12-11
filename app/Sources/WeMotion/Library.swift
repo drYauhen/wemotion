@@ -1,0 +1,479 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+// Projects library, CapCut-style.
+//
+// Storage: one library folder (default ~/Documents/WeMotion Projects). Each project is a folder:
+//   My Clip/
+//     scene.yaml     the scene; asset paths are relative to this folder
+//     thumb.png      thumbnail for the library grid (written on every save)
+//     assets/        images dropped into the project are copied here, so nothing breaks if originals move
+//     renders/       default render output
+// A missing asset renders as a red placeholder instead of failing the scene.
+
+struct ProjectInfo: Identifiable, Equatable {
+    var id: URL { url }
+    let url: URL
+    let modified: Date
+    let thumb: NSImage?
+    var name: String { url.lastPathComponent }
+    var sceneURL: URL { url.appendingPathComponent("scene.yaml") }
+
+    static func == (a: ProjectInfo, b: ProjectInfo) -> Bool { a.url == b.url && a.modified == b.modified }
+}
+
+enum ProjectKind: String, CaseIterable, Identifiable {
+    case image, text, blank, vector
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .image: return "Image"
+        case .text: return "Text"
+        case .blank: return "Blank"
+        case .vector: return "Vector"
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .image: return "Animate a picture: slice it with guides, give parts their own motion"
+        case .text: return "Kinetic type from a font"
+        case .blank: return "Empty canvas, mix any layers"
+        case .vector: return "SVG artwork — coming later"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .image: return "photo"
+        case .text: return "textformat"
+        case .blank: return "square.dashed"
+        case .vector: return "scribble.variable"
+        }
+    }
+    var available: Bool { self != .vector }
+}
+
+let canvasSizes: [(name: String, w: Double, h: Double)] = [
+    ("1920×1080 · Landscape", 1920, 1080),
+    ("1080×1920 · Vertical (Reels, Shorts, TikTok)", 1080, 1920),
+    ("1080×1080 · Square", 1080, 1080),
+    ("3840×2160 · 4K", 3840, 2160),
+]
+
+// MARK: - Model: library operations
+
+extension AppModel {
+    private var fm: FileManager { .default }
+
+    func prepareLibrary() async {
+        try? fm.createDirectory(at: libraryDir, withIntermediateDirectories: true)
+        refreshProjects()
+        if projects.isEmpty && !UserDefaults.standard.bool(forKey: "samplesImported") {
+            await importSamples()
+            UserDefaults.standard.set(true, forKey: "samplesImported")
+            refreshProjects()
+        }
+        screen = .library
+    }
+
+    func refreshProjects() {
+        let dirs = (try? fm.contentsOfDirectory(at: libraryDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        projects = dirs.compactMap { d -> ProjectInfo? in
+            let scene = d.appendingPathComponent("scene.yaml")
+            guard let attrs = try? fm.attributesOfItem(atPath: scene.path) else { return nil }
+            let thumbURL = d.appendingPathComponent("thumb.png")
+            let thumb = (try? Data(contentsOf: thumbURL)).flatMap { NSImage(data: $0) }
+            return ProjectInfo(url: d, modified: attrs[.modificationDate] as? Date ?? .distantPast, thumb: thumb)
+        }
+        .sorted { $0.modified > $1.modified }
+    }
+
+    func chooseLibraryDir() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
+        p.directoryURL = libraryDir
+        p.message = "Folder that holds your WeMotion projects"
+        guard p.runModal() == .OK, let u = p.url else { return }
+        libraryDir = u
+        UserDefaults.standard.set(u.path, forKey: "libraryDir")
+        refreshProjects()
+    }
+
+    // MARK: open / close / save
+
+    func openProject(_ p: ProjectInfo) {
+        Task {
+            await leaveProject()
+            do {
+                let r = try await server.call(["cmd": "load", "path": p.sceneURL.path])
+                scene = SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:])
+                setSaved()
+                projectDir = p.url; fileURL = p.sceneURL
+                selection = nil; time = thumbTime(scene); lastOutputs = []; renderMessage = nil
+                screen = .editor
+                schedulePreview()
+            } catch {
+                alert("Couldn't open “\(p.name)”", error.localizedDescription)
+            }
+        }
+    }
+
+    /// Back to the projects grid. Projects save themselves; a loose scene file asks first.
+    func showLibrary() {
+        guard confirmDiscard() else { return }
+        playing = false
+        Task {
+            await leaveProject()
+            fileURL = nil
+            refreshProjects()
+            screen = .library
+        }
+    }
+
+    /// Saves and closes the open project, if any.
+    func leaveProject() async {
+        guard projectDir != nil else { return }
+        autosaveTask?.cancel()
+        if scene != savedScene { await saveProject() }
+        projectDir = nil
+    }
+
+    /// Called on every scene edit: projects autosave shortly after the last change.
+    func sceneChanged() {
+        guard projectDir != nil, scene != savedScene else { return }
+        autosaveTask?.cancel()
+        autosaveTask = Task {
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            if !Task.isCancelled { await saveProject() }
+        }
+    }
+
+    func saveProject() async {
+        guard let dir = projectDir else { return }
+        let snapshot = scene
+        do {
+            _ = try await server.call(["cmd": "save_yaml", "scene": JSONValue.object(snapshot.json).any,
+                                       "path": dir.appendingPathComponent("scene.yaml").path])
+            setSaved(snapshot)
+            await writeThumbnail(snapshot, in: dir)
+        } catch {
+            renderMessage = "Autosave failed: \(error.localizedDescription)"
+        }
+    }
+
+    /// A moment when the layers are on screen: past the intros, before the first exit.
+    func thumbTime(_ s: SceneDoc) -> Double {
+        let outs = s.layers.compactMap { $0.d["out"]?.object?["at"]?.double }
+        let t = min(s.duration * 0.6, (outs.min() ?? s.duration) - 0.05)
+        return max(0, t)
+    }
+
+    func writeThumbnail(_ s: SceneDoc, in dir: URL) async {
+        _ = try? await server.call(["cmd": "still", "scene": JSONValue.object(s.json).any, "t": thumbTime(s),
+                                    "path": dir.appendingPathComponent("thumb.png").path, "max_width": 640,
+                                    "base": dir.path, "bg": s.props["preview_bg"]?.string ?? "#2B2F3A"])
+    }
+
+    // MARK: create
+
+    func uniqueProjectURL(_ name: String) -> URL {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
+        let baseName = clean.isEmpty ? "Untitled" : clean
+        var url = libraryDir.appendingPathComponent(baseName)
+        var n = 2
+        while fm.fileExists(atPath: url.path) { url = libraryDir.appendingPathComponent("\(baseName) \(n)"); n += 1 }
+        return url
+    }
+
+    func nextUntitledName() -> String {
+        var n = 1
+        while fm.fileExists(atPath: libraryDir.appendingPathComponent("Untitled \(n)").path) { n += 1 }
+        return "Untitled \(n)"
+    }
+
+    func createProject(name: String, kind: ProjectKind, width: Double, height: Double) {
+        Task {
+            await leaveProject()
+            let dir = uniqueProjectURL(name)
+            do {
+                try fm.createDirectory(at: dir.appendingPathComponent("assets"), withIntermediateDirectories: true)
+                var s = SceneDoc.blank()
+                s.props["width"] = .number(width); s.props["height"] = .number(height)
+                s.props["duration"] = .number(4)
+                scene = s; setSaved(s)
+                projectDir = dir; fileURL = dir.appendingPathComponent("scene.yaml")
+                selection = nil; time = 0; lastOutputs = []; renderMessage = nil
+                screen = .editor
+                switch kind {
+                case .text: addText()
+                case .image: chooseImages()
+                default: break
+                }
+                await saveProject()
+                schedulePreview()
+            } catch {
+                alert("Couldn't create the project", error.localizedDescription)
+            }
+        }
+    }
+
+    // MARK: assets
+
+    /// Copies a file into the open project's assets/ and returns its path relative to the project.
+    func copyAsset(_ u: URL) throws -> String {
+        guard let dir = projectDir else { return u.path }
+        let p = u.standardizedFileURL.path, root = dir.standardizedFileURL.path + "/"
+        if p.hasPrefix(root) { return String(p.dropFirst(root.count)) }
+        let assets = dir.appendingPathComponent("assets")
+        try fm.createDirectory(at: assets, withIntermediateDirectories: true)
+        let stem = u.deletingPathExtension().lastPathComponent, ext = u.pathExtension
+        var dest = assets.appendingPathComponent(u.lastPathComponent)
+        var n = 2
+        while fm.fileExists(atPath: dest.path) { dest = assets.appendingPathComponent("\(stem)-\(n).\(ext)"); n += 1 }
+        try fm.copyItem(at: u, to: dest)
+        return "assets/" + dest.lastPathComponent
+    }
+
+    /// Absolute location of an asset path from the scene.
+    func resolveAsset(_ src: String) -> URL {
+        if src.hasPrefix("/") { return URL(fileURLWithPath: src) }
+        if let b = assetBase, fm.fileExists(atPath: b.appendingPathComponent(src).path) { return b.appendingPathComponent(src) }
+        return root.appendingPathComponent(src)
+    }
+
+    // MARK: import
+
+    /// Makes a project from a loose scene file, copying the images it uses into the project.
+    @discardableResult
+    func importScene(_ file: URL, open: Bool = true) async -> ProjectInfo? {
+        do {
+            let r = try await server.call(["cmd": "load", "path": file.path])
+            var s = SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:])
+            let dir = uniqueProjectURL(file.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: " ").capitalized)
+            let assets = dir.appendingPathComponent("assets")
+            try fm.createDirectory(at: assets, withIntermediateDirectories: true)
+            for i in s.layers.indices {
+                guard let src = s.layers[i].d["src"]?.string else { continue }
+                let candidates = src.hasPrefix("/") ? [URL(fileURLWithPath: src)]
+                    : [file.deletingLastPathComponent().appendingPathComponent(src), root.appendingPathComponent(src)]
+                guard let found = candidates.first(where: { fm.fileExists(atPath: $0.path) }) else { continue }
+                let dest = assets.appendingPathComponent(found.lastPathComponent)
+                if !fm.fileExists(atPath: dest.path) { try fm.copyItem(at: found, to: dest) }
+                s.layers[i].d["src"] = .string("assets/" + dest.lastPathComponent)
+            }
+            _ = try await server.call(["cmd": "save_yaml", "scene": JSONValue.object(s.json).any,
+                                       "path": dir.appendingPathComponent("scene.yaml").path])
+            await writeThumbnail(s, in: dir)
+            refreshProjects()
+            let info = projects.first { $0.url.standardizedFileURL == dir.standardizedFileURL }
+            if open, let info { openProject(info) }
+            return info
+        } catch {
+            alert("Couldn't import \(file.lastPathComponent)", error.localizedDescription)
+            return nil
+        }
+    }
+
+    func importSceneFile() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = ["yaml", "yml", "json"].compactMap { UTType(filenameExtension: $0) }
+        p.directoryURL = root.appendingPathComponent("scenes")
+        p.message = "Choose a scene file to turn into a project"
+        guard p.runModal() == .OK, let u = p.url else { return }
+        Task { await importScene(u) }
+    }
+
+    /// First launch: the repo's demo scenes become sample projects.
+    func importSamples() async {
+        let dir = root.appendingPathComponent("scenes")
+        let files = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { ["yaml", "yml"].contains($0.pathExtension) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        for f in files { await importScene(f, open: false) }
+    }
+
+    // MARK: manage
+
+    func renameProject(_ p: ProjectInfo) {
+        let a = NSAlert()
+        a.messageText = "Rename Project"
+        let field = NSTextField(string: p.name)
+        field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        a.accessoryView = field
+        a.addButton(withTitle: "Rename"); a.addButton(withTitle: "Cancel")
+        a.window.initialFirstResponder = field
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let dest = uniqueProjectURL(field.stringValue)
+        do { try fm.moveItem(at: p.url, to: dest) } catch { alert("Couldn't rename", error.localizedDescription) }
+        refreshProjects()
+    }
+
+    func duplicateProject(_ p: ProjectInfo) {
+        let dest = uniqueProjectURL(p.name + " copy")
+        do { try fm.copyItem(at: p.url, to: dest) } catch { alert("Couldn't duplicate", error.localizedDescription) }
+        refreshProjects()
+    }
+
+    func trashProject(_ p: ProjectInfo) {
+        do { try fm.trashItem(at: p.url, resultingItemURL: nil) } catch { alert("Couldn't move to Trash", error.localizedDescription) }
+        refreshProjects()
+    }
+
+    func revealProject(_ p: ProjectInfo) { NSWorkspace.shared.activateFileViewerSelecting([p.url]) }
+}
+
+// MARK: - Views
+
+struct LibraryView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var search = ""
+
+    private var filtered: [ProjectInfo] {
+        search.isEmpty ? model.projects : model.projects.filter { $0.name.localizedCaseInsensitiveContains(search) }
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: 20)], alignment: .leading, spacing: 24) {
+                NewProjectTile()
+                ForEach(filtered) { p in ProjectCard(project: p) }
+            }
+            .padding(24)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .searchable(text: $search, placement: .toolbar, prompt: "Search projects")
+        .toolbar {
+            ToolbarItemGroup {
+                Button { model.showNewProject = true } label: { Label("New Project", systemImage: "plus") }
+                Menu {
+                    Button("Import Scene File…") { model.importSceneFile() }
+                    Button("Open Scene File Without Importing…") { model.open() }
+                    Divider()
+                    Button("Show Library in Finder") { NSWorkspace.shared.open(model.libraryDir) }
+                    Button("Choose Library Folder…") { model.chooseLibraryDir() }
+                    Button("Reload") { model.refreshProjects() }
+                } label: { Label("More", systemImage: "ellipsis.circle") }
+            }
+        }
+        .onAppear { model.refreshProjects() }
+    }
+}
+
+struct NewProjectTile: View {
+    @EnvironmentObject var model: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
+                .foregroundStyle(hover ? Color.accentColor : Color.secondary.opacity(0.5))
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .overlay {
+                    VStack(spacing: 6) {
+                        Image(systemName: "plus").font(.system(size: 28, weight: .medium))
+                        Text("New Project").font(.headline)
+                    }
+                    .foregroundStyle(hover ? Color.accentColor : .secondary)
+                }
+            Text(" ").font(.headline)
+            Text(" ").font(.caption)
+        }
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .onTapGesture { model.showNewProject = true }
+    }
+}
+
+struct ProjectCard: View {
+    let project: ProjectInfo
+    @EnvironmentObject var model: AppModel
+    @State private var hover = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.85))
+                if let t = project.thumb {
+                    Image(nsImage: t).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                } else {
+                    Image(systemName: "film").font(.largeTitle).foregroundStyle(.secondary)
+                }
+            }
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(hover ? Color.accentColor : Color.clear, lineWidth: 3))
+            Text(project.name).font(.headline).lineLimit(1)
+            Text(project.modified.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
+        }
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .onTapGesture { model.openProject(project) }
+        .contextMenu {
+            Button("Open") { model.openProject(project) }
+            Button("Rename…") { model.renameProject(project) }
+            Button("Duplicate") { model.duplicateProject(project) }
+            Button("Show in Finder") { model.revealProject(project) }
+            Divider()
+            Button("Move to Trash", role: .destructive) { model.trashProject(project) }
+        }
+    }
+}
+
+struct NewProjectSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var kind: ProjectKind = .image
+    @State private var sizeIndex = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("New Project").font(.title2.bold())
+            TextField("Name", text: $name).textFieldStyle(.roundedBorder)
+            Text("Start from").font(.headline)
+            HStack(spacing: 12) {
+                ForEach(ProjectKind.allCases) { k in
+                    KindTile(kind: k, selected: kind == k).onTapGesture { if k.available { kind = k } }
+                }
+            }
+            Picker("Canvas", selection: $sizeIndex) {
+                ForEach(canvasSizes.indices, id: \.self) { i in Text(canvasSizes[i].name).tag(i) }
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Create") {
+                    let s = canvasSizes[sizeIndex]
+                    dismiss()
+                    model.createProject(name: name, kind: kind, width: s.w, height: s.h)
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(24)
+        .frame(width: 620)
+        .onAppear { name = model.nextUntitledName() }
+    }
+}
+
+struct KindTile: View {
+    let kind: ProjectKind
+    let selected: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: kind.icon).font(.title2)
+            Text(kind.title).font(.headline)
+            Text(kind.subtitle).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? Color.accentColor : Color.clear, lineWidth: 2))
+        .opacity(kind.available ? 1 : 0.45)
+        .contentShape(Rectangle())
+    }
+}

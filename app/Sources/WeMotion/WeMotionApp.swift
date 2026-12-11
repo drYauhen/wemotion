@@ -15,8 +15,11 @@ struct WeMotionApp: App {
         }
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("New Scene") { model.newScene() }.keyboardShortcut("n")
-                Button("Open…") { model.open() }.keyboardShortcut("o")
+                Button("New Project…") { model.showNewProject = true }.keyboardShortcut("n")
+                Button("Projects") { model.showLibrary() }.keyboardShortcut("l", modifiers: [.command, .shift])
+                Divider()
+                Button("Import Scene File…") { model.importSceneFile() }
+                Button("Open Scene File…") { model.open() }.keyboardShortcut("o")
             }
             CommandGroup(replacing: .saveItem) {
                 Button("Save") { model.save() }.keyboardShortcut("s")
@@ -49,6 +52,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    /// Save the open project before quitting (projects autosave, but the last edit may still be pending).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model else { return .terminateNow }
+        return MainActor.assumeIsolated {
+            guard model.projectDir != nil, model.isDirty else { return .terminateNow }
+            Task { @MainActor in
+                await model.saveProject()
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        }
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { model?.server.stop() }

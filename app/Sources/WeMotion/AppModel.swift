@@ -30,6 +30,17 @@ final class AppModel: ObservableObject {
     @Published var renderProgress: Double = 0
     @Published var renderMessage: String?
     @Published var lastOutputs: [URL] = []
+    @Published var useProjectRenders: Bool
+
+    // projects library
+    enum Screen { case library, editor }
+    @Published var screen: Screen = .library
+    @Published var projectDir: URL?
+    @Published var projects: [ProjectInfo] = []
+    @Published var libraryDir: URL
+    @Published var showNewProject = false
+    @Published var warnings: [String] = []
+    var autosaveTask: Task<Void, Never>?
 
     let server: EngineServer
     private var renderJob: RenderJob?
@@ -49,24 +60,29 @@ final class AppModel: ObservableObject {
         outputDir = UserDefaults.standard.string(forKey: "outputDir").map { URL(fileURLWithPath: $0) }
             ?? r.appendingPathComponent("out")
         formats = Set(UserDefaults.standard.stringArray(forKey: "formats") ?? ["mov", "preview"])
+        useProjectRenders = UserDefaults.standard.object(forKey: "useProjectRenders") as? Bool ?? true
+        libraryDir = UserDefaults.standard.string(forKey: "libraryDir").map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/WeMotion Projects")
         Task { await boot() }
     }
 
     var isDirty: Bool { scene != savedScene }
-    var sceneName: String { fileURL?.deletingPathExtension().lastPathComponent ?? "untitled" }
-    var title: String { sceneName + (isDirty ? " — edited" : "") }
+    func setSaved(_ s: SceneDoc? = nil) { savedScene = s ?? scene }
+    var sceneName: String {
+        projectDir?.lastPathComponent ?? fileURL?.deletingPathExtension().lastPathComponent ?? "untitled"
+    }
+    var title: String {
+        if screen == .library { return "Projects" }
+        return sceneName + (isDirty && projectDir == nil ? " — edited" : "")
+    }
+    /// Folder that relative asset paths in the scene are resolved against.
+    var assetBase: URL? { projectDir ?? fileURL?.deletingLastPathComponent() }
 
     // MARK: launch
 
     private func boot() async {
         await loadCatalog()
-        let last = defaults.string(forKey: "lastFile").map { URL(fileURLWithPath: $0) }
-        let demo = root.appendingPathComponent("scenes/plop.yaml")
-        if let f = [last, demo].compactMap({ $0 }).first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
-            await load(f)
-        } else {
-            schedulePreview()
-        }
+        await prepareLibrary()
     }
 
     func loadCatalog() async {
@@ -113,11 +129,12 @@ final class AppModel: ObservableObject {
     }
 
     func load(_ url: URL) async {
+        await leaveProject()
         do {
             let r = try await server.call(["cmd": "load", "path": url.path])
             scene = SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:])
             savedScene = scene; fileURL = url; selection = nil; time = min(time, scene.duration)
-            defaults.set(url.path, forKey: "lastFile")
+            screen = .editor
             schedulePreview()
         } catch {
             alert("Couldn't open \(url.lastPathComponent)", error.localizedDescription)
@@ -125,6 +142,7 @@ final class AppModel: ObservableObject {
     }
 
     func save() {
+        if projectDir != nil { Task { await saveProject() }; return }
         guard let u = fileURL else { saveAs(); return }
         Task { await write(to: u) }
     }
@@ -148,14 +166,13 @@ final class AppModel: ObservableObject {
                 _ = try await server.call(["cmd": "save_yaml", "scene": json, "path": url.path])
             }
             savedScene = scene; fileURL = url
-            defaults.set(url.path, forKey: "lastFile")
         } catch {
             alert("Couldn't save", error.localizedDescription)
         }
     }
 
-    private func confirmDiscard() -> Bool {
-        guard isDirty else { return true }
+    func confirmDiscard() -> Bool {
+        guard isDirty, projectDir == nil else { return true }
         let a = NSAlert()
         a.messageText = "Scene “\(sceneName)” has unsaved changes"
         a.informativeText = "Your changes will be lost."
@@ -207,9 +224,13 @@ final class AppModel: ObservableObject {
     func addImages(_ urls: [URL]) -> Bool {
         var added = false
         for u in urls where UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) == true {
-            let px = NSImageRep(contentsOf: u)?.pixelsWide ?? 800
-            let width = min(Double(px), (scene.width * 0.5).rounded())
-            add(Layer(d: ["type": .string("image"), "src": .string(relativePath(u)), "width": .number(width),
+            let rep = NSImageRep(contentsOf: u)
+            let px = Double(rep?.pixelsWide ?? 800), py = Double(rep?.pixelsHigh ?? 800)
+            // fit inside 80% of the canvas, never upscale
+            let k = min(1, scene.width * 0.8 / px, scene.height * 0.8 / py)
+            let width = (px * k).rounded()
+            let src = projectDir != nil ? ((try? copyAsset(u)) ?? u.path) : relativePath(u)
+            add(Layer(d: ["type": .string("image"), "src": .string(src), "width": .number(width),
                           "position": center,
                           "in": .object(["preset": .string("pop"), "duration": .number(0.5)])]))
             added = true
@@ -223,7 +244,7 @@ final class AppModel: ObservableObject {
         return p.hasPrefix(r) ? String(p.dropFirst(r.count)) : p
     }
 
-    private func add(_ l: Layer) {
+    func add(_ l: Layer) {
         scene.layers.append(l); selection = l.id
     }
 
@@ -254,7 +275,7 @@ final class AppModel: ObservableObject {
     /// Pixel size of an image file (path relative to the engine folder or absolute).
     func imagePixelSize(_ src: String) -> CGSize? {
         if let s = imageSizeCache[src] { return s }
-        let url = src.hasPrefix("/") ? URL(fileURLWithPath: src) : root.appendingPathComponent(src)
+        let url = resolveAsset(src)
         guard let rep = NSImageRep(contentsOf: url), rep.pixelsWide > 0 else { return nil }
         let s = CGSize(width: rep.pixelsWide, height: rep.pixelsHigh)
         imageSizeCache[src] = s
@@ -278,10 +299,12 @@ final class AppModel: ObservableObject {
         if previewBusy { previewPending = true; return }
         previewBusy = true
         let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(scene.json).any,
-                                  "t": time, "path": previewPath.path, "max_width": 1280]
+                                  "t": time, "path": previewPath.path, "max_width": 1280,
+                                  "base": assetBase?.path ?? root.path]
         Task {
             do {
-                _ = try await server.call(req)
+                let r = try await server.call(req)
+                warnings = r["warnings"] as? [String] ?? []
                 if let data = try? Data(contentsOf: previewPath) { previewImage = NSImage(data: data) }
                 previewError = nil
             } catch {
@@ -316,7 +339,7 @@ final class AppModel: ObservableObject {
         p.directoryURL = outputDir
         p.message = "Where to put renders"
         guard p.runModal() == .OK, let u = p.url else { return }
-        outputDir = u; defaults.set(u.path, forKey: "outputDir")
+        outputDir = u; defaults.set(u.path, forKey: "outputDir"); setUseProjectRenders(false)
     }
 
     func setFormat(_ f: String, _ on: Bool) {
@@ -331,12 +354,13 @@ final class AppModel: ObservableObject {
         do {
             let dir = FileManager.default.temporaryDirectory.appendingPathComponent("wemotion-render")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+            let outDir = renderDir
+            try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
             let file = dir.appendingPathComponent(sceneName + ".json")
             try JSONSerialization.data(withJSONObject: JSONValue.object(scene.json).any).write(to: file)
             let job = RenderJob()
             rendering = true; renderProgress = 0; renderMessage = "Rendering…"; lastOutputs = []
-            try job.start(root: root, sceneFile: file, outDir: outputDir, formats: fmts,
+            try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: outDir, formats: fmts,
                           onProgress: { [weak self] done, total in self?.renderProgress = Double(done) / Double(max(total, 1)) },
                           onFinish: { [weak self] ok, outs, err in
                               guard let self else { return }
@@ -356,8 +380,21 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Where renders go: the project's renders/ folder, or the folder picked in the render bar.
+    var renderDir: URL {
+        if useProjectRenders, let p = projectDir { return p.appendingPathComponent("renders") }
+        return outputDir
+    }
+
+    func setUseProjectRenders(_ on: Bool) {
+        useProjectRenders = on; defaults.set(on, forKey: "useProjectRenders")
+    }
+
     func revealOutputs() {
-        if lastOutputs.isEmpty { NSWorkspace.shared.open(outputDir) }
+        if lastOutputs.isEmpty {
+            try? FileManager.default.createDirectory(at: renderDir, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(renderDir)
+        }
         else { NSWorkspace.shared.activateFileViewerSelecting(lastOutputs) }
     }
 

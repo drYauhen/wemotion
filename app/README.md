@@ -4,13 +4,30 @@ A window on top of the Python `motion` engine: everything in the preview and in 
 
 ## Running
 - **From Xcode:** open `app/Package.swift` (double-click) → ⌘R.
-- **As a regular app:** `./app/build_app.sh && open app/build/WeMotion.app`
-  (you can drag WeMotion.app to /Applications or the Dock).
+- **As a regular app:** `./app/build_app.sh --run` builds, quits the running copy (it saves first) and launches the new one.
+  Without `--run` it only builds. You can drag WeMotion.app to /Applications or the Dock.
 
 The engine must be set up at the repo root: `.venv` with dependencies (see the root README) and ffmpeg.
 The app finds the engine folder by itself; change it under Canvas → Engine.
 
-## What it does (v0.2)
+## Projects
+The app opens on a library of projects with thumbnails, most recent first. Click to open, right-click to rename,
+duplicate, show in Finder or move to Trash. New Project (⌘N) asks for a name, a starting point (Image, Text, Blank;
+Vector is planned) and a canvas size.
+
+Storage: one library folder, `~/Documents/WeMotion Projects` by default (More → Choose Library Folder…). Each project is a folder:
+
+    My Clip/
+      scene.yaml    the scene; asset paths inside are relative to this folder
+      thumb.png     library thumbnail, refreshed on every save
+      assets/       images you drop in are copied here, so moving or deleting the originals breaks nothing
+      renders/      default render output
+
+Projects save automatically a moment after each change. An image that is missing renders as a red placeholder
+and the preview shows a warning. Loose scene files still open (⌘O); More → Import Scene File… turns one into a project.
+On first launch the demo scenes from `scenes/` are imported as sample projects.
+
+## What it does (v0.3)
 - Open/save YAML scenes (⌘O / ⌘S / ⇧⌘S), new scene ⌘N.
 - Layers: text, image, shape. Drop a PNG on the window to add it as a layer.
 - Reorder layers by dragging in the list (top = frontmost), duplicate ⌘D, delete ⌫.

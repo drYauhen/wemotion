@@ -22,6 +22,7 @@ def main():
     ap.add_argument("--to-json", action="store_true")
     ap.add_argument("--save-yaml", metavar="PATH")
     ap.add_argument("--serve", action="store_true")
+    ap.add_argument("--base", help="folder for relative asset paths (default: the scene file's folder)")
     a = ap.parse_args()
 
     if a.catalog: print(json.dumps(tools.catalog(), ensure_ascii=False)); return
@@ -31,7 +32,9 @@ def main():
     if a.to_json: print(json.dumps(spec, ensure_ascii=False)); return
     if a.save_yaml: tools.save_yaml(spec, a.save_yaml); print(a.save_yaml); return
 
-    sc = Scene(spec); os.makedirs(a.out, exist_ok=True)
+    sc = Scene(spec, a.base or os.path.dirname(os.path.abspath(a.scene)))
+    for w in sc.warnings: print("WARNING", w, file=sys.stderr)
+    os.makedirs(a.out, exist_ok=True)
     if a.still is not None:
         p = os.path.join(a.out, f"{name}_{a.still:.2f}s.png"); sc.render(a.still).save(p); print(p); return
     t = time.time()

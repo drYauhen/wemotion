@@ -4,6 +4,21 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Group {
+            switch model.screen {
+            case .library: LibraryView()
+            case .editor: EditorView()
+            }
+        }
+        .navigationTitle(model.title)
+        .sheet(isPresented: $model.showNewProject) { NewProjectSheet() }
+    }
+}
+
+struct EditorView: View {
+    @EnvironmentObject var model: AppModel
     @State private var showInspector = true
 
     var body: some View {
@@ -23,18 +38,22 @@ struct ContentView: View {
                     .inspectorColumnWidth(min: 300, ideal: 340, max: 460)
             }
         }
-        .navigationTitle(model.title)
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button { model.showLibrary() } label: { Label("Projects", systemImage: "square.grid.2x2") }
+                    .help("Back to all projects")
+            }
             ToolbarItemGroup {
-                Button { model.open() } label: { Label("Open", systemImage: "folder") }
-                Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
+                if model.projectDir == nil {
+                    Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
+                }
                 Button { model.render() } label: {
                     Label(model.rendering ? "Stop" : "Render", systemImage: model.rendering ? "stop.fill" : "film")
                 }
                 Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
             }
         }
-        .onChange(of: model.scene) { _, _ in model.schedulePreview() }
+        .onChange(of: model.scene) { _, _ in model.schedulePreview(); model.sceneChanged() }
         .onChange(of: model.time) { _, _ in model.schedulePreview() }
     }
 }
@@ -131,7 +150,7 @@ struct PreviewCanvas: View {
         .background(Color(nsColor: .underPageBackgroundColor))
         .dropDestination(for: URL.self) { urls, _ in model.addImages(urls) } isTargeted: { dropping = $0 }
         .overlay(alignment: .top) {
-            if let e = model.engineError ?? model.previewError {
+            if let e = model.engineError ?? model.previewError ?? (model.warnings.isEmpty ? nil : model.warnings.joined(separator: "\n")) {
                 Text(e).font(.callout).foregroundStyle(.white).padding(8)
                     .background(.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
                     .padding(8).textSelection(.enabled)
@@ -185,10 +204,18 @@ struct RenderBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Button { model.chooseOutputDir() } label: {
-                Label(model.outputDir.lastPathComponent, systemImage: "folder")
+            Menu {
+                if model.projectDir != nil {
+                    Button("Project’s renders folder") { model.setUseProjectRenders(true) }
+                }
+                Button("Choose Folder…") { model.chooseOutputDir() }
+                Divider()
+                Button("Show in Finder") { model.revealOutputs() }
+            } label: {
+                Label(model.renderDir.lastPathComponent, systemImage: "folder")
             }
-            .help(model.outputDir.path)
+            .fixedSize()
+            .help("Renders go to " + model.renderDir.path)
             ForEach(model.catalog.formats, id: \.self) { f in
                 Toggle(f, isOn: Binding(get: { model.formats.contains(f) }, set: { model.setFormat(f, $0) }))
                     .toggleStyle(.checkbox)

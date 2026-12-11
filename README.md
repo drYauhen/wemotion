@@ -16,7 +16,7 @@ Renders go to `./out` and are not committed (see `.gitignore`).
 A SwiftUI shell with layers, drag-and-drop images, presets, preview and rendering, no terminal needed.
 See [app/README.md](app/README.md).
 
-    ./app/build_app.sh && open app/build/WeMotion.app
+    ./app/build_app.sh --run
 
 ## Command line
     python3 -m motion scenes/plop.yaml                       # mov + webm + preview mp4 into ./out
@@ -70,6 +70,9 @@ A new preset is a decorated function in `motion/presets.py`:
     def zoom_out(p, k):
         s = 1 + 2 * (1 - p)
         return {"sx": s, "sy": s, "opacity": p}
+
+Relative image paths are looked up next to the scene file first (`--base` overrides that folder), then in the working directory.
+A missing image renders as a red placeholder with a warning instead of failing the render.
 
 A font is given by its file name without extension (searched in ./fonts, ~/Library/Fonts, /Library/Fonts,
 /System/Library/Fonts) or by a path to a .ttf/.otf.

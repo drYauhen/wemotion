@@ -115,13 +115,13 @@ final class RenderJob {
     private(set) var outputs: [String] = []
 
     /// onProgress(done, total) and onFinish(ok, outputs, stderr) are called on the main thread.
-    func start(root: URL, sceneFile: URL, outDir: URL, formats: [String],
+    func start(root: URL, sceneFile: URL, base: URL, outDir: URL, formats: [String],
                onProgress: @escaping (Int, Int) -> Void,
                onFinish: @escaping (Bool, [String], String) -> Void) throws {
         let py = EnginePaths.python(root)
         guard FileManager.default.isExecutableFile(atPath: py.path) else { throw EngineError.noPython(py.path) }
         process.executableURL = py
-        process.arguments = ["-m", "motion", sceneFile.path, "-o", outDir.path, "-f", formats.joined(separator: ","), "--progress"]
+        process.arguments = ["-m", "motion", sceneFile.path, "-o", outDir.path, "-f", formats.joined(separator: ","), "--progress", "--base", base.path]
         process.currentDirectoryURL = root
         process.environment = EnginePaths.environment
         let out = Pipe(), err = Pipe()

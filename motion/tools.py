@@ -43,7 +43,7 @@ def catalog():
 # key order in saved YAML, so the file reads naturally
 _ORDER = ["type", "text", "src", "shape", "font", "size", "width", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "split", "seed", "start",
-          "in", "idle", "out"]
+          "in", "idle", "out", "guides", "regions"]
 _SCENE_ORDER = ["width", "height", "fps", "duration", "preview_bg", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
@@ -76,7 +76,7 @@ def save_yaml(spec, path):
 
 def serve():
     """Reads one JSON line from stdin, answers with one JSON line on stdout.
-    {"id": 1, "cmd": "still", "scene": {...}, "t": 1.2, "path": "/tmp/f.png"}
+    {"id": 1, "cmd": "still", "scene": {...}, "t": 1.2, "path": "/tmp/f.png", "base": "/project", "bg": "#223344"}
     {"id": 2, "cmd": "catalog"}"""
     from .scene import Scene
     cache_key, scene = None, None
@@ -89,14 +89,17 @@ def serve():
             req = json.loads(line)
             cmd = req.get("cmd")
             if cmd == "still":
-                key = json.dumps(req["scene"], sort_keys=True)
-                if key != cache_key: scene, cache_key = Scene(req["scene"]), key
+                key = json.dumps([req["scene"], req.get("base")], sort_keys=True)
+                if key != cache_key: scene, cache_key = Scene(req["scene"], req.get("base")), key
                 img = scene.render(float(req.get("t", 0)))
+                if req.get("bg"):  # flatten onto a color (thumbnails)
+                    from PIL import Image
+                    flat = Image.new("RGBA", img.size, req["bg"]); flat.alpha_composite(img); img = flat
                 if req.get("max_width") and img.width > req["max_width"]:
                     k = req["max_width"] / img.width
                     img = img.resize((round(img.width * k), round(img.height * k)))
                 img.save(req["path"])
-                resp = {"ok": True, "path": req["path"], "frames": scene.frames}
+                resp = {"ok": True, "path": req["path"], "frames": scene.frames, "warnings": scene.warnings}
             elif cmd == "catalog":
                 resp = {"ok": True, "catalog": catalog()}
             elif cmd == "save_yaml":

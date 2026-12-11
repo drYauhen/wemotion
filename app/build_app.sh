@@ -1,5 +1,7 @@
 #!/bin/bash
-# Builds app/build/WeMotion.app (release). Usage: ./app/build_app.sh && open app/build/WeMotion.app
+# Builds app/build/WeMotion.app (release).
+# Usage: ./app/build_app.sh          build only
+#        ./app/build_app.sh --run    build, quit the running app (it saves its project) and launch the new one
 set -euo pipefail
 cd "$(dirname "$0")"
 swift build -c release
@@ -26,3 +28,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 echo "$PWD/$APP"
+
+if [[ "${1:-}" == "--run" ]]; then
+  if pgrep -x WeMotion >/dev/null; then
+    osascript -e 'tell application id "app.wemotion.editor" to quit' >/dev/null 2>&1 || true
+    for _ in $(seq 1 50); do pgrep -x WeMotion >/dev/null || break; sleep 0.1; done
+    pkill -x WeMotion 2>/dev/null || true
+  fi
+  open "$APP"
+fi

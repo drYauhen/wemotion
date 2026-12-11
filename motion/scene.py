@@ -1,5 +1,5 @@
 """Scene: loads YAML/JSON, splits layers into units and computes their transforms over time."""
-import json, random
+import json, os, random
 from PIL import Image, ImageDraw
 from . import easing, presets
 from .graphics import Sprite, text_sprite, load_font, rgba, gradient
@@ -16,6 +16,27 @@ def combine(a, b, w=1.0):
         if k in ("sx", "sy", "opacity"): out[k] = out.get(k, 1.0) * (1 + (v - 1) * w)
         else: out[k] = out.get(k, 0.0) + v * w
     return out
+
+def resolve(path, scene):
+    """Find a file referenced by a scene: absolute, next to the scene file (its project), or in the working dir."""
+    if os.path.isabs(path): return path
+    base = scene.get("_base")
+    if base and os.path.exists(os.path.join(base, path)): return os.path.join(base, path)
+    return path
+
+
+def _open_image(src, scene):
+    """Open an image layer's file; a missing file becomes a visible placeholder instead of failing the scene."""
+    p = resolve(src, scene)
+    if os.path.exists(p): return Image.open(p).convert("RGBA")
+    scene.setdefault("_warnings", []).append(f"Missing image: {src}")
+    w, h = 600, 400
+    img = Image.new("RGBA", (w, h), (120, 120, 120, 140)); d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, w - 1, h - 1), outline=(255, 80, 80, 255), width=8)
+    d.line((0, 0, w, h), fill=(255, 80, 80, 255), width=6); d.line((0, h, w, 0), fill=(255, 80, 80, 255), width=6)
+    d.text((20, 20), f"missing: {os.path.basename(src)}", fill=(255, 255, 255, 255))
+    return img
+
 
 def _pivot(mode, size):
     w, h = size
@@ -69,7 +90,7 @@ class Layer:
         return units
 
     def build_image(self, s, scene):
-        img = Image.open(s["src"]).convert("RGBA")
+        img = _open_image(s["src"], scene)
         sc = s.get("scale", 1.0)
         if "width" in s: sc = s["width"] / img.width
         if sc != 1: img = img.resize((round(img.width * sc), round(img.height * sc)), Image.LANCZOS)
@@ -147,10 +168,13 @@ class Layer:
         return st
 
 class Scene:
-    def __init__(self, spec):
+    def __init__(self, spec, base=None):
+        """base: folder that relative asset paths are resolved against (the scene's project folder)."""
+        spec = dict(spec); spec["_base"] = base; spec["_warnings"] = []
         self.spec = spec; self.w, self.h = spec["width"], spec["height"]
         self.fps = spec.get("fps", 30); self.duration = spec["duration"]
         self.layers = [Layer(l, spec) for l in spec["layers"]]
+        self.warnings = spec["_warnings"]
 
     @property
     def frames(self): return round(self.duration * self.fps)
