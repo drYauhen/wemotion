@@ -17,3 +17,10 @@ fonts/
 
 # macOS
 .DS_Store
+
+# Swift / Xcode
+app/.build/
+app/build/
+.swiftpm/
+xcuserdata/
+DerivedData/

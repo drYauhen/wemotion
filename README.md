@@ -12,7 +12,12 @@
 
 Рендеры складываются в `./out` и в git не попадают (см. `.gitignore`).
 
-## Запуск
+## Редактор (окно)
+Есть оболочка на SwiftUI: слои, картинки мышью, пресеты, превью и рендер без терминала — см. [app/README.md](app/README.md).
+
+    ./app/build_app.sh && open app/build/WeMotion.app
+
+## Запуск из терминала
     python3 -m motion scenes/plop.yaml                       # mov + webm + превью mp4 в ./out
     python3 -m motion scenes/plop.yaml -f mov,png            # ProRes 4444 + PNG-секвенция
     python3 -m motion scenes/plop.yaml --still 1.2           # один кадр PNG для проверки

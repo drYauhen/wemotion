@@ -1,0 +1,345 @@
+import Foundation
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+@MainActor
+final class AppModel: ObservableObject {
+    // сцена и выделение
+    @Published var scene = SceneDoc.blank()
+    @Published var selection: Layer.ID?
+    @Published var fileURL: URL?
+    @Published private(set) var savedScene = SceneDoc.blank()
+
+    // превью
+    @Published var time: Double = 0
+    @Published var previewImage: NSImage?
+    @Published var previewError: String?
+    @Published var showBackground = false
+    @Published var playing = false
+
+    // движок и каталог пресетов
+    @Published var catalog = Catalog()
+    @Published var engineError: String?
+    @Published var root: URL
+
+    // рендер
+    @Published var outputDir: URL
+    @Published var formats: Set<String>
+    @Published var rendering = false
+    @Published var renderProgress: Double = 0
+    @Published var renderMessage: String?
+    @Published var lastOutputs: [URL] = []
+
+    let server: EngineServer
+    private var renderJob: RenderJob?
+    private var previewBusy = false
+    private var previewPending = false
+    private var playTask: Task<Void, Never>?
+    private var dragOrigin: [Double]?
+    private let previewPath = FileManager.default.temporaryDirectory
+        .appendingPathComponent("wemotion-preview-\(ProcessInfo.processInfo.processIdentifier).png")
+
+    private let defaults = UserDefaults.standard
+
+    init() {
+        let r = UserDefaults.standard.string(forKey: "engineRoot").map { URL(fileURLWithPath: $0) } ?? EnginePaths.defaultRoot
+        root = r
+        server = EngineServer(root: r)
+        outputDir = UserDefaults.standard.string(forKey: "outputDir").map { URL(fileURLWithPath: $0) }
+            ?? r.appendingPathComponent("out")
+        formats = Set(UserDefaults.standard.stringArray(forKey: "formats") ?? ["mov", "preview"])
+        Task { await boot() }
+    }
+
+    var isDirty: Bool { scene != savedScene }
+    var sceneName: String { fileURL?.deletingPathExtension().lastPathComponent ?? "untitled" }
+    var title: String { sceneName + (isDirty ? " — изменено" : "") }
+
+    // MARK: запуск
+
+    private func boot() async {
+        await loadCatalog()
+        let last = defaults.string(forKey: "lastFile").map { URL(fileURLWithPath: $0) }
+        let demo = root.appendingPathComponent("scenes/plop.yaml")
+        if let f = [last, demo].compactMap({ $0 }).first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
+            await load(f)
+        } else {
+            schedulePreview()
+        }
+    }
+
+    func loadCatalog() async {
+        do {
+            let r = try await server.call(["cmd": "catalog"])
+            catalog = Catalog(json: JSONValue(any: r["catalog"]).object ?? [:])
+            engineError = nil
+        } catch {
+            engineError = error.localizedDescription
+        }
+    }
+
+    func chooseEngineRoot() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false
+        p.message = "Папка wemotion (в ней motion/ и .venv)"
+        p.directoryURL = root
+        guard p.runModal() == .OK, let u = p.url else { return }
+        root = u; defaults.set(u.path, forKey: "engineRoot")
+        server.stop(); server.root = u
+        Task { await loadCatalog(); schedulePreview() }
+    }
+
+    func restartEngine() {
+        server.restart()
+        Task { await loadCatalog(); schedulePreview() }
+    }
+
+    // MARK: файлы
+
+    func newScene() {
+        guard confirmDiscard() else { return }
+        scene = .blank(); savedScene = scene; fileURL = nil; selection = nil; time = 0
+        schedulePreview()
+    }
+
+    func open() {
+        guard confirmDiscard() else { return }
+        let p = NSOpenPanel()
+        p.allowedContentTypes = ["yaml", "yml", "json"].compactMap { UTType(filenameExtension: $0) }
+        p.directoryURL = fileURL?.deletingLastPathComponent() ?? root.appendingPathComponent("scenes")
+        guard p.runModal() == .OK, let u = p.url else { return }
+        Task { await load(u) }
+    }
+
+    func load(_ url: URL) async {
+        do {
+            let r = try await server.call(["cmd": "load", "path": url.path])
+            scene = SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:])
+            savedScene = scene; fileURL = url; selection = nil; time = min(time, scene.duration)
+            defaults.set(url.path, forKey: "lastFile")
+            schedulePreview()
+        } catch {
+            alert("Не удалось открыть \(url.lastPathComponent)", error.localizedDescription)
+        }
+    }
+
+    func save() {
+        guard let u = fileURL else { saveAs(); return }
+        Task { await write(to: u) }
+    }
+
+    func saveAs() {
+        let p = NSSavePanel()
+        p.allowedContentTypes = [UTType(filenameExtension: "yaml")!]
+        p.nameFieldStringValue = sceneName + ".yaml"
+        p.directoryURL = fileURL?.deletingLastPathComponent() ?? root.appendingPathComponent("scenes")
+        guard p.runModal() == .OK, let u = p.url else { return }
+        Task { await write(to: u) }
+    }
+
+    private func write(to url: URL) async {
+        do {
+            let json = JSONValue.object(scene.json).any
+            if url.pathExtension.lowercased() == "json" {
+                let data = try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
+                try data.write(to: url)
+            } else {
+                _ = try await server.call(["cmd": "save_yaml", "scene": json, "path": url.path])
+            }
+            savedScene = scene; fileURL = url
+            defaults.set(url.path, forKey: "lastFile")
+        } catch {
+            alert("Не удалось сохранить", error.localizedDescription)
+        }
+    }
+
+    private func confirmDiscard() -> Bool {
+        guard isDirty else { return true }
+        let a = NSAlert()
+        a.messageText = "Сцена «\(sceneName)» изменена"
+        a.informativeText = "Несохранённые изменения пропадут."
+        a.addButton(withTitle: "Не сохранять"); a.addButton(withTitle: "Отмена")
+        return a.runModal() == .alertFirstButtonReturn
+    }
+
+    // MARK: слои
+
+    var selectedIndex: Int? { scene.layers.firstIndex { $0.id == selection } }
+
+    func layerBinding(_ id: Layer.ID) -> Binding<Dict> {
+        Binding(get: { [weak self] in self?.scene.layers.first { $0.id == id }?.d ?? [:] },
+                set: { [weak self] v in
+                    guard let self, let i = self.scene.layers.firstIndex(where: { $0.id == id }) else { return }
+                    self.scene.layers[i].d = v
+                })
+    }
+
+    private var center: JSONValue { .array([.number((scene.width / 2).rounded()), .number((scene.height / 2).rounded())]) }
+
+    private var defaultFont: String {
+        catalog.fonts.contains("Inter-Black") ? "Inter-Black" : (catalog.fonts.first { $0.hasPrefix("Helvetica") } ?? "Helvetica")
+    }
+
+    func addText() {
+        add(Layer(d: ["type": .string("text"), "text": .string("Текст"), "font": .string(defaultFont),
+                      "size": .number(180), "color": .string("#FFFFFF"), "split": .string("chars"),
+                      "position": center,
+                      "in": .object(["preset": .string("pop"), "duration": .number(0.5), "stagger": .number(0.05)])]))
+    }
+
+    func addShape() {
+        add(Layer(d: ["type": .string("shape"), "shape": .string("rect"),
+                      "size": .array([.number(600), .number(40)]), "radius": .number(20),
+                      "color": .string("#FFD23F"), "position": center,
+                      "in": .object(["preset": .string("wipe"), "duration": .number(0.6)])]))
+    }
+
+    func chooseImages() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.image]; p.allowsMultipleSelection = true
+        p.directoryURL = root.appendingPathComponent("assets")
+        guard p.runModal() == .OK else { return }
+        addImages(p.urls)
+    }
+
+    @discardableResult
+    func addImages(_ urls: [URL]) -> Bool {
+        var added = false
+        for u in urls where UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) == true {
+            let px = NSImageRep(contentsOf: u)?.pixelsWide ?? 800
+            let width = min(Double(px), (scene.width * 0.5).rounded())
+            add(Layer(d: ["type": .string("image"), "src": .string(relativePath(u)), "width": .number(width),
+                          "position": center,
+                          "in": .object(["preset": .string("pop"), "duration": .number(0.5)])]))
+            added = true
+        }
+        return added
+    }
+
+    /// Путь внутри папки движка пишем относительным — так сцена переносима.
+    func relativePath(_ u: URL) -> String {
+        let p = u.standardizedFileURL.path, r = root.standardizedFileURL.path + "/"
+        return p.hasPrefix(r) ? String(p.dropFirst(r.count)) : p
+    }
+
+    private func add(_ l: Layer) {
+        scene.layers.append(l); selection = l.id
+    }
+
+    func deleteSelected() {
+        guard let i = selectedIndex else { return }
+        scene.layers.remove(at: i); selection = nil
+    }
+
+    func duplicateSelected() {
+        guard let i = selectedIndex else { return }
+        var l = scene.layers[i]; l.id = UUID()
+        scene.layers.insert(l, at: i + 1); selection = l.id
+    }
+
+    /// Перетаскивание выбранного слоя мышью в превью (смещение — в пикселях сцены).
+    func dragSelected(by t: CGSize) {
+        guard let i = selectedIndex else { return }
+        let pos = scene.layers[i].d["position"]?.array?.compactMap { $0.double } ?? [scene.width / 2, scene.height / 2]
+        if dragOrigin == nil { dragOrigin = pos }
+        guard let o = dragOrigin, o.count >= 2 else { return }
+        scene.layers[i].d["position"] = .array([.number((o[0] + t.width).rounded()), .number((o[1] + t.height).rounded())])
+    }
+
+    func endDrag() { dragOrigin = nil }
+
+    // MARK: превью
+
+    /// Просим у движка кадр; пока он рисует, новые запросы схлопываются в один.
+    func schedulePreview() {
+        if previewBusy { previewPending = true; return }
+        previewBusy = true
+        let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(scene.json).any,
+                                  "t": time, "path": previewPath.path, "max_width": 1280]
+        Task {
+            do {
+                _ = try await server.call(req)
+                if let data = try? Data(contentsOf: previewPath) { previewImage = NSImage(data: data) }
+                previewError = nil
+            } catch {
+                previewError = error.localizedDescription
+            }
+            previewBusy = false
+            if previewPending { previewPending = false; schedulePreview() }
+        }
+    }
+
+    func togglePlay() {
+        playing.toggle()
+        playTask?.cancel()
+        guard playing else { return }
+        playTask = Task {
+            var last = Date()
+            while !Task.isCancelled && playing {
+                try? await Task.sleep(nanoseconds: 1_000_000_000 / 30)
+                let now = Date(); let dt = now.timeIntervalSince(last); last = now
+                var t = time + dt
+                if t > scene.duration { t = 0 }
+                time = t
+            }
+        }
+    }
+
+    // MARK: рендер
+
+    func chooseOutputDir() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
+        p.directoryURL = outputDir
+        p.message = "Куда складывать рендеры"
+        guard p.runModal() == .OK, let u = p.url else { return }
+        outputDir = u; defaults.set(u.path, forKey: "outputDir")
+    }
+
+    func setFormat(_ f: String, _ on: Bool) {
+        if on { formats.insert(f) } else { formats.remove(f) }
+        defaults.set(Array(formats), forKey: "formats")
+    }
+
+    func render() {
+        if rendering { renderJob?.cancel(); return }
+        let fmts = catalog.formats.filter { formats.contains($0) }
+        guard !fmts.isEmpty else { renderMessage = "Не выбран ни один формат"; return }
+        do {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("wemotion-render")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+            let file = dir.appendingPathComponent(sceneName + ".json")
+            try JSONSerialization.data(withJSONObject: JSONValue.object(scene.json).any).write(to: file)
+            let job = RenderJob()
+            rendering = true; renderProgress = 0; renderMessage = "Рендер…"; lastOutputs = []
+            try job.start(root: root, sceneFile: file, outDir: outputDir, formats: fmts,
+                          onProgress: { [weak self] done, total in self?.renderProgress = Double(done) / Double(max(total, 1)) },
+                          onFinish: { [weak self] ok, outs, err in
+                              guard let self else { return }
+                              self.rendering = false; self.renderJob = nil
+                              if ok {
+                                  self.lastOutputs = outs.map { URL(fileURLWithPath: $0) }
+                                  self.renderMessage = "Готово: " + self.lastOutputs.map { $0.lastPathComponent }.joined(separator: ", ")
+                              } else {
+                                  self.renderMessage = "Ошибка рендера"
+                                  self.alert("Рендер не удался", err.isEmpty ? "Процесс остановлен" : err)
+                              }
+                          })
+            renderJob = job
+        } catch {
+            rendering = false
+            alert("Рендер не запустился", error.localizedDescription)
+        }
+    }
+
+    func revealOutputs() {
+        if lastOutputs.isEmpty { NSWorkspace.shared.open(outputDir) }
+        else { NSWorkspace.shared.activateFileViewerSelecting(lastOutputs) }
+    }
+
+    func alert(_ title: String, _ text: String) {
+        let a = NSAlert(); a.messageText = title; a.informativeText = String(text.suffix(2000)); a.runModal()
+    }
+}

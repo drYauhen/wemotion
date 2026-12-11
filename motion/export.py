@@ -10,7 +10,7 @@ FORMATS = {
              "-auto-alt-ref", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4"],
 }
 
-def export(scene, out_dir, name, formats, bg="#2B2F3A"):
+def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None):
     os.makedirs(out_dir, exist_ok=True)
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba",
            "-s", f"{scene.w}x{scene.h}", "-r", str(scene.fps), "-i", "-"]
@@ -33,6 +33,7 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A"):
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     for i in range(scene.frames):
         proc.stdin.write(scene.render(i / scene.fps).tobytes())
+        if progress and (i % 5 == 0 or i == scene.frames - 1): progress(i + 1, scene.frames)
     proc.stdin.close()
     if proc.wait() != 0: raise RuntimeError("ffmpeg завершился с ошибкой")
     return outputs

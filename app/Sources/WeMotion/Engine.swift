@@ -1,0 +1,161 @@
+import Foundation
+
+/// Связь с Python-движком (`python -m motion`). Приложение — только оболочка:
+/// превью и все операции со сценой делает тот же код, что и CLI.
+enum EngineError: LocalizedError {
+    case noPython(String), dead, python(String)
+    var errorDescription: String? {
+        switch self {
+        case .noPython(let p): return "Не найден Python движка: \(p)\nСоздай окружение: cd <папка wemotion> && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"
+        case .dead: return "Движок неожиданно завершился (см. консоль)"
+        case .python(let e): return e
+        }
+    }
+}
+
+enum EnginePaths {
+    /// Папка wemotion (где лежат motion/, scenes/, .venv). По умолчанию — относительно исходников приложения.
+    static var defaultRoot: URL {
+        URL(fileURLWithPath: #filePath)            // app/Sources/WeMotion/Engine.swift
+            .deletingLastPathComponent()           // WeMotion
+            .deletingLastPathComponent()           // Sources
+            .deletingLastPathComponent()           // app
+            .deletingLastPathComponent()           // wemotion
+    }
+
+    static func python(_ root: URL) -> URL { root.appendingPathComponent(".venv/bin/python") }
+
+    /// У приложений, запущенных из Finder, PATH урезан — добавляем Homebrew, чтобы нашёлся ffmpeg.
+    static var environment: [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        env["PYTHONUNBUFFERED"] = "1"
+        return env
+    }
+}
+
+/// Долгоживущий процесс `python -m motion --serve`: запрос и ответ — по строке JSON.
+final class EngineServer: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "wemotion.engine")
+    private var proc: Process?
+    private var input: FileHandle?
+    private var reader: LineReader?
+    private var nextId = 0
+    var root: URL
+
+    init(root: URL) { self.root = root }
+
+    func restart() { queue.async { self.stopSync() } }
+    func stop() { queue.sync { stopSync() } }
+
+    private func stopSync() {
+        proc?.terminate(); proc = nil; input = nil; reader = nil
+    }
+
+    private func startSync() throws {
+        let py = EnginePaths.python(root)
+        guard FileManager.default.isExecutableFile(atPath: py.path) else { throw EngineError.noPython(py.path) }
+        let p = Process()
+        p.executableURL = py
+        p.arguments = ["-m", "motion", "--serve"]
+        p.currentDirectoryURL = root
+        p.environment = EnginePaths.environment
+        let inPipe = Pipe(), outPipe = Pipe()
+        p.standardInput = inPipe; p.standardOutput = outPipe
+        try p.run()
+        proc = p; input = inPipe.fileHandleForWriting; reader = LineReader(outPipe.fileHandleForReading)
+    }
+
+    private func callSync(_ req: [String: Any]) throws -> [String: Any] {
+        if proc?.isRunning != true { try startSync() }
+        nextId += 1
+        var r = req; r["id"] = nextId
+        var data = try JSONSerialization.data(withJSONObject: r)
+        data.append(0x0A)
+        do { try input?.write(contentsOf: data) } catch { stopSync(); throw EngineError.dead }
+        guard let line = reader?.readLine() else { stopSync(); throw EngineError.dead }
+        let obj = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] ?? [:]
+        if obj["ok"] as? Bool != true { throw EngineError.python(obj["error"] as? String ?? line) }
+        return obj
+    }
+
+    func call(_ req: [String: Any]) async throws -> [String: Any] {
+        try await withCheckedThrowingContinuation { cont in
+            queue.async {
+                do { cont.resume(returning: try self.callSync(req)) } catch { cont.resume(throwing: error) }
+            }
+        }
+    }
+}
+
+final class LineReader {
+    private let fh: FileHandle
+    private var buf = Data()
+    init(_ fh: FileHandle) { self.fh = fh }
+
+    func readLine() -> String? {
+        while true {
+            if let nl = buf.firstIndex(of: 0x0A) {
+                let line = buf[buf.startIndex..<nl]
+                buf.removeSubrange(buf.startIndex...nl)
+                return String(decoding: line, as: UTF8.self)
+            }
+            let chunk = fh.availableData
+            if chunk.isEmpty { return nil }
+            buf.append(chunk)
+        }
+    }
+}
+
+/// Рендер одной сцены в файлы отдельным процессом CLI (как из терминала).
+final class RenderJob {
+    let process = Process()
+    private var outBuf = Data()
+    private var errBuf = Data()
+    private(set) var outputs: [String] = []
+
+    /// onProgress(done, total) и onFinish(ok, outputs, stderr) вызываются на главном потоке.
+    func start(root: URL, sceneFile: URL, outDir: URL, formats: [String],
+               onProgress: @escaping (Int, Int) -> Void,
+               onFinish: @escaping (Bool, [String], String) -> Void) throws {
+        let py = EnginePaths.python(root)
+        guard FileManager.default.isExecutableFile(atPath: py.path) else { throw EngineError.noPython(py.path) }
+        process.executableURL = py
+        process.arguments = ["-m", "motion", sceneFile.path, "-o", outDir.path, "-f", formats.joined(separator: ","), "--progress"]
+        process.currentDirectoryURL = root
+        process.environment = EnginePaths.environment
+        let out = Pipe(), err = Pipe()
+        process.standardOutput = out; process.standardError = err
+
+        out.fileHandleForReading.readabilityHandler = { [weak self] h in
+            guard let self else { return }
+            let chunk = h.availableData
+            if chunk.isEmpty { return }
+            self.outBuf.append(chunk)
+            while let nl = self.outBuf.firstIndex(of: 0x0A) {
+                let line = String(decoding: self.outBuf[self.outBuf.startIndex..<nl], as: UTF8.self)
+                self.outBuf.removeSubrange(self.outBuf.startIndex...nl)
+                if line.hasPrefix("PROGRESS ") {
+                    let p = line.split(separator: " ").compactMap { Int($0) }
+                    if p.count == 2 { DispatchQueue.main.async { onProgress(p[0], p[1]) } }
+                } else if line.hasPrefix("/") || line.contains("/") {
+                    self.outputs.append(line)
+                }
+            }
+        }
+        err.fileHandleForReading.readabilityHandler = { [weak self] h in
+            self?.errBuf.append(h.availableData)
+        }
+        process.terminationHandler = { [weak self] p in
+            out.fileHandleForReading.readabilityHandler = nil
+            err.fileHandleForReading.readabilityHandler = nil
+            let ok = p.terminationStatus == 0
+            let outputs = self?.outputs ?? []
+            let errText = String(decoding: self?.errBuf ?? Data(), as: UTF8.self)
+            DispatchQueue.main.async { onFinish(ok, outputs, errText) }
+        }
+        try process.run()
+    }
+
+    func cancel() { if process.isRunning { process.terminate() } }
+}
