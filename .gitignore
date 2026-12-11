@@ -1,0 +1,19 @@
+# Рендеры
+out/
+renders/
+*.mov
+*.webm
+*_preview.mp4
+*_png/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Локальные шрифты (лицензии, вес) — ставятся отдельно
+fonts/
+
+# macOS
+.DS_Store

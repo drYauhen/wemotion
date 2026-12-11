@@ -1,0 +1,19 @@
+# «Плюх»: буквы падают сверху, сплющиваются при ударе, потом покачиваются волной
+width: 1920
+height: 1080
+fps: 30
+duration: 3.5
+preview_bg: "#3A4A6B"
+layers:
+  - type: text
+    text: "ПЛЮХ!"
+    font: Inter-Black
+    size: 260
+    tracking: 8
+    gradient: ["#FFE45C", "#FF8A1F"]
+    stroke: {width: 12, color: "#1B1B2F"}
+    shadow: {offset: [10, 14], blur: 6, opacity: 0.55, color: "#000000"}
+    split: chars
+    in:  {preset: drop, duration: 0.9, stagger: 0.09, params: {height: 700, squash: 0.45}}
+    idle: {preset: wave, params: {amp: 10, speed: 5, phase: 0.7}}
+    out: {preset: pop, at: 2.9, duration: 0.35, stagger: 0.04, easing: inBack}

@@ -1,0 +1,39 @@
+# Плашка-титр: полоса «вытирается» слева, слова заголовка выезжают, подпись проявляется из размытия
+width: 1920
+height: 1080
+fps: 30
+duration: 4.0
+preview_bg: "#4B5D45"
+layers:
+  - type: shape
+    shape: rect
+    size: [880, 14]
+    radius: 7
+    gradient: ["#7CF5FF", "#3A7BFF"]
+    position: [560, 915]
+    in:  {preset: wipe, duration: 0.6}
+    out: {preset: wipe, at: 3.3, duration: 0.4, easing: inCubic}
+  - type: text
+    text: "Евгений Мотион"
+    font: InterDisplay-ExtraBold
+    size: 96
+    align: left
+    position: [120, 830]
+    color: "#FFFFFF"
+    shadow: {offset: [0, 6], blur: 10, opacity: 0.5}
+    split: words
+    start: 0.2
+    in:  {preset: slide, duration: 0.7, stagger: 0.12, params: {from: left, distance: 220}}
+    out: {preset: slide, at: 3.2, duration: 0.4, stagger: 0.05, params: {from: left, distance: 220}}
+  - type: text
+    text: "motion design · kinetic type"
+    font: Inter-Medium
+    size: 44
+    align: left
+    tracking: 3
+    position: [124, 965]
+    color: "#CFE8FF"
+    split: chars
+    start: 0.6
+    in:  {preset: blur_in, duration: 0.5, stagger: 0.02}
+    out: {preset: fade, at: 3.1, duration: 0.3}

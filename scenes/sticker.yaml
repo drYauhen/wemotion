@@ -1,0 +1,26 @@
+# PNG-ассет (например, из генератора картинок) + слово по слогам «поп»
+width: 1080
+height: 1080
+fps: 30
+duration: 3.0
+preview_bg: "#5B3A6B"
+layers:
+  - type: image
+    src: assets/burst.png
+    width: 760
+    position: [540, 540]
+    in:  {preset: spin, duration: 0.7, params: {angle: -120}}
+    idle: {preset: pulse, params: {amp: 0.03, speed: 6}}
+    out: {preset: pop, at: 2.55, duration: 0.3, easing: inBack}
+  - type: text
+    text: "WOW\nНОВОЕ"
+    font: Inter-Black
+    size: 150
+    line_height: 1.0
+    color: "#FFFFFF"
+    stroke: {width: 10, color: "#2A0E3B"}
+    split: chars
+    start: 0.35
+    in:  {preset: pop, duration: 0.5, stagger: 0.06, order: center}
+    idle: {preset: shake, params: {amp: 2, tilt: 2}}
+    out: {preset: pop, at: 2.45, duration: 0.3, stagger: 0.02, easing: inBack}
