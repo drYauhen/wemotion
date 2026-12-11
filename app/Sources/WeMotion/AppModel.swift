@@ -249,6 +249,28 @@ final class AppModel: ObservableObject {
 
     func endDrag() { dragOrigin = nil }
 
+    private var imageSizeCache: [String: CGSize] = [:]
+
+    /// Pixel size of an image file (path relative to the engine folder or absolute).
+    func imagePixelSize(_ src: String) -> CGSize? {
+        if let s = imageSizeCache[src] { return s }
+        let url = src.hasPrefix("/") ? URL(fileURLWithPath: src) : root.appendingPathComponent(src)
+        guard let rep = NSImageRep(contentsOf: url), rep.pixelsWide > 0 else { return nil }
+        let s = CGSize(width: rep.pixelsWide, height: rep.pixelsHigh)
+        imageSizeCache[src] = s
+        return s
+    }
+
+    /// Where an image layer sits on the canvas, in scene pixels (at rest, ignoring animation).
+    func imageFrame(_ layer: Layer) -> CGRect? {
+        guard let src = layer.d["src"]?.string, let px = imagePixelSize(src) else { return nil }
+        var scale = layer.d["scale"]?.double ?? 1
+        if let w = layer.d["width"]?.double { scale = w / px.width }
+        let w = px.width * scale, h = px.height * scale
+        let pos = layer.d["position"]?.array?.compactMap { $0.double } ?? [scene.width / 2, scene.height / 2]
+        return CGRect(x: pos[0] - w / 2, y: pos[1] - h / 2, width: w, height: h)
+    }
+
     // MARK: preview
 
     /// Ask the engine for a frame; while it draws, new requests collapse into one.

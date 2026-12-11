@@ -79,9 +79,10 @@ struct LayerInspector: View {
             NumField(label: "Layer start, s", value: $d.num("start", 0))
             Button("Center") { d["position"] = .array(c.map { .number($0) }) }
         }
-        AnimEditor(title: "In", key: "in", kind: .enter, d: $d)
-        AnimEditor(title: "Idle", key: "idle", kind: .idle, d: $d)
-        AnimEditor(title: "Out", key: "out", kind: .out, d: $d)
+        AnimEditor(title: type == "image" && $d.regionCount > 0 ? "In — whole layer" : "In", key: "in", kind: .enter, d: $d)
+        AnimEditor(title: type == "image" && $d.regionCount > 0 ? "Idle — whole layer" : "Idle", key: "idle", kind: .idle, d: $d)
+        AnimEditor(title: type == "image" && $d.regionCount > 0 ? "Out — whole layer" : "Out", key: "out", kind: .out, d: $d)
+        if type == "image" { SlicesSection(d: $d) }
     }
 }
 
@@ -217,16 +218,27 @@ struct AnimEditor: View {
     let key: String
     let kind: Kind
     @Binding var d: Dict
+    /// For image regions: "" means "same as layer", and a separate None switches the animation off.
+    var inheritable = false
     @EnvironmentObject var model: AppModel
 
+    private static let off = "__none__"
     private var presets: [PresetInfo] { kind == .idle ? model.catalog.idle : model.catalog.enter }
-    private var current: String { d[key]?.object?["preset"]?.string ?? "" }
+    private var current: String {
+        guard let a = d[key] else { return "" }
+        return a.object?["preset"]?.string ?? (inheritable ? Self.off : "")
+    }
     private var info: PresetInfo? { presets.first { $0.name == current } }
 
     var body: some View {
         Section(title) {
             Picker("Preset", selection: Binding(get: { current }, set: setPreset)) {
-                Text("None").tag("")
+                if inheritable {
+                    Text("Same as layer").tag("")
+                    Text("None").tag(Self.off)
+                } else {
+                    Text("None").tag("")
+                }
                 ForEach(presets) { p in Text(p.name).tag(p.name) }
             }
             if let info {
@@ -258,6 +270,7 @@ struct AnimEditor: View {
 
     private func setPreset(_ name: String) {
         if name.isEmpty { d[key] = nil; return }
+        if name == Self.off { d[key] = .object([:]); return }
         var a = d[key]?.object ?? [:]
         a["preset"] = .string(name)
         // drop parameters the new preset doesn't have

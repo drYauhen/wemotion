@@ -31,7 +31,7 @@ See [app/README.md](app/README.md).
 
 ## Layers
 - `text` — `split: chars | words | lines`, `font`, `size`, `color` or `gradient`, `stroke`, `shadow`, `tracking`, `align`
-- `image` — any PNG (for example from an image generator), `width`/`scale`
+- `image` — any PNG (for example from an image generator), `width`/`scale`, optional `guides` + `regions` (see below)
 - `shape` — `rect | ellipse`, `size`, `radius`, `color`/`gradient`
 
 ## Layer animation
@@ -39,8 +39,30 @@ See [app/README.md](app/README.md).
     idle: {preset: wave, params: {...}}     # while on screen
     out:  {preset: pop, at: 2.9, duration: 0.35, easing: inBack}
 
-Enter presets: fade, slide, pop, blur_in, spin, typewriter, wipe, drop ("plop"), rise.
-Idle: wave, float, pulse, shake. Easings: see `motion/easing.py`.
+Enter presets: fade, slide, pop, blur_in, spin, typewriter, wipe, drop ("plop"), rise,
+zoom_in, zoom_out, stamp, flip, bounce_in, back_in, spring_in, spring_pop, fly, reveal_up.
+Idle: wave, float, pulse, shake, heartbeat, breathe, wobble, jelly, flicker.
+An exit (`out`) plays any enter preset backwards.
+
+Easings: the full Penner set (`in/out/inOut` × Sine, Quad, Cubic, Quart, Quint, Expo, Circ, Back, Elastic, Bounce),
+`linear` and `spring`. See `motion/easing.py`.
+
+## Slicing an image
+Guides cut a static image into a grid of regions; each region can have its own in/idle/out.
+Guides are fractions of the image height (`h`) and width (`v`). Regions are numbered row by row from the top left;
+an empty `{}` (or a missing entry) uses the layer's animation, `{in: {}}` turns that animation off for the region.
+
+    - type: image
+      src: assets/poster.png
+      guides: {h: [0.33, 0.69]}
+      regions:
+        - in: {preset: back_in, params: {from: right}}        # top band
+        - in: {preset: spring_pop, delay: 0.5}               # middle band
+          idle: {preset: heartbeat, params: {period: 1.2}}
+        - in: {preset: back_in, delay: 0.2, params: {from: left}}   # bottom band
+      out: {preset: zoom_out, at: 3.5}                       # shared by all regions
+
+Try `scenes/slices.yaml`. In the editor, select an image layer, add guides under Slices and drag them in the preview.
 
 A new preset is a decorated function in `motion/presets.py`:
 

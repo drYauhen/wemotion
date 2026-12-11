@@ -17,8 +17,16 @@ def combine(a, b, w=1.0):
         else: out[k] = out.get(k, 0.0) + v * w
     return out
 
+def _pivot(mode, size):
+    w, h = size
+    return {"center": (w / 2, h / 2), "bottom": (w / 2, h), "left": (0, h / 2), "top": (w / 2, 0),
+            "right": (w, h / 2)}[mode]
+
 class Unit:
-    def __init__(self, sprite, order): self.sprite, self.order = sprite, order
+    """One animated piece of a layer: a glyph, a word, a whole image or one slice of it.
+    `anims` overrides the layer's in/idle/out for this unit (used by image slices)."""
+    def __init__(self, sprite, order, anims=None):
+        self.sprite, self.order, self.anims = sprite, order, anims or {}
 
 class Layer:
     def __init__(self, spec, scene):
@@ -65,7 +73,34 @@ class Layer:
         sc = s.get("scale", 1.0)
         if "width" in s: sc = s["width"] / img.width
         if sc != 1: img = img.resize((round(img.width * sc), round(img.height * sc)), Image.LANCZOS)
-        return [Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)]
+        guides = s.get("guides") or {}
+        if not guides.get("h") and not guides.get("v"):
+            return [Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)]
+        return self._slices(img, s, scene, guides)
+
+    def _slices(self, img, s, scene, guides):
+        """Cut the image along guides (fractions 0..1 of its height/width) into a grid of regions.
+        Regions go row by row, top-left first; `regions[i]` may give region i its own in/idle/out/pivot."""
+        w, h = img.size
+        ys = [0] + sorted(round(min(max(g, 0), 1) * h) for g in guides.get("h", [])) + [h]
+        xs = [0] + sorted(round(min(max(g, 0), 1) * w) for g in guides.get("v", [])) + [w]
+        cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2])
+        left, top = cx - w / 2, cy - h / 2
+        overrides = s.get("regions") or []
+        units = []
+        for r in range(len(ys) - 1):
+            for c in range(len(xs) - 1):
+                x0, x1, y0, y1 = xs[c], xs[c + 1], ys[r], ys[r + 1]
+                i = r * (len(xs) - 1) + c
+                if x1 <= x0 or y1 <= y0: continue
+                ov = overrides[i] if i < len(overrides) and isinstance(overrides[i], dict) else {}
+                anims = {k: ov[k] for k in ("in", "idle", "out") if k in ov}
+                own_in = anims.get("in") or self.anim_in
+                pivot = ov.get("pivot") or (presets.DEFAULTS.get(own_in["preset"], {}).get("pivot", "center")
+                                            if own_in and own_in.get("preset") else self.pivot)
+                piece = img.crop((x0, y0, x1, y1)); pv = _pivot(pivot, piece.size)
+                units.append(Unit(Sprite(piece, pv, (left + x0 + pv[0], top + y0 + pv[1])), 0, anims))
+        return units
 
     def build_shape(self, s, scene):
         w, h = s.get("size", [400, 40]); r = s.get("radius", 0)
@@ -76,32 +111,39 @@ class Layer:
         fill.putalpha(mask)
         return [Unit(Sprite(fill, self._pv((w, h)), self._pos(s, scene, (w, h))), 0)]
 
-    def _pv(self, size):
-        w, h = size
-        return {"center": (w / 2, h / 2), "bottom": (w / 2, h), "left": (0, h / 2), "top": (w / 2, 0)}[self.pivot]
+    def _pv(self, size): return _pivot(self.pivot, size)
 
     def _pos(self, s, scene, size):
         cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2]); w, h = size; pv = self._pv(size)
         return (cx - w / 2 + pv[0], cy - h / 2 + pv[1])
 
     # ---------- animation ----------
+    def _anim(self, unit, key):
+        """The unit's own animation if it has one (a preset-less dict means 'none'), else the layer's."""
+        if key in unit.anims:
+            a = unit.anims[key]
+            return (a, True) if a and a.get("preset") else (None, True)
+        return getattr(self, "anim_" + key), False
+
     def state(self, unit, t):
         st = {}; pin = 1.0
-        a = self.anim_in
+        a, own = self._anim(unit, "in")
         if a:
             name = a["preset"]; ease = easing.get(a.get("easing", presets.DEFAULTS[name]["easing"]))
-            t0 = self.start + a.get("delay", 0) + unit.order * a.get("stagger", 0.05)
-            pin = min(1.0, max(0.0, (t - t0) / a.get("duration", 0.6)))
+            # a region's own animation is timed by its delay alone; shared ones step by stagger
+            step = 0 if own else unit.order * a.get("stagger", 0.05)
+            t0 = self.start + a.get("delay", 0) + step
+            pin = min(1.0, max(0.0, (t - t0) / max(a.get("duration", 0.6), 1e-6)))
             st = combine(st, presets.ENTER[name](ease(pin), a.get("params", {})))
-        if self.anim_idle:
-            i = self.anim_idle
+        i, own = self._anim(unit, "idle")
+        if i:
             st = combine(st, presets.IDLE[i["preset"]](t, unit.order, i.get("params", {})), w=pin)
-        o = self.anim_out
+        o, own = self._anim(unit, "out")
         if o:
-            ease = easing.get(o.get("easing", "inCubic"))
-            t0 = o["at"] + unit.order * o.get("stagger", 0)
-            q = min(1.0, max(0.0, (t - t0) / o.get("duration", 0.4)))
-            if q > 0: st = combine(st, presets.ENTER[o["preset"]](1 - ease(q), o.get("params", {})))
+            name = o["preset"]; ease = easing.get(o.get("easing", "inCubic"))
+            t0 = o.get("at", 0) + (0 if own else unit.order * o.get("stagger", 0))
+            q = min(1.0, max(0.0, (t - t0) / max(o.get("duration", 0.4), 1e-6)))
+            if q > 0: st = combine(st, presets.ENTER[name](1 - ease(q), o.get("params", {})))
         return st
 
 class Scene:

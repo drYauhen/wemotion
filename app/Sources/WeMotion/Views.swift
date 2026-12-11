@@ -115,8 +115,10 @@ struct PreviewCanvas: View {
                 if let img = model.previewImage {
                     Image(nsImage: img).resizable().interpolation(.high)
                 }
+                SliceOverlay(k: k)
             }
             .frame(width: w, height: h)
+            .coordinateSpace(name: "canvas")
             .clipped()
             .overlay(Rectangle().stroke(dropping ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: dropping ? 3 : 1))
             .gesture(

@@ -1,0 +1,19 @@
+# Sliced poster: guides cut one static image into three bands, each with its own motion.
+# Top flies in from the right, the badge pops on a spring and then beats, the bottom flies in from the left.
+width: 1920
+height: 1080
+fps: 30
+duration: 4.0
+preview_bg: "#2E4057"
+layers:
+  - type: image
+    src: assets/poster.png
+    width: 1000
+    position: [960, 540]
+    guides: {h: [0.33, 0.69]}
+    regions:
+      - in: {preset: back_in, duration: 0.9, params: {from: right}}
+      - in: {preset: spring_pop, delay: 0.5, duration: 1.0}
+        idle: {preset: heartbeat, params: {period: 1.2, amp: 0.1}}
+      - in: {preset: back_in, delay: 0.2, duration: 0.9, params: {from: left}}
+    out: {preset: zoom_out, at: 3.5, duration: 0.4, easing: inCubic}
