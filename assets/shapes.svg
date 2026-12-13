@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520">
+  <defs>
+    <linearGradient id="ballFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE36E"/>
+      <stop offset="1" stop-color="#FF8A3D"/>
+    </linearGradient>
+  </defs>
+  <rect id="floor" x="60" y="400" width="300" height="10" rx="5" fill="#FFFFFF" opacity="0.35"/>
+  <circle id="ball" cx="210" cy="340" r="60" fill="url(#ballFill)"/>
+  <polygon id="tri" points="640,110 760,320 520,320" fill="#4FD1C5" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round"/>
+  <circle class="dot" cx="560" cy="390" r="12" fill="#FFFFFF"/>
+  <circle class="dot" cx="640" cy="390" r="12" fill="#FFFFFF"/>
+  <circle class="dot" cx="720" cy="390" r="12" fill="#FFFFFF"/>
+  <text id="label" x="450" y="490" text-anchor="middle" font-family="Inter" font-weight="800" font-size="56" fill="#FFFFFF">SVG LAYER</text>
+</svg>

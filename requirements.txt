@@ -1,4 +1,5 @@
 Pillow>=10
 numpy
 PyYAML
+resvg_py     # SVG layers (resvg renderer)
 # + system ffmpeg (brew install ffmpeg)

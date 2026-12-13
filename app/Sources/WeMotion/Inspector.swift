@@ -75,11 +75,12 @@ struct LayerInspector: View {
         switch type {
         case "text": TextSection(d: $d)
         case "image": ImageSection(d: $d)
+        case "svg": SvgSection(d: $d)
         case "shape": ShapeSection(d: $d)
         default: Text("Unknown layer type: \(type)")
         }
         if type == "image" { SlicesSection(d: $d) }
-        if type != "image" { FillSection(d: $d) }
+        if type != "image" && type != "svg" { FillSection(d: $d) }
         if type == "text" { StrokeShadowSection(d: $d) }
         Section("Position") {
             let c = [(model.scene.width / 2).rounded(), (model.scene.height / 2).rounded()]

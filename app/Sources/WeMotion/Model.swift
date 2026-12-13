@@ -49,8 +49,8 @@ struct Layer: Identifiable, Equatable {
         case "text":
             let t = (d["text"]?.string ?? "").split(separator: "\n").joined(separator: " ")
             return t.isEmpty ? "Text" : t
-        case "image":
-            return URL(fileURLWithPath: d["src"]?.string ?? "image").lastPathComponent
+        case "image", "svg":
+            return URL(fileURLWithPath: d["src"]?.string ?? type).lastPathComponent
         case "shape":
             return d["shape"]?.string == "ellipse" ? "Ellipse" : "Rectangle"
         default: return type
@@ -61,6 +61,7 @@ struct Layer: Identifiable, Equatable {
         switch type {
         case "text": return "textformat"
         case "image": return "photo"
+        case "svg": return "scribble.variable"
         case "shape": return d["shape"]?.string == "ellipse" ? "circle" : "rectangle"
         default: return "questionmark"
         }
@@ -110,6 +111,7 @@ struct Catalog {
     var easings: [String] = []
     var formats: [String] = ["mov", "webm", "png", "preview"]
     var fonts: [String] = []
+    var svgBehaviors: [PresetInfo] = []
 
     init() {}
 
@@ -121,7 +123,7 @@ struct Catalog {
                            params: (o["params"]?.object ?? [:]).sorted { $0.key < $1.key }.map { ($0.key, $0.value) })
             }
         }
-        enter = presets("enter"); idle = presets("idle")
+        enter = presets("enter"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors")
         easings = (json["easings"]?.array ?? []).compactMap { $0.string }
         fonts = (json["fonts"]?.array ?? []).compactMap { $0.string }
         if let f = json["formats"]?.array { formats = f.compactMap { $0.string } }

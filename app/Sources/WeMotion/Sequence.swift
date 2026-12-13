@@ -78,16 +78,8 @@ extension AppModel {
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         guard !images.isEmpty else { return false }
         let w = project.props["width"]?.double ?? 1920, h = project.props["height"]?.double ?? 1080
-        let center: JSONValue = .array([.number((w / 2).rounded()), .number((h / 2).rounded())])
         let slides = images.map { u -> Slide in
-            let rep = NSImageRep(contentsOf: u)
-            let px = Double(rep?.pixelsWide ?? 800), py = Double(rep?.pixelsHigh ?? 800)
-            let k = min(1, w * 0.8 / px, h * 0.8 / py)
-            let src = projectDir != nil ? ((try? copyAsset(u)) ?? u.path) : relativePath(u)
-            let layer = Layer(d: ["type": .string("image"), "src": .string(src), "width": .number((px * k).rounded()),
-                                  "position": center,
-                                  "in": .object(["preset": .string("pop"), "duration": .number(0.5)])])
-            return Slide(name: u.deletingPathExtension().lastPathComponent, duration: 3, layers: [layer])
+            Slide(name: u.deletingPathExtension().lastPathComponent, duration: 3, layers: [mediaLayer(u, canvas: w, h)])
         }
         insertSlides(slides, at: index)
         return true

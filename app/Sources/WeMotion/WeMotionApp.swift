@@ -44,6 +44,7 @@ struct WeMotionApp: App {
             CommandMenu("Scene") {
                 Button("Add Text") { model.addText() }.keyboardShortcut("t", modifiers: [.command, .shift])
                 Button("Add Image…") { model.chooseImages() }.keyboardShortcut("i", modifiers: [.command, .shift])
+                Button("Add SVG…") { model.chooseSvg() }
                 Button("Add Shape") { model.addShape() }
                 Button("Duplicate Layer") { model.duplicateSelected() }.keyboardShortcut("d")
                 Divider()

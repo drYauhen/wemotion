@@ -24,3 +24,6 @@ app/build/
 .swiftpm/
 xcuserdata/
 DerivedData/
+
+# Working notes (raw architecture/roadmap thoughts), not pushed for now
+docs/

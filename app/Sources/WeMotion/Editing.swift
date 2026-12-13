@@ -76,7 +76,7 @@ extension AppModel {
         let f = max(f, 0.05)
         var d = scene.layers[i].d
         switch d["type"]?.string {
-        case "image":
+        case "image", "svg":
             let base = o["width"]?.double ?? Double(selectedBox?.box.width ?? 500)
             d["width"] = .number((base * f).rounded())
             d["scale"] = nil

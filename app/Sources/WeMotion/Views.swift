@@ -121,13 +121,14 @@ struct LayerList: View {
                 Menu {
                     Button("Text") { model.addText() }
                     Button("Image…") { model.chooseImages() }
+                    Button("SVG…") { model.chooseSvg() }
                     Button("Shape") { model.addShape() }
                 } label: { Image(systemName: "plus") }
                 .menuStyle(.borderlessButton).fixedSize()
                 Button { model.deleteSelected() } label: { Image(systemName: "minus") }
                     .buttonStyle(.borderless).disabled(model.selection == nil)
                 Spacer()
-                Text("Drop PNGs here").font(.caption).foregroundStyle(.secondary)
+                Text("Drop PNG / SVG here").font(.caption).foregroundStyle(.secondary)
             }
             .padding(8)
         }

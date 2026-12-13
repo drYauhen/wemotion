@@ -37,13 +37,22 @@ def catalog():
         "easings": list(easing.EASINGS),
         "formats": ["mov", "webm", "png", "preview"],
         "fonts": fonts(),
+        "svg_behaviors": _svg_behaviors(),
     }
+
+
+def _svg_behaviors():
+    try:
+        from . import svg
+        return svg.catalog()
+    except ImportError:   # resvg_py not installed: the editor just offers no SVG behaviours
+        return []
 
 
 # key order in saved YAML, so the file reads naturally
 _ORDER = ["type", "text", "src", "shape", "font", "size", "width", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "split", "seed", "start",
-          "in", "idle", "out", "guides", "regions"]
+          "in", "idle", "out", "animate", "guides", "regions"]
 _SCENE_ORDER = ["width", "height", "fps", "duration", "preview_bg", "styles", "layers", "slides"]
 _SLIDE_ORDER = ["name", "gap", "duration", "markers", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]

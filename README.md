@@ -33,6 +33,7 @@ See [app/README.md](app/README.md).
 - `text` — `split: chars | words | lines`, `font`, `size`, `color` or `gradient`, `stroke`, `shadow`, `tracking`, `align`
 - `image` — any PNG (for example from an image generator), `width`/`scale`, optional `guides` + `regions` (see below)
 - `shape` — `rect | ellipse`, `size`, `radius`, `color`/`gradient`
+- `svg` — an SVG file rendered with resvg, `width`/`scale`, plus `animate`: tracks on elements inside it (see below)
 
 ## Layer animation
     in:   {preset: drop, duration: 0.9, stagger: 0.09, order: forward|reverse|center|random, easing: outBack, params: {...}}
@@ -84,6 +85,19 @@ an empty `{}` (or a missing entry) uses the layer's animation, `{in: {}}` turns 
       out: {preset: zoom_out, at: 3.5}                       # shared by all regions
 
 Try `scenes/slices.yaml`. In the editor, select an image layer, add guides under Slices and drag them in the preview.
+
+## SVG layers
+The animation lives in the scene, not in the SVG: elements are picked by `#id`, `.class` or tag and driven by
+behaviours (`bounce`, `spin`, `swing`, `pulse`, `float`, `blink`) or keyframe tracks. The layer's own in/idle/out
+still move the whole SVG. Details in `motion/svg.py`; try `scenes/svg.yaml`.
+
+    - type: svg
+      src: assets/shapes.svg
+      width: 1200
+      animate:
+        - {target: '#ball', behavior: bounce, origin: bottom, params: {height: 220, squash: 0.18}}
+        - {target: '#tri', behavior: spin, params: {speed: 120}}
+        - {target: '#label', prop: fill, keys: [[0, '#FFFFFF'], [1, '#FFD23F']], loop: 1, yoyo: true}
 
 A new preset is a decorated function in `motion/presets.py`:
 

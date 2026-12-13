@@ -308,15 +308,7 @@ final class AppModel: ObservableObject {
     func addImages(_ urls: [URL]) -> Bool {
         var added = false
         for u in urls where UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) == true {
-            let rep = NSImageRep(contentsOf: u)
-            let px = Double(rep?.pixelsWide ?? 800), py = Double(rep?.pixelsHigh ?? 800)
-            // fit inside 80% of the canvas, never upscale
-            let k = min(1, scene.width * 0.8 / px, scene.height * 0.8 / py)
-            let width = (px * k).rounded()
-            let src = projectDir != nil ? ((try? copyAsset(u)) ?? u.path) : relativePath(u)
-            add(Layer(d: ["type": .string("image"), "src": .string(src), "width": .number(width),
-                          "position": center,
-                          "in": .object(["preset": .string("pop"), "duration": .number(0.5)])]))
+            add(mediaLayer(u, canvas: scene.width, scene.height))   // image or svg layer
             added = true
         }
         return added

@@ -32,9 +32,25 @@ def gradient(size, colors):
     return Image.fromarray(np.repeat(rows[:, None, :], w, axis=1).astype("uint8"), "RGBA")
 
 class Sprite:
-    """An image + its pivot point in image coordinates + the pivot's position on the canvas."""
+    """An image + its pivot point in image coordinates + the pivot's position on the canvas.
+    Static sprites (text, raster, shapes) keep one image; a LiveSprite redraws it for every frame."""
     def __init__(self, img, pivot, pos):
         self.img, self.pivot, self.pos = img, pivot, pos
+
+    def at(self, t, rest=False):
+        """Prepare the image for layer-local time t (static sprites have nothing to do)."""
+
+
+class LiveSprite(Sprite):
+    """A sprite whose pixels come from a time-varying source: anything with .size and .frame(t) -> RGBA
+    (an animated SVG today; an HTML page or a Lottie file later). The layer's in/idle/out still move the
+    whole sprite on top of what the source draws."""
+    def __init__(self, source, pivot, pos):
+        super().__init__(source.frame(0.0), pivot, pos)
+        self.source = source
+
+    def at(self, t, rest=False):
+        self.img = self.source.frame(0.0 if rest else max(t, 0.0))
 
 def text_sprite(text, style, pivot_mode):
     font = load_font(style["font"], style["size"])

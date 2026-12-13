@@ -2,7 +2,7 @@
 import json, os, random
 from PIL import Image, ImageDraw
 from . import easing, presets
-from .graphics import Sprite, text_sprite, load_font, rgba, gradient
+from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient
 
 def load(path):
     with open(path, encoding="utf-8") as f:
@@ -30,11 +30,15 @@ def _open_image(src, scene):
     p = resolve(src, scene)
     if os.path.exists(p): return Image.open(p).convert("RGBA")
     scene.setdefault("_warnings", []).append(f"Missing image: {src}")
+    return _placeholder(f"missing: {os.path.basename(src)}")
+
+
+def _placeholder(label):
     w, h = 600, 400
     img = Image.new("RGBA", (w, h), (120, 120, 120, 140)); d = ImageDraw.Draw(img)
     d.rectangle((0, 0, w - 1, h - 1), outline=(255, 80, 80, 255), width=8)
     d.line((0, 0, w, h), fill=(255, 80, 80, 255), width=6); d.line((0, h, w, 0), fill=(255, 80, 80, 255), width=6)
-    d.text((20, 20), f"missing: {os.path.basename(src)}", fill=(255, 255, 255, 255))
+    d.text((20, 20), label, fill=(255, 255, 255, 255))
     return img
 
 
@@ -137,6 +141,19 @@ class Layer:
                 units.append(Unit(Sprite(piece, pv, (left + x0 + pv[0], top + y0 + pv[1])), 0, anims))
         return units
 
+    def build_svg(self, s, scene):
+        from .svg import SvgSource
+        p = resolve(s["src"], scene)
+        try:
+            if not os.path.exists(p): raise OSError("file not found")
+            with open(p, encoding="utf-8") as f: text = f.read()
+            src = SvgSource(text, width=s.get("width"), scale=s.get("scale", 1.0), animate=s.get("animate"))
+        except (OSError, ValueError, SyntaxError) as e:   # ET.ParseError is a SyntaxError
+            scene.setdefault("_warnings", []).append(f"SVG {s['src']}: {e}")
+            img = _placeholder(f"svg: {os.path.basename(s['src'])}")
+            return [Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)]
+        return [Unit(LiveSprite(src, self._pv(src.size), self._pos(s, scene, src.size)), 0)]
+
     def build_shape(self, s, scene):
         w, h = s.get("size", [400, 40]); r = s.get("radius", 0)
         mask = Image.new("L", (w, h)); d = ImageDraw.Draw(mask)
@@ -220,7 +237,9 @@ class Scene:
             if start <= t < start + dur or (t >= self.duration and start + dur >= self.duration):
                 canvas.alpha_composite(sc.render(min(t - start, dur - 1e-6), rest))
         for layer in self.layers:
-            for u in layer.units: place(canvas, u.sprite, {} if rest else layer.state(u, t))
+            for u in layer.units:
+                u.sprite.at(t - layer.start, rest)
+                place(canvas, u.sprite, {} if rest else layer.state(u, t))
         return canvas
 
     def layout(self):
