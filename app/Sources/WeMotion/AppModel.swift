@@ -18,6 +18,11 @@ final class AppModel: ObservableObject {
     @Published var previewRange: ClosedRange<Double>? {
         didSet { if previewRange != oldValue, mode == .video { ensureVideo() } }
     }
+    /// Mark lanes above the layer rows: open (names) or collapsed (triangles on the ruler).
+    @Published var marksExpanded = UserDefaults.standard.bool(forKey: "marksExpanded") {
+        didSet { UserDefaults.standard.set(marksExpanded, forKey: "marksExpanded") }
+    }
+    @Published var hiddenMarkLayers: Set<MarkLayer> = []
     /// Where the current preview video starts on the timeline (its t = 0).
     var videoOffset: Double = 0
     /// The range the current preview video was rendered for.

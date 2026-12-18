@@ -361,6 +361,16 @@ struct TimelineStrip: View {
                             .offset(x: labelWidth + CGFloat(model.time / dur) * w)
                             .allowsHitTesting(false)
                     }
+                if model.marksExpanded {
+                    MarkLanes(width: w, duration: dur, labelWidth: labelWidth)
+                        .padding(.top, 1)
+                        .overlay(alignment: .topLeading) {
+                            Rectangle().fill(Color.red).frame(width: 1.5)
+                                .offset(x: labelWidth + CGFloat(model.time / dur) * w)
+                                .allowsHitTesting(false)
+                        }
+                    Divider()
+                }
                 ScrollView(.vertical) {
                     VStack(spacing: 2) {
                         ForEach(rows) { row in
@@ -376,11 +386,12 @@ struct TimelineStrip: View {
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    // markers of this slide
-                    if let s = model.currentSlide {
+                    // marks of this slide: thin lines across the rows (names are in the mark lanes)
+                    if let s = model.currentSlide, !model.hiddenMarkLayers.contains(.app) {
                         ForEach(s.markers) { m in
-                            MarkerPin(slide: model.slideIndex, marker: m, lineHeight: max(geo.size.height - 16, 0))
+                            Rectangle().fill(Color.yellow.opacity(0.7)).frame(width: 1)
                                 .offset(x: labelWidth + CGFloat(min(m.t, dur) / dur) * w)
+                                .allowsHitTesting(false)
                         }
                     }
                 }
@@ -393,7 +404,8 @@ struct TimelineStrip: View {
                 }
             }
         }
-        .frame(height: min(CGFloat(rows.count) * (rowHeight + 2) + 10 + TimeRuler.height + 2, 190))
+        .frame(height: min(CGFloat(rows.count) * (rowHeight + 2) + 10 + TimeRuler.height + 2, 190)
+               + (model.marksExpanded ? CGFloat(MarkLayer.allCases.count) * (MarkLanes.laneHeight + 1) + 3 : 0))
         .background(Color(nsColor: .controlBackgroundColor))
     }
 
@@ -470,8 +482,16 @@ struct TimeRuler: View {
     var body: some View {
         let start = model.project.starts[safe: model.slideIndex] ?? 0
         HStack(spacing: 0) {
-            Text(model.project.slides.count > 1 ? "Slide time · starts \(clock(start))" : "Time")
-                .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 4) {
+                Button { model.marksExpanded.toggle() } label: {
+                    Image(systemName: model.marksExpanded ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold))
+                }
+                .buttonStyle(.plain)
+                .help(model.marksExpanded ? "Collapse the mark lanes into triangles on the ruler" : "Show the mark lanes with names")
+                Text(model.project.slides.count > 1 ? "Slide time · starts \(clock(start))" : "Time")
+                    .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 0)
+            }
                 .frame(width: labelWidth - 8, alignment: .leading)
                 .padding(.leading, 8)
                 .help("Times here count from the start of this slide. In the whole project this slide starts at \(clock(start)).")
@@ -479,6 +499,9 @@ struct TimeRuler: View {
                 Rectangle().fill(Color.secondary.opacity(0.12))
                 if let r = model.previewRange {
                     RangeBand(range: r, width: width, duration: duration, height: Self.height, strong: true)
+                }
+                if !model.marksExpanded {
+                    MarkTicks(width: width, duration: duration, height: Self.height)
                 }
                 ForEach(Array(stride(from: 0.0, through: duration, by: step)), id: \.self) { t in
                     let x = CGFloat(t / duration) * width
