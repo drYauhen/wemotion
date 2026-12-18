@@ -226,6 +226,10 @@ struct LyricsSection: View {
                     Button("Browse…") { LooksBrowser.open() }
                 }
             }
+            LabeledContent("Words") {
+                Button("Words & Roles…") { CastBrowser.open() }
+                    .help("Which role each word plays (hero, name, backing…), and why")
+            }
             NumField(label: "Seed", value: $d.num("seed", 1))
             NumField(label: "Verse tilt, °", value: Binding(
                 get: { sectionValue("verse", "angle")?.double ?? 7 },

@@ -102,6 +102,14 @@ Settings cascade: defaults → `sections` by kind (`verse`, `pre`, `chorus`, `br
 
 Layout positions are made for 1920×1080 for now. See `motion/lyrics.py`.
 
+### Words and roles
+Every word plays a **role** (`body`, `hero`, `backing`, or any name such as `name`, `shout`); the look decides how
+a role is drawn, the project decides who plays it. `cast:` rules apply in order, later ones win; selectors are all
+optional: `match` (word forms), `ids` (word or line ids), `kind` / `section` + `n` (the n-th chorus…), `lines`
+(lead | backing); `why` says the reason. Hand changes per word go to `words: {L24.W6: {role: hero}}` and win.
+A role the look has no recipe for falls back (`fallback:` in the look, then name/accent/title/shout → hero,
+whisper → body), so new roles never break old looks. In the app: Lyrics inspector → Words & Roles….
+
 ### Looks
 How the plates look (colors, fonts, plate recipe) is a **look**, kept apart from motion and layout
 (`motion/looks.py`). A look is one YAML file: `palette` and `fonts` (tokens) → `roles` (body, hero, backing: font,

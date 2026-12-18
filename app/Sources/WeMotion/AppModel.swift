@@ -109,6 +109,7 @@ final class AppModel: ObservableObject {
     @Published var libraryDir: URL { didSet { EnginePaths.looksDir = libraryDir.appendingPathComponent("Looks").path } }
     // look library
     @Published var showLooks = false
+    @Published var showCast = false
     @Published var looks: [LookInfo] = []
     @Published var lookSamples: [String: NSImage] = [:]
     @Published var showNewProject = false

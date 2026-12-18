@@ -6,7 +6,12 @@ The compositor learns nothing new: units carry cues, reactions and a group.
 
     - type: lyrics
       seed: 7
-      hero: [angel, saint, trouble]        # words drawn bigger, in the hero font, with dots
+      cast:                                # which role each word plays (the look decides how a role looks)
+        - {match: [angel, saint, trouble], role: hero, why: key words of the chorus}
+        - {match: [cinderella, cleopatra], role: name, why: names}        # any role name; unknown ones fall back
+        - {kind: chorus, n: 3, match: [perfect], role: shout, why: last chorus louder}
+        - {ids: [L24.W6], role: hero}
+      hero: [angel, saint, trouble]        # older shortcut for a cast rule with role hero
       stair_words: [perfect]               # a line with 2+ of these becomes a staircase that slams down
       font: [Bowlby One, Arial Black]      # first one found is used
       hero_font: [Shrikhand, Georgia Bold Italic]
@@ -15,7 +20,12 @@ The compositor learns nothing new: units carry cues, reactions and a group.
         bridge: {soft: true, enter: fade_up, exit: float, beat: false, y: 520}
       title: {text: "Perfect, Perfect, Perfect", intro: [1.2, 10.9], outro: [207.6, 219.0], sticker: We Sang}
       lines:   {L14: {...}}                # per line overrides (stable ids from the song data)
-      words:   {L24.W6: {hero: true}}      # per word overrides
+      words:   {L24.W6: {role: hero}}      # per word overrides (set by hand; win over cast rules)
+
+Cast rules apply in order, later ones win. A rule's selectors are all optional and must all hold:
+`match` (words, any form: "Cinderella's" matches cinderella), `ids` (word ids like L24.W6 or line ids like L14),
+`kind` (section kind), `section` (section name), `n` (the n-th section of that kind or name, from 1), `lines`
+(lead | backing). `why` is a note for people and agents.
 """
 import math
 import numpy as np
@@ -161,6 +171,78 @@ def _look(s):
     return looks.merge(look, extra) if extra else look
 
 
+def _cast_rules(s):
+    rules = []
+    if s.get("hero"): rules.append({"match": s["hero"], "role": "hero", "why": "hero list"})
+    rules += [r for r in (s.get("cast") or []) if isinstance(r, dict) and r.get("role")]
+    return rules
+
+
+def _sections(song):
+    """Section facts by index: name, kind, n (count of that kind so far), n_name (count of that name so far)."""
+    out, by_kind, by_name = [], {}, {}
+    for sec in song.get("sections", []):
+        by_kind[sec["kind"]] = by_kind.get(sec["kind"], 0) + 1
+        by_name[sec["name"]] = by_name.get(sec["name"], 0) + 1
+        out.append({"name": sec["name"], "kind": sec["kind"], "n": by_kind[sec["kind"]], "n_name": by_name[sec["name"]],
+                    "start": sec.get("start_s", 0), "end": sec.get("end_s", 0)})
+    return out
+
+
+def _section_at(secs, L, t):
+    """The section a line belongs to: same name, and the one whose time holds the line's start (or the nearest)."""
+    same = [x for x in secs if x["name"] == L.get("section")] or secs
+    if not same: return None
+    return min(same, key=lambda x: 0 if x["start"] - 0.5 <= t <= x["end"] + 0.5 else min(abs(t - x["start"]), abs(t - x["end"])))
+
+
+def role_of(rules, word_over, w, L, sec, default="body"):
+    """(role, why) of one word: the last cast rule that matches, then a hand override for the word."""
+    role, why = default, None
+    core = w.get("core") or _core(w["text"])
+    for r in rules:
+        if "match" in r and core not in {_core(x) for x in (r["match"] if isinstance(r["match"], list) else [r["match"]])}:
+            continue
+        if "ids" in r:
+            ids = r["ids"] if isinstance(r["ids"], list) else [r["ids"]]
+            if w["id"] not in ids and L["id"] not in ids: continue
+        if "kind" in r and (sec or {}).get("kind") != r["kind"]: continue
+        if "section" in r and (sec or {}).get("name") != r["section"]: continue
+        if "n" in r:
+            n = (sec or {}).get("n_name" if "section" in r else "n")
+            if n not in (r["n"] if isinstance(r["n"], list) else [r["n"]]): continue
+        if "lines" in r and L.get("kind") != r["lines"]: continue
+        role, why = r["role"], r.get("why") or "cast rule"
+    wo = word_over.get(w["id"]) or {}
+    if wo.get("role"): role, why = wo["role"], wo.get("why") or "set by hand"
+    elif "hero" in wo: role, why = ("hero" if wo["hero"] else "body"), "set by hand"
+    return role, why
+
+
+def cast_table(s, song):
+    """Every line and word with its role and the reason, for the app's word panel and for agents."""
+    rules, word_over = _cast_rules(s), s.get("words") or {}
+    secs = _sections(song)
+    out = []
+    for L in song.get("lines", []):
+        ws = _clean_words(L.get("words", []))
+        if not ws: continue
+        sec = _section_at(secs, L, ws[0]["start_s"])
+        if L.get("kind") == "backing":
+            role, why = role_of(rules, word_over, {"id": L["id"], "text": L.get("text", "")}, L, sec, "backing")
+            words = [{"id": w["id"], "text": w["text"], "role": role, "why": why} for w in ws]
+        else:
+            words = []
+            for w in ws:
+                role, why = role_of(rules, word_over, w, L, sec)
+                words.append({"id": w["id"], "text": w["text"], "core": w.get("core") or _core(w["text"]), "role": role, "why": why})
+        out.append({"id": L["id"], "kind": L.get("kind", "lead"), "section": (sec or {}).get("name"),
+                    "section_kind": (sec or {}).get("kind"), "n": (sec or {}).get("n"), "start": ws[0]["start_s"],
+                    "words": words})
+    return {"lines": out, "rules": rules, "look_roles": list(_look(s).get("roles", {})),
+            "known_roles": sorted(set(looks.CORE_ROLES) | set(looks.FALLBACK) | set(_look(s).get("roles", {})))}
+
+
 def build(layer, s, scene):
     from .scene import Unit, Group
     song = scene.get("_song")
@@ -170,7 +252,8 @@ def build(layer, s, scene):
     seed = s.get("seed", 1)
     look = _look(s)
     cycle, soft_pairs = looks.pairs(look), looks.pairs(look, soft=True)
-    heroes = set(_core(h) for h in s.get("hero", []))
+    rules = _cast_rules(s)
+    secs = _sections(song)
     stair = set(_core(h) for h in s.get("stair_words", []))
     sec_cfg = s.get("sections") or {}
     line_over = s.get("lines") or {}
@@ -187,7 +270,8 @@ def build(layer, s, scene):
     for L in song.get("lines", []):
         ws = _clean_words(L.get("words", []))
         if not ws: continue
-        lines.append(dict(L, words=ws, start=ws[0]["start_s"], end=ws[-1]["end_s"], sec=kinds.get(L.get("section"), "other")))
+        lines.append(dict(L, words=ws, start=ws[0]["start_s"], end=ws[-1]["end_s"], sec=kinds.get(L.get("section"), "other"),
+                          sec_info=_section_at(secs, L, ws[0]["start_s"])))
     t_cfg = s.get("title") or {}
     if t_cfg.get("text"):
         step = t_cfg.get("step", 0.7)
@@ -218,9 +302,10 @@ def build(layer, s, scene):
         for wi, w in enumerate(L["words"]):
             wo = word_over.get(w["id"], {})
             core = cores[wi]
-            hero = wo.get("hero", core in heroes or (is_stair and (core in stair or L["sec"] == "title")))
+            role, _ = role_of(rules, word_over, w, L, L.get("sec_info"))
+            if role == "body" and not wo and is_stair and (core in stair or L["sec"] == "title"): role = "hero"
+            hero = looks.is_kind_of(look, role, "hero")
             small = c.get("small")
-            role = wo.get("role") or ("hero" if hero else "body")
             size = looks.size_of(look, role, "small" if small else None)
             bg, fg = (soft_pairs[ci % len(soft_pairs)] if soft else cycle[ci % len(cycle)]); ci += 1
             bg, fg = wo.get("bg", bg), wo.get("fg", fg)
@@ -296,7 +381,8 @@ def build(layer, s, scene):
         text = L.get("text") or " ".join(w["text"] for w in L["words"])
         text = text.strip().strip("()")
         t0 = L["start"]; t_out = L.get("out_fixed", t0 + 2.4)
-        big = looks.size_of(look, "backing", "big" if L.get("big") else None)
+        brole = role_of(rules, word_over, {"id": L["id"], "text": text}, L, L.get("sec_info"), "backing")[0]
+        big = looks.size_of(look, brole, "big" if L.get("big") else None)
         if _core(text).count("perfect") >= 3 or text.lower().count("perfect") >= 3:
             spots = [((360, 190), 8), ((960, 130), -5), ((1570, 200), -9)]
             for j, (pos, rot) in enumerate(spots):
@@ -305,7 +391,7 @@ def build(layer, s, scene):
             continue
         pos, rot = L.get("pos") or CORNERS[bi % 4]
         if not L.get("pos"): bi += 1
-        units.append(_badge(text, look, big, pos, rot, t0, t_out, L["id"], L.get("fade")))
+        units.append(_badge(text, look, big, pos, rot, t0, t_out, L["id"], L.get("fade"), brole))
 
     # static tilt of each plate as its rest rotation (part of the layout, shown in the editor too)
     for u in units:
@@ -314,9 +400,9 @@ def build(layer, s, scene):
     return units
 
 
-def _badge(text, look, size, pos, rot, t_in, t_out, uid, fade):
+def _badge(text, look, size, pos, rot, t_in, t_out, uid, fade, role="backing"):
     from .scene import Unit
-    img, pv, _ = looks.plate(look, "backing", text, size)
+    img, pv, _ = looks.plate(look, role, text, size)
     anims = {"in": {"preset": "sticker_pop", "duration": 0.6, "params": {"dur": 0.6}}, "idle": {"preset": "beat_bob"}}
     reactions = [(t_out, "fade_out", {"time": 0.6})] if fade else []
     if not fade: anims["out"] = {"preset": "pop", "duration": 0.35, "easing": "linear"}

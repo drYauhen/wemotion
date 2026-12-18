@@ -165,6 +165,7 @@ def _dots(w, h, step, r, col):
 
 def plate(look, role, text, size, pair=None):
     """Draw one word as a plate of its role. -> (img, pivot, (box width, box height))"""
+    role = base_role(look, role)
     key = json.dumps([look.get("palette"), look.get("fonts"), look["roles"][role],
                       look["plates"].get(look["roles"][role].get("plate"), {})], sort_keys=True)
     return _plate(key, text, size, tuple(pair) if pair else None)
@@ -225,8 +226,35 @@ def _plate(key, text, size, pair):
     return img, (ox + pw / 2, oy + ph / 2), (pw, ph)
 
 
+# Roles are an open list. A project may cast words to any role name; a look draws the roles it knows and the rest
+# fall back: first the role's own `fallback:` in the look, then these defaults, then body.
+CORE_ROLES = ["body", "hero", "backing"]
+FALLBACK = {"name": "hero", "accent": "hero", "title": "hero", "shout": "hero", "whisper": "body", "backing_loud": "backing"}
+
+
+def base_role(look, role, _seen=()):
+    """The role of the look that draws `role`: itself if the look has it, else along the fallback chain."""
+    roles = look.get("roles", {})
+    if role in roles and not roles[role].get("fallback"): return role
+    nxt = (roles.get(role) or {}).get("fallback") or FALLBACK.get(role) or "body"
+    if role in roles and roles[role].get("plate"): return role
+    if nxt == role or nxt in _seen: return "body" if "body" in roles else next(iter(roles))
+    return base_role(look, nxt, _seen + (role,))
+
+
+def is_kind_of(look, role, target):
+    """True when role is target or falls back to it (e.g. a 'name' word behaves like a hero in layouts)."""
+    seen, r = set(), role
+    while r not in seen:
+        if r == target: return True
+        seen.add(r)
+        r = (look.get("roles", {}).get(r) or {}).get("fallback") or FALLBACK.get(r) or ("body" if r != "body" else None)
+        if r is None: break
+    return False
+
+
 def size_of(look, role, variant=None):
-    r = look["roles"][role]
+    r = look["roles"][base_role(look, role)]
     return r.get(variant, r.get("size", 80)) if variant else r.get("size", 80)
 
 

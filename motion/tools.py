@@ -144,6 +144,10 @@ def serve():
                 from . import looks
                 resp = {"ok": True, "path": looks.create(req["name"], req.get("extends") or looks.DEFAULT,
                                                          copy_all=bool(req.get("copy")))}
+            elif cmd == "cast":
+                from . import lyrics
+                with open(req["song"]) as f: song = json.load(f)
+                resp = {"ok": True, **lyrics.cast_table(req.get("layer") or {}, song)}
             elif cmd == "catalog":
                 resp = {"ok": True, "catalog": catalog()}
             elif cmd == "save_yaml":

@@ -16,6 +16,8 @@ struct ContentView: View {
         .sheet(isPresented: $model.showNewProject) { NewProjectSheet() }
         .sheet(isPresented: $model.showLooks) { LooksBrowser() }
         .onReceive(NotificationCenter.default.publisher(for: .openLooks)) { _ in model.showLooks = true }
+        .sheet(isPresented: $model.showCast) { CastBrowser() }
+        .onReceive(NotificationCenter.default.publisher(for: .openCast)) { _ in model.showCast = true }
     }
 }
 
