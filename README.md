@@ -114,7 +114,9 @@ whisper → body), so new roles never break old looks. In the app: Lyrics inspec
 How the plates look (colors, fonts, plate recipe) is a **look**, kept apart from motion and layout
 (`motion/looks.py`). A look is one YAML file: `palette` and `fonts` (tokens) → `roles` (body, hero, backing: font,
 sizes, plate) → `plates` (recipes made of parts: `shape`, `fill`, `text`, `shadow`, `dots`, `grain`; `looks.SCHEMA`
-lists their params). `colors.cycle` are [plate, text] pairs given to the words in turn; `colors.soft` for soft sections.
+lists their params). `colors.cycle` are [plate, text] pairs given to the words in turn (one counter through the
+whole song, so neighbors differ); `colors.soft` for soft sections; a role with its own `pairs:` cycles through
+those instead (e.g. every hero red, or one color for everything).
 
 A look can `extends:` another and hold only what differs (dicts merge deeply, other values replace); plates can
 extend plates. Built-in looks are in `motion/looks/` (Paper Pop, Swiss Minimal); the user's are in the library's

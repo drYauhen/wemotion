@@ -220,36 +220,42 @@ def role_of(rules, word_over, w, L, sec, default="body"):
 
 
 def cast_table(s, song):
-    """Every line and word with its role and the reason, for the app's word panel and for agents."""
-    rules, word_over = _cast_rules(s), s.get("words") or {}
-    secs = _sections(song)
+    """Every line and word with its role, the reason and its colors, for the app's word panel and for agents."""
+    look, lines, _ = _plan(s, song)
+
+    def hexc(c): return "#%02X%02X%02X" % looks.color(look, c)[:3]
+
+    def recipe(role):
+        return look.get("plates", {}).get(look["roles"].get(looks.base_role(look, role), {}).get("plate"), {})
+
     out = []
-    for L in song.get("lines", []):
-        ws = _clean_words(L.get("words", []))
-        if not ws: continue
-        sec = _section_at(secs, L, ws[0]["start_s"])
-        if L.get("kind") == "backing":
-            role, why = role_of(rules, word_over, {"id": L["id"], "text": L.get("text", "")}, L, sec, "backing")
-            words = [{"id": w["id"], "text": w["text"], "role": role, "why": why} for w in ws]
-        else:
+    for L in lines:
+        sec = L.get("sec_info") or {}
+        if L["kind"] == "lead":
             words = []
-            for w in ws:
-                role, why = role_of(rules, word_over, w, L, sec)
-                words.append({"id": w["id"], "text": w["text"], "core": w.get("core") or _core(w["text"]), "role": role, "why": why})
-        out.append({"id": L["id"], "kind": L.get("kind", "lead"), "section": (sec or {}).get("name"),
-                    "section_kind": (sec or {}).get("kind"), "n": (sec or {}).get("n"), "start": ws[0]["start_s"],
-                    "words": words})
-    return {"lines": out, "rules": rules, "look_roles": list(_look(s).get("roles", {})),
-            "known_roles": sorted(set(looks.CORE_ROLES) | set(looks.FALLBACK) | set(_look(s).get("roles", {})))}
+            for p in L["plan"]:
+                rc = recipe(p["role"])
+                fill = rc.get("fill", "pair"); tcol = (rc.get("text") or {}).get("color", "pair")
+                bg = p["pair"][0] if fill == "pair" else fill
+                fg = p["pair"][1] if tcol == "pair" else tcol
+                words.append({"id": p["w"]["id"], "text": p["w"]["text"], "core": p["core"], "role": p["role"], "why": p["why"],
+                              "bg": hexc(bg) if (rc.get("shape") or {}).get("kind", "rounded") != "none" else None,
+                              "fg": hexc(fg), "dots": bool(rc.get("dots")) and bg not in ((rc.get("dots") or {}).get("skip_on") or [])})
+        else:
+            rc = recipe(L["role"])
+            fill = rc.get("fill", "pair")
+            words = [{"id": L["id"], "text": L["text_clean"], "role": L["role"], "why": L["why"],
+                      "bg": hexc(fill if fill != "pair" else "ink") if (rc.get("shape") or {}).get("kind", "rounded") != "none" else None,
+                      "fg": hexc((rc.get("text") or {}).get("color", "cream")), "dots": bool(rc.get("dots"))}]
+        out.append({"id": L["id"], "kind": L["kind"], "section": sec.get("name"), "section_kind": sec.get("kind"),
+                    "n": sec.get("n"), "start": L["start"], "words": words})
+    return {"lines": out, "rules": _cast_rules(s), "look_roles": list(look.get("roles", {})),
+            "known_roles": sorted(set(looks.CORE_ROLES) | set(looks.FALLBACK) | set(look.get("roles", {})))}
 
 
-def build(layer, s, scene):
-    from .scene import Unit, Group
-    song = scene.get("_song")
-    if not song:
-        scene.setdefault("_warnings", []).append("lyrics layer: the project has no song data (music: song:)")
-        return []
-    seed = s.get("seed", 1)
+def _plan(s, song, warn=None):
+    """Everything about the words that does not need pixels: lines in time order (with the song title added),
+    each word's role, reason, size and color pair. build() draws from it; the app's word panel shows it."""
     look = _look(s)
     cycle, soft_pairs = looks.pairs(look), looks.pairs(look, soft=True)
     rules = _cast_rules(s)
@@ -259,7 +265,6 @@ def build(layer, s, scene):
     line_over = s.get("lines") or {}
     word_over = s.get("words") or {}
     kinds = {sec["name"]: sec["kind"] for sec in song.get("sections", [])}
-    W = scene["width"]
 
     def cfg(kind, line_id=None):
         return _merge(SECTION_DEFAULTS["default"], SECTION_DEFAULTS.get(kind), sec_cfg.get("default"), sec_cfg.get(kind),
@@ -281,37 +286,71 @@ def build(layer, s, scene):
             ws = [{"id": f"T{key}.W{i + 1}", "text": tx, "core": _core(tx), "start_s": a + i * step, "end_s": a + i * step + 0.4}
                   for i, tx in enumerate(t_cfg["text"].split())]
             lines.append({"id": f"T{key}", "kind": "lead", "words": ws, "start": a, "end": ws[-1]["end_s"], "sec": "title",
-                          "out_fixed": b, "fade": key == "outro", "stair": True})
+                          "out_fixed": b, "fade": key == "outro", "stair": True, "sec_info": {"name": "Title", "kind": "title"}})
             if t_cfg.get("sticker"):
                 lines.append({"id": f"T{key}S", "kind": "backing", "text": t_cfg["sticker"], "words": ws[:1], "start": a + 2.2,
                               "end": a + 2.6, "sec": "title", "out_fixed": b - 0.3, "pos": ((1560, 900), 6), "big": True,
-                              "fade": key == "outro"})
+                              "fade": key == "outro", "sec_info": {"name": "Title", "kind": "title"}})
     lines.sort(key=lambda L: L["start"])
     leads = [L for L in lines if L["kind"] == "lead"]
     for i, L in enumerate(leads):
         nxt = leads[i + 1]["start"] if i + 1 < len(leads) else L["end"] + 2.8
         L["out"] = L.get("out_fixed", min(nxt, L["end"] + 2.8))
-    units, ci, bi = [], 0, 0
 
-    for k, L in enumerate(leads):
+    # colors: the look's shared cycle of [plate, text] pairs, given to words in time order; a role with its own
+    # `pairs:` in the look cycles through those instead (e.g. every hero red)
+    counters = {}
+    def next_pair(role, soft):
+        own = look["roles"].get(looks.base_role(look, role), {}).get("pairs")
+        key, ps = (("role", role), own) if own else (("soft",) if soft else ("all",), soft_pairs if soft else cycle)
+        i = counters.get(key, 0); counters[key] = i + 1
+        return tuple(ps[i % len(ps)])
+
+    for L in lines:
+        if L["kind"] != "lead":
+            text = (L.get("text") or " ".join(w["text"] for w in L["words"])).strip().strip("()")
+            L["text_clean"] = text
+            L["role"], L["why"] = role_of(rules, word_over, {"id": L["id"], "text": text}, L, L.get("sec_info"), "backing")
+            continue
         c = cfg(L["sec"], L["id"]) if L["sec"] != "title" else _merge(SECTION_DEFAULTS["default"], {"exit": "knock"})
-        soft = c.get("soft")
+        L["cfg"] = c
         cores = [w.get("core") or _core(w["text"]) for w in L["words"]]
-        is_stair = L.get("stair") or (stair and sum(1 for x in cores if x in stair) >= 2)
-        items = []
+        L["is_stair"] = is_stair = L.get("stair") or (stair and sum(1 for x in cores if x in stair) >= 2)
+        plan = []
         for wi, w in enumerate(L["words"]):
             wo = word_over.get(w["id"], {})
             core = cores[wi]
-            role, _ = role_of(rules, word_over, w, L, L.get("sec_info"))
-            if role == "body" and not wo and is_stair and (core in stair or L["sec"] == "title"): role = "hero"
-            hero = looks.is_kind_of(look, role, "hero")
-            small = c.get("small")
-            size = looks.size_of(look, role, "small" if small else None)
-            bg, fg = (soft_pairs[ci % len(soft_pairs)] if soft else cycle[ci % len(cycle)]); ci += 1
+            role, why = role_of(rules, word_over, w, L, L.get("sec_info"))
+            if role == "body" and not wo and is_stair and (core in stair or L["sec"] == "title"):
+                role, why = "hero", "staircase word"
+            bg, fg = next_pair(role, c.get("soft"))
             bg, fg = wo.get("bg", bg), wo.get("fg", fg)
-            img, pv, (pw, ph) = looks.plate(look, role, w["text"], size, (bg, fg))
+            plan.append({"w": w, "core": core, "role": role, "why": why, "hero": looks.is_kind_of(look, role, "hero"),
+                         "size": looks.size_of(look, role, "small" if c.get("small") else None), "pair": (bg, fg)})
+        L["plan"] = plan
+    return look, lines, leads
+
+
+def build(layer, s, scene):
+    from .scene import Unit, Group
+    song = scene.get("_song")
+    if not song:
+        scene.setdefault("_warnings", []).append("lyrics layer: the project has no song data (music: song:)")
+        return []
+    seed = s.get("seed", 1)
+    look, lines, leads = _plan(s, song)
+    W = scene["width"]
+    units, bi = [], 0
+
+    for k, L in enumerate(leads):
+        c = L["cfg"]
+        is_stair = L["is_stair"]
+        items = []
+        for p in L["plan"]:
+            w = p["w"]
+            img, pv, (pw, ph) = looks.plate(look, p["role"], w["text"], p["size"], p["pair"])
             r = rng(seed, w["id"])
-            items.append({"w": w, "img": img, "pv": pv, "pw": pw, "ph": ph, "hero": hero, "core": core,
+            items.append({"w": w, "img": img, "pv": pv, "pw": pw, "ph": ph, "hero": p["hero"], "core": p["core"],
                           "rot": r.uniform(-4, 4), "spin": r.uniform(-18, 18), "drop": r.uniform(0.0, 0.10)})
         # layout
         if is_stair:
@@ -378,10 +417,8 @@ def build(layer, s, scene):
 
     for L in lines:
         if L["kind"] == "lead": continue
-        text = L.get("text") or " ".join(w["text"] for w in L["words"])
-        text = text.strip().strip("()")
+        text, brole = L["text_clean"], L["role"]
         t0 = L["start"]; t_out = L.get("out_fixed", t0 + 2.4)
-        brole = role_of(rules, word_over, {"id": L["id"], "text": text}, L, L.get("sec_info"), "backing")[0]
         big = looks.size_of(look, brole, "big" if L.get("big") else None)
         if _core(text).count("perfect") >= 3 or text.lower().count("perfect") >= 3:
             spots = [((360, 190), 8), ((960, 130), -5), ((1570, 200), -9)]

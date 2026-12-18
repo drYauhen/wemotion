@@ -13,6 +13,10 @@ struct CastWord: Identifiable, Equatable {
     let core: String?
     let role: String
     let why: String?
+    var bg: String? = nil
+    var fg: String? = nil
+    var dots = false
+    var emphasis = false
 }
 
 struct CastLine: Identifiable, Equatable {
@@ -61,6 +65,7 @@ struct CastBrowser: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @StateObject private var st = CastState()
+    @AppStorage("castView") private var view = "roles"
 
     static func open() { NotificationCenter.default.post(name: .openCast, object: nil) }
 
@@ -73,6 +78,12 @@ struct CastBrowser: View {
                 Text("Words & Roles").font(.title2).fontWeight(.semibold)
                 Text("the look decides how each role is drawn").foregroundStyle(.secondary)
                 Spacer()
+                Picker("", selection: $view) {
+                    Text("Roles").tag("roles")
+                    Text("Colors").tag("colors")
+                }
+                .pickerStyle(.segmented).frame(width: 160)
+                .help("Roles: who plays what. Colors: the plate and text colors the look gives each word (no fonts or sizes).")
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding()
@@ -146,9 +157,9 @@ struct CastBrowser: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(L.id).font(.caption2).monospaced().foregroundStyle(.tertiary).frame(width: 34, alignment: .trailing)
                     FlowRow(spacing: 4) {
-                        if L.kind == "backing" {
-                            chip(CastWord(id: L.id, text: "(" + L.words.map(\.text).joined(separator: " ") + ")",
-                                          core: nil, role: L.words.first?.role ?? "backing", why: L.words.first?.why), line: L)
+                        if L.kind == "backing", let w0 = L.words.first {
+                            chip(CastWord(id: L.id, text: "(" + w0.text + ")", core: nil, role: w0.role, why: w0.why,
+                                          bg: w0.bg, fg: w0.fg, dots: w0.dots), line: L)
                         } else {
                             ForEach(L.words) { w in chip(w, line: L) }
                         }
@@ -172,14 +183,28 @@ struct CastBrowser: View {
                 }
             }
         } label: {
-            Text(w.text).font(.callout)
+            if view == "colors" {
+                Text(w.text).font(.callout.weight(w.emphasis ? .heavy : .semibold)).italic(w.emphasis)
+                    .foregroundStyle(Color(hex: w.fg ?? "#000000"))
+            } else {
+                Text(w.text).font(.callout)
+            }
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
         // the color sits behind the menu: a borderless menu draws its label as plain text
-        .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(RoleColor.of(w.role).opacity(w.role == "body" ? 0.12 : 0.45), in: RoundedRectangle(cornerRadius: 4))
+        .padding(.horizontal, view == "colors" && w.emphasis ? 9 : 6).padding(.vertical, view == "colors" && w.emphasis ? 4 : 2)
+        .background {
+            if view == "colors" {
+                RoundedRectangle(cornerRadius: w.emphasis ? 7 : 4)
+                    .fill(w.bg.map { Color(hex: $0) } ?? Color.clear)
+                    .overlay { if w.dots { DotsPattern().clipShape(RoundedRectangle(cornerRadius: w.emphasis ? 7 : 4)) } }
+                    .shadow(color: .black.opacity(w.bg == nil ? 0 : 0.25), radius: 0, x: 2, y: 2)
+            } else {
+                RoundedRectangle(cornerRadius: 4).fill(RoleColor.of(w.role).opacity(w.role == "body" ? 0.12 : 0.45))
+            }
+        }
         .help("\(w.id) · \(w.role)" + (w.why.map { " — \($0)" } ?? ""))
     }
 
@@ -248,7 +273,9 @@ struct CastBrowser: View {
                              words: (L["words"] as? [[String: Any]] ?? []).map {
                                  CastWord(id: $0["id"] as? String ?? "", text: $0["text"] as? String ?? "",
                                           core: $0["core"] as? String, role: $0["role"] as? String ?? "body",
-                                          why: $0["why"] as? String)
+                                          why: $0["why"] as? String, bg: $0["bg"] as? String, fg: $0["fg"] as? String,
+                                          dots: $0["dots"] as? Bool ?? false,
+                                          emphasis: ($0["role"] as? String).map { $0 != "body" } ?? false)
                              })
                 }
                 st.rules = (r["rules"] as? [[String: Any]] ?? []).enumerated().map { i, r in
@@ -305,4 +332,23 @@ struct FlowRow: Layout {
 
 extension Notification.Name {
     static let openCast = Notification.Name("WeMotionOpenCast")
+}
+
+/// Light polka dots, like the hero plates.
+struct DotsPattern: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let step: CGFloat = 9, r: CGFloat = 1.6
+            var y: CGFloat = 0, row = 0
+            while y < size.height + step {
+                var x: CGFloat = row % 2 == 0 ? 0 : step / 2
+                while x < size.width + step {
+                    ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)), with: .color(.white.opacity(0.22)))
+                    x += step
+                }
+                y += step; row += 1
+            }
+        }
+        .allowsHitTesting(false)
+    }
 }

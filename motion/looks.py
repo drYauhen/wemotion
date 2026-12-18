@@ -40,6 +40,9 @@ SCHEMA = {
     "dots": {"step": "grid step, px", "r": "dot radius, px", "color": "palette name or hex", "alpha": "0..1",
              "skip_on": "list of fill colors that get no dots"},
     "grain": {"amount": "paper noise 0..1", "seed": "noise pattern"},
+    "role": {"font": "a key of fonts", "size": "px", "small": "px in small sections", "plate": "a key of plates",
+             "pairs": "optional own [plate, text] color pairs for this role (else the shared colors.cycle)",
+             "fallback": "a role to draw like when this one has no plate"},
 }
 
 
