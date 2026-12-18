@@ -16,7 +16,58 @@ def find_font(name):
     raise FileNotFoundError(f"Font '{name}' not found (searched {FONT_DIRS}); pass a path to the file")
 
 @lru_cache(None)
-def load_font(name, size): return ImageFont.truetype(find_font(name), size)
+def variable_fonts():
+    """Named styles of variable fonts, by the name a static file would have:
+    Montserrat[wght].ttf -> Montserrat-Thin … Montserrat-Black; Montserrat-Italic[wght].ttf -> Montserrat-BlackItalic …
+    Returns {name: (path, style)}."""
+    out = {}
+    for d in FONT_DIRS:
+        if not os.path.isdir(d): continue
+        for p in glob.glob(os.path.join(d, "**", "*[[]*[]].*"), recursive=True):
+            if not p.lower().endswith((".ttf", ".otf")): continue
+            base = os.path.basename(p).split("[")[0]
+            fam, italic = (base[:-7], True) if base.endswith("-Italic") else (base, False)
+            try: styles = [v.decode() for v in ImageFont.truetype(p, 12).get_variation_names()]
+            except Exception: continue
+            for st in styles:
+                if italic: st_name = st.replace("Italic", "").strip() or "Regular"
+                else: st_name = st
+                key = f"{fam}-{'' if st_name == 'Regular' and italic else st_name}{'Italic' if italic else ''}".replace(" ", "")
+                out.setdefault(key, (p, st))
+            if not italic and styles:
+                out.setdefault(fam, (p, "Regular" if "Regular" in styles else styles[0]))
+    return out
+
+
+def _candidates(name):
+    """'Bowlby One' also finds BowlbyOne-Regular.ttf; 'Montserrat Black' finds the Black style of Montserrat[wght]."""
+    n = name.replace(" ", "")
+    out = [name, n, n + "-Regular"]
+    parts = name.rsplit(" ", 1)
+    if len(parts) == 2: out.append(parts[0].replace(" ", "") + "-" + parts[1])
+    return out
+
+
+@lru_cache(None)
+def resolve_font(name):
+    """(path, variable style or None) for a font name, or None."""
+    for c in _candidates(name):
+        try: return find_font(c), None
+        except FileNotFoundError: pass
+        if c in variable_fonts(): return variable_fonts()[c]
+    return None
+
+
+@lru_cache(None)
+def load_font(name, size):
+    r = resolve_font(name)
+    if not r: find_font(name)   # raises the usual "not found" error
+    f = ImageFont.truetype(r[0], size)
+    if r[1]: f.set_variation_by_name(r[1])
+    return f
+
+
+def font_exists(name): return resolve_font(name) is not None
 
 def rgba(c, a=255):
     if isinstance(c, (list, tuple)): return tuple(c) + ((a,) if len(c) == 3 else ())

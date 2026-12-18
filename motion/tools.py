@@ -32,7 +32,10 @@ def fonts():
         if not os.path.isdir(d): continue
         for ext in ("ttf", "otf", "ttc"):
             for p in glob.glob(os.path.join(d, "**", f"*.{ext}"), recursive=True):
-                names.add(os.path.splitext(os.path.basename(p))[0])
+                n = os.path.splitext(os.path.basename(p))[0]
+                if "[" not in n: names.add(n)   # variable font files are listed by their named styles below
+    from .graphics import variable_fonts
+    names.update(variable_fonts())
     return sorted(names, key=str.lower)
 
 

@@ -173,3 +173,5 @@ A missing image renders as a red placeholder with a warning instead of failing t
 
 A font is given by its file name without extension (searched in ./fonts, ~/Library/Fonts, /Library/Fonts,
 /System/Library/Fonts) or by a path to a .ttf/.otf.
+Friendly names work too: `Bowlby One` finds `BowlbyOne-Regular.ttf`. Variable fonts (`Montserrat[wght].ttf`) are used by
+style: `Montserrat-Black`, `Montserrat Black`, `Montserrat-BoldItalic`.

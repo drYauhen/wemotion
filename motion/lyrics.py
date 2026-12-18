@@ -23,7 +23,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from . import presets
 from .presets import P
-from .graphics import Sprite, load_font, find_font, rgba
+from .graphics import Sprite, load_font, font_exists, rgba
 from .rand import rng
 
 PALETTE = {"orange": "#E2642B", "mustard": "#D9A23A", "cream": "#F1E6CF", "ink": "#2A2626"}
@@ -49,10 +49,7 @@ SS = 2   # sprites are drawn at 2x and scaled down: smooth edges without a vecto
 def _font_name(names):
     """The first installed font of a list (searching the disk once per list)."""
     for n in names:
-        try:
-            find_font(n); return n
-        except (FileNotFoundError, OSError):
-            continue
+        if font_exists(n): return n
     return "Arial Black"
 
 
