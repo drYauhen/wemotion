@@ -246,38 +246,10 @@ struct CastBrowser: View {
         }
     }
 
-    private func menuIcon(_ role: String) -> NSImage? {
-        guard let img = samples[role]?.images.first else { return nil }
-        let h: CGFloat = 16, w = img.size.width * h / max(img.size.height, 1)
-        let out = NSImage(size: NSSize(width: w, height: h))
-        out.lockFocus(); img.draw(in: NSRect(x: 0, y: 0, width: w, height: h)); out.unlockFocus()
-        return out
-    }
-
-    @ViewBuilder
-    private func roleButtons(_ act: @escaping (String) -> Void) -> some View {
-        ForEach(st.roles, id: \.self) { r in
-            Button { act(r) } label: {
-                if let icon = menuIcon(r) {
-                    Label { Text(r) } icon: { Image(nsImage: icon) }
-                } else {
-                    Text(r)
-                }
-            }
-        }
-        Button("Other role…") { if let r = askRole() { act(r) } }
-    }
+    @State private var picked: String?
 
     private func chip(_ w: CastWord) -> some View {
-        Menu {
-            Section("This word: \(w.text)") {
-                roleButtons { setWord(w.id, $0) }
-                Button("Reset to the rules") { setWord(w.id, nil) }
-            }
-            if let core = w.core {
-                Section("Every “\(core)”") { roleButtons { addRule(core, $0) } }
-            }
-        } label: {
+        Button { picked = w.id } label: {
             if view == "colors" {
                 Text(w.text).font(.callout.weight(w.emphasis ? .heavy : .semibold)).italic(w.emphasis)
                     .foregroundStyle(Color(hex: w.fg ?? "#000000"))
@@ -285,10 +257,7 @@ struct CastBrowser: View {
                 Text(w.text).font(.callout)
             }
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        // the color sits behind the menu: a borderless menu draws its label as plain text
+        .buttonStyle(.plain)
         .padding(.horizontal, view == "colors" && w.emphasis ? 9 : 6).padding(.vertical, view == "colors" && w.emphasis ? 4 : 2)
         .background {
             if view == "colors" {
@@ -300,7 +269,15 @@ struct CastBrowser: View {
                 RoundedRectangle(cornerRadius: 4).fill(RoleColor.of(w.role).opacity(w.role == "body" ? 0.12 : 0.45))
             }
         }
+        .overlay { if picked == w.id { RoundedRectangle(cornerRadius: 5).stroke(Color.accentColor, lineWidth: 2) } }
         .help("\(w.id) · \(w.role)" + (w.why.map { " — \($0)" } ?? ""))
+        .popover(isPresented: Binding(get: { picked == w.id }, set: { if !$0 { picked = nil } }), arrowEdge: .bottom) {
+            WordRolePicker(word: w, roles: st.roles, detailed: view == "colors", layer: current,
+                           onWord: { r in picked = nil; setWord(w.id, r) },
+                           onEvery: { r in picked = nil; if let c = w.core { addRule(c, r) } },
+                           onOther: { every in picked = nil; if let r = askRole() { if every, let c = w.core { addRule(c, r) } else { setWord(w.id, r) } } })
+                .environmentObject(model)
+        }
     }
 
     private func askRole() -> String? {
@@ -477,5 +454,96 @@ struct DotsPattern: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// The role picker of one word. Roles view: role colors only. Colors view: the word itself in every role, in the
+/// exact colors it would get, and for "every …" the color variants each role has.
+struct WordRolePicker: View {
+    @EnvironmentObject var model: AppModel
+    let word: CastWord
+    let roles: [String]
+    let detailed: Bool
+    let layer: Dict
+    let onWord: (String?) -> Void
+    let onEvery: (String) -> Void
+    let onOther: (Bool) -> Void
+    @State private var this: [String: NSImage] = [:]
+    @State private var every: [String: [NSImage]] = [:]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 18) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("This word: \(word.text)").font(.caption).foregroundStyle(.secondary).padding(.bottom, 4)
+                ForEach(roles, id: \.self) { r in
+                    row(r, current: r == word.role) {
+                        if detailed {
+                            if let img = this[r] { Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(height: 26) }
+                            else { ProgressView().controlSize(.small).frame(height: 26) }
+                        }
+                    } action: { onWord(r) }
+                }
+                Divider().padding(.vertical, 4)
+                Button("Other role…") { onOther(false) }.buttonStyle(.link)
+                Button("Reset to the rules") { onWord(nil) }.buttonStyle(.link)
+            }
+            if let core = word.core {
+                Divider()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Every “\(core)”").font(.caption).foregroundStyle(.secondary).padding(.bottom, 4)
+                    ForEach(roles, id: \.self) { r in
+                        row(r, current: false) {
+                            if detailed {
+                                HStack(spacing: 3) {
+                                    ForEach(Array((every[r] ?? []).enumerated()), id: \.offset) { _, img in
+                                        Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(height: 20)
+                                    }
+                                }
+                                .frame(height: 26)
+                            }
+                        } action: { onEvery(r) }
+                    }
+                    Divider().padding(.vertical, 4)
+                    Button("Other role…") { onOther(true) }.buttonStyle(.link)
+                }
+            }
+        }
+        .padding(12)
+        .task { if detailed { await load() } }
+    }
+
+    private func row<V: View>(_ r: String, current: Bool, @ViewBuilder preview: () -> V, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: current ? "checkmark" : "circle.fill")
+                    .font(.system(size: current ? 10 : 8, weight: .bold))
+                    .foregroundStyle(current ? Color.primary : RoleColor.of(r))
+                    .frame(width: 12)
+                preview()
+                Text(r).font(.callout)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(current ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+    }
+
+    private func load() async {
+        guard let m = model.musicBlock, let rel = m["song"]?.string else { return }
+        let base = model.assetBase ?? model.root
+        let song = rel.hasPrefix("/") ? rel : base.appendingPathComponent(rel).path
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("wemotion-roles").path
+        guard let r = try? await model.server.call(["cmd": "word_options", "layer": JSONValue.object(layer).any,
+                                                    "song": song, "word": word.id, "dir": dir]) else { return }
+        var t: [String: NSImage] = [:], e: [String: [NSImage]] = [:]
+        for (role, v) in r["this"] as? [String: [String: Any]] ?? [:] {
+            if let p = v["path"] as? String, let img = NSImage(contentsOfFile: p) { t[role] = img }
+        }
+        for (role, v) in r["every"] as? [String: [[String: Any]]] ?? [:] {
+            e[role] = v.compactMap { ($0["path"] as? String).flatMap { NSImage(contentsOfFile: $0) } }
+        }
+        this = t; every = e
     }
 }

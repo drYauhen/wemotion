@@ -255,7 +255,39 @@ def cast_table(s, song):
             "known_roles": sorted(set(looks.CORE_ROLES) | set(looks.FALLBACK) | set(look.get("roles", {})))}
 
 
-def role_samples(s, song, out_dir, k=0.42):
+def word_options(s, song, word_id, out_dir, k=0.42):
+    """What one word (or backing line) would look like in every role, with the exact color it would get there
+    (the plan is recomputed per role), plus the color variants each role has (tiny "Aa" plates) for rules that
+    change every form of the word. -> {"this": {role: {"path"}}, "every": {role: [{"path"}]}}"""
+    import copy, hashlib
+    os.makedirs(out_dir, exist_ok=True)
+    look, _, _ = _plan(s, song)
+    roles = sorted(set(looks.CORE_ROLES) | set(looks.FALLBACK) | set(look.get("roles", {})))
+    this = {}
+    for role in roles:
+        s2 = copy.deepcopy(s)
+        words = s2.setdefault("words", {})
+        words[word_id] = dict(words.get(word_id) or {}, role=role)
+        words[word_id].pop("hero", None)
+        lk, lines, _ = _plan(s2, song)
+        found = None
+        for L in lines:
+            if L["kind"] == "lead":
+                for p in L["plan"]:
+                    if p["w"]["id"] == word_id: found = (p["role"], p["w"]["text"], p["size"], p["pair"])
+            elif L["id"] == word_id:
+                found = (L["role"], L["text_clean"], looks.size_of(lk, L["role"]), None)
+        if not found: continue
+        r, text, size, pair = found
+        img, _, _ = looks.plate(lk, r, text, max(8, round(size * k)), pair)
+        path = os.path.join(out_dir, hashlib.sha1(json.dumps([word_id, role, text, pair, size, str(lk.get("palette"))]).encode()).hexdigest()[:12] + ".png")
+        img.save(path)
+        this[role] = {"path": path}
+    every = {r: v["plates"] for r, v in role_samples(s, song, out_dir, k=0.3, text="Aa").items()}
+    return {"this": this, "every": every}
+
+
+def role_samples(s, song, out_dir, k=0.42, text=None):
     """Small sample plates for every role the project can use: one per color variant the look gives that role
     (the shared cycle, the role's own pairs, the soft pairs), drawn in the role's font, on a word the song really
     casts to that role. -> {role: {"base": role the look draws it like, "plates": [{"path", "bg", "fg"}]}}"""
@@ -278,7 +310,7 @@ def role_samples(s, song, out_dir, k=0.42):
         variants = [tuple(p) for p in (r.get("pairs") or looks.pairs(look))] if uses_pair else [None]
         if uses_pair and not r.get("pairs") and look.get("colors", {}).get("soft"):
             variants += [tuple(p) for p in looks.pairs(look, soft=True) if tuple(p) not in variants]
-        word = first.get(role) or role.replace("_", " ").capitalize()
+        word = text or first.get(role) or role.replace("_", " ").capitalize()
         if len(word) > 14: word = word[:13] + "…"
         plates = []
         for pair in variants:
