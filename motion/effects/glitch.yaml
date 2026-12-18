@@ -1,0 +1,28 @@
+description: A short digital glitch - shifted slices, RGB split and a little noise. Best as a flash on a beat.
+when: beat
+every: 4
+strong: true
+duration: 0.25
+amount: 1.0
+params:
+  split: {default: 10, min: 0, max: 60, help: RGB split in pixels}
+  slices: {default: 0.5, min: 0, max: 1, help: how many horizontal slices jump}
+  shift: {default: 40, min: 0, max: 200, help: how far slices jump, in pixels}
+  rate: {default: 18, min: 2, max: 60, help: how often the pattern changes per second}
+shader: |
+  uniform float split, slices, shift, rate;
+  vec4 fx(vec2 p) {
+    float f = floor(time * rate) + seed;
+    float rows = 8.0 + floor(hash12(vec2(f, 3.0)) * 24.0);
+    float row = floor(p.y * rows);
+    float on = step(1.0 - slices * amount, hash12(vec2(row, f)));
+    vec2 q = p + vec2((hash12(vec2(row, f + 9.0)) - 0.5) * 2.0 * shift * scale * px.x * on, 0.0);
+    float s = split * scale * px.x * amount * (0.5 + hash12(vec2(f, 7.0)));
+    vec4 c = src(q);
+    c.r = src(q + vec2(s, 0.0)).r;
+    c.b = src(q - vec2(s, 0.0)).b;
+    float line = step(0.5, fract(p.y * res.y / (3.0 * scale)));
+    c.rgb *= 1.0 - 0.12 * amount * line;
+    c.rgb += (hash13(vec3(p * res, f)) - 0.5) * 0.12 * amount;
+    return c;
+  }

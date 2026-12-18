@@ -1,0 +1,19 @@
+description: Living film grain, stronger in the mid tones, a new pattern every frame.
+when: always
+amount: 0.5
+params:
+  size: {default: 1.6, min: 0.5, max: 5, help: grain size in pixels}
+  color: {default: 0.15, min: 0, max: 1, help: 0 = gray grain, 1 = colored grain}
+shader: |
+  uniform float size, color;
+  vec4 fx(vec2 p) {
+    vec4 c = src(p);
+    vec2 cell = floor(p * res / max(size * scale, 0.5));
+    float f = floor(time * 24.0);
+    vec3 n = vec3(hash13(vec3(cell, f + seed)), hash13(vec3(cell, f + 17.0)), hash13(vec3(cell, f + 41.0))) - 0.5;
+    n = mix(vec3(n.x), n, color);
+    float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+    float shape = 4.0 * lum * (1.0 - lum) * 0.8 + 0.2;
+    c.rgb += n * amount * 0.2 * shape;
+    return c;
+  }

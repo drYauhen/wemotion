@@ -1,0 +1,25 @@
+description: Soft dark corners plus a warm light leak that drifts slowly across the frame.
+when: always
+amount: 0.7
+params:
+  vignette: {default: 0.55, min: 0, max: 1, help: how dark the corners get}
+  leak: {default: 0.5, min: 0, max: 1, help: strength of the light leak (0 = vignette only)}
+  leak_color: {default: "#FF8A3D", help: color of the leak}
+  speed: {default: 0.05, min: 0, max: 0.5, help: how fast the leak drifts}
+shader: |
+  uniform float vignette, leak, speed;
+  uniform vec3 leak_color;
+  vec4 fx(vec2 p) {
+    vec4 c = src(p);
+    vec2 q = (p - 0.5) * vec2(res.x / res.y, 1.0);
+    float v = smoothstep(0.35, 1.05, length(q));
+    c.rgb *= 1.0 - v * vignette * amount;
+    float ph = time * speed + seed * 0.37;
+    vec2 a = vec2(0.5 + 0.75 * sin(ph * 6.283), 0.75 + 0.35 * cos(ph * 4.1));
+    vec2 b = vec2(0.5 + 0.7 * cos(ph * 5.3 + 1.7), 0.2 + 0.3 * sin(ph * 3.3));
+    float l = exp(-dot(p - a, p - a) * 5.0) + 0.7 * exp(-dot(p - b, p - b) * 7.0);
+    l *= 0.75 + 0.25 * vnoise(vec2(time * 0.7, seed));
+    vec3 add = leak_color * l * leak * amount;
+    c.rgb = 1.0 - (1.0 - c.rgb) * (1.0 - add);   // screen
+    return c;
+  }

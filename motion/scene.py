@@ -318,6 +318,9 @@ class Scene:
                 canvas.alpha_composite(sc.render(min(t - start, dur - 1e-6), rest, scale))
         root = None if scale == 1.0 else scale_matrix(scale)
         for layer in self.layers:
+            stack = None if rest else [e for e in (layer.spec.get("effects") or []) if isinstance(e, dict) and not e.get("off")]
+            target = canvas
+            if stack: canvas = Image.new("RGBA", canvas.size)   # the layer alone, then its effects, then composited
             lm, la = layer.move_matrix(t, rest)
             base = lm if root is None else (root if lm is None else mul(root, lm))
             lt = t - layer.start
@@ -329,6 +332,13 @@ class Scene:
                     gm, ga = u.group.matrix(t, presets.Ctx(t, t - layer.start, u, layer.clock), rest)
                     parent = gm if parent is None else mul(parent, gm); alpha *= ga
                 place(canvas, u.sprite, {} if rest else layer.state(u, t), parent, alpha)
+            if stack:
+                from . import effects
+                warned = self.spec.setdefault("_fx_warned", set())
+                def warn(msg):
+                    if msg not in warned: warned.add(msg); self.warnings.append(msg)
+                target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn))
+                canvas = target
         return canvas
 
     def layout(self):

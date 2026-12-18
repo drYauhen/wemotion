@@ -133,6 +133,9 @@ def serve():
                 img.save(req["path"])
                 resp = {"ok": True, "path": req["path"], "frames": scene.frames, "warnings": scene.warnings,
                         "layout": scene.layout(), "duration": scene.duration, "slides": scene.slide_times()}
+            elif cmd == "effects":
+                from . import effects
+                resp = {"ok": True, "effects": effects.listing(), "dir": effects.user_dir()}
             elif cmd == "looks":
                 from . import looks
                 resp = {"ok": True, "looks": looks.listing(), "dir": looks.user_dir(), "schema": looks.SCHEMA}

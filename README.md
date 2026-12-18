@@ -201,3 +201,22 @@ A font is given by its file name without extension (searched in ./fonts, ~/Libra
 /System/Library/Fonts) or by a path to a .ttf/.otf.
 Friendly names work too: `Bowlby One` finds `BowlbyOne-Regular.ttf`. Variable fonts (`Montserrat[wght].ttf`) are used by
 style: `Montserrat-Black`, `Montserrat Black`, `Montserrat-BoldItalic`.
+
+## Layer effects
+
+Any layer (usually the background image) can have an `effects:` stack: GPU shader passes (ModernGL) over the
+layer's frame, top to bottom. Built in: `grain`, `vignette_leak`, `wave`, `glitch`, `punch`.
+
+```yaml
+effects:
+  - {effect: grain, amount: 0.5}                          # always
+  - {effect: wave, when: beat, every: 16, duration: 1.6}  # on every 16th beat
+  - {effect: glitch, when: beat, every: 4, strong: true, sections: [chorus]}
+  - {effect: punch, when: at, at: [62.1, 95.4]}           # at these times (slide time)
+```
+
+Timing keys: `when` (always | beat | at), `every`, `strong`, `offset`, `at`, `duration`, `attack`, `sections`
+(kinds or names), `start`/`end`, `amount`, `off`. Each effect is one YAML file (`motion/effects/`, or the user's
+`<library>/Effects`): `description`, `params` {name: {default, min, max, help}}, default timing, and `shader:`
+GLSL defining `vec4 fx(vec2 uv)` with `src(uv)`, `amount`, `progress`, `time`, `res`, `px`, `scale`, `seed`,
+the params as uniforms (numbers → float, "#RRGGBB" → vec3) and `hash12`/`hash13`/`vnoise`. See `motion/effects.py`.

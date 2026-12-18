@@ -1,0 +1,25 @@
+description: A quick zoom kick on the beat that eases back - the picture breathes with the music.
+when: beat
+every: 1
+strong: true
+duration: 0.45
+amount: 0.6
+params:
+  zoom: {default: 0.04, min: 0, max: 0.2, help: "how much bigger at the kick (0.04 = 4%)"}
+  blur: {default: 0.5, min: 0, max: 1, help: radial motion blur at the kick}
+  center_x: {default: 0.5, min: 0, max: 1, help: zoom center, part of the width}
+  center_y: {default: 0.5, min: 0, max: 1, help: zoom center, part of the height}
+shader: |
+  uniform float zoom, blur, center_x, center_y;
+  vec4 fx(vec2 p) {
+    vec2 c0 = vec2(center_x, 1.0 - center_y);
+    float k = zoom * amount;
+    vec2 q = c0 + (p - c0) / (1.0 + k);
+    vec4 acc = vec4(0.0);
+    const int N = 6;
+    for (int i = 0; i < N; i++) {
+      float f = float(i) / float(N - 1);
+      acc += src(c0 + (q - c0) * (1.0 - f * k * blur * 0.6));
+    }
+    return acc / float(N);
+  }

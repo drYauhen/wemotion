@@ -1,0 +1,25 @@
+description: A soft ripple band that runs across the frame, as if the picture were water for a moment.
+when: beat
+every: 16
+duration: 1.6
+amount: 0.8
+params:
+  strength: {default: 14, min: 0, max: 60, help: how far pixels bend, in pixels}
+  width: {default: 0.22, min: 0.05, max: 0.8, help: thickness of the band (part of the frame)}
+  ripples: {default: 26, min: 4, max: 80, help: how many ripples in the band}
+  angle: {default: 90, min: 0, max: 360, help: "direction it runs, degrees (90 = top to bottom)"}
+shader: |
+  uniform float strength, width, ripples, angle;
+  vec4 fx(vec2 p) {
+    float a = radians(angle);
+    vec2 dir = vec2(cos(a), -sin(a));
+    float along = dot(p - 0.5, dir) / (abs(dir.x) + abs(dir.y)) + 0.5;
+    float front = mix(-width, 1.0 + width, progress);
+    float d = (along - front) / width;
+    float band = exp(-d * d * 4.0);
+    float w = sin(d * ripples) * band * amount;
+    vec2 off = dir * w * strength * scale * px.y;
+    vec4 c = src(p + off);
+    c.rgb *= 1.0 + 0.06 * w;
+    return c;
+  }

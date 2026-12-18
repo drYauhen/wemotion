@@ -85,6 +85,7 @@ struct LayerInspector: View {
 
     @ViewBuilder private var otherSections: some View {
         if type == "image" { SlicesSection(d: $d) }
+        EffectsSection(d: $d)
         if type != "image" && type != "svg" { FillSection(d: $d) }
         if type == "text" { StrokeShadowSection(d: $d) }
         Section("Position") {

@@ -3,3 +3,4 @@ numpy
 PyYAML
 resvg_py     # SVG layers (resvg renderer)
 # + system ffmpeg (brew install ffmpeg)
+moderngl      # GPU effects on layers (background grain, glitch, waves)
