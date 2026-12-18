@@ -173,12 +173,13 @@ struct CastBrowser: View {
             }
         } label: {
             Text(w.text).font(.callout)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(RoleColor.of(w.role).opacity(w.role == "body" ? 0.15 : 0.4), in: RoundedRectangle(cornerRadius: 4))
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        // the color sits behind the menu: a borderless menu draws its label as plain text
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background(RoleColor.of(w.role).opacity(w.role == "body" ? 0.12 : 0.45), in: RoundedRectangle(cornerRadius: 4))
         .help("\(w.id) · \(w.role)" + (w.why.map { " — \($0)" } ?? ""))
     }
 
