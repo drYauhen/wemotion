@@ -402,12 +402,28 @@ def _badge(text, fonts, size, palette, pos, rot, t_in, t_out, uid, fade):
 
 
 class _Tilted(Sprite):
-    """A sprite drawn turned by a fixed angle (its rest pose). Pre-rendered once."""
+    """A sprite drawn turned by a fixed angle (its rest pose). Rotated on first use, so units that a
+    preview range never shows cost nothing."""
     def __init__(self, sp, deg):
+        self._sp, self._deg, self.pos = sp, deg, sp.pos
+        self._img = self._pivot = None
+
+    def _make(self):
+        sp, deg = self._sp, self._deg
         w, h = sp.img.size
         img = sp.img.rotate(deg, resample=Image.BICUBIC, expand=True)
         # where the pivot lands after rotating about the image center
         a = math.radians(deg); cx, cy = w / 2, h / 2
         dx, dy = sp.pivot[0] - cx, sp.pivot[1] - cy
         rx, ry = dx * math.cos(a) + dy * math.sin(a), -dx * math.sin(a) + dy * math.cos(a)
-        super().__init__(img, (img.width / 2 + rx, img.height / 2 + ry), sp.pos)
+        self._img, self._pivot = img, (img.width / 2 + rx, img.height / 2 + ry)
+
+    @property
+    def img(self):
+        if self._img is None: self._make()
+        return self._img
+
+    @property
+    def pivot(self):
+        if self._pivot is None: self._make()
+        return self._pivot

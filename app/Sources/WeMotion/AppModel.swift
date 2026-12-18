@@ -23,6 +23,14 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(marksExpanded, forKey: "marksExpanded") }
     }
     @Published var hiddenMarkLayers: Set<MarkLayer> = []
+    /// Video mode renders at full size (slow) instead of half size.
+    @Published var videoFullSize = UserDefaults.standard.bool(forKey: "videoFullSize") {
+        didSet {
+            UserDefaults.standard.set(videoFullSize, forKey: "videoFullSize")
+            if videoFullSize != oldValue, mode == .video { ensureVideo() }
+        }
+    }
+    var videoWasFullSize = false
     /// Where the current preview video starts on the timeline (its t = 0).
     var videoOffset: Double = 0
     /// The range the current preview video was rendered for.

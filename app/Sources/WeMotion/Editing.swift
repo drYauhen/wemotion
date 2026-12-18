@@ -131,7 +131,8 @@ extension AppModel {
     /// Renders a preview video for the current scene unless the last one is still current.
     func ensureVideo() {
         let range = previewRange
-        guard videoScene != videoKey || videoURL == nil || videoRange != range else { return }
+        let full = videoFullSize
+        guard videoScene != videoKey || videoURL == nil || videoRange != range || videoWasFullSize != full else { return }
         videoJob?.cancel()
         do {
             let dir = FileManager.default.temporaryDirectory
@@ -143,8 +144,8 @@ extension AppModel {
             let job = RenderJob()
             videoRendering = true; videoProgress = 0
             // long clips (a whole song) preview at half size: four times faster, still fine in the window
-            let length = range.map { $0.upperBound - $0.lowerBound } ?? activeDuration
-            var extra = length > 30 ? ["--scale", "0.5"] : []
+            // half size by default: four times faster and fine in the window
+            var extra = full ? [] : ["--scale", "0.5"]
             if let r = range { extra += ["--range", String(format: "%.3f-%.3f", r.lowerBound, r.upperBound)] }
             try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: dir, formats: ["preview"], extraArgs: extra,
                           onProgress: { [weak self] a, b in self?.videoProgress = Double(a) / Double(max(b, 1)) },
@@ -154,6 +155,7 @@ extension AppModel {
                               if ok, let p = outs.first(where: { $0.hasSuffix(".mp4") }) {
                                   self.videoScene = snapshot
                                   self.videoRange = range
+                                  self.videoWasFullSize = full
                                   self.videoOffset = range?.lowerBound ?? 0
                                   self.videoURL = URL(fileURLWithPath: p)
                               } else if !err.isEmpty {
