@@ -299,8 +299,18 @@ struct SlideTimeline: View {
             Rectangle().fill(Color.secondary.opacity(0.08)).frame(height: 18)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                    model.time = ((v.location.x - 12) / pps).clamped(0, model.project.duration)
+                    let t = ((v.location.x - 12) / pps).clamped(0, model.project.duration)
+                    if NSEvent.modifierFlags.contains(.option) {
+                        model.setRange(((v.startLocation.x - 12) / pps).clamped(0, model.project.duration), t)
+                    } else {
+                        model.time = t
+                    }
                 })
+                .contextMenu { RangeMenu(at: model.time) }
+            if let r = model.previewRange {
+                RangeBand(range: r, width: CGFloat(dur * pps), duration: dur, height: 18 + 56 * 2, strong: false)
+                    .offset(x: 12)
+            }
             ForEach(Array(stride(from: 0.0, through: dur, by: step)), id: \.self) { t in
                 Text("\(Int(t))s").font(.system(size: 9)).foregroundStyle(.secondary)
                     .offset(x: 12 + t * pps + 2, y: 3)
@@ -446,6 +456,52 @@ struct MarkerPin: View {
             .help("\(marker.name) — \(model.project.slides[safe: slide]?.name ?? "") · \(fmt(marker.t)) s. Click to go there.")
             Rectangle().fill(Color.yellow.opacity(0.9)).frame(width: 1, height: lineHeight)
                 .allowsHitTesting(false)
+        }
+    }
+}
+
+// MARK: - Preview range
+
+extension AppModel {
+    /// Marker times on the timeline in front (slide time inside a slide, project time in the sequence).
+    var markerTimes: [Double] {
+        if level == .slide { return (project.slides[safe: slideIndex]?.markers ?? []).map(\.t).sorted() }
+        return project.slides.enumerated().flatMap { i, s in
+            s.markers.map { (project.starts[safe: i] ?? 0) + $0.t }
+        }.sorted()
+    }
+
+    /// Sets the preview range to the part between the markers around time t (or the ends of the timeline).
+    func rangeBetweenMarkers(at t: Double) {
+        let marks = markerTimes
+        let a = marks.last(where: { $0 <= t + 0.001 }) ?? 0
+        let b = marks.first(where: { $0 > t + 0.001 }) ?? activeDuration
+        setRange(a, b)
+    }
+
+    func setRangeStart(_ t: Double) { setRange(t, previewRange?.upperBound ?? activeDuration) }
+    func setRangeEnd(_ t: Double) { setRange(previewRange?.lowerBound ?? 0, t) }
+
+    func setRange(_ a: Double, _ b: Double) {
+        let lo = min(a, b).clamped(0, activeDuration), hi = max(a, b).clamped(0, activeDuration)
+        guard hi - lo >= 0.1 else { return }
+        previewRange = lo...hi
+        if !(previewRange?.contains(time) ?? true) { time = lo }
+    }
+}
+
+/// Right-click menu of the time ruler.
+struct RangeMenu: View {
+    @EnvironmentObject var model: AppModel
+    let at: Double
+
+    var body: some View {
+        Button("Preview Between Markers") { model.rangeBetweenMarkers(at: at) }
+        Button("Preview From Here") { model.setRangeStart(at) }
+        Button("Preview Up To Here") { model.setRangeEnd(at) }
+        if model.previewRange != nil {
+            Divider()
+            Button("Clear Preview Range") { model.previewRange = nil }
         }
     }
 }

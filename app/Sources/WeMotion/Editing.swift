@@ -130,7 +130,8 @@ extension AppModel {
 
     /// Renders a preview video for the current scene unless the last one is still current.
     func ensureVideo() {
-        guard videoScene != videoKey || videoURL == nil else { return }
+        let range = previewRange
+        guard videoScene != videoKey || videoURL == nil || videoRange != range else { return }
         videoJob?.cancel()
         do {
             let dir = FileManager.default.temporaryDirectory
@@ -142,7 +143,9 @@ extension AppModel {
             let job = RenderJob()
             videoRendering = true; videoProgress = 0
             // long clips (a whole song) preview at half size: four times faster, still fine in the window
-            let extra = activeDuration > 30 ? ["--scale", "0.5"] : []
+            let length = range.map { $0.upperBound - $0.lowerBound } ?? activeDuration
+            var extra = length > 30 ? ["--scale", "0.5"] : []
+            if let r = range { extra += ["--range", String(format: "%.3f-%.3f", r.lowerBound, r.upperBound)] }
             try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: dir, formats: ["preview"], extraArgs: extra,
                           onProgress: { [weak self] a, b in self?.videoProgress = Double(a) / Double(max(b, 1)) },
                           onFinish: { [weak self] ok, outs, err in
@@ -150,6 +153,8 @@ extension AppModel {
                               self.videoRendering = false; self.videoJob = nil
                               if ok, let p = outs.first(where: { $0.hasSuffix(".mp4") }) {
                                   self.videoScene = snapshot
+                                  self.videoRange = range
+                                  self.videoOffset = range?.lowerBound ?? 0
                                   self.videoURL = URL(fileURLWithPath: p)
                               } else if !err.isEmpty {
                                   self.previewError = err
@@ -236,7 +241,7 @@ struct VideoPane: View {
                 }
                 .padding(16)
                 .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-            } else if model.videoScene != model.videoKey && model.videoURL != nil {
+            } else if (model.videoScene != model.videoKey || model.videoRange != model.previewRange) && model.videoURL != nil {
                 VStack {
                     Spacer()
                     Button("Scene changed — re-render video") { model.ensureVideo() }
@@ -300,7 +305,8 @@ struct LoopingPlayer: NSViewRepresentable {
         v.player = p
         model.videoPlayer = p
         // start where the playhead is
-        p.seek(to: CMTime(seconds: model.time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        let start = model.videoRange.map { $0.contains(model.time) ? model.time : $0.lowerBound } ?? model.time
+        p.seek(to: CMTime(seconds: max(start - model.videoOffset, 0), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         p.play()
     }
 }
@@ -362,6 +368,12 @@ struct TimelineStrip: View {
                         }
                     }
                     .padding(.vertical, 4)
+                }
+                .overlay(alignment: .topLeading) {
+                    if let r = model.previewRange {
+                        RangeBand(range: r, width: w, duration: dur, height: max(geo.size.height - TimeRuler.height, 0))
+                            .offset(x: labelWidth)
+                    }
                 }
                 .overlay(alignment: .topLeading) {
                     // markers of this slide
@@ -446,6 +458,8 @@ struct TimeRuler: View {
     let width: CGFloat
     let duration: Double
     let labelWidth: CGFloat
+    @State private var hoverT: Double = 0
+    @State private var dragFrom: Double?
 
     private var step: Double {
         let pps = Double(width) / duration
@@ -463,6 +477,9 @@ struct TimeRuler: View {
                 .help("Times here count from the start of this slide. In the whole project this slide starts at \(clock(start)).")
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.secondary.opacity(0.12))
+                if let r = model.previewRange {
+                    RangeBand(range: r, width: width, duration: duration, height: Self.height, strong: true)
+                }
                 ForEach(Array(stride(from: 0.0, through: duration, by: step)), id: \.self) { t in
                     let x = CGFloat(t / duration) * width
                     Rectangle().fill(Color.secondary.opacity(0.5)).frame(width: 1, height: 6)
@@ -474,11 +491,26 @@ struct TimeRuler: View {
             .frame(width: width, height: Self.height, alignment: .topLeading)
             .clipped()
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                if model.mode == .edit { model.mode = .animate }
-                model.time = (Double(v.location.x / width) * duration).clamped(0, duration)
-            })
-            .help("Drag to move the playhead")
+            .onContinuousHover { phase in
+                if case .active(let p) = phase { hoverT = (Double(p.x / width) * duration).clamped(0, duration) }
+            }
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    let t = (Double(v.location.x / width) * duration).clamped(0, duration)
+                    hoverT = t
+                    if NSEvent.modifierFlags.contains(.option) {
+                        // ⌥-drag marks a preview range
+                        let from = dragFrom ?? (Double(v.startLocation.x / width) * duration).clamped(0, duration)
+                        dragFrom = from
+                        model.setRange(from, t)
+                        return
+                    }
+                    if model.mode == .edit { model.mode = .animate }
+                    model.time = t
+                }
+                .onEnded { _ in dragFrom = nil })
+            .contextMenu { RangeMenu(at: hoverT) }
+            .help("Drag to move the playhead. ⌥-drag or right-click to set a preview range: Video mode then renders only that part.")
             Spacer(minLength: 0)
         }
         .frame(height: Self.height)
@@ -490,4 +522,24 @@ func clock(_ t: Double) -> String {
     if t < 60 { return t == t.rounded() ? "\(Int(t))s" : String(format: "%.1fs", t) }
     let m = Int(t) / 60, sec = t - Double(m * 60)
     return sec == sec.rounded() ? String(format: "%d:%02d", m, Int(sec)) : String(format: "%d:%04.1f", m, sec)
+}
+
+/// The preview range drawn on a timeline.
+struct RangeBand: View {
+    let range: ClosedRange<Double>
+    let width: CGFloat
+    let duration: Double
+    let height: CGFloat
+    var strong = false
+
+    var body: some View {
+        let x0 = CGFloat(range.lowerBound / duration) * width
+        let x1 = CGFloat(range.upperBound / duration) * width
+        Rectangle().fill(Color.accentColor.opacity(strong ? 0.35 : 0.08))
+            .overlay(alignment: .leading) { Rectangle().fill(Color.accentColor).frame(width: 1.5) }
+            .overlay(alignment: .trailing) { Rectangle().fill(Color.accentColor).frame(width: 1.5) }
+            .frame(width: max(x1 - x0, 2), height: height)
+            .offset(x: x0)
+            .allowsHitTesting(false)
+    }
 }

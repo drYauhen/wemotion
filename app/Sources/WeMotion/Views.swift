@@ -245,6 +245,18 @@ struct TimelineBar: View {
                     .lineLimit(1).frame(minWidth: 120, alignment: .leading)
                     .help("The slide under the playhead and the time inside it")
             }
+            if let r = model.previewRange {
+                HStack(spacing: 4) {
+                    Image(systemName: "scope")
+                    Text("\(clock(r.lowerBound))–\(clock(r.upperBound))").monospacedDigit()
+                    Button { model.previewRange = nil } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).help("Clear the preview range")
+                }
+                .font(.callout)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(Color.accentColor.opacity(0.2), in: Capsule())
+                .help("Preview range: Video mode renders only this part, Animate loops in it")
+            }
             Button { model.addMarker() } label: { Label("Marker", systemImage: "flag") }
                 .help("Add a named marker at the playhead (⇧⌘M). It stays with its slide.")
             Toggle("Background", isOn: $model.showBackground).toggleStyle(.checkbox)

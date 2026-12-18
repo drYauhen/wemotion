@@ -9,10 +9,19 @@ final class AppModel: ObservableObject {
     // project = a sequence of slides; `scene` is the slide being edited
     @Published var project = ProjectDoc.blank()
     @Published private(set) var savedProject = ProjectDoc.blank()
-    @Published var slideIndex = 0
+    @Published var slideIndex = 0 { didSet { if slideIndex != oldValue { previewRange = nil } } }
     /// Sequence: all slides on one timeline. Slide: inside one slide, editing its layers.
     enum Level { case sequence, slide }
-    @Published var level: Level = .slide
+    @Published var level: Level = .slide { didSet { if level != oldValue { previewRange = nil } } }
+    /// Part of the timeline to focus on: Video mode renders only this part, Animate mode loops in it.
+    /// Times are on the timeline in front (slide time or project time). Not saved.
+    @Published var previewRange: ClosedRange<Double>? {
+        didSet { if previewRange != oldValue, mode == .video { ensureVideo() } }
+    }
+    /// Where the current preview video starts on the timeline (its t = 0).
+    var videoOffset: Double = 0
+    /// The range the current preview video was rendered for.
+    var videoRange: ClosedRange<Double>?
     private var syncing = false
     @Published var scene = SceneDoc.blank() {
         didSet { if !syncing { project.apply(scene, to: slideIndex) } }
@@ -45,7 +54,7 @@ final class AppModel: ObservableObject {
         didSet {
             // in Video mode the playhead and the video move together
             if mode == .video, !timeFromVideo, let p = videoPlayer, time != oldValue {
-                p.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                p.seek(to: CMTime(seconds: max(time - videoOffset, 0), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
             }
         }
     }
@@ -55,6 +64,7 @@ final class AppModel: ObservableObject {
     /// Called by the video player as it plays.
     func videoTick(_ t: Double, playing isPlaying: Bool) {
         timeFromVideo = true
+        let t = t + videoOffset
         if abs(t - time) > 0.0005 { time = min(max(t, 0), activeDuration) }
         timeFromVideo = false
         if playing != isPlaying { playing = isPlaying }
@@ -408,7 +418,9 @@ final class AppModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_000_000_000 / 30)
                 let now = Date(); let dt = now.timeIntervalSince(last); last = now
                 var t = time + dt
-                if t > activeDuration { t = 0 }
+                if let r = previewRange {
+                    if t > r.upperBound || t < r.lowerBound - 0.05 { t = r.lowerBound }
+                } else if t > activeDuration { t = 0 }
                 time = t
             }
         }
