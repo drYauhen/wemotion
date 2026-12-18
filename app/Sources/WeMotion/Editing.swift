@@ -348,6 +348,13 @@ struct TimelineStrip: View {
             GeometryReader { geo in
                 let w = max(geo.size.width - labelWidth - 12, 10)
                 let dur = max(model.scene.duration, 0.01)
+                VStack(spacing: 0) {
+                TimeRuler(width: w, duration: dur, labelWidth: labelWidth)
+                    .overlay(alignment: .topLeading) {
+                        Rectangle().fill(Color.red).frame(width: 1.5, height: TimeRuler.height)
+                            .offset(x: labelWidth + CGFloat(model.time / dur) * w)
+                            .allowsHitTesting(false)
+                    }
                 ScrollView(.vertical) {
                     VStack(spacing: 2) {
                         ForEach(rows) { row in
@@ -371,9 +378,10 @@ struct TimelineStrip: View {
                         .offset(x: labelWidth + CGFloat(model.time / dur) * w)
                         .allowsHitTesting(false)
                 }
+                }
             }
         }
-        .frame(height: min(CGFloat(rows.count) * (rowHeight + 2) + 10, 170))
+        .frame(height: min(CGFloat(rows.count) * (rowHeight + 2) + 10 + TimeRuler.height + 2, 190))
         .background(Color(nsColor: .controlBackgroundColor))
     }
 
@@ -414,7 +422,7 @@ struct TimelineStrip: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { v in
-                        pick(row)
+                        if NSEvent.modifierFlags.contains(.command) { pick(row) }
                         if model.mode == .edit { model.mode = .animate }
                         model.time = (Double(v.location.x / w) * dur).clamped(0, dur)
                     }
@@ -428,4 +436,58 @@ struct TimelineStrip: View {
         model.selection = row.layerID
         model.selectedRegion = row.region
     }
+}
+
+/// Time ruler on top of the layer rows: drag it to move the playhead without touching the selection.
+/// Shows slide time (0 = start of this slide); the project time of the slide start is in the label column.
+struct TimeRuler: View {
+    @EnvironmentObject var model: AppModel
+    static let height: CGFloat = 18
+    let width: CGFloat
+    let duration: Double
+    let labelWidth: CGFloat
+
+    private var step: Double {
+        let pps = Double(width) / duration
+        for s in [0.5, 1, 2, 5, 10, 15, 30, 60] where s * pps >= 44 { return s }
+        return 120
+    }
+
+    var body: some View {
+        let start = model.project.starts[safe: model.slideIndex] ?? 0
+        HStack(spacing: 0) {
+            Text(model.project.slides.count > 1 ? "Slide time · starts \(clock(start))" : "Time")
+                .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
+                .frame(width: labelWidth - 8, alignment: .leading)
+                .padding(.leading, 8)
+                .help("Times here count from the start of this slide. In the whole project this slide starts at \(clock(start)).")
+            ZStack(alignment: .topLeading) {
+                Rectangle().fill(Color.secondary.opacity(0.12))
+                ForEach(Array(stride(from: 0.0, through: duration, by: step)), id: \.self) { t in
+                    let x = CGFloat(t / duration) * width
+                    Rectangle().fill(Color.secondary.opacity(0.5)).frame(width: 1, height: 6)
+                        .offset(x: x, y: Self.height - 6)
+                    Text(clock(t)).font(.system(size: 9)).monospacedDigit().foregroundStyle(.secondary)
+                        .fixedSize().offset(x: x + 2, y: 1)
+                }
+            }
+            .frame(width: width, height: Self.height, alignment: .topLeading)
+            .clipped()
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                if model.mode == .edit { model.mode = .animate }
+                model.time = (Double(v.location.x / width) * duration).clamped(0, duration)
+            })
+            .help("Drag to move the playhead")
+            Spacer(minLength: 0)
+        }
+        .frame(height: Self.height)
+    }
+}
+
+/// 75.5 → "1:15.5", 8 → "8s"
+func clock(_ t: Double) -> String {
+    if t < 60 { return t == t.rounded() ? "\(Int(t))s" : String(format: "%.1fs", t) }
+    let m = Int(t) / 60, sec = t - Double(m * 60)
+    return sec == sec.rounded() ? String(format: "%d:%02d", m, Int(sec)) : String(format: "%d:%04.1f", m, sec)
 }

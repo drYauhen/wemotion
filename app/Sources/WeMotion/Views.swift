@@ -234,6 +234,11 @@ struct TimelineBar: View {
             }
             Slider(value: $model.time, in: 0...max(model.activeDuration, 0.01))
             Text("\(fmt(model.time)) / \(fmt(model.activeDuration)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
+            if model.level == .slide, model.project.slides.count > 1 {
+                Text("project \(clock((model.project.starts[safe: model.slideIndex] ?? 0) + model.time))")
+                    .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    .help("Where the playhead is in the whole project")
+            }
             if model.level == .sequence, let ps = model.playheadSlide, let s = model.project.slides[safe: ps.index] {
                 Text("\(s.name) · \(fmt(ps.local)) s")
                     .font(.callout).monospacedDigit().foregroundStyle(.secondary)
