@@ -148,6 +148,10 @@ def serve():
                 from . import lyrics
                 with open(req["song"]) as f: song = json.load(f)
                 resp = {"ok": True, **lyrics.cast_table(req.get("layer") or {}, song)}
+            elif cmd == "role_samples":
+                from . import lyrics
+                with open(req["song"]) as f: song = json.load(f)
+                resp = {"ok": True, "roles": lyrics.role_samples(req.get("layer") or {}, song, req["dir"])}
             elif cmd == "catalog":
                 resp = {"ok": True, "catalog": catalog()}
             elif cmd == "save_yaml":

@@ -27,7 +27,9 @@ Cast rules apply in order, later ones win. A rule's selectors are all optional a
 `kind` (section kind), `section` (section name), `n` (the n-th section of that kind or name, from 1), `lines`
 (lead | backing). `why` is a note for people and agents.
 """
+import json
 import math
+import os
 import numpy as np
 from PIL import Image
 from . import presets
@@ -251,6 +253,46 @@ def cast_table(s, song):
                     "n": sec.get("n"), "start": L["start"], "words": words})
     return {"lines": out, "rules": _cast_rules(s), "look_roles": list(look.get("roles", {})),
             "known_roles": sorted(set(looks.CORE_ROLES) | set(looks.FALLBACK) | set(look.get("roles", {})))}
+
+
+def role_samples(s, song, out_dir, k=0.42):
+    """Small sample plates for every role the project can use: one per color variant the look gives that role
+    (the shared cycle, the role's own pairs, the soft pairs), drawn in the role's font, on a word the song really
+    casts to that role. -> {role: {"base": role the look draws it like, "plates": [{"path", "bg", "fg"}]}}"""
+    import hashlib
+    look, lines, _ = _plan(s, song)
+    first = {}
+    for L in lines:
+        if L["kind"] == "lead":
+            for p in L["plan"]: first.setdefault(p["role"], p["w"]["text"].strip(",.!?;:"))
+        else:
+            first.setdefault(L["role"], L["text_clean"])
+    roles = sorted(set(looks.CORE_ROLES) | set(looks.FALLBACK) | set(look.get("roles", {})) | set(first))
+    os.makedirs(out_dir, exist_ok=True)
+    out = {}
+    for role in roles:
+        base = looks.base_role(look, role)
+        r = look["roles"][base]
+        rc = look.get("plates", {}).get(r.get("plate"), {})
+        uses_pair = rc.get("fill", "pair") == "pair" or (rc.get("text") or {}).get("color", "pair") == "pair"
+        variants = [tuple(p) for p in (r.get("pairs") or looks.pairs(look))] if uses_pair else [None]
+        if uses_pair and not r.get("pairs") and look.get("colors", {}).get("soft"):
+            variants += [tuple(p) for p in looks.pairs(look, soft=True) if tuple(p) not in variants]
+        word = first.get(role) or role.replace("_", " ").capitalize()
+        if len(word) > 14: word = word[:13] + "…"
+        plates = []
+        for pair in variants:
+            img, _, _ = looks.plate(look, role, word, max(8, round(looks.size_of(look, role) * k)), pair)
+            h = hashlib.sha1(json.dumps([role, word, pair, str(look.get("palette")), str(r), str(rc)]).encode()).hexdigest()[:12]
+            path = os.path.join(out_dir, f"{h}.png")
+            img.save(path)
+            fill = rc.get("fill", "pair"); tcol = (rc.get("text") or {}).get("color", "pair")
+            bg = pair[0] if (fill == "pair" and pair) else fill
+            fg = pair[1] if (tcol == "pair" and pair) else tcol
+            plates.append({"path": path, "bg": "#%02X%02X%02X" % looks.color(look, bg)[:3],
+                           "fg": "#%02X%02X%02X" % looks.color(look, fg)[:3]})
+        out[role] = {"base": base, "word": word, "plates": plates, "own": role in look.get("roles", {})}
+    return out
 
 
 def _plan(s, song, warn=None):

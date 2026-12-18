@@ -61,69 +61,144 @@ enum RoleColor {
     }
 }
 
+struct RoleSample: Equatable {
+    let base: String
+    let own: Bool
+    let images: [NSImage]
+}
+
 struct CastBrowser: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @StateObject private var st = CastState()
     @AppStorage("castView") private var view = "roles"
 
+    // edits are a draft until Save; undo/redo walk through the draft's history
+    @State private var original: Dict?
+    @State private var draft: Dict?
+    @State private var history: [Dict] = []
+    @State private var future: [Dict] = []
+    @State private var samples: [String: RoleSample] = [:]
+    @State private var confirmSave = false
+    @State private var confirmClose = false
+    @State private var showOtherRoles = false
+
     static func open() { NotificationCenter.default.post(name: .openCast, object: nil) }
 
     private var layerID: Layer.ID? { model.lyricsLayerID }
-    private var layer: Dict { layerID.map { model.layerBinding($0).wrappedValue } ?? [:] }
+    private var stored: Dict { layerID.map { model.layerBinding($0).wrappedValue } ?? [:] }
+    private var current: Dict { draft ?? stored }
+    private var dirty: Bool { draft != nil && draft != original }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Words & Roles").font(.title2).fontWeight(.semibold)
-                Text("the look decides how each role is drawn").foregroundStyle(.secondary)
-                Spacer()
-                Picker("", selection: $view) {
-                    Text("Roles").tag("roles")
-                    Text("Colors").tag("colors")
-                }
-                .pickerStyle(.segmented).frame(width: 160)
-                .help("Roles: who plays what. Colors: the plate and text colors the look gives each word (no fonts or sizes).")
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
-            }
-            .padding()
-            legend.padding(.horizontal).padding(.bottom, 8)
+            header
             Divider()
-            if let e = st.error {
-                Text(e).foregroundStyle(.red).padding()
-            }
+            if let e = st.error { Text(e).foregroundStyle(.red).padding() }
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
+                    legend
                     if !st.rules.isEmpty { rulesView }
+                    Picker("", selection: $view) {
+                        Text("Roles").tag("roles")
+                        Text("Colors").tag("colors")
+                    }
+                    .pickerStyle(.segmented).frame(width: 180)
+                    .help("Roles: who plays what. Colors: the plate and text colors each word gets (no fonts or sizes).")
+                    .padding(.top, 4)
                     linesView
                 }
                 .padding()
             }
         }
-        .frame(minWidth: 820, idealWidth: 920, minHeight: 600, idealHeight: 760)
-        .onAppear { reload() }
-        .onChange(of: layer) { _, _ in reload() }
-    }
-
-    private var legend: some View {
-        HStack(spacing: 10) {
-            ForEach(st.roles, id: \.self) { r in
-                HStack(spacing: 4) {
-                    Circle().fill(RoleColor.of(r)).frame(width: 8, height: 8)
-                    Text(r).font(.caption)
-                    if !st.lookRoles.contains(r) {
-                        Text("→ " + fallback(r)).font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
-                .help(st.lookRoles.contains(r) ? "The look draws this role" : "The look has no recipe for this role; it is drawn like \(fallback(r))")
-            }
-            Spacer()
+        .frame(minWidth: 860, idealWidth: 960, minHeight: 620, idealHeight: 800)
+        .interactiveDismissDisabled(dirty)
+        .onAppear {
+            original = stored; draft = stored
+            reload()
+        }
+        .confirmationDialog("Save the role changes to the project?", isPresented: $confirmSave) {
+            Button("Save") { save() }
+            Button("Keep Editing", role: .cancel) {}
+        } message: { Text("The animation will use the new roles.") }
+        .confirmationDialog("You have unsaved role changes.", isPresented: $confirmClose) {
+            Button("Save and Close") { save(); dismiss() }
+            Button("Discard Changes", role: .destructive) { dismiss() }
+            Button("Keep Editing", role: .cancel) {}
         }
     }
 
-    private func fallback(_ r: String) -> String {
-        ["name": "hero", "accent": "hero", "title": "hero", "shout": "hero", "whisper": "body", "backing_loud": "backing"][r] ?? "body"
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text("Words & Roles").font(.title2).fontWeight(.semibold)
+            if dirty { Text("edited").font(.caption).padding(.horizontal, 6).background(Color.orange.opacity(0.25), in: Capsule()) }
+            Spacer()
+            Button { undo() } label: { Image(systemName: "arrow.uturn.backward") }
+                .keyboardShortcut("z", modifiers: .command).disabled(history.isEmpty).help("Undo (⌘Z)")
+            Button { redo() } label: { Image(systemName: "arrow.uturn.forward") }
+                .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(future.isEmpty).help("Redo (⇧⌘Z)")
+            Button("Cancel") { cancel() }.disabled(!dirty).help("Drop all changes since the last save")
+            Button("Save") { confirmSave = true }.disabled(!dirty).keyboardShortcut("s", modifiers: .command)
+                .buttonStyle(.borderedProminent)
+            Button("Close") { if dirty { confirmClose = true } else { dismiss() } }
+                .keyboardShortcut(.cancelAction)
+        }
+        .padding()
     }
+
+    // MARK: legend: every role with the plates it can get
+
+    private var usage: [String: Int] {
+        var n: [String: Int] = [:]
+        for L in st.lines { for w in L.words { n[w.role, default: 0] += 1 } }
+        return n
+    }
+
+    private var legend: some View {
+        let used = usage
+        let main = st.roles.filter { st.lookRoles.contains($0) || used[$0] != nil }
+        let other = st.roles.filter { !main.contains($0) }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Roles and their plates").font(.headline)
+            ForEach(main, id: \.self) { r in roleRow(r, count: used[r] ?? 0) }
+            if !other.isEmpty {
+                DisclosureGroup(isExpanded: $showOtherRoles) {
+                    ForEach(other, id: \.self) { r in roleRow(r, count: 0) }
+                } label: {
+                    Text("More roles you can use (\(other.count))").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func roleRow(_ r: String, count: Int) -> some View {
+        let smp = samples[r]
+        return HStack(alignment: .center, spacing: 10) {
+            HStack(spacing: 5) {
+                Circle().fill(RoleColor.of(r)).frame(width: 9, height: 9)
+                Text(r).font(.callout.weight(.semibold))
+            }
+            .frame(width: 120, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                if let b = smp?.base, b != r { Text("drawn like \(b)").font(.caption2).foregroundStyle(.secondary) }
+                Text(count == 0 ? "not used" : "\(count) word\(count == 1 ? "" : "s")").font(.caption2).foregroundStyle(.secondary)
+                if let n = smp?.images.count, n > 1 { Text("\(n) color variants").font(.caption2).foregroundStyle(.secondary) }
+            }
+            .frame(width: 110, alignment: .leading)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array((smp?.images ?? []).enumerated()), id: \.offset) { _, img in
+                        Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(height: 30)
+                    }
+                    if smp == nil { ProgressView().controlSize(.small) }
+                }
+            }
+        }
+    }
+
+    // MARK: rules
 
     private var rulesView: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -147,6 +222,8 @@ struct CastBrowser: View {
         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
     }
 
+    // MARK: lyrics
+
     private var linesView: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(st.lines.enumerated()), id: \.element.id) { i, L in
@@ -155,13 +232,13 @@ struct CastBrowser: View {
                         .font(.headline).padding(.top, 8)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(L.id).font(.caption2).monospaced().foregroundStyle(.tertiary).frame(width: 34, alignment: .trailing)
+                    Text(L.id).font(.caption2).monospaced().foregroundStyle(.tertiary).frame(width: 42, alignment: .trailing)
                     FlowRow(spacing: 4) {
                         if L.kind == "backing", let w0 = L.words.first {
                             chip(CastWord(id: L.id, text: "(" + w0.text + ")", core: nil, role: w0.role, why: w0.why,
-                                          bg: w0.bg, fg: w0.fg, dots: w0.dots), line: L)
+                                          bg: w0.bg, fg: w0.fg, dots: w0.dots, emphasis: true))
                         } else {
-                            ForEach(L.words) { w in chip(w, line: L) }
+                            ForEach(L.words) { w in chip(w) }
                         }
                     }
                 }
@@ -169,18 +246,36 @@ struct CastBrowser: View {
         }
     }
 
-    private func chip(_ w: CastWord, line: CastLine) -> some View {
+    private func menuIcon(_ role: String) -> NSImage? {
+        guard let img = samples[role]?.images.first else { return nil }
+        let h: CGFloat = 16, w = img.size.width * h / max(img.size.height, 1)
+        let out = NSImage(size: NSSize(width: w, height: h))
+        out.lockFocus(); img.draw(in: NSRect(x: 0, y: 0, width: w, height: h)); out.unlockFocus()
+        return out
+    }
+
+    @ViewBuilder
+    private func roleButtons(_ act: @escaping (String) -> Void) -> some View {
+        ForEach(st.roles, id: \.self) { r in
+            Button { act(r) } label: {
+                if let icon = menuIcon(r) {
+                    Label { Text(r) } icon: { Image(nsImage: icon) }
+                } else {
+                    Text(r)
+                }
+            }
+        }
+        Button("Other role…") { if let r = askRole() { act(r) } }
+    }
+
+    private func chip(_ w: CastWord) -> some View {
         Menu {
-            Section("This word") {
-                ForEach(st.roles, id: \.self) { r in Button(r) { setWord(w.id, r) } }
-                Button("Other role…") { if let r = askRole() { setWord(w.id, r) } }
+            Section("This word: \(w.text)") {
+                roleButtons { setWord(w.id, $0) }
                 Button("Reset to the rules") { setWord(w.id, nil) }
             }
             if let core = w.core {
-                Section("Every “\(core)”") {
-                    ForEach(st.roles, id: \.self) { r in Button(r) { addRule(core, r) } }
-                    Button("Other role…") { if let r = askRole() { addRule(core, r) } }
-                }
+                Section("Every “\(core)”") { roleButtons { addRule(core, $0) } }
             }
         } label: {
             if view == "colors" {
@@ -213,14 +308,34 @@ struct CastBrowser: View {
                       value: "accent")?.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: " ", with: "_")
     }
 
-    // MARK: edits
+    // MARK: draft, undo, save
 
     private func edit(_ f: (inout Dict) -> Void) {
-        guard let id = layerID else { return }
-        let b = model.layerBinding(id)
-        var d = b.wrappedValue
+        var d = current
+        history.append(d); future.removeAll()
         f(&d)
-        b.wrappedValue = d
+        draft = d
+        reload()
+    }
+
+    private func undo() {
+        guard let prev = history.popLast() else { return }
+        future.append(current); draft = prev; reload()
+    }
+
+    private func redo() {
+        guard let next = future.popLast() else { return }
+        history.append(current); draft = next; reload()
+    }
+
+    private func cancel() {
+        draft = original; history.removeAll(); future.removeAll(); reload()
+    }
+
+    private func save() {
+        guard let id = layerID, let d = draft else { return }
+        model.layerBinding(id).wrappedValue = d
+        original = d
     }
 
     private func setWord(_ wid: String, _ role: String?) {
@@ -245,7 +360,7 @@ struct CastBrowser: View {
 
     /// Rule ids count the hero list first (engine order); cast rules follow.
     private func deleteRule(_ id: Int) {
-        let offset = (layer["hero"]?.array?.isEmpty == false) ? 1 : 0
+        let offset = (current["hero"]?.array?.isEmpty == false) ? 1 : 0
         edit { d in
             var cast = d["cast"]?.array ?? []
             let k = id - offset
@@ -260,13 +375,13 @@ struct CastBrowser: View {
         guard let m = model.musicBlock, let rel = m["song"]?.string else { st.error = "This project has no song."; return }
         let base = model.assetBase ?? model.root
         let song = rel.hasPrefix("/") ? rel : base.appendingPathComponent(rel).path
-        let layerAny = JSONValue.object(layer).any
+        let layerAny = JSONValue.object(current).any
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("wemotion-roles").path
         Task { @MainActor in
             do {
                 let r = try await model.server.call(["cmd": "cast", "layer": layerAny, "song": song])
                 st.error = nil
                 st.lookRoles = r["look_roles"] as? [String] ?? []
-                st.roles = r["known_roles"] as? [String] ?? []
                 st.lines = (r["lines"] as? [[String: Any]] ?? []).map { L in
                     CastLine(id: L["id"] as? String ?? "", kind: L["kind"] as? String ?? "lead",
                              section: L["section"] as? String, n: L["n"] as? Int,
@@ -281,6 +396,18 @@ struct CastBrowser: View {
                 st.rules = (r["rules"] as? [[String: Any]] ?? []).enumerated().map { i, r in
                     CastRule(id: i, summary: Self.summary(r), role: r["role"] as? String ?? "?",
                              why: r["why"] as? String ?? "", fromHeroList: (r["why"] as? String) == "hero list")
+                }
+                let rs = try await model.server.call(["cmd": "role_samples", "layer": layerAny, "song": song, "dir": dir])
+                var smp: [String: RoleSample] = [:]
+                for (role, v) in rs["roles"] as? [String: [String: Any]] ?? [:] {
+                    let imgs = (v["plates"] as? [[String: Any]] ?? []).compactMap { ($0["path"] as? String).flatMap { NSImage(contentsOfFile: $0) } }
+                    smp[role] = RoleSample(base: v["base"] as? String ?? role, own: v["own"] as? Bool ?? false, images: imgs)
+                }
+                samples = smp
+                st.roles = smp.keys.sorted { a, b in
+                    let order = ["body", "hero", "backing"]
+                    let ia = order.firstIndex(of: a) ?? 99, ib = order.firstIndex(of: b) ?? 99
+                    return ia != ib ? ia < ib : a < b
                 }
             } catch {
                 st.error = error.localizedDescription
