@@ -163,6 +163,25 @@ def transform(st, pivot, pos):
 def scale_matrix(k): return (k, 0.0, 0.0, 0.0, k, 0.0)
 
 
+_PAD = 2
+
+
+def _prepared(sprite, img, k, cache=True):
+    """img scaled by k (Lanczos), padded with a transparent border, premultiplied (RGBa). Cached per sprite."""
+    key = (id(img), k)
+    c = sprite.__dict__.get("_prep") if cache else None
+    if c and key in c: return c[key], _PAD
+    src = img if k == 1.0 else img.resize((max(1, round(img.width * k)), max(1, round(img.height * k))), Image.LANCZOS)
+    out = Image.new("RGBA", (src.width + 2 * _PAD, src.height + 2 * _PAD))
+    out.paste(src, (_PAD, _PAD))
+    out = out.convert("RGBa")
+    if cache:
+        if c is None or len(c) > 3: c = {}
+        c[key] = out
+        sprite.__dict__["_prep"] = c
+    return out, _PAD
+
+
 def place(canvas, sprite, st, parent=None, alpha=1.0):
     """Draw a sprite with transform st (x, y, sx, sy, rot, opacity, blur).
     parent: a matrix applied after the sprite's own (its group, the layer's move, the render scale).
@@ -179,9 +198,18 @@ def place(canvas, sprite, st, parent=None, alpha=1.0):
     if abs(st.get("sx", 1.0)) < 1e-3 or abs(st.get("sy", 1.0)) < 1e-3: return
     m = transform(st, pv, sprite.pos)
     if parent is not None: m = mul(parent, m)
+    det = m[0] * m[4] - m[1] * m[3]
+    if abs(det) < 1e-8: return
+    # smooth edges: premultiplied alpha, a transparent border to blend into, and a proper
+    # (Lanczos) downscale first when the sprite is drawn much smaller than its pixels
+    k = math.sqrt(abs(det))
+    k = 1.0 if k > 0.8 else max(round(k / 0.05) * 0.05, 0.05)
+    w0, h0 = img.size
+    img, pad = _prepared(sprite, img, k, cache=st.get("blur", 0) <= 0.5)
+    kx, ky = (img.width - 2 * pad) / w0, (img.height - 2 * pad) / h0
+    m = mul(m, (1 / kx, 0, -pad / kx, 0, 1 / ky, -pad / ky))
     a, b_, c, d, e, f = m
     det = a * e - b_ * d
-    if abs(det) < 1e-8: return
     corners = [(a * u + b_ * v + c, d * u + e * v + f) for u, v in ((0, 0), (img.width, 0), (0, img.height), (img.width, img.height))]
     x0 = math.floor(min(p[0] for p in corners)); y0 = math.floor(min(p[1] for p in corners))
     x1 = math.ceil(max(p[0] for p in corners)); y1 = math.ceil(max(p[1] for p in corners))
@@ -194,6 +222,6 @@ def place(canvas, sprite, st, parent=None, alpha=1.0):
     ia, ib, id_, ie = e / det, -b_ / det, -d / det, a / det
     ic, if_ = -(ia * c + ib * f), -(id_ * c + ie * f)
     coeffs = (ia, ib, ia * x0 + ib * y0 + ic, id_, ie, id_ * x0 + ie * y0 + if_)
-    out = img.transform((ow, oh), Image.AFFINE, coeffs, resample=Image.BICUBIC)
+    out = img.transform((ow, oh), Image.AFFINE, coeffs, resample=Image.BICUBIC).convert("RGBA")
     if op < 1: out.putalpha(out.getchannel("A").point(lambda v: int(v * op)))
     canvas.alpha_composite(out, (x0, y0))

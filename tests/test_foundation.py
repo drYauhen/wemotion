@@ -16,7 +16,7 @@ def shape_scene(**layer):
 
 
 def bbox(img):
-    return img.getchannel("A").getbbox()
+    return img.getchannel("A").point(lambda v: 255 if v > 127 else 0).getbbox()   # solid part (edges are soft)
 
 
 def test_seed_is_keyed():
