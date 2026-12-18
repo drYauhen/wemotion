@@ -211,11 +211,11 @@ layer's frame, top to bottom. Built in: `grain`, `vignette_leak`, `wave`, `glitc
 effects:
   - {effect: grain, amount: 0.5}                          # always
   - {effect: wave, when: beat, every: 16, duration: 1.6}  # on every 16th beat
-  - {effect: glitch, when: beat, every: 4, strong: true, sections: [chorus]}
+  - {effect: glitch, when: beat, every: 2, strong: true, sections: [chorus]}  # every 2nd bar
   - {effect: punch, when: at, at: [62.1, 95.4]}           # at these times (slide time)
 ```
 
-Timing keys: `when` (always | beat | at), `every`, `strong`, `offset`, `at`, `duration`, `attack`, `sections`
+Timing keys: `when` (always | beat | at), `every` (N-th beat, or N-th bar with `strong: true`), `strong`, `offset`, `at`, `duration`, `attack`, `sections`
 (kinds or names), `start`/`end`, `amount`, `off`. Each effect is one YAML file (`motion/effects/`, or the user's
 `<library>/Effects`): `description`, `params` {name: {default, min, max, help}}, default timing, and `shader:`
 GLSL defining `vec4 fx(vec2 uv)` with `src(uv)`, `amount`, `progress`, `time`, `res`, `px`, `scale`, `seed`,

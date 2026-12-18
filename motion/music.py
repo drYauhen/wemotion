@@ -32,6 +32,13 @@ class Clock:
         strong = round(self.beats[i], 3) in self.downbeats if self.downbeats else i % 2 == 0
         return i, ph, strong
 
+    def strong_beats(self):
+        """Sorted times (song time) of the strong beats: the downbeats, else every other beat."""
+        if not hasattr(self, "_strong"):
+            self._strong = sorted(b for i, b in enumerate(self.beats)
+                                  if (round(b, 3) in self.downbeats if self.downbeats else i % 2 == 0))
+        return self._strong
+
     def since_beat(self, t):
         """Seconds since the last beat (for decaying pulses), and whether it was strong."""
         i, ph, strong = self.beat(t)

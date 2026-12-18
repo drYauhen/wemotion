@@ -118,6 +118,7 @@ struct EffectRow: View {
 
     private var name: String { e["effect"]?.string ?? "?" }
     private func def(_ k: String) -> JSONValue? { info?.timing[k] }
+    private var strong: Bool { e["strong"].map { $0 == .bool(true) } ?? (def("strong") == .bool(true)) }
     private var when: Binding<String> { $e.str("when", def("when")?.string ?? "always") }
     private var on: Binding<Bool> {
         Binding(get: { e["off"] != .bool(true) }, set: { e["off"] = $0 ? nil : .bool(true) })
@@ -132,10 +133,9 @@ struct EffectRow: View {
                 Text("Always").tag("always"); Text("On the beat").tag("beat"); Text("At times").tag("at")
             }
             if when.wrappedValue == "beat" {
-                NumField(label: "Every N beats", value: $e.num("every", def("every")?.double ?? 1))
-                Toggle("Only strong beats (bar starts)", isOn: Binding(
-                    get: { e["strong"].map { $0 == .bool(true) } ?? (def("strong") == .bool(true)) },
-                    set: { e["strong"] = .bool($0) }))
+                Toggle("Count bars (strong beats), not beats", isOn: Binding(
+                    get: { strong }, set: { e["strong"] = .bool($0) }))
+                NumField(label: strong ? "Every N bars" : "Every N beats", value: $e.num("every", def("every")?.double ?? 1))
                 NumField(label: "Shift, beats", value: $e.num("offset", def("offset")?.double ?? 0))
             }
             if when.wrappedValue == "at" {
@@ -193,8 +193,7 @@ struct EffectRow: View {
         switch when.wrappedValue {
         case "beat":
             let n = Int(e["every"]?.double ?? def("every")?.double ?? 1)
-            let strong = e["strong"].map { $0 == .bool(true) } ?? (def("strong") == .bool(true))
-            s = (n == 1 ? "every" : "every \(n)") + (strong ? " strong" : "") + " beat"
+            s = (n == 1 ? "every " : "every \(n) ") + (strong ? "bar" : "beat") + (n == 1 ? "" : "s")
         case "at": s = "\((e["at"]?.array ?? []).count) times"
         default: s = "always"
         }

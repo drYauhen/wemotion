@@ -106,14 +106,14 @@ def envelope(spec, t, clock):
         past = [a for a in (spec.get("at") or []) if a <= t]
         t0 = max(past) if past else None
     elif when == "beat" and clock and clock.beats:
-        every, strong, off = max(1, int(spec.get("every", 1))), spec.get("strong", False), int(spec.get("offset", 0))
+        # every N-th beat, or every N-th strong beat (bar start) when strong: counted in that list
+        every, off = max(1, int(spec.get("every", 1))), int(spec.get("offset", 0))
+        ticks = clock.strong_beats() if spec.get("strong") else clock.beats
         import bisect
         st = t - clock.offset
-        i = bisect.bisect_right(clock.beats, st) - 1
-        while i >= 0 and clock.beats[i] > st - dur - 1e-6:
-            b = clock.beats[i]
-            ok = (i - off) % every == 0 and (not strong or round(b, 3) in clock.downbeats)
-            if ok: t0 = b + clock.offset; break
+        i = bisect.bisect_right(ticks, st) - 1
+        while i >= 0 and ticks[i] > st - dur - 1e-6:
+            if (i - off) % every == 0: t0 = ticks[i] + clock.offset; break
             i -= 1
     if t0 is None: return 0.0, 0.0
     p = (t - t0) / dur
