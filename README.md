@@ -205,7 +205,7 @@ style: `Montserrat-Black`, `Montserrat Black`, `Montserrat-BoldItalic`.
 ## Layer effects
 
 Any layer (usually the background image) can have an `effects:` stack: GPU shader passes (ModernGL) over the
-layer's frame, top to bottom. Built in: `grain`, `vignette_leak`, `wave`, `glitch`, `punch`.
+layer's frame, top to bottom. Built in: `grain`, `vignette_leak`, `wave`, `glitch`, `punch`, `depth` (2.5D parallax).
 
 ```yaml
 effects:
@@ -220,3 +220,7 @@ Timing keys: `when` (always | beat | at), `every` (N-th beat, or N-th bar with `
 `<library>/Effects`): `description`, `params` {name: {default, min, max, help}}, default timing, and `shader:`
 GLSL defining `vec4 fx(vec2 uv)` with `src(uv)`, `amount`, `progress`, `time`, `res`, `px`, `scale`, `seed`,
 the params as uniforms (numbers → float, "#RRGGBB" → vec3) and `hash12`/`hash13`/`vnoise`. See `motion/effects.py`.
+
+`depth` (and any effect with `needs: depth`) uses a depth map of the image layer's picture, made once by
+Depth Anything V2 Small (Apache-2.0, via torch + transformers, model in the Hugging Face cache) and cached in
+`<project>/depth/`. The map is drawn with the layer's own move, so the parallax follows the camera.

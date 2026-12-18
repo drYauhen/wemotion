@@ -146,8 +146,25 @@ class Layer:
         if sc != 1: img = img.resize((round(img.width * sc), round(img.height * sc)), Image.LANCZOS)
         guides = s.get("guides") or {}
         if not guides.get("h") and not guides.get("v"):
-            return [Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)]
+            u = Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)
+            self._attach_depth(u, s, scene, img)
+            return [u]
         return self._slices(img, s, scene, guides)
+
+    def _attach_depth(self, unit, s, scene, img):
+        """Effects that need depth get the image's depth map as a twin sprite (same size, pivot and place)."""
+        from . import effects
+        if "depth" not in effects.needs(s.get("effects")): return
+        p = resolve(s["src"], scene)
+        if not os.path.exists(p): return
+        try:
+            from . import depth
+            d = Image.open(depth.depth_map(p, scene.get("_base"))).convert("L").resize(img.size, Image.BILINEAR)
+        except Exception as e:
+            scene.setdefault("_warnings", []).append(f"Depth map for {os.path.basename(p)} failed: {e}")
+            return
+        twin = Image.merge("RGBA", (d, d, d, img.getchannel("A")))
+        unit.depth = Sprite(twin, unit.sprite.pivot, unit.sprite.pos)
 
     def _slices(self, img, s, scene, guides):
         """Cut the image along guides (fractions 0..1 of its height/width) into a grid of regions.
@@ -319,8 +336,10 @@ class Scene:
         root = None if scale == 1.0 else scale_matrix(scale)
         for layer in self.layers:
             stack = None if rest else [e for e in (layer.spec.get("effects") or []) if isinstance(e, dict) and not e.get("off")]
-            target = canvas
-            if stack: canvas = Image.new("RGBA", canvas.size)   # the layer alone, then its effects, then composited
+            target, dcanvas = canvas, None
+            if stack:
+                canvas = Image.new("RGBA", canvas.size)   # the layer alone, then its effects, then composited
+                if any(getattr(u, "depth", None) for u in layer.units): dcanvas = Image.new("RGBA", canvas.size)
             lm, la = layer.move_matrix(t, rest)
             base = lm if root is None else (root if lm is None else mul(root, lm))
             lt = t - layer.start
@@ -331,13 +350,15 @@ class Scene:
                 if u.group is not None:
                     gm, ga = u.group.matrix(t, presets.Ctx(t, t - layer.start, u, layer.clock), rest)
                     parent = gm if parent is None else mul(parent, gm); alpha *= ga
-                place(canvas, u.sprite, {} if rest else layer.state(u, t), parent, alpha)
+                st = {} if rest else layer.state(u, t)
+                place(canvas, u.sprite, st, parent, alpha)
+                if dcanvas is not None and getattr(u, "depth", None): place(dcanvas, u.depth, st, parent, alpha)
             if stack:
                 from . import effects
                 warned = self.spec.setdefault("_fx_warned", set())
                 def warn(msg):
                     if msg not in warned: warned.add(msg); self.warnings.append(msg)
-                target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn))
+                target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn, dcanvas))
                 canvas = target
         return canvas
 

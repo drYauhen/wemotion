@@ -1,0 +1,33 @@
+description: 2.5D depth - the picture moves in layers like a filmed scene (near things move more). Uses a depth map made once by a small AI model.
+needs: depth
+when: always
+amount: 1.0
+params:
+  motion: {default: 0, choices: [orbit, sway, push in], help: "orbit = slow circle, sway = side to side, push in = near things grow (dolly)"}
+  strength: {default: 22, min: 0, max: 80, help: how far near things move, in pixels}
+  zoom: {default: 0.06, min: 0, max: 0.3, help: "push in: how much near things grow (0.06 = 6%)"}
+  speed: {default: 0.06, min: 0, max: 1, help: "cycles per second (0 = hold still; with beat timing the push follows the beat)"}
+  focus: {default: 0.35, min: 0, max: 1, help: depth that stays still (0 = far, 1 = near)}
+shader: |
+  uniform float motion, strength, zoom, speed, focus;
+  // how far a point at depth 1 (nearest) moves, relative to one at the focus depth
+  vec2 dirAt(vec2 p) {
+    float ph = time * speed * 6.2831853 + seed;
+    if (motion < 0.5) return vec2(cos(ph), 0.6 * sin(ph)) * strength * scale * px * amount;
+    if (motion < 1.5) return vec2(sin(ph), 0.0) * strength * scale * px * amount;
+    float k = zoom * amount * (speed > 0.0 ? 0.5 - 0.5 * cos(ph) : 1.0);
+    return (p - vec2(0.5)) * k;
+  }
+  vec4 fx(vec2 p) {
+    // steep parallax: walk depth layers from near to far; the first surface that lands on p wins,
+    // so near things cover far ones and holes are filled by stretched background
+    vec2 v = dirAt(p);
+    const int N = 48;
+    vec2 q = p - v * (1.0 - focus);
+    for (int i = 0; i <= N; i++) {
+      float L = 1.0 - float(i) / float(N);
+      q = p - v * (L - focus);
+      if (dep(q) >= L) break;
+    }
+    return src(q);
+  }

@@ -3,7 +3,7 @@ import AppKit
 
 /// One effect of the library (motion/effects/*.yaml or <library>/Effects): its params and default timing.
 struct EffectInfo: Identifiable {
-    struct Param { let key: String; let def: JSONValue; let min: Double?; let max: Double?; let help: String }
+    struct Param { let key: String; let def: JSONValue; let min: Double?; let max: Double?; let help: String; let choices: [String] }
     let name: String
     let description: String
     let params: [Param]
@@ -30,7 +30,8 @@ final class EffectCatalog: ObservableObject {
                 let ps = (e["params"] as? [String: Any] ?? [:]).map { k, v -> EffectInfo.Param in
                     let o = v as? [String: Any] ?? ["default": v]
                     return .init(key: k, def: JSONValue(any: o["default"]), min: (o["min"] as? NSNumber)?.doubleValue,
-                                 max: (o["max"] as? NSNumber)?.doubleValue, help: o["help"] as? String ?? "")
+                                 max: (o["max"] as? NSNumber)?.doubleValue, help: o["help"] as? String ?? "",
+                                 choices: o["choices"] as? [String] ?? [])
                 }.sorted { $0.key < $1.key }
                 return EffectInfo(name: e["name"] as? String ?? "?", description: e["description"] as? String ?? "",
                                   params: ps, timing: (JSONValue(any: e["timing"]).object ?? [:]),
@@ -209,7 +210,13 @@ struct EffectRow: View {
 
     @ViewBuilder private func param(_ p: EffectInfo.Param) -> some View {
         let label = p.key.replacingOccurrences(of: "_", with: " ").capitalized
-        if let hex = p.def.string, hex.hasPrefix("#") {
+        if !p.choices.isEmpty {
+            Picker(label, selection: Binding(get: { Int(e[p.key]?.double ?? p.def.double ?? 0) },
+                                             set: { e[p.key] = .number(Double($0)) })) {
+                ForEach(Array(p.choices.enumerated()), id: \.offset) { i, c in Text(c.capitalized).tag(i) }
+            }
+            .help(p.help)
+        } else if let hex = p.def.string, hex.hasPrefix("#") {
             ColorPicker(label, selection: $e.color(p.key, hex), supportsOpacity: false).help(p.help)
         } else if let n = p.def.double, let lo = p.min, let hi = p.max {
             slider(label, key: p.key, def: n, range: lo...hi).help(p.help)

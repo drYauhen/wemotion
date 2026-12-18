@@ -4,3 +4,5 @@ PyYAML
 resvg_py     # SVG layers (resvg renderer)
 # + system ffmpeg (brew install ffmpeg)
 moderngl      # GPU effects on layers (background grain, glitch, waves)
+torch          # optional: depth maps for the 2.5D depth effect (Depth Anything V2 Small)
+transformers   # optional: same

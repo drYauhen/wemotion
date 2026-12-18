@@ -18,7 +18,7 @@ A layer gets a stack in scene.yaml:
 An effect file holds: description, params {name: {default, min, max, help}}, the default timing (when/duration...)
 and `shader:` — GLSL that defines `vec4 fx(vec2 uv)`. It can call src(uv) (the layer's pixels), and read
 amount (0..1 envelope now), progress (0..1 inside the current event), time (s), res (px), px (1 scene px in uv),
-seed, and its params by name (numbers → float, "#RRGGBB" → vec3). hash12/hash13/vnoise are provided.
+seed, dep(uv) (0 far .. 1 near; effects with `needs: depth`), and its params by name (numbers → float, "#RRGGBB" → vec3; a param with `choices: [a, b, c]` is the index 0, 1, 2). hash12/hash13/vnoise are provided.
 """
 import functools, glob, os
 import numpy as np
@@ -29,12 +29,14 @@ BUILTIN = os.path.join(os.path.dirname(__file__), "effects")
 
 PRELUDE = """#version 330
 uniform sampler2D tex;
+uniform sampler2D depthTex;
 uniform vec2 res;
 uniform float time, amount, progress, seed, scale;
 in vec2 uv;
 out vec4 outColor;
 vec2 px = 1.0 / res;
 vec4 src(vec2 p) { return texture(tex, clamp(p, 0.0, 1.0)); }
+float dep(vec2 p) { return texture(depthTex, clamp(p, 0.0, 1.0)).r; }
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float hash13(vec3 p3) { p3 = fract(p3 * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -130,7 +132,7 @@ class _GPU:
         import moderngl
         self.ctx = moderngl.create_standalone_context()
         self.vbo = self.ctx.buffer(np.array([-1, -1, 1, -1, -1, 1, 1, 1], dtype="f4").tobytes())
-        self.progs, self.size, self.tex, self.fbo = {}, None, None, None
+        self.progs, self.size, self.tex, self.fbo, self.depth = {}, None, None, None, None
 
     def prog(self, name, shader):
         key = (name, hash(shader))
@@ -165,8 +167,18 @@ def _hex(v):
     return tuple(int(v[i:i + 2], 16) / 255 for i in (0, 2, 4))
 
 
-def apply(img, stack, t, clock, scale=1.0, warn=None):
-    """Run the layer's effect stack over its frame (an RGBA PIL image of the whole canvas)."""
+def needs(stack):
+    """Extra inputs the stack's effects need (e.g. {"depth"})."""
+    out = set()
+    for spec in stack or []:
+        fx = get(spec.get("effect", "")) if isinstance(spec, dict) and not spec.get("off") else None
+        if fx and fx.get("needs"): out.update([fx["needs"]] if isinstance(fx["needs"], str) else fx["needs"])
+    return out
+
+
+def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None):
+    """Run the layer's effect stack over its frame (an RGBA PIL image of the whole canvas).
+    depth: the layer drawn with its depth map instead of its pixels (same size), for effects that need it."""
     passes = []
     for i, spec in enumerate(stack or []):
         if not isinstance(spec, dict) or spec.get("off"): continue
@@ -179,6 +191,9 @@ def apply(img, stack, t, clock, scale=1.0, warn=None):
         if amount <= 1e-4: continue
         params = {k: (v.get("default") if isinstance(v, dict) else v) for k, v in (fx.get("params") or {}).items()}
         params.update({k: v for k, v in spec.items() if k in params})
+        if fx.get("needs") == "depth" and depth is None:
+            if warn is not None: warn(f"Effect {spec['effect']}: no depth map for this layer (image layers only)")
+            continue
         passes.append((spec["effect"], fx["shader"], amount, progress, params, spec.get("seed", i + 1)))
     if not passes: return img
     g = gpu()
@@ -189,6 +204,12 @@ def apply(img, stack, t, clock, scale=1.0, warn=None):
     tex, fbo = g.textures((w, h))
     # GL rows go bottom-up: flip in, flip out
     tex[0].write(img.transpose(Image.FLIP_TOP_BOTTOM).tobytes())
+    dtex = None
+    if depth is not None:
+        if g.depth is None or g.depth.size != (w, h):
+            g.depth = g.ctx.texture((w, h), 4); g.depth.filter = (g.ctx.LINEAR, g.ctx.LINEAR)
+        g.depth.write(depth.convert("RGBA").transpose(Image.FLIP_TOP_BOTTOM).tobytes())
+        dtex = g.depth
     cur = 0
     for name, shader, amount, progress, params, seed in passes:
         try: prog, vao = g.prog(name, shader)
@@ -203,6 +224,8 @@ def apply(img, stack, t, clock, scale=1.0, warn=None):
             prog[k].value = _hex(v) if isinstance(v, str) and v.startswith("#") else float(v)
         tex[cur].use(0)
         if "tex" in prog: prog["tex"].value = 0
+        if dtex is not None and "depthTex" in prog:
+            dtex.use(1); prog["depthTex"].value = 1
         fbo[1 - cur].use()
         vao.render(mode=5)   # triangle strip
         cur = 1 - cur
