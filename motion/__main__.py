@@ -17,6 +17,10 @@ def main():
     ap.add_argument("scene", nargs="?"); ap.add_argument("-o", "--out", default="out")
     ap.add_argument("-f", "--formats", default="mov,webm,preview")
     ap.add_argument("--still", type=float, help="render a single frame at this second")
+    ap.add_argument("--range", help="render only this part, in seconds: 44.1-74.4")
+    ap.add_argument("--draft", action="store_true", help="quick look: half size, half fps")
+    ap.add_argument("--scale", type=float, help="render size factor, e.g. 0.5")
+    ap.add_argument("--fps", type=float, help="frames per second for this render")
     ap.add_argument("--progress", action="store_true", help="print PROGRESS i n while rendering")
     ap.add_argument("--catalog", action="store_true")
     ap.add_argument("--to-json", action="store_true")
@@ -35,15 +39,23 @@ def main():
     sc = Scene(spec, a.base or os.path.dirname(os.path.abspath(a.scene)))
     for w in sc.warnings: print("WARNING", w, file=sys.stderr)
     os.makedirs(a.out, exist_ok=True)
+    scale = a.scale or (0.5 if a.draft else 1.0)
+    fps = a.fps or (sc.fps / 2 if a.draft else None)
     if a.still is not None:
-        p = os.path.join(a.out, f"{name}_{a.still:.2f}s.png"); sc.render(a.still).save(p); print(p); return
+        p = os.path.join(a.out, f"{name}_{a.still:.2f}s.png"); sc.render(a.still, scale=scale).save(p); print(p); return
+    t0, t1 = 0.0, None
+    if a.range:
+        t0, t1 = (float(x) for x in a.range.replace(":", "-").split("-", 1))
+        name += f"_{t0:g}-{t1:g}s"
+    if a.draft: name += "_draft"
     t = time.time()
     cb = None
     if a.progress:
         def cb(i, n): print(f"PROGRESS {i} {n}", flush=True)
-    for p in export(sc, a.out, name, a.formats.split(","), spec.get("preview_bg", "#2B2F3A"), progress=cb):
+    for p in export(sc, a.out, name, a.formats.split(","), spec.get("preview_bg", "#2B2F3A"), progress=cb,
+                    t0=t0, t1=t1, scale=scale, fps=fps):
         print(p, flush=True)
-    print(f"{sc.frames} frames in {time.time() - t:.1f} s")
+    print(f"done in {time.time() - t:.1f} s")
 
 
 main()

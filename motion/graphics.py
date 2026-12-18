@@ -89,36 +89,58 @@ def _fill(mask, color):
         layer = Image.new("RGBA", mask.size, rgba(color))
     layer.putalpha(ImageChops.multiply(layer.getchannel("A"), mask)); return layer
 
-def place(canvas, sprite, st):
-    """Draw a sprite with transform st (x, y, sx, sy, rot, opacity, blur)."""
-    op = max(0.0, min(1.0, st.get("opacity", 1.0)))
+IDENTITY = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+
+
+def mul(m, n):
+    """Affine m∘n (apply n first). A matrix (a, b, c, d, e, f) maps (u, v) to (a*u + b*v + c, d*u + e*v + f)."""
+    a, b, c, d, e, f = m; A, B, C, D, E, F = n
+    return (a * A + b * D, a * B + b * E, a * C + b * F + c, d * A + e * D, d * B + e * E, d * C + e * F + f)
+
+
+def transform(st, pivot, pos):
+    """The matrix of a transform dict: canvas = T(pos + (x, y)) · R(rot) · S(sx, sy) · T(-pivot).
+    Used for sprites (pivot in image coordinates) and for groups (pivot = pos, a point on the canvas)."""
+    sx, sy = st.get("sx", 1.0), st.get("sy", 1.0)
+    a = math.radians(-st.get("rot", 0.0)); ca, sa = math.cos(a), math.sin(a)
+    tx, ty = pos[0] + st.get("x", 0.0), pos[1] + st.get("y", 0.0)
+    pvx, pvy = pivot
+    return (sx * ca, -sy * sa, tx - pvx * sx * ca + pvy * sy * sa,
+            sx * sa, sy * ca, ty - pvx * sx * sa - pvy * sy * ca)
+
+
+def scale_matrix(k): return (k, 0.0, 0.0, 0.0, k, 0.0)
+
+
+def place(canvas, sprite, st, parent=None, alpha=1.0):
+    """Draw a sprite with transform st (x, y, sx, sy, rot, opacity, blur).
+    parent: a matrix applied after the sprite's own (its group, the layer's move, the render scale).
+    alpha: opacity inherited from the parents."""
+    op = max(0.0, min(1.0, st.get("opacity", 1.0) * alpha))
     if op <= 0.003: return
     img = sprite.img
     if st.get("blur", 0) > 0.5:
         b = int(st["blur"]) + 2
         big = Image.new("RGBA", (img.width + 2 * b, img.height + 2 * b)); big.paste(img, (b, b))
-        img = big.filter(ImageFilter.GaussianBlur(st["blur"])); pvx, pvy = sprite.pivot[0] + b, sprite.pivot[1] + b
+        img = big.filter(ImageFilter.GaussianBlur(st["blur"])); pv = (sprite.pivot[0] + b, sprite.pivot[1] + b)
     else:
-        pvx, pvy = sprite.pivot
-    sx, sy = st.get("sx", 1.0), st.get("sy", 1.0)
-    if abs(sx) < 1e-3 or abs(sy) < 1e-3: return
-    a = math.radians(-st.get("rot", 0.0)); ca, sa = math.cos(a), math.sin(a)
-    tx, ty = sprite.pos[0] + st.get("x", 0.0), sprite.pos[1] + st.get("y", 0.0)
-    # forward transform: canvas = T(tx,ty) * R * S * T(-pivot) * src
-    def fwd(u, v):
-        u, v = (u - pvx) * sx, (v - pvy) * sy
-        return tx + u * ca - v * sa, ty + u * sa + v * ca
-    corners = [fwd(0, 0), fwd(img.width, 0), fwd(0, img.height), fwd(img.width, img.height)]
-    x0 = math.floor(min(c[0] for c in corners)); y0 = math.floor(min(c[1] for c in corners))
-    x1 = math.ceil(max(c[0] for c in corners)); y1 = math.ceil(max(c[1] for c in corners))
+        pv = sprite.pivot
+    if abs(st.get("sx", 1.0)) < 1e-3 or abs(st.get("sy", 1.0)) < 1e-3: return
+    m = transform(st, pv, sprite.pos)
+    if parent is not None: m = mul(parent, m)
+    a, b_, c, d, e, f = m
+    det = a * e - b_ * d
+    if abs(det) < 1e-8: return
+    corners = [(a * u + b_ * v + c, d * u + e * v + f) for u, v in ((0, 0), (img.width, 0), (0, img.height), (img.width, img.height))]
+    x0 = math.floor(min(p[0] for p in corners)); y0 = math.floor(min(p[1] for p in corners))
+    x1 = math.ceil(max(p[0] for p in corners)); y1 = math.ceil(max(p[1] for p in corners))
     W, H = canvas.size
     if x1 <= 0 or y1 <= 0 or x0 >= W or y0 >= H: return
     ow, oh = x1 - x0, y1 - y0
-    # inverse transform for Image.transform: src = f(dst)
-    ia, ib = ca / sx, sa / sx      # row for u
-    ic, id_ = -sa / sy, ca / sy    # row for v
-    ox, oy = x0 - tx, y0 - ty
-    coeffs = (ia, ib, ia * ox + ib * oy + pvx, ic, id_, ic * ox + id_ * oy + pvy)
+    # inverse for Image.transform: src = m^-1(dst), with dst offset by (x0, y0)
+    ia, ib, id_, ie = e / det, -b_ / det, -d / det, a / det
+    ic, if_ = -(ia * c + ib * f), -(id_ * c + ie * f)
+    coeffs = (ia, ib, ia * x0 + ib * y0 + ic, id_, ie, id_ * x0 + ie * y0 + if_)
     out = img.transform((ow, oh), Image.AFFINE, coeffs, resample=Image.BICUBIC)
     if op < 1: out.putalpha(out.getchannel("A").point(lambda v: int(v * op)))
     # clip to the canvas

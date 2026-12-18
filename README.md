@@ -22,6 +22,8 @@ See [app/README.md](app/README.md).
     python3 -m motion scenes/plop.yaml                       # mov + webm + preview mp4 into ./out
     python3 -m motion scenes/plop.yaml -f mov,png            # ProRes 4444 + PNG sequence
     python3 -m motion scenes/plop.yaml --still 1.2           # a single PNG frame for a quick check
+    python3 -m motion song.yaml -f preview --range 44.1-74.4 # only that part (file name gets _44.1-74.4s)
+    python3 -m motion song.yaml -f preview --draft           # quick look: half size, half fps (or --scale 0.5 --fps 15)
 
 ## Formats
 - `mov` — ProRes 4444 with alpha. The main format for CapCut (Mac), Final Cut, DaVinci, Premiere.
@@ -47,6 +49,30 @@ An exit (`out`) plays any enter preset backwards.
 
 Easings: the full Penner set (`in/out/inOut` × Sine, Quad, Cubic, Quart, Quint, Expo, Circ, Back, Elastic, Bounce),
 `linear` and `spring`. See `motion/easing.py`.
+
+## Moving a whole layer
+`move:` keyframes move a layer as a whole around its `position` (default: the canvas center), in layer time.
+Props: `x`, `y`, `scale`, `rot`, `opacity`; keys are `[time, value]` or `[time, value, easing]` (as in SVG tracks).
+A slow camera over a background image:
+
+    - type: image
+      src: assets/cover.jpg
+      width: 1960
+      move:
+        scale: [[0, 1.0], [220, 1.12]]
+        x: [[0, 0], [220, -130]]
+
+The editor's Edit mode shows the layer at rest, without the move.
+
+## Music
+A project can reference a song; it is never copied into the project. The preview mp4 gets the audio
+(cut to the same range for `--range`). `offset` is the scene time where the audio starts. A missing file is a warning.
+
+    music:
+      audio: /path/to/Song [Audio, Processed, Release].wav
+      offset: 0
+
+Beats, word timings and sections are coming next (see `docs/lyrics-plan.md`).
 
 ## Slides
 A scene can be a sequence of slides, each a scene of its own with `name`, `duration`, `layers` and an optional `gap`
@@ -99,12 +125,20 @@ still move the whole SVG. Details in `motion/svg.py`; try `scenes/svg.yaml`.
         - {target: '#tri', behavior: spin, params: {speed: 120}}
         - {target: '#label', prop: fill, keys: [[0, '#FFFFFF'], [1, '#FFD23F']], loop: 1, yoyo: true}
 
-A new preset is a decorated function in `motion/presets.py`:
+A new preset is a decorated function in `motion/presets.py`. `params` declares its schema (range, unit, a short doc)
+for the inspector and for agents; `ctx` tells it the scene time, the unit (`ctx.uid`, `ctx.cues`) and, later, the music clock.
 
-    @enter("zoom_out", easing="outExpo")
-    def zoom_out(p, k):
-        s = 1 + 2 * (1 - p)
+    @enter("zoom_out", easing="outExpo", params={"from_scale": P(3.0, 1.0, 10.0, "starting size")})
+    def zoom_out(p, k, ctx=None):
+        s = 1 + (k.get("from_scale", 3.0) - 1) * (1 - p)
         return {"sx": s, "sy": s, "opacity": p}
+
+`@react("name")` adds a reaction: a short impulse `(dt, params, ctx)` that starts at an event, e.g. `shake` when a
+neighbour lands. Layers that generate their units (the coming `lyrics` layer) give each unit its own times
+(`cues: {in, out}`), reactions, a stable `uid` and a parent `Group` (a tilted line that moves as one).
+Randomness should come from `motion.rand.rng(seed, uid, purpose)`, so one edit never reshuffles everything.
+
+Tests: `.venv/bin/python tests/test_foundation.py`.
 
 Relative image paths are looked up next to the scene file first (`--base` overrides that folder), then in the working directory.
 A missing image renders as a red placeholder with a warning instead of failing the render.

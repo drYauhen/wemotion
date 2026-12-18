@@ -6,13 +6,20 @@ from .graphics import FONT_DIRS
 _PARAM_RE = re.compile(r'k\.get\(\s*"(\w+)"\s*,\s*([^()]+?|\[[^\]]*\])\s*\)')
 
 
-def _params(fn):
-    """A preset's parameters and defaults, read from the k.get("name", default) calls in its code."""
-    out = {}
+def _params(fn, key=None):
+    """A preset's parameters and defaults: the declared schema first, then the k.get("name", default) calls in its code."""
+    out = {n: p.default for n, p in presets.SCHEMA.get(key, {}).items()}
     for name, default in _PARAM_RE.findall(inspect.getsource(fn)):
         try: out.setdefault(name, ast.literal_eval(default))
         except Exception: out.setdefault(name, default)
     return out
+
+
+def _schema(fn, key):
+    """Full schema per parameter: {default, type, min?, max?, doc?, unit?}. Undeclared ones carry default + type only."""
+    decl = presets.SCHEMA.get(key, {})
+    return {n: (decl[n].to_json() if n in decl else {"default": d, "type": type(d).__name__})
+            for n, d in _params(fn, key).items()}
 
 
 def _doc(fn):
@@ -32,8 +39,10 @@ def fonts():
 def catalog():
     return {
         "enter": [{"name": n, "easing": presets.DEFAULTS[n]["easing"], "pivot": presets.DEFAULTS[n]["pivot"],
-                   "params": _params(fn), "doc": _doc(fn)} for n, fn in presets.ENTER.items()],
-        "idle": [{"name": n, "params": _params(fn), "doc": _doc(fn)} for n, fn in presets.IDLE.items()],
+                   "params": _params(fn, n), "schema": _schema(fn, n), "doc": _doc(fn)} for n, fn in presets.ENTER.items()],
+        "idle": [{"name": n, "params": _params(fn, n), "schema": _schema(fn, n), "doc": _doc(fn)} for n, fn in presets.IDLE.items()],
+        "react": [{"name": n, "params": _params(fn, "react:" + n), "schema": _schema(fn, "react:" + n), "doc": _doc(fn)}
+                  for n, fn in presets.REACT.items()],
         "easings": list(easing.EASINGS),
         "formats": ["mov", "webm", "png", "preview"],
         "fonts": fonts(),
@@ -52,8 +61,8 @@ def _svg_behaviors():
 # key order in saved YAML, so the file reads naturally
 _ORDER = ["type", "text", "src", "shape", "font", "size", "width", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "split", "seed", "start",
-          "in", "idle", "out", "animate", "guides", "regions"]
-_SCENE_ORDER = ["width", "height", "fps", "duration", "preview_bg", "styles", "layers", "slides"]
+          "in", "idle", "out", "move", "animate", "guides", "regions"]
+_SCENE_ORDER = ["width", "height", "fps", "duration", "preview_bg", "music", "styles", "layers", "slides"]
 _SLIDE_ORDER = ["name", "gap", "duration", "markers", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]

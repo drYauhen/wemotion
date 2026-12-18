@@ -1,26 +1,74 @@
 """Animation preset library.
 
-An enter preset is a function (p, params) -> transform dict, where p goes 0..1 (easing already applied).
+An enter preset is a function (p, params, ctx) -> transform dict, where p goes 0..1 (easing already applied).
 At p=1 the unit must be at rest (identity transform).
 An exit uses the same preset played backwards.
-An idle preset is a function (t_seconds, index, params) -> dict that runs while the unit is on screen.
+An idle preset is a function (t_seconds, index, params, ctx) -> dict that runs while the unit is on screen.
+A reaction is a function (dt, params, ctx) -> dict: a closed-form impulse that starts at an event
+(a unit's own cue or another unit's, e.g. "the next plate landed") and is added on top of the state.
+dt = seconds since the event, always >= 0. It should die out by itself.
 
-To add a preset, decorate a function with @enter("name") or @idle("name").
+`ctx` (a Ctx, may be None) tells a preset where it is: scene time, the unit (its id and cues) and the
+music clock once the project has music. Presets that don't need it just ignore it.
+
+To add a preset, decorate a function with @enter("name"), @idle("name") or @react("name").
+`params={...}` declares the parameter schema (see P); parameters it leaves out are still found from the
+k.get("name", default) calls in the code, with their default only.
 """
 import math
 from .easing import spring_curve, in_out_sine
 
-ENTER, IDLE = {}, {}
-# default easing and pivot for each preset
+ENTER, IDLE, REACT = {}, {}, {}
+# default easing and pivot for each enter preset
 DEFAULTS = {}
+# declared parameter schemas: {preset name: {param: P}}
+SCHEMA = {}
 
-def enter(name, easing="outCubic", pivot="center"):
+
+class P:
+    """One preset parameter: default, range and a short description, for the inspector, macro knobs and agents."""
+    def __init__(self, default, min=None, max=None, doc="", unit=None, choices=None):
+        self.default, self.min, self.max, self.doc, self.unit, self.choices = default, min, max, doc, unit, choices
+
+    def to_json(self):
+        d = {"default": self.default, "type": type(self.default).__name__}
+        for k in ("min", "max", "doc", "unit", "choices"):
+            if getattr(self, k) not in (None, ""): d[k] = getattr(self, k)
+        return d
+
+
+class Ctx:
+    """What a preset may know besides its own params. Built by the layer for each unit and frame."""
+    __slots__ = ("t", "lt", "unit", "clock")
+    def __init__(self, t, lt, unit=None, clock=None):
+        self.t, self.lt, self.unit, self.clock = t, lt, unit, clock   # scene time, layer time, Unit, music clock
+
+    @property
+    def uid(self): return getattr(self.unit, "uid", None)
+
+    @property
+    def cues(self): return getattr(self.unit, "cues", {}) or {}
+
+
+def enter(name, easing="outCubic", pivot="center", params=None):
     def deco(fn):
-        ENTER[name] = fn; DEFAULTS[name] = {"easing": easing, "pivot": pivot}; return fn
+        ENTER[name] = fn; DEFAULTS[name] = {"easing": easing, "pivot": pivot}
+        if params: SCHEMA[name] = params
+        return fn
     return deco
 
-def idle(name):
-    def deco(fn): IDLE[name] = fn; return fn
+def idle(name, params=None):
+    def deco(fn):
+        IDLE[name] = fn
+        if params: SCHEMA[name] = params
+        return fn
+    return deco
+
+def react(name, params=None):
+    def deco(fn):
+        REACT[name] = fn
+        if params: SCHEMA["react:" + name] = params
+        return fn
     return deco
 
 DIRS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
@@ -37,35 +85,38 @@ def keyframes(p, keys, smooth=True):
     return keys[-1][1]
 
 @enter("fade")
-def fade(p, k): return {"opacity": p}
+def fade(p, k, ctx=None): return {"opacity": p}
 
 @enter("slide", easing="outExpo")
-def slide(p, k):
+def slide(p, k, ctx=None):
     dx, dy = DIRS[k.get("from", "left")]; d = k.get("distance", 300)
     return {"x": dx * d * (1 - p), "y": dy * d * (1 - p), "opacity": min(1, p * 2)}
 
 @enter("pop", easing="outBack")
-def pop(p, k):
+def pop(p, k, ctx=None):
     s = k.get("from_scale", 0.0) + (1 - k.get("from_scale", 0.0)) * p
     return {"sx": s, "sy": s, "opacity": min(1, p * 3)}
 
 @enter("blur_in", easing="outCubic")
-def blur_in(p, k):
+def blur_in(p, k, ctx=None):
     s = 1 + k.get("scale", 0.3) * (1 - p)
     return {"blur": k.get("radius", 18) * (1 - p), "opacity": p, "sx": s, "sy": s}
 
 @enter("spin", easing="outBack")
-def spin(p, k):
+def spin(p, k, ctx=None):
     return {"rot": k.get("angle", -180) * (1 - p), "sx": p, "sy": p, "opacity": min(1, p * 2)}
 
 @enter("typewriter", easing="linear")
-def typewriter(p, k): return {"opacity": 1.0 if p > 0 else 0.0}
+def typewriter(p, k, ctx=None): return {"opacity": 1.0 if p > 0 else 0.0}
 
 @enter("wipe", easing="inOutCubic", pivot="left")
-def wipe(p, k): return {"sx": max(p, 0.0001)}
+def wipe(p, k, ctx=None): return {"sx": max(p, 0.0001)}
 
-@enter("drop", easing="linear", pivot="bottom")
-def drop(p, k):
+@enter("drop", easing="linear", pivot="bottom", params={
+    "height": P(500, 0, 3000, "how far above it starts", "px"),
+    "fall": P(0.45, 0.05, 0.95, "share of the time spent falling"),
+    "squash": P(0.45, 0.0, 0.9, "how flat it gets on impact")})
+def drop(p, k, ctx=None):
     """Plop: falls from above with acceleration, hits, squashes and settles with a damped spring."""
     h = k.get("height", 500); fall = k.get("fall", 0.45); squash = k.get("squash", 0.45)
     if p < fall:
@@ -79,26 +130,26 @@ def drop(p, k):
     return {"sy": sy, "sx": 1 / max(sy, 0.2)}
 
 @enter("rise", easing="outBack")
-def rise(p, k):
+def rise(p, k, ctx=None):
     d = k.get("distance", 120)
     return {"y": d * (1 - p), "opacity": min(1, p * 2), "rot": k.get("tilt", 12) * (1 - p)}
 
 @idle("wave")
-def wave(t, i, k):
+def wave(t, i, k, ctx=None):
     return {"y": math.sin(t * k.get("speed", 4) + i * k.get("phase", 0.5)) * k.get("amp", 12)}
 
 @idle("float")
-def float_(t, i, k):
+def float_(t, i, k, ctx=None):
     return {"y": math.sin(t * k.get("speed", 2)) * k.get("amp", 8),
             "rot": math.sin(t * k.get("speed", 2) * 0.7) * k.get("tilt", 2)}
 
 @idle("pulse")
-def pulse(t, i, k):
+def pulse(t, i, k, ctx=None):
     s = 1 + math.sin(t * k.get("speed", 5) + i * k.get("phase", 0.0)) * k.get("amp", 0.04)
     return {"sx": s, "sy": s}
 
 @idle("shake")
-def shake(t, i, k):
+def shake(t, i, k, ctx=None):
     a = k.get("amp", 4)
     return {"x": math.sin(t * 53 + i * 7) * a, "y": math.cos(t * 47 + i * 3) * a,
             "rot": math.sin(t * 41 + i) * k.get("tilt", 2)}
@@ -107,37 +158,37 @@ def shake(t, i, k):
 # ---------- library presets (after Animate.css, anime.js and the usual motion-design staples) ----------
 
 @enter("zoom_in", easing="outCubic")
-def zoom_in(p, k):
+def zoom_in(p, k, ctx=None):
     """Grows from a small size while fading in (Animate.css zoomIn)."""
     s = k.get("from_scale", 0.3) + (1 - k.get("from_scale", 0.3)) * p
     return {"sx": s, "sy": s, "opacity": min(1, p * 2)}
 
 @enter("zoom_out", easing="outCubic")
-def zoom_out(p, k):
+def zoom_out(p, k, ctx=None):
     """Shrinks into place from oversized while fading in."""
     s = k.get("from_scale", 2.0) + (1 - k.get("from_scale", 2.0)) * p
     return {"sx": s, "sy": s, "opacity": min(1, p * 2)}
 
 @enter("stamp", easing="outQuart")
-def stamp(p, k):
+def stamp(p, k, ctx=None):
     """Slams down from large and settles, like a rubber stamp."""
     s = k.get("from_scale", 2.5) + (1 - k.get("from_scale", 2.5)) * p
     return {"sx": s, "sy": s, "opacity": min(1, p * 4)}
 
 @enter("flip", easing="outBack")
-def flip(p, k):
+def flip(p, k, ctx=None):
     """Card flip around the vertical (axis: y) or horizontal (axis: x) axis — flat 2D version of flipInY/X."""
     v = max(p, 0.0001)
     return {"sx": v, "opacity": min(1, p * 3)} if k.get("axis", "y") == "y" else {"sy": v, "opacity": min(1, p * 3)}
 
 @enter("bounce_in", easing="linear")
-def bounce_in(p, k):
+def bounce_in(p, k, ctx=None):
     """Pops in with a few decaying bounces of scale (Animate.css bounceIn)."""
     s = keyframes(p, [(0, 0.3), (0.2, 1.1), (0.4, 0.9), (0.6, 1.03), (0.8, 0.97), (1, 1)])
     return {"sx": s, "sy": s, "opacity": min(1, p / 0.6)}
 
 @enter("back_in", easing="linear")
-def back_in(p, k):
+def back_in(p, k, ctx=None):
     """Flies in shrunk from a side, then grows to full size (Animate.css backInLeft/Right/Up/Down)."""
     dx, dy = DIRS[k.get("from", "left")]; d = k.get("distance", 1200)
     travel = keyframes(p, [(0, 1), (0.8, 0)])
@@ -145,31 +196,33 @@ def back_in(p, k):
     return {"x": dx * d * travel, "y": dy * d * travel, "sx": s, "sy": s, "opacity": keyframes(p, [(0, 0.7), (0.8, 1)])}
 
 @enter("spring_in", easing="linear")
-def spring_in(p, k):
+def spring_in(p, k, ctx=None):
     """Slides in from a side on a physical spring, overshooting and settling."""
     dx, dy = DIRS[k.get("from", "right")]; d = k.get("distance", 600)
     v = spring_curve(p, k.get("bounces", 2), k.get("decay", 5.3))
     return {"x": dx * d * (1 - v), "y": dy * d * (1 - v), "opacity": min(1, p * 4)}
 
-@enter("spring_pop", easing="linear")
-def spring_pop(p, k):
+@enter("spring_pop", easing="linear", params={
+    "bounces": P(2, 0, 8, "overshoots before it settles"),
+    "decay": P(5.3, 1.0, 12.0, "how fast the bounces die out")})
+def spring_pop(p, k, ctx=None):
     """Scales up from nothing on a spring."""
     v = spring_curve(p, k.get("bounces", 2), k.get("decay", 5.3))
     return {"sx": v, "sy": v, "opacity": min(1, p * 4)}
 
 @enter("fly", easing="outExpo")
-def fly(p, k):
+def fly(p, k, ctx=None):
     """Flies in from far off-screen along a direction, with a slight tilt."""
     dx, dy = DIRS[k.get("from", "right")]; d = k.get("distance", 1400)
     return {"x": dx * d * (1 - p), "y": dy * d * (1 - p), "rot": k.get("tilt", 0) * (1 - p)}
 
 @enter("reveal_up", easing="inOutCubic", pivot="bottom")
-def reveal_up(p, k):
+def reveal_up(p, k, ctx=None):
     """Grows upward from its bottom edge (vertical wipe)."""
     return {"sy": max(p, 0.0001)}
 
 @idle("heartbeat")
-def heartbeat(t, i, k):
+def heartbeat(t, i, k, ctx=None):
     """Double beat, then a pause (Animate.css heartBeat), repeating every `period` seconds."""
     period = max(k.get("period", 1.3), 0.05); a = k.get("amp", 0.12)
     q = ((t + i * k.get("phase", 0.0)) % period) / period
@@ -177,24 +230,49 @@ def heartbeat(t, i, k):
     return {"sx": s, "sy": s}
 
 @idle("breathe")
-def breathe(t, i, k):
+def breathe(t, i, k, ctx=None):
     """Slow, calm swell in and out."""
     s = 1 + math.sin(2 * math.pi * t / max(k.get("period", 4.0), 0.05) + i * k.get("phase", 0.0)) * k.get("amp", 0.03)
     return {"sx": s, "sy": s}
 
 @idle("wobble")
-def wobble(t, i, k):
+def wobble(t, i, k, ctx=None):
     """Rocks gently side to side."""
     return {"rot": math.sin(t * k.get("speed", 3) + i * k.get("phase", 0.4)) * k.get("angle", 3)}
 
 @idle("jelly")
-def jelly(t, i, k):
+def jelly(t, i, k, ctx=None):
     """Squash-and-stretch wobble, wider while shorter (rubber band)."""
     v = math.sin(t * k.get("speed", 6) + i * k.get("phase", 0.5)) * k.get("amp", 0.05)
     return {"sx": 1 + v, "sy": 1 - v}
 
 @idle("flicker")
-def flicker(t, i, k):
+def flicker(t, i, k, ctx=None):
     """Irregular light flicker, like a neon sign."""
     n = math.sin(t * 37.0 + i * 3.1) * math.sin(t * 23.0 + i * 1.7) * math.sin(t * 11.0)
     return {"opacity": 1 - k.get("amp", 0.5) * max(0.0, n)}
+
+
+# ---------- reactions: impulses started by an event ----------
+
+@react("shake", params={"amp": P(14, 0, 80, "sideways swing", "px"), "tilt": P(3, 0, 20, "rocking", "deg"),
+                        "freq": P(9.5, 1, 30, "swings per second", "Hz"), "decay": P(8, 1, 30, "damping")})
+def shake_react(dt, k, ctx=None):
+    """Rattles sideways and rocks, dying out (hit by a neighbour)."""
+    e = math.exp(-dt * k.get("decay", 8)); w = 2 * math.pi * k.get("freq", 9.5) * dt
+    return {"x": k.get("amp", 14) * math.sin(w) * e, "rot": k.get("tilt", 3) * math.sin(w * 0.83) * e}
+
+@react("jolt", params={"amp": P(0.18, -0.5, 0.8, "scale kick"), "decay": P(10, 1, 40, "damping")})
+def jolt_react(dt, k, ctx=None):
+    """A quick scale kick that settles (a landing, a beat hit)."""
+    s = 1 + k.get("amp", 0.18) * math.exp(-dt * k.get("decay", 10))
+    return {"sx": s, "sy": s}
+
+@react("nudge", params={"dx": P(40, -2000, 2000, "push to the side", "px"), "dy": P(0, -2000, 2000, "push down", "px"),
+                        "time": P(0.4, 0.05, 3, "time to come back", "s"), "decay": P(3, 0, 20, "how soon it eases")})
+def nudge_react(dt, k, ctx=None):
+    """Gets pushed aside and comes back (one soft bump)."""
+    q = dt / max(k.get("time", 0.4), 1e-6)
+    if q >= 1: return {}
+    v = math.sin(math.pi * q) * math.exp(-q * k.get("decay", 3))
+    return {"x": k.get("dx", 40) * v, "y": k.get("dy", 0) * v}

@@ -1,8 +1,9 @@
 """Scene: loads YAML/JSON, splits layers into units and computes their transforms over time."""
-import json, os, random
+import json, os
 from PIL import Image, ImageDraw
-from . import easing, presets
-from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient
+from . import easing, presets, keys
+from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix
+from .rand import rng
 
 def load(path):
     with open(path, encoding="utf-8") as f:
@@ -60,9 +61,37 @@ def _pivot(mode, size):
 
 class Unit:
     """One animated piece of a layer: a glyph, a word, a whole image or one slice of it.
-    `anims` overrides the layer's in/idle/out for this unit (used by image slices)."""
-    def __init__(self, sprite, order, anims=None):
+    `anims` overrides the layer's in/idle/out for this unit (used by image slices).
+    `cues` gives the unit its own times in layer time: {"in": 12.3, "out": 15.0} (a sung word); without them the
+      layer's delay + order * stagger and out.at are used.
+    `reactions` are impulses [(t, name, params), ...] in layer time, added on top (e.g. shaken when a neighbour lands).
+    `group` is a parent (a Group) whose transform moves the unit with its siblings (a lyric line).
+    `uid` is a stable id (e.g. "L12.W3") for seeds and overrides."""
+    def __init__(self, sprite, order, anims=None, cues=None, reactions=None, group=None, uid=None):
         self.sprite, self.order, self.anims = sprite, order, anims or {}
+        self.cues, self.reactions, self.group, self.uid = cues or {}, reactions or [], group, uid
+
+
+class Group:
+    """A parent transform shared by several units: pivot is a point on the canvas.
+    rest: the static part (e.g. {"rot": -7} for a tilted line), drawn also in the editor's rest view.
+    fn(t, ctx) -> transform dict: the animated part, in scene time (e.g. the whole line is knocked off).
+    parent: another Group (nesting)."""
+    def __init__(self, pivot, rest=None, fn=None, parent=None):
+        self.pivot, self.rest, self.fn, self.parent = pivot, rest or {}, fn, parent
+
+    def state(self, t, ctx=None, rest=False):
+        st = dict(self.rest)
+        if self.fn and not rest: st = combine(st, self.fn(t, ctx) or {})
+        return st
+
+    def matrix(self, t, ctx=None, rest=False):
+        """(matrix, opacity) of this group, its parents included."""
+        st = self.state(t, ctx, rest)
+        m, a = transform(st, self.pivot, self.pivot), st.get("opacity", 1.0)
+        if self.parent:
+            pm, pa = self.parent.matrix(t, ctx, rest); m, a = mul(pm, m), a * pa
+        return m, a
 
 class Layer:
     def __init__(self, spec, scene):
@@ -73,12 +102,14 @@ class Layer:
         self.anim_idle = apply_style(spec.get("idle"), st)
         default_pivot = presets.DEFAULTS.get(self.anim_in["preset"], {}).get("pivot", "center") if self.anim_in else "center"
         self.pivot = spec.get("pivot", default_pivot)
+        self._center = (scene["width"] / 2, scene["height"] / 2)
+        self.clock = scene.get("_clock")
         self.units = getattr(self, "build_" + spec["type"])(spec, scene)
         n = len(self.units); order = list(range(n))
         mode = (self.anim_in or {}).get("order", "forward")
         if mode == "reverse": order = order[::-1]
         elif mode == "center": order = sorted(order, key=lambda i: abs(i - (n - 1) / 2))
-        elif mode == "random": random.Random(spec.get("seed", 1)).shuffle(order)
+        elif mode == "random": rng(spec.get("seed", 1), "order").shuffle(order)
         for rank, i in enumerate(order): self.units[i].order = rank
 
     # ---------- building units ----------
@@ -165,6 +196,22 @@ class Layer:
 
     def _pv(self, size): return _pivot(self.pivot, size)
 
+    # ---------- the layer's own move (keyframes on the whole layer) ----------
+    def move_matrix(self, t, rest=False):
+        """`move:` keyframes move the whole layer around its `position` (default: canvas center):
+        {x: [[0, 0], [220, 130]], y: [...], scale: [[0, 1], [220, 1.12]], rot: [...], opacity: [...]}, layer time.
+        A slow camera over a background is a move on an image layer."""
+        mv = self.spec.get("move")
+        if not mv or rest: return None, 1.0
+        lt = t - self.start; st = {}
+        for prop, ks in mv.items():
+            v = keys.value_at(ks, lt)
+            if v is None: continue
+            if prop == "scale": st["sx"] = st["sy"] = v
+            else: st[prop] = v
+        pv = tuple(self.spec.get("position", self._center))
+        return transform(st, pv, pv), st.get("opacity", 1.0)
+
     def _pos(self, s, scene, size):
         cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2]); w, h = size; pv = self._pv(size)
         return (cx - w / 2 + pv[0], cy - h / 2 + pv[1])
@@ -178,24 +225,33 @@ class Layer:
         return getattr(self, "anim_" + key), False
 
     def state(self, unit, t):
+        ctx = presets.Ctx(t, t - self.start, unit, self.clock)
         st = {}; pin = 1.0
         a, own = self._anim(unit, "in")
         if a:
             name = a["preset"]; ease = easing.get(a.get("easing", presets.DEFAULTS[name]["easing"]))
-            # a region's own animation is timed by its delay alone; shared ones step by stagger
-            step = 0 if own else unit.order * a.get("stagger", 0.05)
-            t0 = self.start + a.get("delay", 0) + step
+            if "in" in unit.cues:   # the unit's own time (a sung word)
+                t0 = self.start + unit.cues["in"] + a.get("delay", 0)
+            else:   # a region's own animation is timed by its delay alone; shared ones step by stagger
+                step = 0 if own else unit.order * a.get("stagger", 0.05)
+                t0 = self.start + a.get("delay", 0) + step
             pin = min(1.0, max(0.0, (t - t0) / max(a.get("duration", 0.6), 1e-6)))
-            st = combine(st, presets.ENTER[name](ease(pin), a.get("params", {})))
+            st = combine(st, presets.ENTER[name](ease(pin), a.get("params", {}), ctx))
         i, own = self._anim(unit, "idle")
         if i:
-            st = combine(st, presets.IDLE[i["preset"]](t, unit.order, i.get("params", {})), w=pin)
+            st = combine(st, presets.IDLE[i["preset"]](t, unit.order, i.get("params", {}), ctx), w=pin)
         o, own = self._anim(unit, "out")
         if o:
             name = o["preset"]; ease = easing.get(o.get("easing", "inCubic"))
-            t0 = o.get("at", 0) + (0 if own else unit.order * o.get("stagger", 0))
+            if "out" in unit.cues:
+                t0 = self.start + unit.cues["out"] + o.get("delay", 0)
+            else:
+                t0 = o.get("at", 0) + (0 if own else unit.order * o.get("stagger", 0))
             q = min(1.0, max(0.0, (t - t0) / max(o.get("duration", 0.4), 1e-6)))
-            if q > 0: st = combine(st, presets.ENTER[name](1 - ease(q), o.get("params", {})))
+            if q > 0: st = combine(st, presets.ENTER[name](1 - ease(q), o.get("params", {}), ctx))
+        for rt, name, params in unit.reactions:
+            dt = t - (self.start + rt)
+            if dt >= 0: st = combine(st, presets.REACT[name](dt, params or {}, ctx))
         return st
 
 class Scene:
@@ -203,13 +259,14 @@ class Scene:
         """base: folder that relative asset paths are resolved against (the scene's project folder)."""
         spec = dict(spec); spec["_base"] = base; spec["_warnings"] = []
         self.spec = spec; self.w, self.h = spec["width"], spec["height"]
+        self.audio = self._audio(spec)
         self.fps = spec.get("fps", 30)
         self.slides = []   # (start, duration, Scene) when the project is a sequence of slides
         if "slides" in spec:
             t = 0.0
             for sl in spec["slides"]:
                 start = max(0.0, t + sl.get("gap", 0.0)); dur = sl.get("duration", 3.0)
-                sub = {k: spec[k] for k in ("width", "height", "fps", "preview_bg", "styles") if k in spec}
+                sub = {k: spec[k] for k in ("width", "height", "fps", "preview_bg", "styles", "_clock") if k in spec}
                 sub.update(duration=dur, layers=sl.get("layers", []))
                 sc = Scene(sub, base)
                 spec["_warnings"] += [f"{sl.get('name', 'Slide')}: {w}" for w in sc.warnings]
@@ -222,6 +279,17 @@ class Scene:
             self.layers = [Layer(l, spec) for l in spec["layers"]]
         self.warnings = spec["_warnings"]
 
+    @staticmethod
+    def _audio(spec):
+        """(path, offset) of the project's song, or None. `music: {audio: path, offset: s}`: the audio is referenced,
+        never copied; offset = scene time where the audio starts. A missing file is a warning, not an error."""
+        m = spec.get("music") or {}
+        if not m.get("audio"): return None
+        p = resolve(m["audio"], spec)
+        if not os.path.exists(p):
+            spec["_warnings"].append(f"Missing audio: {m['audio']}"); return None
+        return p, float(m.get("offset", 0.0))
+
     def slide_times(self):
         """[(start, duration)] of each slide on the project timeline."""
         return [(a, b) for a, b, _ in self.slides]
@@ -229,17 +297,25 @@ class Scene:
     @property
     def frames(self): return round(self.duration * self.fps)
 
-    def render(self, t, rest=False):
-        """rest=True draws every layer at rest (no animation) — the editor's composition view."""
+    def render(self, t, rest=False, scale=1.0):
+        """rest=True draws every layer at rest (no animation) — the editor's composition view.
+        scale < 1 renders a smaller frame (draft previews): sprites are drawn straight at that size."""
         from .graphics import place
-        canvas = Image.new("RGBA", (self.w, self.h))
+        canvas = Image.new("RGBA", (max(1, round(self.w * scale)), max(1, round(self.h * scale))))
         for start, dur, sc in self.slides:   # slides: each plays its own scene in its time window
             if start <= t < start + dur or (t >= self.duration and start + dur >= self.duration):
-                canvas.alpha_composite(sc.render(min(t - start, dur - 1e-6), rest))
+                canvas.alpha_composite(sc.render(min(t - start, dur - 1e-6), rest, scale))
+        root = None if scale == 1.0 else scale_matrix(scale)
         for layer in self.layers:
+            lm, la = layer.move_matrix(t, rest)
+            base = lm if root is None else (root if lm is None else mul(root, lm))
             for u in layer.units:
                 u.sprite.at(t - layer.start, rest)
-                place(canvas, u.sprite, {} if rest else layer.state(u, t))
+                parent, alpha = base, la
+                if u.group is not None:
+                    gm, ga = u.group.matrix(t, presets.Ctx(t, t - layer.start, u, layer.clock), rest)
+                    parent = gm if parent is None else mul(parent, gm); alpha *= ga
+                place(canvas, u.sprite, {} if rest else layer.state(u, t), parent, alpha)
         return canvas
 
     def layout(self):

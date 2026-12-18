@@ -10,10 +10,23 @@ FORMATS = {
              "-auto-alt-ref", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4"],
 }
 
-def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None):
+def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t1=None, scale=1.0, fps=None):
+    """Render [t0, t1) of the scene (default: all of it). scale < 1 and a lower fps make quick drafts.
+    The preview mp4 gets the project's audio (scene.audio), cut to the same range."""
     os.makedirs(out_dir, exist_ok=True)
+    fps = fps or scene.fps
+    t1 = scene.duration if t1 is None else min(t1, scene.duration)
+    t0 = max(0.0, min(t0, t1))
+    w, h = max(1, round(scene.w * scale)), max(1, round(scene.h * scale))
+    w, h = w + w % 2, h + h % 2   # even sizes for yuv420p
+    n = max(1, round((t1 - t0) * fps))
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba",
-           "-s", f"{scene.w}x{scene.h}", "-r", str(scene.fps), "-i", "-"]
+           "-s", f"{w}x{h}", "-r", str(fps), "-i", "-"]
+    audio = getattr(scene, "audio", None) if "preview" in formats else None
+    if audio:
+        path, offset = audio
+        d = t0 - offset   # where in the audio file the range starts
+        cmd += (["-ss", f"{d:.3f}"] if d >= 0 else ["-itsoffset", f"{-d:.3f}"]) + ["-t", f"{t1 - t0:.3f}", "-i", path]
     outputs = []
     for f in formats:
         if f in FORMATS:
@@ -25,15 +38,21 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None):
             # preview without alpha: the clip over a solid background, playable anywhere
             p = os.path.join(out_dir, f"{name}_preview.mp4")
             cmd += ["-filter_complex",
-                    f"color=c={bg}:s={scene.w}x{scene.h}:r={scene.fps}[bg];[bg][0:v]overlay=shortest=1:format=auto,format=yuv420p[pv]",
-                    "-map", "[pv]", "-c:v", "libx264", "-crf", "20", "-movflags", "+faststart", p]
+                    f"color=c={bg}:s={w}x{h}:r={fps}[bg];[bg][0:v]overlay=shortest=1:format=auto,format=yuv420p[pv]",
+                    "-map", "[pv]", "-c:v", "libx264", "-crf", "20", "-movflags", "+faststart"]
+            if audio: cmd += ["-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-shortest"]
+            cmd.append(p)
             outputs.append(p)
         else:
             raise ValueError(f"Unknown format {f}")
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    for i in range(scene.frames):
-        proc.stdin.write(scene.render(i / scene.fps).tobytes())
-        if progress and (i % 5 == 0 or i == scene.frames - 1): progress(i + 1, scene.frames)
+    for i in range(n):
+        img = scene.render(t0 + i / fps, scale=scale)
+        if img.size != (w, h):
+            from PIL import Image
+            pad = Image.new("RGBA", (w, h)); pad.paste(img, (0, 0)); img = pad
+        proc.stdin.write(img.tobytes())
+        if progress and (i % 5 == 0 or i == n - 1): progress(i + 1, n)
     proc.stdin.close()
     if proc.wait() != 0: raise RuntimeError("ffmpeg failed")
     return outputs
