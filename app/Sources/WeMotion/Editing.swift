@@ -141,7 +141,9 @@ extension AppModel {
             try JSONSerialization.data(withJSONObject: JSONValue.object(snapshot).any).write(to: file)
             let job = RenderJob()
             videoRendering = true; videoProgress = 0
-            try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: dir, formats: ["preview"],
+            // long clips (a whole song) preview at half size: four times faster, still fine in the window
+            let extra = activeDuration > 30 ? ["--scale", "0.5"] : []
+            try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: dir, formats: ["preview"], extraArgs: extra,
                           onProgress: { [weak self] a, b in self?.videoProgress = Double(a) / Double(max(b, 1)) },
                           onFinish: { [weak self] ok, outs, err in
                               guard let self else { return }

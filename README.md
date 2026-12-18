@@ -51,7 +51,8 @@ Easings: the full Penner set (`in/out/inOut` × Sine, Quad, Cubic, Quart, Quint,
 `linear` and `spring`. See `motion/easing.py`.
 
 ## Moving a whole layer
-`move:` keyframes move a layer as a whole around its `position` (default: the canvas center), in layer time.
+`move:` keyframes move a layer as a whole around `origin` (default: its `position`, else the canvas center), in layer time.
+For a camera, set `origin: [960, 540]` so it zooms around the middle of the frame.
 Props: `x`, `y`, `scale`, `rot`, `opacity`; keys are `[time, value]` or `[time, value, easing]` (as in SVG tracks).
 A slow camera over a background image:
 
@@ -72,7 +73,34 @@ A project can reference a song; it is never copied into the project. The preview
       audio: /path/to/Song [Audio, Processed, Release].wav
       offset: 0
 
-Beats, word timings and sections are coming next (see `docs/lyrics-plan.md`).
+With song data the project also has beats, word timings and sections, and the `lyrics` layer can use them:
+
+    music:
+      audio: /path/to/song.wav
+      song: music/song.json        # snapshot of WeSuno's get_word_timing (lines, words, sections)
+      beats: music/beats.json      # detected from the audio
+      offset: 0
+
+`motion.music.import_song(project_dir, word_timing)` writes the snapshot, detects the beats and returns this block.
+
+## Lyrics layer
+Turns the song into paper plates: every word pops in when it is sung, bobs on the beat and leaves in its section's
+style. Backing vocals become oval stickers; a line with two or more `stair_words` slams down as a staircase.
+Settings cascade: defaults → `sections` by kind (`verse`, `pre`, `chorus`, `bridge`, …) → `lines` by id → `words` by id.
+
+    - type: lyrics
+      seed: 7
+      hero: [angel, saint, trouble]          # bigger, hero font, polka dots
+      stair_words: [perfect]
+      font: [Bowlby One, Arial Black]        # the first installed one is used
+      hero_font: [Shrikhand, Georgia Bold Italic]
+      sections:
+        verse: {angle: 7, exit: knock}       # exits: knock, fall, float, fade_out (or any reaction)
+        bridge: {exit: float, beat: false}
+      title: {text: "Perfect, Perfect, Perfect", intro: [1.2, 10.9], outro: [207.6, 219.0], sticker: We Sang}
+      words: {L24.W6: {hero: true}}
+
+Layout positions are made for 1920×1080 for now. See `motion/lyrics.py`.
 
 ## Slides
 A scene can be a sequence of slides, each a scene of its own with `name`, `duration`, `layers` and an optional `gap`

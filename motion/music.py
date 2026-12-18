@@ -1,0 +1,153 @@
+"""The project's music track: audio reference, song data snapshot (words, lines, sections) and beats.
+
+scene.yaml:
+    music:
+      audio: /path/to/song.wav        # referenced, never copied
+      song: music/song.json           # snapshot of WeSuno get_word_timing (lines, words, sections)
+      beats: music/beats.json         # computed from the audio once, cached by its size + mtime
+      offset: 0                       # scene time where the audio starts
+
+Clock.at(t) tells every layer where it is in the song: beat, phase, strong/weak beat, section.
+"""
+import bisect, json, math, os, subprocess
+import numpy as np
+
+
+class Clock:
+    def __init__(self, beats=None, sections=None, offset=0.0):
+        self.beats = list((beats or {}).get("beat_s", []))
+        self.downbeats = set(round(b, 3) for b in (beats or {}).get("downbeat_s", []))
+        self.period = (beats or {}).get("period") or (60.0 / beats["bpm"] if beats and beats.get("bpm") else 0.5)
+        self.sections = sections or []
+        self.offset = offset
+
+    def beat(self, t):
+        """(index, phase 0..1, strong) of the beat at scene time t; index -1 before the first beat."""
+        st = t - self.offset
+        if not self.beats: return -1, 0.0, False
+        i = bisect.bisect_right(self.beats, st) - 1
+        if i < 0: return -1, 0.0, False
+        nxt = self.beats[i + 1] if i + 1 < len(self.beats) else self.beats[i] + self.period
+        ph = (st - self.beats[i]) / max(nxt - self.beats[i], 1e-6)
+        strong = round(self.beats[i], 3) in self.downbeats if self.downbeats else i % 2 == 0
+        return i, ph, strong
+
+    def since_beat(self, t):
+        """Seconds since the last beat (for decaying pulses), and whether it was strong."""
+        i, ph, strong = self.beat(t)
+        if i < 0: return None, False
+        return t - self.offset - self.beats[i], strong
+
+    def section(self, t):
+        st = t - self.offset
+        for s in self.sections:
+            if s["start_s"] <= st < s["end_s"]: return s
+        return None
+
+
+def load_music(spec, resolve):
+    """Read the music block of a scene. Returns (clock, song, warnings)."""
+    m = spec.get("music") or {}
+    warnings, song, beats = [], None, None
+    if m.get("song"):
+        p = resolve(m["song"], spec)
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f: song = json.load(f)
+        else: warnings.append(f"Missing song data: {m['song']}")
+    if m.get("beats"):
+        p = resolve(m["beats"], spec)
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f: beats = json.load(f)
+        else: warnings.append(f"Missing beats: {m['beats']} (run: python -m motion beats <project>)")
+    if not song and not beats: return None, None, warnings
+    return Clock(beats, (song or {}).get("sections"), float(m.get("offset", 0.0))), song, warnings
+
+
+# ---------- beat detection (numpy only) ----------
+
+SR, HOP = 11025, 128
+
+
+def _decode(path):
+    """Mono float32 samples at SR, decoded by ffmpeg."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, dtype=np.float32)
+
+
+def onset_envelope(x):
+    """Spectral flux, one value per HOP samples."""
+    n = 1024; win = np.hanning(n).astype(np.float32)
+    frames = np.lib.stride_tricks.sliding_window_view(x, n)[::HOP] * win
+    mag = np.log1p(np.abs(np.fft.rfft(frames, axis=1)) * 10)
+    flux = np.maximum(np.diff(mag, axis=0), 0).sum(axis=1)
+    flux = np.concatenate([[0], flux])
+    # remove the slow trend, keep the hits
+    k = int(SR / HOP * 0.5)
+    trend = np.convolve(flux, np.ones(k) / k, mode="same")
+    return np.maximum(flux - trend, 0)
+
+
+def detect_beats(path, bpm_range=(70, 190)):
+    """Constant-tempo beat grid: tempo from the autocorrelation of the onset envelope, phase from the best comb fit.
+    Good enough for produced songs (Suno); returns {bpm, period, beat_s, downbeat_s, source}."""
+    x = _decode(path); env = onset_envelope(x); fps = SR / HOP
+    env = (env - env.mean()) / (env.std() + 1e-9)
+    ac = np.correlate(env, env, mode="full")[len(env) - 1:]
+    lo, hi = int(fps * 60 / bpm_range[1]), int(fps * 60 / bpm_range[0])
+    lags = np.arange(lo, hi)
+    # weight towards ~120 BPM a little, to avoid half/double tempo picks
+    w = np.exp(-0.5 * (np.log2((60 * fps / lags) / 120.0) / 0.9) ** 2)
+    lag = lags[np.argmax(ac[lo:hi] * w)]
+    # refine the lag to sub-frame precision (parabola)
+    a, b, c = ac[lag - 1], ac[lag], ac[lag + 1]
+    lag_f = lag + 0.5 * (a - c) / (a - 2 * b + c + 1e-9)
+    period0 = lag_f / fps
+    # refine period and phase together over the whole song: a long baseline makes the tempo precise
+    times = np.arange(len(env)) / fps
+
+    def comb(period, ph):
+        idx = (np.arange(ph, times[-1], period) * fps).astype(int)
+        return env[idx].mean()
+
+    def search(periods, step):
+        best = (-1e9, period0, 0.0)
+        for pr in periods:
+            for ph in np.arange(0, pr, step):
+                v = comb(pr, ph)
+                if v > best[0]: best = (v, pr, ph)
+        return best
+
+    _, period, ph = search(np.linspace(period0 * 0.985, period0 * 1.015, 61), 0.004)
+    _, period, ph = search(np.linspace(period - 0.0004, period + 0.0004, 41), 0.001)
+    best_ph = ph * fps
+    t0 = best_ph / fps
+    duration = len(x) / SR
+    beats = [round(t0 + i * period, 4) for i in range(int((duration - t0) / period) + 1)]
+    # downbeats: the bar phase (of 4) with the most energy
+    idx = (np.array(beats) * fps).astype(int).clip(0, len(env) - 1)
+    bar = max(range(4), key=lambda k: env[idx[k::4]].sum())
+    return {"bpm": round(60 / period, 2), "period": round(period, 5), "beat_s": beats,
+            "downbeat_s": beats[bar::4], "source": "auto"}
+
+
+def write_beats(audio, out_path):
+    data = detect_beats(audio)
+    with open(out_path, "w", encoding="utf-8") as f: json.dump(data, f)
+    return data
+
+
+def import_song(project_dir, word_timing, scene_path=None):
+    """Store a WeSuno get_word_timing answer as the project's song snapshot, detect beats, wire up `music:`.
+    Returns the music block."""
+    md = os.path.join(project_dir, "music"); os.makedirs(md, exist_ok=True)
+    with open(os.path.join(md, "song.json"), "w", encoding="utf-8") as f:
+        json.dump(word_timing, f, ensure_ascii=False, indent=1)
+    audio = (word_timing.get("audio") or {}).get("path")
+    block = {"audio": audio, "song": "music/song.json", "offset": 0,
+             "source": {"app": "wesuno", "clip_id": word_timing.get("clip_id"),
+                        "lyrics_hash": word_timing.get("lyrics_hash"),
+                        "audio_sha256": (word_timing.get("audio") or {}).get("sha256")}}
+    if audio and os.path.exists(audio):
+        write_beats(audio, os.path.join(md, "beats.json")); block["beats"] = "music/beats.json"
+    return block

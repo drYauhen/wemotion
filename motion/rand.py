@@ -7,6 +7,7 @@ import hashlib, random
 
 
 def rng(seed, *keys):
+    if isinstance(seed, float) and seed.is_integer(): seed = int(seed)   # 7.0 from a JSON editor == 7
     h = hashlib.sha256(repr((seed,) + tuple(keys)).encode("utf-8")).digest()
     return random.Random(int.from_bytes(h[:8], "big"))
 

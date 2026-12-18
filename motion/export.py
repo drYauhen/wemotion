@@ -1,5 +1,6 @@
 """Export via FFmpeg: RGBA frames are piped into one ffmpeg process that writes several formats at once."""
 import os, subprocess
+import multiprocessing as mp
 
 FORMATS = {
     # ProRes 4444 with alpha: best for macOS, CapCut Desktop, Final Cut, Premiere, DaVinci
@@ -46,13 +47,41 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
         else:
             raise ValueError(f"Unknown format {f}")
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    for i in range(n):
-        img = scene.render(t0 + i / fps, scale=scale)
-        if img.size != (w, h):
-            from PIL import Image
-            pad = Image.new("RGBA", (w, h)); pad.paste(img, (0, 0)); img = pad
-        proc.stdin.write(img.tobytes())
-        if progress and (i % 5 == 0 or i == n - 1): progress(i + 1, n)
+    times = [t0 + i / fps for i in range(n)]
+    workers = max(1, (os.cpu_count() or 2) // 2)
+    if n < 90 or workers == 1 or not getattr(scene, "args", None):
+        frames = (_frame(scene, t, scale, w, h) for t in times)
+        pool = None
+    else:   # frames are pure functions of t: render them in parallel, in order
+        pool = mp.get_context("spawn").Pool(workers, _init_worker, (scene.args,))
+        frames = pool.imap(_worker_frame, [(t, scale, w, h) for t in times], chunksize=4)
+    try:
+        for i, data in enumerate(frames):
+            proc.stdin.write(data)
+            if progress and (i % 5 == 0 or i == n - 1): progress(i + 1, n)
+    finally:
+        if pool: pool.terminate()
     proc.stdin.close()
     if proc.wait() != 0: raise RuntimeError("ffmpeg failed")
     return outputs
+
+
+def _frame(scene, t, scale, w, h):
+    img = scene.render(t, scale=scale)
+    if img.size != (w, h):
+        from PIL import Image
+        pad = Image.new("RGBA", (w, h)); pad.paste(img, (0, 0)); img = pad
+    return img.tobytes()
+
+
+_SCENE = None
+
+
+def _init_worker(args):
+    global _SCENE
+    from .scene import Scene
+    _SCENE = Scene(*args)
+
+
+def _worker_frame(job):
+    return _frame(_SCENE, *job)

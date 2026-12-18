@@ -136,6 +136,8 @@ def place(canvas, sprite, st, parent=None, alpha=1.0):
     x1 = math.ceil(max(p[0] for p in corners)); y1 = math.ceil(max(p[1] for p in corners))
     W, H = canvas.size
     if x1 <= 0 or y1 <= 0 or x0 >= W or y0 >= H: return
+    # only compute the part that lands on the canvas (big backgrounds, plates half off screen)
+    x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, W), min(y1, H)
     ow, oh = x1 - x0, y1 - y0
     # inverse for Image.transform: src = m^-1(dst), with dst offset by (x0, y0)
     ia, ib, id_, ie = e / det, -b_ / det, -d / det, a / det
@@ -143,7 +145,4 @@ def place(canvas, sprite, st, parent=None, alpha=1.0):
     coeffs = (ia, ib, ia * x0 + ib * y0 + ic, id_, ie, id_ * x0 + ie * y0 + if_)
     out = img.transform((ow, oh), Image.AFFINE, coeffs, resample=Image.BICUBIC)
     if op < 1: out.putalpha(out.getchannel("A").point(lambda v: int(v * op)))
-    # clip to the canvas
-    cx0, cy0 = max(0, -x0), max(0, -y0)
-    out = out.crop((cx0, cy0, min(ow, W - x0), min(oh, H - y0)))
-    canvas.alpha_composite(out, (x0 + cx0, y0 + cy0))
+    canvas.alpha_composite(out, (x0, y0))

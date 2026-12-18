@@ -53,6 +53,7 @@ struct Layer: Identifiable, Equatable {
             return URL(fileURLWithPath: d["src"]?.string ?? type).lastPathComponent
         case "shape":
             return d["shape"]?.string == "ellipse" ? "Ellipse" : "Rectangle"
+        case "lyrics": return "Lyrics"
         default: return type
         }
     }
@@ -63,6 +64,7 @@ struct Layer: Identifiable, Equatable {
         case "image": return "photo"
         case "svg": return "scribble.variable"
         case "shape": return d["shape"]?.string == "ellipse" ? "circle" : "rectangle"
+        case "lyrics": return "music.note.list"
         default: return "questionmark"
         }
     }

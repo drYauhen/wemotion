@@ -4,6 +4,7 @@ from PIL import Image, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix
 from .rand import rng
+from . import lyrics   # registers the lyric presets
 
 def load(path):
     with open(path, encoding="utf-8") as f:
@@ -185,6 +186,9 @@ class Layer:
             return [Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)]
         return [Unit(LiveSprite(src, self._pv(src.size), self._pos(s, scene, src.size)), 0)]
 
+    def build_lyrics(self, s, scene):
+        return lyrics.build(self, s, scene)
+
     def build_shape(self, s, scene):
         w, h = s.get("size", [400, 40]); r = s.get("radius", 0)
         mask = Image.new("L", (w, h)); d = ImageDraw.Draw(mask)
@@ -198,18 +202,19 @@ class Layer:
 
     # ---------- the layer's own move (keyframes on the whole layer) ----------
     def move_matrix(self, t, rest=False):
-        """`move:` keyframes move the whole layer around its `position` (default: canvas center):
+        """`move:` keyframes move the whole layer around `origin` (default: its `position`, else the canvas center):
         {x: [[0, 0], [220, 130]], y: [...], scale: [[0, 1], [220, 1.12]], rot: [...], opacity: [...]}, layer time.
         A slow camera over a background is a move on an image layer."""
         mv = self.spec.get("move")
         if not mv or rest: return None, 1.0
         lt = t - self.start; st = {}
         for prop, ks in mv.items():
+            if prop == "origin": continue
             v = keys.value_at(ks, lt)
             if v is None: continue
             if prop == "scale": st["sx"] = st["sy"] = v
             else: st[prop] = v
-        pv = tuple(self.spec.get("position", self._center))
+        pv = tuple(mv.get("origin") or self.spec.get("position", self._center))
         return transform(st, pv, pv), st.get("opacity", 1.0)
 
     def _pos(self, s, scene, size):
@@ -257,16 +262,22 @@ class Layer:
 class Scene:
     def __init__(self, spec, base=None):
         """base: folder that relative asset paths are resolved against (the scene's project folder)."""
+        self.args = (spec, base)   # to rebuild the same scene in another process (parallel export)
         spec = dict(spec); spec["_base"] = base; spec["_warnings"] = []
         self.spec = spec; self.w, self.h = spec["width"], spec["height"]
         self.audio = self._audio(spec)
+        if "_clock" not in spec and spec.get("music"):
+            from .music import load_music
+            clock, song, warns = load_music(spec, resolve)
+            spec["_clock"], spec["_song"] = clock, song; spec["_warnings"] += warns
+        self.clock = spec.get("_clock")
         self.fps = spec.get("fps", 30)
         self.slides = []   # (start, duration, Scene) when the project is a sequence of slides
         if "slides" in spec:
             t = 0.0
             for sl in spec["slides"]:
                 start = max(0.0, t + sl.get("gap", 0.0)); dur = sl.get("duration", 3.0)
-                sub = {k: spec[k] for k in ("width", "height", "fps", "preview_bg", "styles", "_clock") if k in spec}
+                sub = {k: spec[k] for k in ("width", "height", "fps", "preview_bg", "styles", "_clock", "_song") if k in spec}
                 sub.update(duration=dur, layers=sl.get("layers", []))
                 sc = Scene(sub, base)
                 spec["_warnings"] += [f"{sl.get('name', 'Slide')}: {w}" for w in sc.warnings]
@@ -309,8 +320,10 @@ class Scene:
         for layer in self.layers:
             lm, la = layer.move_matrix(t, rest)
             base = lm if root is None else (root if lm is None else mul(root, lm))
+            lt = t - layer.start
             for u in layer.units:
-                u.sprite.at(t - layer.start, rest)
+                if u.cues and (lt < u.cues.get("show", -1e9) or lt > u.cues.get("gone", 1e9)): continue   # not on screen now
+                u.sprite.at(lt, rest)
                 parent, alpha = base, la
                 if u.group is not None:
                     gm, ga = u.group.matrix(t, presets.Ctx(t, t - layer.start, u, layer.clock), rest)

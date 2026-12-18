@@ -77,8 +77,13 @@ struct LayerInspector: View {
         case "image": ImageSection(d: $d)
         case "svg": SvgSection(d: $d)
         case "shape": ShapeSection(d: $d)
+        case "lyrics": LyricsSection(d: $d)
         default: Text("Unknown layer type: \(type)")
         }
+        if type == "lyrics" { EmptyView() } else { otherSections }
+    }
+
+    @ViewBuilder private var otherSections: some View {
         if type == "image" { SlicesSection(d: $d) }
         if type != "image" && type != "svg" { FillSection(d: $d) }
         if type == "text" { StrokeShadowSection(d: $d) }
@@ -177,6 +182,56 @@ struct ImageSection: View {
                 }
             }
             NumField(label: "Width, px", value: $d.num("width", 500))
+        }
+    }
+}
+
+/// The lyrics layer: words come from the project's song; here you steer how they move.
+struct LyricsSection: View {
+    @Binding var d: Dict
+
+    static let kinds = [("verse", "Verse"), ("pre", "Pre-chorus"), ("chorus", "Chorus"), ("bridge", "Bridge")]
+    static let defaultExit = ["verse": "knock", "pre": "fall", "chorus": "knock", "bridge": "float"]
+    static let exits = [("knock", "knocked off"), ("fall", "fall down"), ("float", "float up"), ("fade_out", "fade")]
+
+    private func sectionValue(_ kind: String, _ key: String) -> JSONValue? {
+        d["sections"]?.object?[kind]?.object?[key]
+    }
+
+    private func setSection(_ kind: String, _ key: String, _ v: JSONValue?) {
+        var secs = d["sections"]?.object ?? [:]
+        var s = secs[kind]?.object ?? [:]
+        s[key] = v
+        secs[kind] = s.isEmpty ? nil : .object(s)
+        d["sections"] = secs.isEmpty ? nil : .object(secs)
+    }
+
+    private func exit(_ kind: String) -> Binding<String> {
+        Binding(get: { sectionValue(kind, "exit")?.string ?? Self.defaultExit[kind] ?? "knock" },
+                set: { setSection(kind, "exit", .string($0)) })
+    }
+
+    private func beat(_ kind: String) -> Binding<Bool> {
+        Binding(get: { sectionValue(kind, "beat").map { $0 == .bool(true) } ?? (kind != "bridge") },
+                set: { setSection(kind, "beat", .bool($0)) })
+    }
+
+    var body: some View {
+        Section("Lyrics") {
+            Text("Words, timing and sections come from the song (music in the project). Change the seed for another take of the random tilts and delays.")
+                .font(.caption).foregroundStyle(.secondary)
+            NumField(label: "Seed", value: $d.num("seed", 1))
+            NumField(label: "Verse tilt, °", value: Binding(
+                get: { sectionValue("verse", "angle")?.double ?? 7 },
+                set: { setSection("verse", "angle", .number($0)) }))
+        }
+        Section("Exits by section") {
+            ForEach(Self.kinds, id: \.0) { kind, label in
+                Picker(label, selection: exit(kind)) {
+                    ForEach(Self.exits, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                Toggle("\(label): bob on the beat", isOn: beat(kind))
+            }
         }
     }
 }
