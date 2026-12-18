@@ -1,0 +1,38 @@
+name: Swiss Minimal
+description: >-
+  Strict and quiet: flat rectangles without shadow, texture or dots, one grotesque in two weights,
+  black, white and one red accent for the key words. For serious songs.
+version: 1
+
+palette:
+  black: "#111111"
+  white: "#F4F4F2"
+  red: "#E0301E"
+fonts:
+  body: [Inter-SemiBold, Inter-Bold, Montserrat-SemiBold, Arial]
+  hero: [Inter-Black, Inter-ExtraBold, Montserrat-Bold, Arial Black]
+
+colors:
+  cycle: [[black, white], [white, black]]
+  soft: [[white, black]]
+
+roles:
+  body:    {font: body, size: 76, small: 64, plate: card}
+  hero:    {font: hero, size: 104, small: 88, plate: accent}
+  backing: {font: body, size: 42, big: 60, badge: 54, plate: label}
+
+plates:
+  card:
+    shape: {kind: rect, pad: [18, 10], line: 1.15}
+    fill: pair
+    text: {color: pair}
+  accent:
+    extends: card
+    shape: {pad: [24, 14]}
+    fill: red
+    text: {color: white}
+  label:
+    shape: {kind: none, pad: [6, 4], line: 1.2}
+    text: {color: white, stroke: 3, stroke_color: black}
+
+sample_bg: "#8A8F96"

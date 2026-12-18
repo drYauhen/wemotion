@@ -220,6 +220,12 @@ struct LyricsSection: View {
         Section("Lyrics") {
             Text("Words, timing and sections come from the song (music in the project). Change the seed for another take of the random tilts and delays.")
                 .font(.caption).foregroundStyle(.secondary)
+            LabeledContent("Look") {
+                HStack {
+                    Text(d["look"]?.string ?? "Paper Pop").lineLimit(1)
+                    Button("Browse…") { LooksBrowser.open() }
+                }
+            }
             NumField(label: "Seed", value: $d.num("seed", 1))
             NumField(label: "Verse tilt, °", value: Binding(
                 get: { sectionValue("verse", "angle")?.double ?? 7 },

@@ -1,0 +1,48 @@
+name: Paper Pop
+description: >-
+  Cut-paper plates in four cover colors, a bold grotesque for ordinary words and a script italic with polka dots
+  for the key words; backing vocals on oval stickers. Made for "Perfect, Perfect, Perfect" (We Sang).
+version: 1
+
+# tokens
+palette:
+  orange: "#E2642B"
+  mustard: "#D9A23A"
+  cream: "#F1E6CF"
+  ink: "#2A2626"
+fonts:
+  body: [Bowlby One, BowlbyOne-Regular, Arial Black]
+  hero: [Shrikhand, Shrikhand-Regular, Georgia Bold Italic]
+
+# color pairs [plate, text], given to the words in turn so neighbors never match
+colors:
+  cycle: [[orange, cream], [cream, ink], [mustard, ink], [ink, cream]]
+  soft: [[cream, ink], [ink, cream]]       # sections marked soft (the bridge)
+
+# roles: what kind of word it is
+roles:
+  body:    {font: body, size: 88, small: 74, plate: card}           # small = verse and bridge
+  hero:    {font: hero, size: 132, small: 112, plate: hero_card}    # words in the layer's hero list
+  backing: {font: hero, size: 50, big: 72, badge: 64, plate: sticker}   # backing vocals; big = title sticker; badge = "Perfect!" corners
+
+# plate recipes
+plates:
+  card:
+    shape: {kind: rounded, radius: 14, pad: [24, 16], line: 1.12}
+    fill: pair
+    text: {color: pair}
+    shadow: {dx: 9, dy: 11, color: "#140F0D", alpha: 0.38}
+    grain: {amount: 0.10}
+  hero_card:
+    extends: card
+    shape: {radius: 22, pad: [32, 20]}
+    dots: {step: 44, r: 9, color: "#FFFFFF", alpha: 0.16, skip_on: [ink]}
+  sticker:
+    shape: {kind: oval, pad: [50, 26], line: 1.9}
+    fill: orange
+    text: {color: cream, stroke: 5, stroke_color: ink}
+    shadow: {dx: 10, dy: 12, color: "#140F0D", alpha: 0.38}
+    dots: {step: 38, r: 8, color: cream, alpha: 0.30}
+    grain: {amount: 0.10}
+
+sample_bg: "#C9CDD2"

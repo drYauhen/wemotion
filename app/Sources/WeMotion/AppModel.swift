@@ -106,7 +106,11 @@ final class AppModel: ObservableObject {
     @Published var screen: Screen = .library
     @Published var projectDir: URL?
     @Published var projects: [ProjectInfo] = []
-    @Published var libraryDir: URL
+    @Published var libraryDir: URL { didSet { EnginePaths.looksDir = libraryDir.appendingPathComponent("Looks").path } }
+    // look library
+    @Published var showLooks = false
+    @Published var looks: [LookInfo] = []
+    @Published var lookSamples: [String: NSImage] = [:]
     @Published var showNewProject = false
     @Published var warnings: [String] = []
     var autosaveTask: Task<Void, Never>?
@@ -138,6 +142,7 @@ final class AppModel: ObservableObject {
         useProjectRenders = UserDefaults.standard.object(forKey: "useProjectRenders") as? Bool ?? true
         libraryDir = UserDefaults.standard.string(forKey: "libraryDir").map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/WeMotion Projects")
+        EnginePaths.looksDir = libraryDir.appendingPathComponent("Looks").path
         Task { await boot() }
     }
 

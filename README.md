@@ -102,6 +102,22 @@ Settings cascade: defaults → `sections` by kind (`verse`, `pre`, `chorus`, `br
 
 Layout positions are made for 1920×1080 for now. See `motion/lyrics.py`.
 
+### Looks
+How the plates look (colors, fonts, plate recipe) is a **look**, kept apart from motion and layout
+(`motion/looks.py`). A look is one YAML file: `palette` and `fonts` (tokens) → `roles` (body, hero, backing: font,
+sizes, plate) → `plates` (recipes made of parts: `shape`, `fill`, `text`, `shadow`, `dots`, `grain`; `looks.SCHEMA`
+lists their params). `colors.cycle` are [plate, text] pairs given to the words in turn; `colors.soft` for soft sections.
+
+A look can `extends:` another and hold only what differs (dicts merge deeply, other values replace); plates can
+extend plates. Built-in looks are in `motion/looks/` (Paper Pop, Swiss Minimal); the user's are in the library's
+`Looks/` folder (`$WEMOTION_LOOKS`) and win on equal names. In the layer:
+
+      look: Swiss Minimal                                  # a library look
+      look: {extends: Paper Pop, palette: {orange: "#3A7BD5"}}   # changes kept in the project
+
+`font`, `hero_font` and `palette` on the layer still work as shortcuts. Serve commands: `looks`, `look_sample`
+(a sheet of sample plates), `look_new`. In the app: Lyrics inspector → Look → Browse….
+
 ## Slides
 A scene can be a sequence of slides, each a scene of its own with `name`, `duration`, `layers` and an optional `gap`
 (pause after the previous slide; negative overlaps it). The clip length is the end of the last slide.

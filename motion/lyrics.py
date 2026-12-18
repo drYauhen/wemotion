@@ -18,17 +18,14 @@ The compositor learns nothing new: units carry cues, reactions and a group.
       words:   {L24.W6: {hero: true}}      # per word overrides
 """
 import math
-from functools import lru_cache
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 from . import presets
 from .presets import P
-from .graphics import Sprite, load_font, font_exists, rgba
+from .graphics import Sprite
+from . import looks
 from .rand import rng
 
-PALETTE = {"orange": "#E2642B", "mustard": "#D9A23A", "cream": "#F1E6CF", "ink": "#2A2626"}
-CYCLE = [("orange", "cream"), ("cream", "ink"), ("mustard", "ink"), ("ink", "cream")]
-SOFT = [("cream", "ink"), ("ink", "cream")]
 
 SECTION_DEFAULTS = {
     "default": {"y": 560, "alt": 85, "angle": 0, "small": False, "enter": "plate_pop", "exit": "knock", "beat": True,
@@ -40,92 +37,9 @@ SECTION_DEFAULTS = {
     "intro": {}, "outro": {}, "post": {}, "other": {},
 }
 CORNERS = [((1560, 200), 9), ((360, 220), -8), ((1540, 880), -6), ((380, 870), 7)]
-SS = 2   # sprites are drawn at 2x and scaled down: smooth edges without a vector renderer
 
 
-# ---------- sprites ----------
-
-@lru_cache(None)
-def _font_name(names):
-    """The first installed font of a list (searching the disk once per list)."""
-    for n in names:
-        if font_exists(n): return n
-    return "Arial Black"
-
-
-def _font(names, size):
-    return load_font(_font_name(tuple([names] if isinstance(names, str) else names)), size)
-
-
-@lru_cache(None)
-def _grain(w, h, seed=7):
-    g = (np.random.default_rng(seed).random((h, w)) * 255 * 0.10).astype(np.uint8)
-    img = Image.new("RGBA", (w, h), (0, 0, 0, 0)); img.putalpha(Image.fromarray(g)); return img
-
-
-def _dots(w, h, step, r, color):
-    img = Image.new("RGBA", (w, h)); d = ImageDraw.Draw(img)
-    for gy in range(0, h + step, step):
-        for gx in range(-step, w + step, step):
-            x = gx + (gy // step % 2) * step // 2
-            d.ellipse((x - r, gy - r, x + r, gy + r), fill=color)
-    return img
-
-
-@lru_cache(4096)
-def plate(text, fonts, size, bg, fg, hero, palette):
-    """A paper plate: rounded card with a hard shadow, paper grain, polka dots on hero words. -> (img, pivot)"""
-    pal = dict(palette)
-    font = _font(list(fonts), size * SS)
-    padx, pady = (32, 20) if hero else (24, 16)
-    tw = font.getlength(text) / SS
-    pw, ph = int(tw + 2 * padx), int(size * 1.12 + 2 * pady)
-    sx, sy, r = 9, 11, (22 if hero else 14)
-    W, H = (pw + sx + 2) * SS, (ph + sy + 2) * SS
-    img = Image.new("RGBA", (W, H))
-    shadow = Image.new("RGBA", (W, H)); ImageDraw.Draw(shadow).rounded_rectangle(
-        (sx * SS, sy * SS, (sx + pw) * SS, (sy + ph) * SS), r * SS, fill=(20, 15, 13, 97))
-    img.alpha_composite(shadow)
-    mask = Image.new("L", (W, H)); ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw * SS, ph * SS), r * SS, fill=255)
-    card = Image.new("RGBA", (W, H), rgba(pal[bg]))
-    card.alpha_composite(_grain(W, H))
-    if hero and bg != "ink":
-        card.alpha_composite(_dots(W, H, 44 * SS, 9 * SS, (255, 255, 255, 41)))
-    card.putalpha(mask)
-    img.alpha_composite(card)
-    d = ImageDraw.Draw(img)
-    l, t, rr, b = font.getbbox(text)
-    d.text(((pw * SS - (rr - l)) / 2 - l, (ph * SS - (b - t)) / 2 - t), text, font=font, fill=rgba(pal[fg]))
-    img = img.resize((W // SS, H // SS), Image.LANCZOS)
-    return img, (pw / 2, ph / 2), (pw, ph)
-
-
-@lru_cache(512)
-def sticker(text, fonts, size, palette):
-    """An oval polka-dot sticker for backing vocals. -> (img, pivot)"""
-    pal = dict(palette)
-    font = _font(list(fonts), size * SS)
-    tw = font.getlength(text) / SS
-    rx, ry = tw / 2 + 50, size * 0.95 + 26
-    sx, sy = 10, 12
-    W, H = int((2 * rx + sx + 4) * SS), int((2 * ry + sy + 4) * SS)
-    img = Image.new("RGBA", (W, H))
-    box = (2 * SS, 2 * SS, int((2 + 2 * rx) * SS), int((2 + 2 * ry) * SS))
-    sh = Image.new("RGBA", (W, H)); ImageDraw.Draw(sh).ellipse(tuple(v + o * SS for v, o in zip(box, (sx, sy, sx, sy))),
-                                                               fill=(20, 15, 13, 97))
-    img.alpha_composite(sh)
-    mask = Image.new("L", (W, H)); ImageDraw.Draw(mask).ellipse(box, fill=255)
-    card = Image.new("RGBA", (W, H), rgba(pal["orange"]))
-    card.alpha_composite(_dots(W, H, 38 * SS, 8 * SS, rgba(pal["cream"], 77)))
-    card.alpha_composite(_grain(W, H))
-    card.putalpha(mask); img.alpha_composite(card)
-    d = ImageDraw.Draw(img)
-    l, t, rr, b = font.getbbox(text, stroke_width=5 * SS)
-    cx, cy = (2 + rx) * SS, (2 + ry) * SS
-    d.text((cx - (rr - l) / 2 - l, cy - (b - t) / 2 - t), text, font=font, fill=rgba(pal["cream"]),
-           stroke_width=5 * SS, stroke_fill=rgba(pal["ink"]))
-    img = img.resize((W // SS, H // SS), Image.LANCZOS)
-    return img, (2 + rx, 2 + ry)
+# ---------- sprites: drawn by the look (motion/looks.py) ----------
 
 
 # ---------- motion presets used by lyrics ----------
@@ -235,6 +149,18 @@ def _merge(*ds):
     return out
 
 
+def _look(s):
+    """The layer's look: `look:` (a name, or {extends: name, ...changes}), plus the older shortcuts
+    palette / font / hero_font, which change the look for this layer only."""
+    spec = s.get("look") or looks.DEFAULT
+    look = looks.resolve(spec)
+    extra = {}
+    if s.get("palette"): extra["palette"] = s["palette"]
+    if s.get("font"): extra.setdefault("fonts", {})["body"] = s["font"]
+    if s.get("hero_font"): extra.setdefault("fonts", {})["hero"] = s["hero_font"]
+    return looks.merge(look, extra) if extra else look
+
+
 def build(layer, s, scene):
     from .scene import Unit, Group
     song = scene.get("_song")
@@ -242,10 +168,8 @@ def build(layer, s, scene):
         scene.setdefault("_warnings", []).append("lyrics layer: the project has no song data (music: song:)")
         return []
     seed = s.get("seed", 1)
-    pal = _merge(PALETTE, s.get("palette"))
-    palette = tuple(sorted(pal.items()))
-    fonts = tuple(s.get("font") or ["Bowlby One", "BowlbyOne-Regular", "Arial Black"])
-    hero_fonts = tuple(s.get("hero_font") or ["Shrikhand", "Shrikhand-Regular", "Georgia Bold Italic"])
+    look = _look(s)
+    cycle, soft_pairs = looks.pairs(look), looks.pairs(look, soft=True)
     heroes = set(_core(h) for h in s.get("hero", []))
     stair = set(_core(h) for h in s.get("stair_words", []))
     sec_cfg = s.get("sections") or {}
@@ -296,10 +220,11 @@ def build(layer, s, scene):
             core = cores[wi]
             hero = wo.get("hero", core in heroes or (is_stair and (core in stair or L["sec"] == "title")))
             small = c.get("small")
-            size = (112 if hero else 74) if small else (132 if hero else 88)
-            bg, fg = (SOFT[ci % 2] if soft else CYCLE[ci % len(CYCLE)]); ci += 1
+            role = wo.get("role") or ("hero" if hero else "body")
+            size = looks.size_of(look, role, "small" if small else None)
+            bg, fg = (soft_pairs[ci % len(soft_pairs)] if soft else cycle[ci % len(cycle)]); ci += 1
             bg, fg = wo.get("bg", bg), wo.get("fg", fg)
-            img, pv, (pw, ph) = plate(w["text"], hero_fonts if hero else fonts, size, bg, fg, hero, palette)
+            img, pv, (pw, ph) = looks.plate(look, role, w["text"], size, (bg, fg))
             r = rng(seed, w["id"])
             items.append({"w": w, "img": img, "pv": pv, "pw": pw, "ph": ph, "hero": hero, "core": core,
                           "rot": r.uniform(-4, 4), "spin": r.uniform(-18, 18), "drop": r.uniform(0.0, 0.10)})
@@ -371,16 +296,16 @@ def build(layer, s, scene):
         text = L.get("text") or " ".join(w["text"] for w in L["words"])
         text = text.strip().strip("()")
         t0 = L["start"]; t_out = L.get("out_fixed", t0 + 2.4)
-        big = 72 if L.get("big") else 50
+        big = looks.size_of(look, "backing", "big" if L.get("big") else None)
         if _core(text).count("perfect") >= 3 or text.lower().count("perfect") >= 3:
             spots = [((360, 190), 8), ((960, 130), -5), ((1570, 200), -9)]
             for j, (pos, rot) in enumerate(spots):
-                units.append(_badge("Perfect!", hero_fonts, 64, palette, pos, rot, t0 + j * 0.28, t_out, f"{L['id']}.S{j}",
+                units.append(_badge("Perfect!", look, looks.size_of(look, "backing", "badge"), pos, rot, t0 + j * 0.28, t_out, f"{L['id']}.S{j}",
                                     L.get("fade")))
             continue
         pos, rot = L.get("pos") or CORNERS[bi % 4]
         if not L.get("pos"): bi += 1
-        units.append(_badge(text, hero_fonts, big, palette, pos, rot, t0, t_out, L["id"], L.get("fade")))
+        units.append(_badge(text, look, big, pos, rot, t0, t_out, L["id"], L.get("fade")))
 
     # static tilt of each plate as its rest rotation (part of the layout, shown in the editor too)
     for u in units:
@@ -389,9 +314,9 @@ def build(layer, s, scene):
     return units
 
 
-def _badge(text, fonts, size, palette, pos, rot, t_in, t_out, uid, fade):
+def _badge(text, look, size, pos, rot, t_in, t_out, uid, fade):
     from .scene import Unit
-    img, pv = sticker(text, fonts, size, palette)
+    img, pv, _ = looks.plate(look, "backing", text, size)
     anims = {"in": {"preset": "sticker_pop", "duration": 0.6, "params": {"dur": 0.6}}, "idle": {"preset": "beat_bob"}}
     reactions = [(t_out, "fade_out", {"time": 0.6})] if fade else []
     if not fade: anims["out"] = {"preset": "pop", "duration": 0.35, "easing": "linear"}

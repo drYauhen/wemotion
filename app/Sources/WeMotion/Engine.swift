@@ -26,8 +26,12 @@ enum EnginePaths {
     static func python(_ root: URL) -> URL { root.appendingPathComponent(".venv/bin/python") }
 
     /// Apps launched from Finder get a minimal PATH; add Homebrew so ffmpeg is found.
+    /// The user's look library (Looks/ in the project library); the engine finds looks there.
+    static var looksDir: String?
+
     static var environment: [String: String] {
         var env = ProcessInfo.processInfo.environment
+        if let d = looksDir { env["WEMOTION_LOOKS"] = d }
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
         env["PYTHONUNBUFFERED"] = "1"
         return env
@@ -70,6 +74,7 @@ final class EngineServer: @unchecked Sendable {
         if proc?.isRunning != true { try startSync() }
         nextId += 1
         var r = req; r["id"] = nextId
+        if let d = EnginePaths.looksDir { r["looks_dir"] = d }
         var data = try JSONSerialization.data(withJSONObject: r)
         data.append(0x0A)
         do { try input?.write(contentsOf: data) } catch { stopSync(); throw EngineError.dead }

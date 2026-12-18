@@ -14,6 +14,8 @@ struct ContentView: View {
         }
         .navigationTitle(model.title)
         .sheet(isPresented: $model.showNewProject) { NewProjectSheet() }
+        .sheet(isPresented: $model.showLooks) { LooksBrowser() }
+        .onReceive(NotificationCenter.default.publisher(for: .openLooks)) { _ in model.showLooks = true }
     }
 }
 

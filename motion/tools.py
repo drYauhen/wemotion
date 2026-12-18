@@ -119,6 +119,7 @@ def serve():
         try:
             req = json.loads(line)
             cmd = req.get("cmd")
+            if req.get("looks_dir"): os.environ["WEMOTION_LOOKS"] = req["looks_dir"]
             if cmd == "still":
                 key = json.dumps([req["scene"], req.get("base")], sort_keys=True)
                 if key != cache_key: scene, cache_key = Scene(req["scene"], req.get("base")), key
@@ -132,6 +133,17 @@ def serve():
                 img.save(req["path"])
                 resp = {"ok": True, "path": req["path"], "frames": scene.frames, "warnings": scene.warnings,
                         "layout": scene.layout(), "duration": scene.duration, "slides": scene.slide_times()}
+            elif cmd == "looks":
+                from . import looks
+                resp = {"ok": True, "looks": looks.listing(), "dir": looks.user_dir(), "schema": looks.SCHEMA}
+            elif cmd == "look_sample":
+                from . import looks
+                looks.sample(req.get("look"), width=int(req.get("width", 1000))).save(req["path"])
+                resp = {"ok": True, "path": req["path"]}
+            elif cmd == "look_new":
+                from . import looks
+                resp = {"ok": True, "path": looks.create(req["name"], req.get("extends") or looks.DEFAULT,
+                                                         copy_all=bool(req.get("copy")))}
             elif cmd == "catalog":
                 resp = {"ok": True, "catalog": catalog()}
             elif cmd == "save_yaml":
