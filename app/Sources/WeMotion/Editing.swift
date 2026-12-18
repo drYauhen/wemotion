@@ -157,7 +157,14 @@ extension AppModel {
                                   self.videoRange = range
                                   self.videoWasFullSize = full
                                   self.videoOffset = range?.lowerBound ?? 0
-                                  self.videoURL = URL(fileURLWithPath: p)
+                                  // a new name for every render, so the player really loads the new file
+                                  let fresh = dir.appendingPathComponent("preview-\(UUID().uuidString.prefix(8)).mp4")
+                                  if (try? FileManager.default.moveItem(at: URL(fileURLWithPath: p), to: fresh)) != nil {
+                                      if let old = self.videoURL { try? FileManager.default.removeItem(at: old) }
+                                      self.videoURL = fresh
+                                  } else {
+                                      self.videoURL = URL(fileURLWithPath: p)
+                                  }
                               } else if !err.isEmpty {
                                   self.previewError = err
                               }
@@ -243,7 +250,8 @@ struct VideoPane: View {
                 }
                 .padding(16)
                 .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-            } else if (model.videoScene != model.videoKey || model.videoRange != model.previewRange) && model.videoURL != nil {
+            } else if (model.videoScene != model.videoKey || model.videoRange != model.previewRange
+                       || model.videoWasFullSize != model.videoFullSize) && model.videoURL != nil {
                 VStack {
                     Spacer()
                     Button("Scene changed — re-render video") { model.ensureVideo() }
