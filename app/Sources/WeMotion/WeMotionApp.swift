@@ -31,6 +31,7 @@ struct WeMotionApp: App {
                 Button("Back to the Project") { model.closeSlides(to: 0) }.keyboardShortcut("0")
                 Divider()
                 Button("New Blank Slide") { model.addBlankSlide() }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("New Slide from a Template…") { model.showTemplates = true }.disabled(model.screen != .editor)
                 Button("New Slides from Images…") { model.chooseImageSlides() }
                 Button("Turn Selected Layers into a Slide") { model.makeSlide() }.keyboardShortcut("g")
                 Button("Take Slide Apart") { if let id = model.selection { model.unpackSlide(id) } }.keyboardShortcut("g", modifiers: [.command, .shift])

@@ -139,6 +139,7 @@ final class AppModel: ObservableObject {
     @Published var looks: [LookInfo] = []
     @Published var lookSamples: [String: NSImage] = [:]
     @Published var showNewProject = false
+    @Published var showTemplates = false
     @Published var warnings: [String] = []
     var autosaveTask: Task<Void, Never>?
 
@@ -501,7 +502,8 @@ final class AppModel: ObservableObject {
         if let w = layer.d["width"]?.double { scale = w / px.width }
         let w = px.width * scale, h = px.height * scale
         let pos = layer.d["position"]?.array?.compactMap { $0.double } ?? [scene.width / 2, scene.height / 2]
-        return CGRect(x: pos[0] - w / 2, y: pos[1] - h / 2, width: w, height: h)
+        let part = ClipPart.rect(layer.d["crop"]) ?? CGRect(x: 0, y: 0, width: 1, height: 1), pw = w * part.width, ph = h * part.height
+        return CGRect(x: pos[0] - pw / 2, y: pos[1] - ph / 2, width: pw, height: ph)
     }
 
     // MARK: preview

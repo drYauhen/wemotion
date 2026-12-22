@@ -16,6 +16,7 @@ struct ContentView: View {
         .animation(.easeOut(duration: 0.15), value: model.waiting == nil)
         .navigationTitle(model.title)
         .sheet(isPresented: $model.showNewProject) { NewProjectSheet() }
+        .sheet(isPresented: $model.showTemplates) { TemplatePicker() }
         .sheet(isPresented: $model.showLooks) { LooksBrowser() }
         .onReceive(NotificationCenter.default.publisher(for: .openLooks)) { _ in model.showLooks = true }
         .sheet(isPresented: $model.showCast) { CastBrowser() }
@@ -155,6 +156,7 @@ struct LayerList: View {
                     Button("Shape") { model.addShape() }
                     Divider()
                     Button("Blank Slide") { model.addBlankSlide() }
+                    Button("Slide from a Template…") { model.showTemplates = true }
                     Button("Slides from Images…") { model.chooseImageSlides() }
                     if !model.insertableShared.isEmpty {
                         Menu("Linked Slide") { ForEach(model.insertableShared, id: \.self) { n in Button(n) { model.insertShared(n) } } }

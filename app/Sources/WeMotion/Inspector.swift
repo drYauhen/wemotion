@@ -97,6 +97,7 @@ struct LayerInspector: View {
     }
 
     @ViewBuilder private var otherSections: some View {
+        if type == "slide", let i = model.selectedIndex { PlacesSection(index: i) }
         let panel = model.scene.props["panels"] != nil && type == "slide" && d["in_panels"] == nil
         let screen = model.scene.behavior == "carousel" && type == "slide" && d["in_carousel"] == nil
         if model.scene.props["panels"] != nil { InPanelsSection(id: model.selection, d: $d) }
@@ -127,6 +128,7 @@ struct LayerInspector: View {
         AnimEditor(title: sliced ? "In — all regions" : "In", key: "in", kind: .enter, d: $d)
         AnimEditor(title: sliced ? "Idle — all regions" : "Idle", key: "idle", kind: .idle, d: $d)
         AnimEditor(title: sliced ? "Out — all regions" : "Out", key: "out", kind: .out, d: $d)
+        if Layer(d: d).canBePlace { TemplateSection(d: $d) }
     }
 }
 
@@ -207,10 +209,13 @@ struct ImageSection: View {
                 Spacer()
                 Button("Replace…") {
                     let p = NSOpenPanel(); p.allowedContentTypes = [.image]
-                    if p.runModal() == .OK, let u = p.url { d["src"] = .string(model.relativePath(u)); d["figures"] = nil }
+                    if p.runModal() == .OK, let u = p.url { 
+                        if d["place"] != nil, let i = model.selectedIndex { model.fillPlace([i], with: u) }
+                        else { d["src"] = .string(model.relativePath(u)); d["figures"] = nil; d["crop"] = nil }
+                    }
                 }
             }
-            NumField(label: FigureSheet.windows(d).isEmpty ? "Width, px" : "Whole picture width, px", value: $d.num("width", 500))
+            NumField(label: FigureSheet.windows(d).isEmpty && d["crop"] == nil ? "Width, px" : "Whole picture width, px", value: $d.num("width", 500))
         }
     }
 }

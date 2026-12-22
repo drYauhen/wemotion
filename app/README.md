@@ -50,6 +50,10 @@ every level: layers, timeline, inspector.
   side, all at once, with *Add Panel*, room between them and one frame for all) or as a **Carousel** (whole screens in a row that scrolls
   to the next one). Turning it on gives the slides times that fit. A slide of the panels has *In the Panels*: its share of the
   room, which part is seen, or *over the panels* / *behind the frames* for a figure that walks from one into the next.
+- **Templates**: a saved slide with empty places. Mark the layers to replace with *Template → A place to fill* (a picture, a video, a text
+  or a whole slide, at any depth), then *Save as Template…* on the slide. *+ → Slide from a Template…* puts a new slide in; its inspector
+  lists the **Places**: choose or drop a file for each, or fill the empty ones at once. A picture fills its place and is cropped, a
+  cutout figure fits inside. The new slide has no link back to the template. Templates are folders in `Templates/` of the library.
 - **Frame** in the inspector of any slide: torn paper, a line or a film strip.
 - **Make Linked Copy** (right-click a slide): the same slide in one more place. Open any of them, and a change inside is seen in
   all; time, length, place, size and transition stay separate. Linked slides have a chain sign. *+ → Linked Slide* puts one at

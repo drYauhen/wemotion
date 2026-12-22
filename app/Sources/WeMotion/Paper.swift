@@ -86,7 +86,10 @@ struct VideoSection: View {
                 Spacer()
                 Button("Replace…") {
                     let p = NSOpenPanel(); p.allowedContentTypes = [.movie]
-                    if p.runModal() == .OK, let u = p.url { d["src"] = .string(u.path); d["from"] = nil; d["to"] = nil; d["crop"] = nil }
+                    if p.runModal() == .OK, let u = p.url {
+                        if d["place"] != nil, let i = model.selectedIndex { model.fillPlace([i], with: u) }
+                        else { d["src"] = .string(u.path); d["from"] = nil; d["to"] = nil; d["crop"] = nil }
+                    }
                 }
             }
             NumField(label: d["crop"] == nil ? "Width, px" : "Whole clip width, px", value: $d.num("width", 500))

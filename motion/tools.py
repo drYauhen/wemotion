@@ -71,7 +71,7 @@ def _svg_behaviors():
 
 
 # key order in saved YAML, so the file reads naturally
-_ORDER = ["type", "name", "text", "src", "shape", "font", "size", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
+_ORDER = ["type", "name", "place", "text", "src", "shape", "font", "size", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
           "gap", "duration", "pin", "transition", "frame", "panels", "carousel", "in_panels", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "markers", "use", "layers"]

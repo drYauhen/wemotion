@@ -221,6 +221,9 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   The middle of a change is the start of the next slide. `begin: front`: a screen stands still until its own start; `seen`: it plays as
   soon as it is seen. `fill: false`: the neighbours are always in view. `in`, `out` and `transition` of the screens are not used;
   `in_carousel: over` on a slide keeps it out of the row. Both are part of the slide's content, shared slides included, and see one level down only.
+- **Places.** `place: {name: Panel 1, size: [600, 900]}` on a picture, video, svg, text or slide makes it a place of a template. A place
+  with no `src` (a slide: no `layers`) is drawn as a dashed box with its name. A template itself is a scene with one slide, kept by the app.
+- **Crop.** `crop: [x, y, w, h]` shows a part of an image, as it does for a video: fractions of it, `width` is that of the whole picture.
 - **Collage motion.** One setting moves all the layers of a slide, whatever the design is:
 
       collage:

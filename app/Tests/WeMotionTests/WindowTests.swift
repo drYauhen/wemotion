@@ -128,8 +128,7 @@ final class WindowTests: XCTestCase {
 
     /// Linked small slides: one is changed inside, saved, and every place shows it.
     func testLinkedSlides() async throws {
-        let p = try XCTUnwrap(model.projects.first { (try? String(contentsOf: $0.sceneURL, encoding: .utf8))?.contains("use:") ?? false })
-        try await open(p.name)
+        try await open("Linked Slides Demo")
         XCTAssertFalse(model.isDirty)
         let small = try XCTUnwrap(model.scene.layers.first { model.scene.content($0).d["size"] != nil })
         model.selected = [small.id]; model.time = 46.5; model.timelineZoom = 3; model.timelineScroll = 40
@@ -202,5 +201,42 @@ final class WindowTests: XCTestCase {
         model.closeSlides(to: 0); try await until { !self.model.isDirty }
         let saved = model.project.json
         try await open("Panels Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json)); XCTAssertTrue(model.warnings.isEmpty)
+    }
+
+    /// Needs "Panels Demo" and no templates yet: two of its screens become templates, one is put into a new project and filled.
+    func testTemplates() async throws {
+        guard model.templates().isEmpty else { throw XCTSkip("the copy of the library has templates already") }
+        try await open("Panels Demo"); model.mode = .animate
+        let before = model.project.json
+        for (screen, name, kinds) in [("Rider", "Three Torn Panels", ["slide", "video"]), ("Film", "Film Strips", ["slide"])] {
+            let k = try XCTUnwrap(model.scene.layers.firstIndex { $0.title == screen }), id = model.scene.layers[k].id
+            model.inside(id) { s in
+                var n = 0
+                for i in s.layers.indices where kinds.contains(s.layers[i].type) {
+                    n += 1; s.layers[i].d["place"] = .object(["name": .string(s.isPanel(s.layers[i]) ? "Panel \(n)" : "Passes behind")])
+                }
+            }
+            XCTAssertEqual(model.scene.places(in: k).count, kinds.count + 2)
+            let made = await model.saveTemplate(id, name: name); XCTAssertNotNil(made)
+        }
+        model.scene = SceneDoc(json: before); try await until { !self.model.isDirty }
+        let list = model.templates(); XCTAssertEqual(list.map(\.name), ["Film Strips", "Three Torn Panels"]); XCTAssertNotNil(list[1].thumb)
+
+        model.createProject(name: "From Template", kind: .blank, width: 1920, height: 1080)
+        try await until { self.model.projectDir?.lastPathComponent == "From Template" }; try await pause(2)
+        await model.insertTemplate(list[1]); XCTAssertGreaterThan(model.scene.duration, 9); model.time = 6; try await pause(3); try shot("template-empty")
+        XCTAssertEqual(model.scene.places(in: 0).filter(\.layer.isEmptyPlace).count, 4); XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)")
+        let art = model.libraryDir.appendingPathComponent("Panels Demo/assets")
+        model.fillEmpty(0, with: ["city.mp4", "sky_paris.png", "tram.mp4", "bus.png"].map { art.appendingPathComponent($0) })
+        XCTAssertTrue(model.scene.places(in: 0).allSatisfy { !$0.layer.isEmptyPlace })
+        try await pause(4); try shot("template-filled"); XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)")
+        try await until { !self.model.isDirty }
+        let saved = model.project.json; model.refreshProjects(); try await open("From Template"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
+        await model.insertTemplate(list[1])   // once more: no second copy of its files
+        let files = try FileManager.default.contentsOfDirectory(atPath: XCTUnwrap(model.projectDir).appendingPathComponent("assets").path)
+        XCTAssertFalse(files.contains { $0.contains("-2.") }, "\(files)")
+        let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 720, height: 460), styleMask: [.titled], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: TemplatePicker().environmentObject(model)); w.orderFront(nil)
+        let main = window; window = w; try await pause(1); try shot("template-picker"); window = main; w.close()
     }
 }

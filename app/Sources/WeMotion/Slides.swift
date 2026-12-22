@@ -141,7 +141,7 @@ extension AppModel {
     func canUnpack(_ l: Layer) -> Bool {
         guard l.isSlide, let i = scene.layers.firstIndex(where: { $0.id == l.id }) else { return false }
         return abs((scene.starts[i] ?? 0) - l.slideFrom) < 0.0005 && scene.content(l).d["size"] == nil
-            && ["in", "idle", "out", "move", "effects", "position", "scale", "ground_shadow", "transition", "strip", "collage", "frame", "in_panels", "in_carousel"].allSatisfy { l.d[$0] == nil }
+            && ["in", "idle", "out", "move", "effects", "position", "scale", "ground_shadow", "transition", "strip", "collage", "frame", "in_panels", "in_carousel", "place"].allSatisfy { l.d[$0] == nil }
             && scene.opened(l).behavior.isEmpty && !scene.isPanel(l)
     }
 
@@ -283,6 +283,7 @@ struct LayerMenu: View {
             Button("Open Slide") { model.openSlide(l.id) }
             Button("Take Slide Apart") { model.unpackSlide(l.id) }.disabled(!model.canUnpack(l))
             Button("Make Linked Copy") { model.linkedCopy(l.id) }
+            Button("Save as Template…") { model.askSaveTemplate(l.id) }
             if l.use != nil { Button("Detach from the Others") { model.detach(l.id) }.disabled(model.places(of: l) == 1) }
             Button("Fit to the Figure") { model.fitSlide(l.id) }.disabled(model.places(of: l) > 1)
             Divider()

@@ -36,12 +36,38 @@ def _open_image(src, scene):
     return _placeholder(f"missing: {os.path.basename(src)}")
 
 
+def cropped(img, s):
+    """The part of a picture named by `crop: [x, y, w, h]`, fractions of it; `width` is that of the whole picture, as for a video."""
+    from .video import part
+    c = part(s.get("crop"))
+    if not c: return img
+    x, y, w, h = c; W, H = img.size; x0, y0 = round(x * W), round(y * H)
+    return img.crop((x0, y0, max(round((x + w) * W), x0 + 1), max(round((y + h) * H), y0 + 1)))
+
+
 def _placeholder(label):
     w, h = 600, 400
     img = Image.new("RGBA", (w, h), (120, 120, 120, 140)); d = ImageDraw.Draw(img)
     d.rectangle((0, 0, w - 1, h - 1), outline=(255, 80, 80, 255), width=8)
     d.line((0, 0, w, h), fill=(255, 80, 80, 255), width=6); d.line((0, h, w, 0), fill=(255, 80, 80, 255), width=6)
     d.text((20, 20), label, fill=(255, 255, 255, 255))
+    return img
+
+
+def _empty_place(size, name):
+    """What stands in an empty place of a template until a picture, a video or a slide is put there."""
+    w, h = (max(8, round(float(v))) for v in size); line = max(2, round(min(w, h) * 0.008)); dash = max(10, round(min(w, h) * 0.05))
+    img = Image.new("RGBA", (w, h), (128, 134, 148, 150)); d = ImageDraw.Draw(img); ink = (255, 255, 255, 230); e = line * 2
+    for a in range(e, w - e, dash * 2):
+        for y in (e, h - e - line): d.rectangle((a, y, min(a + dash, w - e), y + line), fill=ink)
+    for a in range(e, h - e, dash * 2):
+        for x in (e, w - e - line): d.rectangle((x, a, x + line, min(a + dash, h - e)), fill=ink)
+    arm = min(w, h) * 0.07; cx, cy = w / 2, h / 2 - arm * 0.6; t = max(line, arm * 0.12)
+    d.rectangle((cx - arm, cy - t, cx + arm, cy + t), fill=ink); d.rectangle((cx - t, cy - arm, cx + t, cy + arm), fill=ink)
+    if name:
+        font = load_font("Inter-Bold", max(10, round(min(h * 0.09, w * 0.09))))
+        while font.getlength(name) > w * 0.84 and len(name) > 2: name = name[:-2] + "…"
+        d.text((w / 2, cy + arm * 1.5), name, font=font, fill=ink, anchor="ma")
     return img
 
 
@@ -113,10 +139,11 @@ class Layer:
         self.carry = None   # fn(t) -> (matrix, opacity, height): the move a collage gives the whole layer (motion/collage.py)
         self.stage = None   # fn(t) -> (matrix, brightness) or None: its place in a carousel (motion/arrange.py)
         self.clock = scene.get("_clock")
-        self.beat_poses = poses.Timing(spec, self.clock, self.start) if isinstance(spec.get("pose_beats"), dict) else None
+        self.beat_poses = poses.Timing(spec, self.clock, self.start) if isinstance(spec.get("pose_beats"), dict) and not slides.is_empty_place(spec) else None
         self.whole = None   # sprite of the uncut picture, drawn instead of its pieces while they rest (see _pieces)
         self.frame = None   # [x, y, w, h] of the picture at rest, without the paper margin of a cutout
-        self.units = getattr(self, "build_" + spec["type"])(spec, scene)
+        empty = spec["type"] != "slide" and slides.is_empty_place(spec)   # a place of a template that waits for a file
+        self.units = getattr(self, "build_" + ("place" if empty else spec["type"]))(spec, scene)
         n = len(self.units); order = list(range(n))
         mode = (self.anim_in or {}).get("order", "forward")
         if mode == "reverse": order = order[::-1]
@@ -181,6 +208,11 @@ class Layer:
                 units.append(Unit(Sprite(img, pv, (x - pad + pv[0], y - pad + pv[1])), 0))
         return units
 
+    def build_place(self, s, scene):
+        o = s["place"]; img = _empty_place(o.get("size") or [scene["width"] * 0.4, scene["height"] * 0.4], str(o.get("name") or ""))
+        self._set_frame(s, scene, img.size)
+        return [Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)]
+
     def build_image(self, s, scene):
         if figures.windows(s.get("figures")) and os.path.exists(p := resolve(s["src"], scene)):
             try: return self._figures(p, s, scene)
@@ -188,9 +220,9 @@ class Layer:
         def sized():
             img = _open_image(s["src"], scene); sc = s.get("scale", 1.0)
             if "width" in s: sc = s["width"] / img.width
-            return img if sc == 1 else img.resize((round(img.width * sc), round(img.height * sc)), Image.LANCZOS)
+            return cropped(img if sc == 1 else img.resize((round(img.width * sc), round(img.height * sc)), Image.LANCZOS), s)
         p = resolve(s["src"], scene)
-        img = paper.memo(("sized", cache.stamp(p), s.get("width"), s.get("scale")), sized) if os.path.exists(p) else sized()
+        img = paper.memo(("sized", cache.stamp(p), s.get("width"), s.get("scale"), str(s.get("crop"))), sized) if os.path.exists(p) else sized()
         self._set_frame(s, scene, img.size)
         pad, whole = 0, img
         if isinstance(s.get("cutout"), dict): img, pad = self._cutout(img, s, scene)
@@ -227,9 +259,9 @@ class Layer:
                 except Exception as e: self._warn(scene, f"Cutout of {os.path.basename(p)}: {e}"); m = None
                 else:
                     if m is None: self._warn(scene, f"Cutout: no clear figure found in {os.path.basename(p)}, draw the outline by hand")
-                if m is not None: return m.resize(img.size, Image.BILINEAR)
+                if m is not None: return cropped(m, s).resize(img.size, Image.BILINEAR)
             return Image.new("L", img.size, 255)
-        key = ("cut", cache.stamp(p) if os.path.exists(p) else p, img.size, json.dumps(o, sort_keys=True))
+        key = ("cut", cache.stamp(p) if os.path.exists(p) else p, img.size, str(s.get("crop")), json.dumps(o, sort_keys=True))
         # warnings must come back on every rebuild, so only a real cut is remembered
         n = len(scene.setdefault("_warnings", [])); r = paper.memo(key, lambda: paper.cut(img, mask(), o))
         if len(scene["_warnings"]) > n: paper.forget(key)
@@ -246,7 +278,7 @@ class Layer:
         if o["border"] > 0:   # a photo print: white paper around the picture
             b = round(o["border"]); big = Image.new("RGBA", (img.width + 2 * b, img.height + 2 * b), rgba(o["paper"]))
             big.alpha_composite(img, (b, b)); img = big
-        key = ("tear", cache.stamp(p) if os.path.exists(p) else p, img.size, json.dumps([o, s.get("cutout")], sort_keys=True))
+        key = ("tear", cache.stamp(p) if os.path.exists(p) else p, img.size, json.dumps([o, s.get("cutout"), s.get("crop")], sort_keys=True))
         parts = paper.memo(key, lambda: paper.tear(img, o))
         cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2]); w, h = img.size
         units, loose = [], float(o["loose"])
@@ -286,7 +318,7 @@ class Layer:
         if not os.path.exists(p): return
         try:
             from . import depth
-            d = Image.open(depth.depth_map(p, scene.get("_base"))).convert("L").resize(size or img.size, Image.BILINEAR)
+            d = cropped(Image.open(depth.depth_map(p, scene.get("_base"))).convert("L"), s).resize(size or img.size, Image.BILINEAR)
             if pad: d = paper.spread(d, pad)
         except Exception as e:
             scene.setdefault("_warnings", []).append(f"Depth map for {os.path.basename(p)} failed: {e}")
