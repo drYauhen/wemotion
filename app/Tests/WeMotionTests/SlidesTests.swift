@@ -167,6 +167,27 @@ final class SlidesTests: XCTestCase {
         m.scene.layers[0].d["transition"] = nil; XCTAssertFalse(m.canUnpack(m.scene.layers[0]))
     }
 
+    /// Two choruses, each a paper with dancers over it: moving one slide leaves the others in their rows.
+    func testMovingASlideLeavesTheOthersInTheirRows() {
+        func at(_ n: String, _ t: Double, _ d: Double) -> Layer { var l = Layer.slide(n, duration: d); l.setStart(t); return l }
+        let m = model([at("Paper 1", 44, 30), at("Dancers 1", 44, 30), at("Paper 2", 107, 41), at("Dancers 2", 107, 41)], duration: 220)
+        func rows() -> [Int] { m.scene.rows.sorted { $0.key < $1.key }.map(\.value) }
+        XCTAssertEqual(rows(), [0, 1, 0, 1])                       // the front slide in the upper row
+        let o = m.scene, d2 = o.layers[3].id, p1 = o.layers[0].id
+        m.dragSlide(d2, .move, by: 5, from: o, snap: 0); XCTAssertEqual(rows(), [0, 1, 0, 1])
+        m.dragSlide(d2, .move, by: 48, from: o, snap: 0)           // clear of its paper
+        XCTAssertEqual(rows(), [0, 1, 0, 1])
+        XCTAssertEqual(SceneDoc(json: m.project.json).rows.sorted { $0.key < $1.key }.map(\.value), [0, 1, 0, 1])   // and after reopening
+        m.dragSlide(d2, .move, by: -50, from: o, snap: 0)          // over the other dancers: a row of its own on top
+        XCTAssertEqual(rows(), [0, 1, 0, 2])
+        m.dragSlide(d2, .move, by: 0, from: o, snap: 0); XCTAssertEqual(rows(), [0, 1, 0, 1])
+        XCTAssertNil(m.scene.layers[3].d["row"])                   // nothing to remember
+        m.dragSlide(p1, .move, by: 60, from: o, snap: 0)           // the lowest slide goes below all it runs into
+        XCTAssertEqual(rows(), [0, 2, 1, 2])
+        // the engine draws the same whatever the rows are
+        XCTAssertNil(m.scene.opened(m.scene.layers[0]).props["row"])
+    }
+
     func testSmallSlideKeepsItsOwnCanvas() {
         var a = Layer.slide("A", duration: 5, layers: [shape(1)]); a.d["scale"] = .number(0.5)
         let m = model([a])

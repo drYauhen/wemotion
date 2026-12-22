@@ -50,6 +50,8 @@ every level: layers, timeline, inspector.
   Do it before making linked copies.
 - **Running Strip** in the inspector of a slide: the figure repeated in an endless row, with speed, direction, gap, rows and a head
   start for each figure so that they do not dance as one. Belongs to the place, so another linked copy can stand still.
+- **Rows:** of two slides that overlap in time the upper row is in front. Moving a slide leaves the others in their rows; only
+  a slide that runs into another one gets a different row. Remembered as `row` in the file, which the engine does not read.
 - **Zoom** the timeline with a pinch or ⌘-scroll, move along it with a two-finger scroll.
 - Inside a slide the ruler shows its own time and where its zero stands in the project. The song is heard at the real place.
 - Lyrics that should run over the whole clip are a layer of the project above the slides.

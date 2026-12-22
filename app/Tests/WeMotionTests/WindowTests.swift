@@ -125,4 +125,14 @@ final class WindowTests: XCTestCase {
         model.selected = [l.id]; model.time = 111; try await pause(3); try shot("strip")
         XCTAssertTrue(model.warnings.isEmpty)
     }
+
+    /// The upper right slide dragged to the right, step by step: the picture of the rows stays.
+    func testRowsStay() async throws {
+        try await open("Running Strip Demo")
+        let l = try XCTUnwrap(model.scene.layers.last { $0.d["strip"] != nil }), o = model.scene, rows = o.rows
+        model.selected = [l.id]; model.time = 118; try await pause(2); try shot("rows-before")
+        for k in 1...10 { model.dragSlide(l.id, .move, by: Double(k) * 4.8, from: o, snap: 0) }
+        XCTAssertEqual(model.scene.rows, rows); try await pause(2); try shot("rows-after")
+        XCTAssertTrue(model.warnings.isEmpty)
+    }
 }

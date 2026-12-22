@@ -69,7 +69,7 @@ def _svg_behaviors():
 _ORDER = ["type", "name", "text", "src", "shape", "font", "size", "width", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "jitter", "split", "seed", "start",
-          "gap", "duration", "pin", "transition", "strip", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "markers", "use", "layers"]
+          "gap", "duration", "pin", "transition", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "markers", "use", "layers"]
 _SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "music", "styles", "markers", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]

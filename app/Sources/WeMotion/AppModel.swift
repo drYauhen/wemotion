@@ -49,7 +49,8 @@ final class AppModel: ObservableObject {
     @Published var scene = SceneDoc.blank() {
         didSet {
             guard !syncing else { return }
-            let s = settled(scene)   // slides follow the marks they are pinned to
+            // slides follow the marks they are pinned to and keep their rows on the timeline
+            let s = settled(scene).keepingRows(of: rowsOrigin ?? oldValue)
             if s != scene { syncing = true; scene = s; syncing = false }
             commit()
         }
@@ -157,6 +158,8 @@ final class AppModel: ObservableObject {
     private var playTask: Task<Void, Never>?
     var dragOrigin: [Double]?
     var resizeOrigin: Dict?
+    /// The scene when the drag on the timeline began: rows are counted from it, so a slide dragged across others comes back.
+    var rowsOrigin: SceneDoc?
     private let previewPath = FileManager.default.temporaryDirectory
         .appendingPathComponent("wemotion-preview-\(ProcessInfo.processInfo.processIdentifier).png")
 
@@ -238,7 +241,7 @@ final class AppModel: ObservableObject {
     var videoKey: Dict {
         func clean(_ d: Dict) -> Dict {
             var d = d
-            d["markers"] = nil
+            d["markers"] = nil; d["row"] = nil
             if let ls = d["layers"]?.array { d["layers"] = .array(ls.map { $0.object.map { .object(clean($0)) } ?? $0 }) }
             if let made = d["shared"]?.object { d["shared"] = .object(made.mapValues { $0.object.map { .object(clean($0)) } ?? $0 }) }
             return d

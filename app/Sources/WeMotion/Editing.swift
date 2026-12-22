@@ -405,33 +405,20 @@ struct TimelineStrip: View {
         let title: String
         let spans: Spans
         let indent: Bool
-        var slides: [Int] = []   // layer indices of the slides that share this row
+        var lanes: [[Int]] = []   // rows of slides, the front one first: layer indices
     }
 
     private var rows: [Row] {
         var out: [Row] = []
-        let layers = model.scene.layers, starts = model.scene.starts
-        var lanes: [[Int]] = []
-        func closeLanes() {
-            for lane in lanes {
-                out.append(Row(id: "slides-\(layers[lane[0]].id)", layerID: layers[lane[0]].id, region: nil,
-                               title: lane.count == 1 ? layers[lane[0]].title : "Slides (\(lane.count))",
-                               spans: Spans(visible: 0...0), indent: false, slides: lane))
-            }
-            lanes = []
-        }
+        let layers = model.scene.layers, groups = model.scene.slideGroups, at = model.scene.rows
         for i in layers.indices.reversed() {
             let l = layers[i]
-            if l.isSlide {   // neighbours in the list share a row while they do not overlap in time
-                let a = starts[i] ?? 0, b = a + l.slideDuration
-                let free = lanes.lastIndex { $0.allSatisfy { k in
-                    let c = starts[k] ?? 0
-                    return b <= c + 0.001 || a >= c + layers[k].slideDuration - 0.001
-                } }
-                if let f = free { lanes[f].append(i) } else { lanes.append([i]) }
+            if l.isSlide {   // neighbours in the list share rows (Rows.swift)
+                guard let g = groups.firstIndex(where: { $0.last == i }) else { continue }
+                let lanes = Dictionary(grouping: groups[g]) { at[$0] ?? 0 }.sorted { $0.key > $1.key }.map(\.value)
+                out.append(Row(id: "slides-\(g)", layerID: l.id, region: nil, title: "", spans: Spans(visible: 0...0), indent: false, lanes: lanes))
                 continue
             }
-            closeLanes()
             let lb = i < model.layout.count ? model.layout[i] : nil
             let units = lb?.units.count ?? 1
             out.append(Row(id: "\(l.id)", layerID: l.id, region: nil, title: l.title,
@@ -445,7 +432,6 @@ struct TimelineStrip: View {
                 }
             }
         }
-        closeLanes()
         return out
     }
 
@@ -470,8 +456,8 @@ struct TimelineStrip: View {
                 ScrollView(.vertical) {
                     VStack(spacing: 2) {
                         ForEach(rows) { row in
-                            if row.slides.isEmpty { rowView(row, width: w, duration: dur, view: view, shift: shift) }
-                            else { slideRow(row, width: w, duration: dur, view: view, shift: shift) }
+                            if row.lanes.isEmpty { rowView(row, width: w, duration: dur, view: view, shift: shift) }
+                            else { slideRows(row, width: w, duration: dur, view: view, shift: shift) }
                         }
                     }
                     .padding(.vertical, 4)
@@ -494,7 +480,7 @@ struct TimelineStrip: View {
                 .background(TimelineWheel(model: model, label: labelWidth))
             }
         }
-        .frame(height: min(rows.reduce(0) { $0 + ($1.slides.isEmpty ? rowHeight : slideHeight) + 2 } + 10 + TimeRuler.height + 2, 230)
+        .frame(height: min(rows.reduce(0) { $0 + ($1.lanes.isEmpty ? rowHeight + 2 : (slideHeight + 2) * CGFloat($1.lanes.count)) } + 10 + TimeRuler.height + 2, 230)
                + (model.marksExpanded ? CGFloat(MarkLayer.allCases.count) * (MarkLanes.laneHeight + 1) + 3 : 0))
         .background(Color(nsColor: .controlBackgroundColor))
         .onChange(of: model.time) { _, _ in model.followPlayhead() }
@@ -516,32 +502,40 @@ struct TimelineStrip: View {
         }
     }
 
-    /// Slides side by side, like clips on a track.
-    private func slideRow(_ row: Row, width w: CGFloat, duration dur: Double, view: CGFloat, shift: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Image(systemName: "rectangle.stack").font(.system(size: 9)).foregroundStyle(.secondary)
-                Text(row.title).font(.caption).lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 0)
-            }
-            .frame(width: labelWidth - 8, alignment: .leading)
-            .padding(.leading, 8)
-            .contentShape(Rectangle())
-            .onTapGesture { model.selected = Set(row.slides.map { model.scene.layers[$0].id }) }
-            ZStack(alignment: .topLeading) {
-                Rectangle().fill(Color.secondary.opacity(0.08))
+    /// Slides side by side in rows, like clips on tracks. All rows are one view, so a dragged slide can change its row.
+    private func slideRows(_ row: Row, width w: CGFloat, duration dur: Double, view: CGFloat, shift: CGFloat) -> some View {
+        let layers = model.scene.layers, starts = model.scene.starts, step = slideHeight + 2
+        let laneOf = Dictionary(row.lanes.enumerated().flatMap { n, l in l.map { ($0, n) } }) { a, _ in a }
+        return HStack(alignment: .top, spacing: 0) {
+            VStack(spacing: 2) {
+                ForEach(row.lanes.indices, id: \.self) { n in
+                    let lane = row.lanes[n]
+                    HStack(spacing: 4) {
+                        Image(systemName: "rectangle.stack").font(.system(size: 9)).foregroundStyle(.secondary)
+                        Text(lane.count == 1 ? layers[safe: lane[0]]?.title ?? "" : "Slides (\(lane.count))").font(.caption).lineLimit(1).truncationMode(.tail)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: labelWidth - 8, height: slideHeight, alignment: .leading)
+                    .padding(.leading, 8)
                     .contentShape(Rectangle())
+                    .onTapGesture { model.selected = Set(lane.compactMap { model.scene.layers[safe: $0]?.id }) }
+                }
+            }
+            ZStack(alignment: .topLeading) {
+                ForEach(row.lanes.indices, id: \.self) { n in
+                    Rectangle().fill(Color.secondary.opacity(0.08)).frame(width: w, height: slideHeight).offset(y: CGFloat(n) * step)
+                }
+                Color.clear.contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0).onChanged { v in
                         if model.mode == .edit { model.mode = .animate }
                         model.time = (Double(v.location.x / w) * dur).clamped(0, dur)
                     })
-                ForEach(row.slides, id: \.self) { i in
-                    if let l = model.scene.layers[safe: i], l.isSlide {
-                        SlideBlock(layer: l, start: model.scene.starts[i] ?? 0, pps: Double(w) / dur, height: slideHeight).id(l.id)
-                    }
+                ForEach(laneOf.keys.sorted().compactMap { i in layers[safe: i].map { (i: i, l: $0) } }, id: \.l.id) { i, l in
+                    SlideBlock(layer: l, start: starts[i] ?? 0, pps: Double(w) / dur, height: slideHeight)
+                        .offset(y: CGFloat(laneOf[i] ?? 0) * step)
                 }
             }
-            .frame(width: w, height: slideHeight, alignment: .topLeading)
+            .frame(width: w, height: CGFloat(row.lanes.count) * step - 2, alignment: .topLeading)
             .coordinateSpace(name: "timeline")
             .modifier(TimeWindow(width: view, shift: shift))
             Spacer(minLength: 0)

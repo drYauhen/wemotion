@@ -185,7 +185,8 @@ extension AppModel {
             l.d["duration"] = r(end - a)
             if !o.inRow { place(a); if a == p { pin("start", a) } }   // in the row the slides after it close up
         }
-        if scene.layers[i] != l { scene.layers[i] = l }
+        l.d["row"] = scene.layers[i].d["row"]
+        if scene.layers[i] != l { rowsOrigin = origin; scene.layers[i] = l; rowsOrigin = nil }
     }
 
     /// Times a dragged edge sticks to: song sections, markers, the playhead, other slides, the ends of the timeline.
