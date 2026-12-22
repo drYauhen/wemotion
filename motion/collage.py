@@ -170,6 +170,7 @@ PACE = P("auto", doc="when the pieces land; auto = on the beats first, then twic
 
 def landings(n, beats, first, last, pace):
     """n times on the beats from `first`; when they would not be over by `last`, everything goes faster."""
+    if not n: return []
     k, ks = float(beats.after(first)), []
     for i in range(n): ks.append(k); k += STEPS[pace] if pace in STEPS else 1.0 if i < 3 else 0.5 if i < 11 else 0.25
     k0 = ks[0]

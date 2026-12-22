@@ -56,6 +56,15 @@ def test_last_and_still():
     assert when(j, "B1") is None and when(j, "A") < when(j, "A1") < when(j, "A2")   # what lies on the last one waits too
 
 
+def test_few_layers_or_none():
+    for where, w in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT)):
+        for name in w:
+            for ls in ([], [PAPER], [LAYERS[1]], [PAPER, LAYERS[1]]):
+                sc = scene(slide({where: {"preset": name}}, ls)); plain = scene(slide({}, ls))
+                assert same(px(sc, 4), px(plain, 4)), (name, len(ls))
+                assert bool(sc.warnings) == (ls in ([], [PAPER])), (name, sc.warnings)
+
+
 def test_jump_leaves_gaps_only_on_top():
     for share in (0.1, 0.35, 0.6, 0.9):
         els = [e for e in collage.read(inner(scene(slide({})))) if not e.base]
