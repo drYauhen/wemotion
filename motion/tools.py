@@ -1,5 +1,6 @@
 """Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
 import ast, copy, glob, inspect, json, math, os, re, shutil, sys, traceback
+from collections import OrderedDict
 from . import collage, easing, presets, transitions
 from .graphics import FONT_DIRS
 
@@ -209,7 +210,7 @@ def serve():
     from .scene import Scene
     from . import cache
     cache.prune()
-    cache_key, scene = None, None
+    scenes = OrderedDict()   # the last two: going into a slide and back does not build the project again
     out = sys.stdout
     for line in sys.stdin:
         line = line.strip()
@@ -221,7 +222,9 @@ def serve():
             if req.get("looks_dir"): os.environ["WEMOTION_LOOKS"] = req["looks_dir"]
             if cmd == "still":
                 key = json.dumps([req["scene"], req.get("base")], sort_keys=True)
-                if key != cache_key: scene, cache_key = Scene(req["scene"], req.get("base")), key
+                if key not in scenes: scenes[key] = Scene(req["scene"], req.get("base"))
+                scenes.move_to_end(key); scene = scenes[key]
+                while len(scenes) > 2: scenes.popitem(last=False)
                 img = scene.render(float(req.get("t", 0)), rest=bool(req.get("rest")))
                 if req.get("bg"):  # flatten onto a color (thumbnails)
                     from PIL import Image
@@ -282,7 +285,7 @@ def serve():
             else:
                 resp = {"ok": False, "error": f"unknown command {cmd}"}
         except Exception as e:
-            cache_key = None
+            scenes.clear()
             resp = {"ok": False, "error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc(limit=3)}
         resp["id"] = req.get("id")
         out.write(json.dumps(resp, ensure_ascii=False) + "\n"); out.flush()

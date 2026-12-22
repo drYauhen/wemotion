@@ -222,8 +222,9 @@ def _plate(key, text, size, pair):
             img.alpha_composite(s)
         mask = Image.new("L", (W, H)); draw_shape(ImageDraw.Draw(mask), box, 255)
         if ol.get("width"):
-            from PIL import ImageFilter
-            edge = mask.filter(ImageFilter.MaxFilter(int(ol["width"] * SS) * 2 + 1))
+            import cv2   # the same as Pillow's MaxFilter, many times faster on wide outlines
+            k = int(ol["width"] * SS) * 2 + 1
+            edge = Image.fromarray(cv2.dilate(np.asarray(mask), np.ones((k, k), np.uint8)))
             line = Image.new("RGBA", (W, H), color(look, ol.get("color", "#FFFFFF"))); line.putalpha(edge); img.alpha_composite(line)
         fill_name = rc.get("fill", "pair")
         fill_key = pair[0] if fill_name == "pair" and pair else fill_name

@@ -86,6 +86,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { model?.server.stop() }
+        MainActor.assumeIsolated { model?.server.stop(); model?.helper.stop() }
     }
 }

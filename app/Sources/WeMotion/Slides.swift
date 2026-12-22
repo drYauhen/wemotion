@@ -19,6 +19,7 @@ extension AppModel {
         if mode == .video { mode = .animate }
         show(inside, trail: trail + [Opened(doc: scene, id: id)])
         time = (l.slideFrom...inside.duration).contains(local) ? local : max(thumbTime(inside), l.slideFrom)
+        waiting = "Opening “\(l.title)”"
         if mode != .edit { mode = .edit }
         schedulePreview(); refreshSlideThumbs()
     }
@@ -33,6 +34,7 @@ extension AppModel {
         show(o.doc, trail: Array(trail.prefix(depth)))
         time = (atRoot - timelineOrigin).clamped(0, scene.duration)
         selected = [o.id]
+        waiting = "Opening “\(pathNames.last ?? sceneName)”"
         if mode == .edit { mode = .animate }
         schedulePreview(); refreshSlideThumbs()
     }
@@ -201,7 +203,9 @@ extension AppModel {
     /// Redraws the thumbnails of slides that changed since their last thumbnail.
     func refreshSlideThumbs() {
         thumbTask?.cancel()
+        thumbsPending = []
         guard slideCount > 0 else { return }
+        thumbsPending = Set(scene.layers.filter { $0.isSlide && slideThumbs[$0.id] == nil }.map(\.id))
         thumbTask = Task {
             try? await Task.sleep(nanoseconds: 300_000_000)
             let dir = FileManager.default.temporaryDirectory
@@ -211,13 +215,15 @@ extension AppModel {
                 guard !Task.isCancelled, let i = scene.layers.firstIndex(where: { $0.id == l.id }) else { return }
                 let s = scene.opened(l)
                 let key = engineJSON(s, origin: timelineOrigin + (scene.starts[i] ?? 0) - l.slideFrom)
-                guard slideThumbKeys[l.id] != key else { continue }
+                guard slideThumbKeys[l.id] != key else { thumbsPending.remove(l.id); continue }
                 let url = dir.appendingPathComponent("\(l.id).png")
                 await writeStill(key, t: max(thumbTime(s), l.slideFrom), to: url, width: 320, base: assetBase ?? root,
                                  bg: scene.props["preview_bg"]?.string)
+                guard !Task.isCancelled else { return }
                 if let data = try? Data(contentsOf: url), let img = NSImage(data: data) {
                     slideThumbs[l.id] = img; slideThumbKeys[l.id] = key
                 }
+                thumbsPending.remove(l.id)
             }
         }
     }
@@ -290,6 +296,8 @@ struct SlideThumb: View {
             Color(hex: model.scene.props["preview_bg"]?.string ?? "#2B2F3A")
             if let img = model.slideThumbs[id] {
                 Image(nsImage: img).resizable().aspectRatio(contentMode: .fit)
+            } else if model.thumbsPending.contains(id) {
+                ProgressView().controlSize(.mini).environment(\.colorScheme, .dark)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 3))

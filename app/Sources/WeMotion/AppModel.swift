@@ -105,6 +105,11 @@ final class AppModel: ObservableObject {
     }
     @Published var previewImage: NSImage?
     @Published var previewError: String?
+    /// The editor is covered while this is set: a project or a slide was opened and its first frame is not drawn yet.
+    @Published var waiting: String?
+    var openingProject = false
+    /// The frame on the canvas is behind what was asked for, for long enough to say so.
+    @Published var drawing = false
     @Published var showBackground = false
     @Published var playing = false
 
@@ -150,12 +155,22 @@ final class AppModel: ObservableObject {
     // thumbnails of the slides on the open timeline
     @Published var slideThumbs: [Layer.ID: NSImage] = [:]
     var slideThumbKeys: [Layer.ID: Dict] = [:]
+    /// Slides whose thumbnail is still to be drawn.
+    @Published var thumbsPending: Set<Layer.ID> = []
     var thumbTask: Task<Void, Never>?
 
     let server: EngineServer
+    /// A second engine for thumbnails, so that they never hold up the canvas.
+    let helper: EngineServer
     private var renderJob: RenderJob?
     private var previewBusy = false
     private var previewPending = false
+    private var drawingTask: Task<Void, Never>?
+    /// Counts what is open: a frame asked for before the last change of project or slide is not shown.
+    private var opened = 0
+    /// False between closing one project and opening the next. The old one must not be drawn then: its folder is gone,
+    /// so all its pictures would come out as red "missing" frames.
+    private var docOpen = false
     private var playTask: Task<Void, Never>?
     var dragOrigin: [Double]?
     var resizeOrigin: Dict?
@@ -170,6 +185,7 @@ final class AppModel: ObservableObject {
         let r = UserDefaults.standard.string(forKey: "engineRoot").map { URL(fileURLWithPath: $0) } ?? EnginePaths.defaultRoot
         root = r
         server = EngineServer(root: r)
+        helper = EngineServer(root: r)
         outputDir = UserDefaults.standard.string(forKey: "outputDir").map { URL(fileURLWithPath: $0) }
             ?? r.appendingPathComponent("out")
         formats = Set(UserDefaults.standard.stringArray(forKey: "formats") ?? ["mov", "preview"])
@@ -186,18 +202,28 @@ final class AppModel: ObservableObject {
     /// Replaces the whole document (open, new, import). The folder comes with it, so that the first preview
     /// already looks for pictures in the right place.
     func loadDoc(_ p: SceneDoc, dir: URL? = nil, file: URL? = nil) {
-        if mode == .video { mode = .edit }
-        slideThumbs = [:]; slideThumbKeys = [:]
+        slideThumbs = [:]; slideThumbKeys = [:]; thumbsPending = []
         project = p; savedProject = p
         projectDir = dir; fileURL = file
+        docOpen = true
+        previewImage = nil; previewError = nil; warnings = []
         show(p, trail: [])
         // several slides are seen in time; a single picture is composed at rest
-        if p.layers.contains(where: \.isSlide), mode == .edit { mode = .animate }
+        mode = p.layers.contains(where: \.isSlide) ? .animate : .edit
+    }
+
+    /// The project is closed: nothing of it is drawn any more.
+    func unloadDoc() {
+        docOpen = false; opened += 1; waiting = nil
+        thumbTask?.cancel(); thumbsPending = []
+        projectDir = nil
     }
 
     /// Opens a slide of the project without counting it as an edit.
     func show(_ s: SceneDoc, trail t: [Opened]) {
         previewRange = nil   // a range belongs to the timeline it was made on
+        opened += 1; layout = []
+        if s.width != scene.width || s.height != scene.height { previewImage = nil }
         syncing = true
         trail = t; scene = settled(s)
         syncing = false
@@ -284,12 +310,12 @@ final class AppModel: ObservableObject {
         p.directoryURL = root
         guard p.runModal() == .OK, let u = p.url else { return }
         root = u; defaults.set(u.path, forKey: "engineRoot")
-        server.stop(); server.root = u
+        for e in [server, helper] { e.stop(); e.root = u }
         Task { await loadCatalog(); schedulePreview() }
     }
 
     func restartEngine() {
-        server.restart()
+        server.restart(); helper.restart()
         Task { await loadCatalog(); schedulePreview() }
     }
 
@@ -317,8 +343,10 @@ final class AppModel: ObservableObject {
             loadDoc(SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:]), file: url)
             time = min(time, activeDuration)
             screen = .editor
+            waiting = "Opening “\(sceneName)”"
             schedulePreview()
         } catch {
+            if !docOpen { refreshProjects(); screen = .library }
             alert("Couldn't open \(url.lastPathComponent)", error.localizedDescription)
         }
     }
@@ -479,25 +507,41 @@ final class AppModel: ObservableObject {
     // MARK: preview
 
     /// Ask the engine for a frame; while it draws, new requests collapse into one.
-    func schedulePreview() {
+    func schedulePreview() { requestPreview(after: nil) }
+
+    private struct Frame: Equatable { var scene: Dict; var t: Double; var rest: Bool; var opened: Int }
+
+    /// `after`: the frame that was just drawn; the same one is not drawn again.
+    private func requestPreview(after done: Frame?) {
+        guard docOpen, screen == .editor else { return }
         if previewBusy { previewPending = true; return }
+        let f = Frame(scene: activeJSON, t: time, rest: mode == .edit, opened: opened)
+        if f == done { return }
         previewBusy = true
-        let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(activeJSON).any,
-                                  "t": time, "path": previewPath.path, "max_width": 1280,
-                                  "rest": mode == .edit,
+        if drawingTask == nil {
+            drawingTask = Task { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled { drawing = true } }
+        }
+        let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(f.scene).any,
+                                  "t": f.t, "path": previewPath.path, "max_width": 1280,
+                                  "rest": f.rest,
                                   "base": assetBase?.path ?? root.path]
         Task {
+            var drawn: Frame?
             do {
                 let r = try await server.call(req)
-                warnings = r["warnings"] as? [String] ?? []
-                layout = LayerBox.parse(r["layout"])
-                if let data = try? Data(contentsOf: previewPath) { previewImage = NSImage(data: data) }
-                previewError = nil
+                if f.opened == opened {
+                    warnings = r["warnings"] as? [String] ?? []
+                    layout = LayerBox.parse(r["layout"])
+                    if let data = try? Data(contentsOf: previewPath) { previewImage = NSImage(data: data) }
+                    previewError = nil; drawn = f
+                }
             } catch {
-                previewError = error.localizedDescription
+                if f.opened == opened { previewError = error.localizedDescription }
             }
+            if f.opened == opened { waiting = nil }
             previewBusy = false
-            if previewPending { previewPending = false; schedulePreview() }
+            if previewPending { previewPending = false; requestPreview(after: drawn) }
+            if !previewBusy { drawingTask?.cancel(); drawingTask = nil; if drawing { drawing = false } }
         }
     }
 

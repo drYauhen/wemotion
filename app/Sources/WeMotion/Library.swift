@@ -17,10 +17,11 @@ struct ProjectInfo: Identifiable, Equatable {
     let url: URL
     let modified: Date
     let thumb: NSImage?
+    var thumbDate: Date?
     var name: String { url.lastPathComponent }
     var sceneURL: URL { url.appendingPathComponent("scene.yaml") }
 
-    static func == (a: ProjectInfo, b: ProjectInfo) -> Bool { a.url == b.url && a.modified == b.modified }
+    static func == (a: ProjectInfo, b: ProjectInfo) -> Bool { a.url == b.url && a.modified == b.modified && a.thumbDate == b.thumbDate }
 }
 
 enum ProjectKind: String, CaseIterable, Identifiable {
@@ -83,7 +84,8 @@ extension AppModel {
             guard let attrs = try? fm.attributesOfItem(atPath: scene.path) else { return nil }
             let thumbURL = d.appendingPathComponent("thumb.png")
             let thumb = (try? Data(contentsOf: thumbURL)).flatMap { NSImage(data: $0) }
-            return ProjectInfo(url: d, modified: attrs[.modificationDate] as? Date ?? .distantPast, thumb: thumb)
+            return ProjectInfo(url: d, modified: attrs[.modificationDate] as? Date ?? .distantPast, thumb: thumb,
+                               thumbDate: (try? fm.attributesOfItem(atPath: thumbURL.path))?[.modificationDate] as? Date)
         }
         .sorted { $0.modified > $1.modified }
     }
@@ -102,11 +104,15 @@ extension AppModel {
     // MARK: open / close / save
 
     func openProject(_ p: ProjectInfo) {
+        guard !openingProject else { return }   // a second click while it opens
+        openingProject = true
+        waiting = "Opening “\(p.name)”"
         Task {
+            defer { openingProject = false }
             await leaveProject()
+            waiting = "Opening “\(p.name)”"
             do {
                 let r = try await server.call(["cmd": "load", "path": p.sceneURL.path])
-                mode = .edit
                 time = 0
                 loadDoc(SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:]), dir: p.url, file: p.sceneURL)
                 restoreRange(of: p.url)
@@ -117,6 +123,8 @@ extension AppModel {
                 screen = .editor
                 schedulePreview()
             } catch {
+                waiting = nil
+                refreshProjects(); screen = .library
                 alert("Couldn't open “\(p.name)”", error.localizedDescription)
             }
         }
@@ -128,7 +136,7 @@ extension AppModel {
         playing = false
         Task {
             await leaveProject()
-            fileURL = nil
+            fileURL = nil; waiting = nil
             refreshProjects()
             screen = .library
         }
@@ -140,8 +148,8 @@ extension AppModel {
         if trail.isEmpty { savedRanges[dir] = previewRange }
         cancelVideo()
         autosaveTask?.cancel()
-        if isDirty { await saveProject() }
-        projectDir = nil
+        if isDirty { await saveProject(waitForThumbnail: false) }
+        unloadDoc()
     }
 
     /// Brings back the preview range this project had when it was closed, if it still fits the timeline in front.
@@ -160,14 +168,16 @@ extension AppModel {
         }
     }
 
-    func saveProject() async {
+    /// Closing does not wait for the thumbnail: the library shows it when it is ready.
+    func saveProject(waitForThumbnail: Bool = true) async {
         guard let dir = projectDir else { return }
         let snapshot = project
         do {
             _ = try await server.call(["cmd": "save_yaml", "scene": JSONValue.object(snapshot.json).any,
                                        "path": dir.appendingPathComponent("scene.yaml").path])
             setSaved(snapshot)
-            await writeThumbnail(snapshot, in: dir)
+            if waitForThumbnail { await writeThumbnail(snapshot, in: dir) }
+            else { Task { await writeThumbnail(snapshot, in: dir); if screen == .library { refreshProjects() } } }
         } catch {
             renderMessage = "Autosave failed: \(error.localizedDescription)"
         }
@@ -191,7 +201,7 @@ extension AppModel {
     }
 
     func writeStill(_ json: Dict, t: Double, to url: URL, width: Int, base: URL, bg: String?) async {
-        _ = try? await server.call(["cmd": "still", "scene": JSONValue.object(json).any, "t": t,
+        _ = try? await helper.call(["cmd": "still", "scene": JSONValue.object(json).any, "t": t,
                                     "path": url.path, "max_width": width,
                                     "base": base.path, "bg": bg ?? "#2B2F3A"])
     }
@@ -219,7 +229,6 @@ extension AppModel {
             let dir = uniqueProjectURL(name)
             do {
                 try fm.createDirectory(at: dir.appendingPathComponent("assets"), withIntermediateDirectories: true)
-                mode = .edit
                 loadDoc(.blank(width: width, height: height), dir: dir, file: dir.appendingPathComponent("scene.yaml"))
                 time = 0; lastOutputs = []; renderMessage = nil
                 screen = .editor

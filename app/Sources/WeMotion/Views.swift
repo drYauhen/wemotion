@@ -12,12 +12,43 @@ struct ContentView: View {
             case .editor: EditorView()
             }
         }
+        .overlay { if let w = model.waiting { WaitCover(text: w).transition(.opacity) } }
+        .animation(.easeOut(duration: 0.15), value: model.waiting == nil)
         .navigationTitle(model.title)
         .sheet(isPresented: $model.showNewProject) { NewProjectSheet() }
         .sheet(isPresented: $model.showLooks) { LooksBrowser() }
         .onReceive(NotificationCenter.default.publisher(for: .openLooks)) { _ in model.showLooks = true }
         .sheet(isPresented: $model.showCast) { CastBrowser() }
         .onReceive(NotificationCenter.default.publisher(for: .openCast)) { _ in model.showCast = true }
+    }
+}
+
+/// Covers the window while a project or a slide is being opened, so nothing can be clicked before it works.
+/// A short wait only blocks; the loader comes up when it lasts.
+struct WaitCover: View {
+    let text: String
+    @State private var step = 0   // 0: nothing is seen yet, 1: the loader, 2: it takes long
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.black.opacity(step == 0 ? 0.001 : 0.25)).contentShape(Rectangle())
+            if step > 0 {
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text(text).font(.headline).lineLimit(1).truncationMode(.middle)
+                    if step > 1 {
+                        Text("Preparing pictures and videos. The first time takes longer.").font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(24).frame(minWidth: 260, maxWidth: 420)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: step)
+        .task {
+            try? await Task.sleep(nanoseconds: 300_000_000); if Task.isCancelled { return }; step = 1
+            try? await Task.sleep(nanoseconds: 3_000_000_000); if Task.isCancelled { return }; step = 2
+        }
     }
 }
 
@@ -202,6 +233,13 @@ struct PreviewCanvas: View {
                 Text(e).font(.callout).foregroundStyle(.white).padding(8)
                     .background(.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
                     .padding(8).textSelection(.enabled)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if model.drawing && !model.playing && model.waiting == nil {
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Drawing…").font(.callout) }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule()).padding(8).allowsHitTesting(false)
             }
         }
         .overlay(alignment: .bottomLeading) {
