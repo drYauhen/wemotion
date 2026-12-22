@@ -30,6 +30,9 @@ struct CastLine: Identifiable, Equatable {
     var mode: String? = nil
     var suggest: String? = nil
     var rushed = false
+    // around a figure (motion/around.py): the first word on its right
+    var around = false
+    var breakAt: String? = nil
 }
 
 struct CastRule: Identifiable, Equatable {
@@ -239,14 +242,24 @@ struct CastBrowser: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(L.id).font(.caption2).monospaced().foregroundStyle(.tertiary).frame(width: 42, alignment: .trailing)
                     if L.kind == "lead" && L.suggest != nil {
-                        LineStyleMenu(line: L, own: LineStyle.line(current, L.id)) { m in edit { LineStyle.setLine(&$0, L.id, m) } }
+                        LineStyleMenu(line: L, own: LineStyle.line(current, L.id)) { m in
+                            edit { d in LineStyle.setLine(&d, L.id, m); if m == "around" { model.chooseFigure(&d) } }
+                        }
                     } else { Color.clear.frame(width: 84, height: 1) }
                     FlowRow(spacing: 4) {
                         if L.kind == "backing", let w0 = L.words.first {
                             chip(CastWord(id: L.id, text: "(" + w0.text + ")", core: nil, role: w0.role, why: w0.why,
                                           bg: w0.bg, fg: w0.fg, dots: w0.dots, emphasis: true))
                         } else {
-                            ForEach(L.words) { w in chip(w) }
+                            ForEach(L.words) { w in
+                                if L.around, w.id != L.words.first?.id {
+                                    BreakMark(on: w.id == L.breakAt, byHand: current["lines"]?.object?[L.id]?.object?["break"] != nil) {
+                                        let own = current["lines"]?.object?[L.id]?.object?["break"]?.string
+                                        edit { LineStyle.setBreak(&$0, L.id, own == w.id ? nil : w.id) }
+                                    }
+                                }
+                                chip(w)
+                            }
                         }
                     }
                 }
@@ -378,7 +391,8 @@ struct CastBrowser: View {
                                           emphasis: ($0["role"] as? String).map { $0 != "body" } ?? false)
                              },
                              scroll: L["scroll"] as? String, mode: L["mode"] as? String,
-                             suggest: L["suggest"] as? String, rushed: L["rushed"] as? Bool ?? false)
+                             suggest: L["suggest"] as? String, rushed: L["rushed"] as? Bool ?? false,
+                             around: L["around"] as? Bool ?? false, breakAt: L["break"] as? String)
                 }
                 st.rules = (r["rules"] as? [[String: Any]] ?? []).enumerated().map { i, r in
                     CastRule(id: i, summary: Self.summary(r), role: r["role"] as? String ?? "?",

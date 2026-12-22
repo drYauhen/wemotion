@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import paper, cache, slides, transitions, poses, figures
+from . import around, paper, cache, slides, transitions, poses, figures
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -109,6 +109,7 @@ class Layer:
         default_pivot = presets.DEFAULTS.get(self.anim_in["preset"], {}).get("pivot", "center") if self.anim_in else "center"
         self.pivot = spec.get("pivot", default_pivot)
         self._center = (scene["width"] / 2, scene["height"] / 2)
+        self.visits = None
         self.clock = scene.get("_clock")
         self.beat_poses = poses.Timing(spec, self.clock, self.start) if isinstance(spec.get("pose_beats"), dict) else None
         self.whole = None   # sprite of the uncut picture, drawn instead of its pieces while they rest (see _pieces)
@@ -126,6 +127,31 @@ class Layer:
         if self.whole:
             self._whole_from = max([sum(self._in_time(u)) for u in self.units if self._anim(u, "in")[0]] or [-1e9])
             self._whole_to = min([self._out_time(u)[0] for u in self.units if self._anim(u, "out")[0]] or [1e9])
+
+    # ---------- a figure that comes with the lines it divides (motion/around.py) ----------
+    def come_with(self, visits):
+        """From now on the layer is on screen only in these times [(from, to)]; its in and out run in each of them."""
+        self.visits = sorted(visits)
+        self.anim_in = self.anim_in or {"preset": "spring_pop", "duration": 0.6}
+        self.anim_out = {k: v for k, v in (self.anim_out or {"preset": "zoom_out", "duration": 0.3}).items() if k != "at"}
+
+    def visit(self, t):
+        """Sets the units' times to the visit at t; False = the figure is away."""
+        v = next(((a, b) for a, b in self.visits if a <= t < b + 1.5), None)
+        if v is None: return False
+        nxt = next((a for a, _ in self.visits if a > v[0]), 1e9)
+        if t >= nxt: v = next((a, b) for a, b in self.visits if a == nxt)
+        a, b = v[0] - self.start, v[1] - self.start; last = 0.0
+        for u in self.units:
+            o, own = self._anim(u, "out")
+            i, mine = self._anim(u, "in")
+            u.cues = {"in": a + (0 if mine or not i else u.order * i.get("stagger", 0.05)),
+                      "out": b + (0 if own or not o else u.order * o.get("stagger", 0))}
+            if o: last = max(last, sum(self._out_time(u)))
+        if self.whole:
+            self._whole_from = max([sum(self._in_time(u)) for u in self.units if self._anim(u, "in")[0]] or [-1e9])
+            self._whole_to = min([self._out_time(u)[0] for u in self.units if self._anim(u, "out")[0]] or [1e9])
+        return t < max(last, v[1])
 
     # ---------- building units ----------
     def build_text(self, s, scene):
@@ -449,9 +475,23 @@ class Scene:
         layers, warns = slides.settle(layers, spec)
         spec["_warnings"] += warns; spec["layers"] = layers
         self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)
-        self.layers = [Layer(l, spec) for l in layers]
+        self.layers = self._build(layers, spec)
         self._hand_over()
         self.warnings = spec["_warnings"]
+
+    @staticmethod
+    def _build(layers, spec):
+        """The layers. Lyrics come last: a line around a figure must know how wide it is, and tells it when to be there."""
+        made = {i: Layer(l, spec) for i, l in enumerate(layers) if l.get("type") != "lyrics"}
+        asked = set().union(*(around.names(l) for l in layers if l.get("type") == "lyrics"))
+        named = {}
+        for i, l in made.items():
+            if l.spec.get("name") in asked: named.setdefault(l.spec["name"], l)
+        spec["_figures"], spec["_visits"] = {n: around.box(l) for n, l in named.items()}, {}
+        made.update((i, Layer(l, spec)) for i, l in enumerate(layers) if l.get("type") == "lyrics")
+        for n, v in spec["_visits"].items():
+            if n in named and named[n].end is None: named[n].come_with(v)
+        return [made[i] for i in range(len(layers))]
 
     def _hand_over(self):
         """A slide with a transition keeps the slides that end at its start on screen, under it, until it has taken over."""
@@ -484,6 +524,7 @@ class Scene:
 
     def on_screen(self, layer, t, rest=False):
         """Slides are drawn only in their own time; the last one stays when the clip is over."""
+        if layer.visits is not None and not rest: return layer.visit(t)
         return layer.end is None or layer.start <= t < layer.end + (0 if rest else layer.tail) or (t >= self.duration and layer.end >= self.duration)
 
     @property

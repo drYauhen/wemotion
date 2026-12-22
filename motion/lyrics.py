@@ -13,6 +13,8 @@ The compositor learns nothing new: units carry cues, reactions and a group.
         - {ids: [L24.W6], role: hero}
       hero: [angel, saint, trouble]        # older shortcut for a cast rule with role hero
       scroll: (in a section or line)       # giant row that scrolls instead of plates: see motion/scroll.py
+      around: (in a section or line)       # the line stands on both sides of a figure: see motion/around.py
+      divider: Dancer                      # that figure: the name of a layer next to this one
       stair_words: [perfect]               # a line with 2+ of these becomes a staircase that slams down
       font: [Bowlby One, Arial Black]      # first one found is used
       hero_font: [Shrikhand, Georgia Bold Italic]
@@ -37,7 +39,7 @@ from PIL import Image
 from . import presets
 from .presets import P
 from .graphics import Sprite
-from . import looks, scroll
+from . import around, looks, scroll
 from .rand import rng
 
 
@@ -148,6 +150,13 @@ def knock(dt, k, ctx=None):
     """Knocked off to the left by the next line and falls (inside a tilted line it slides down the slope)."""
     return {"x": -(k.get("ax", 2600) * dt * dt + k.get("vx", 700) * dt), "y": k.get("g", 2200) * dt * dt + k.get("vy", -300) * dt,
             "rot": k.get("spin", 160) * dt}
+
+
+@presets.react("part", params={"side": P(1, -1, 1, "1 = to the right, -1 = to the left"), "v": P(1300, 0, 5000, "speed", "px/s"),
+                               "a": P(7000, 0, 20000, "pull", "px/s²")})
+def part(dt, k, ctx=None):
+    """Slides off sideways, faster and faster (the two halves of a line leave the figure between them)."""
+    return {"x": k.get("side", 1) * (k.get("v", 1300) * dt + k.get("a", 7000) * dt * dt)}
 
 
 @presets.react("fall", params={"g": P(2600, 0, 8000, "gravity", "px/s²"), "spin": P(0, -200, 200, "spin", "deg/s")})
@@ -261,7 +270,8 @@ def role_of(rules, word_over, w, L, sec, default="body"):
 def cast_table(s, song, size=(1920, 1080)):
     """Every line and word with its role, the reason and its colors, for the app's word panel and for agents.
     A line also says how it is shown: scroll (what is asked: auto, jump... or None = plates), mode (what it does),
-    suggest (what auto picks) and rushed (its words go by too fast to read at this size)."""
+    suggest (what auto picks) and rushed (its words go by too fast to read at this size); around, break (the first word on
+    the right of the figure, also when it is only what would be picked) and divider (the figure's name)."""
     look, lines, leads = _plan(s, song)
     scroll.plan(s, look, leads, *size)
 
@@ -294,7 +304,9 @@ def cast_table(s, song, size=(1920, 1080)):
                       "fg": hexc((rc.get("text") or {}).get("color", "cream")), "dots": bool(rc.get("dots"))}]
         out.append({"id": L["id"], "kind": L["kind"], "section": sec.get("name"), "section_kind": sec.get("kind"),
                     "n": sec.get("n"), "start": L["start"], "words": words,
-                    **{k: L.get(k) for k in ("scroll", "mode", "suggest", "rushed")}})
+                    **{k: L.get(k) for k in ("scroll", "mode", "suggest", "rushed")},
+                    **({"around": around.on(L), "break": L["words"][L["break"]]["id"] if 0 < L["break"] < len(L["words"]) else None,
+                        "divider": L["cfg"].get("divider", s.get("divider")) or None} if L["kind"] == "lead" else {})})
     return {"lines": out, "rules": _cast_rules(s), "look_roles": list(look.get("roles", {})),
             "known_roles": sorted(set(looks.CORE_ROLES) | set(looks.FALLBACK) | set(look.get("roles", {})))}
 
@@ -385,8 +397,8 @@ def _plan(s, song, warn=None):
     kinds = {sec["name"]: sec["kind"] for sec in song.get("sections", [])}
 
     def cfg(kind, line_id=None):
-        return _merge(SECTION_DEFAULTS["default"], SECTION_DEFAULTS.get(kind), sec_cfg.get("default"), sec_cfg.get(kind),
-                      line_over.get(line_id) if line_id else None)
+        return around.pick(SECTION_DEFAULTS["default"], SECTION_DEFAULTS.get(kind), sec_cfg.get("default"), sec_cfg.get(kind),
+                           line_over.get(line_id) if line_id else None)
 
     # lines with times
     lines = []
@@ -436,8 +448,9 @@ def _plan(s, song, warn=None):
         c = cfg(L["sec"], L["id"]) if L["sec"] != "title" else _merge(
             SECTION_DEFAULTS["default"], {"exit": "knock"}, {"y": L["row_y"], "alt": 0} if L.get("row_y") else None)
         L["cfg"] = c
+        L["break"] = around.find_break(L["words"], c.get("break"))
         cores = [w.get("core") or _core(w["text"]) for w in L["words"]]
-        L["is_stair"] = is_stair = L.get("stair") or (stair and sum(1 for x in cores if x in stair) >= 2)
+        L["is_stair"] = is_stair = not around.on(L) and (L.get("stair") or stair and sum(1 for x in cores if x in stair) >= 2)
         plan = []
         for wi, w in enumerate(L["words"]):
             wo = word_over.get(w["id"], {})
@@ -463,6 +476,9 @@ def build(layer, s, scene):
     look, lines, leads = _plan(s, song)
     W = scene["width"]
     units, bi = [], 0
+    figures = scene.get("_figures") or {}
+    scene.setdefault("_visits", {}).update({n: [(a + s.get("start", 0.0), b + s.get("start", 0.0)) for a, b in v] for n, v in around.visits(leads, s).items()})
+    for n in around.names(s) - set(figures): scene.setdefault("_warnings", []).append(f"lyrics: the figure \"{n}\" is not among the layers next to it")
     # wings and a flying hawk compete: while a flight layer is on screen, winged plates keep their wings hidden
     birds = []
     if s.get("wings", "auto") != "always":
@@ -485,7 +501,11 @@ def build(layer, s, scene):
             items.append({"w": w, "img": img, "pv": pv, "pw": pw, "ph": ph, "hero": p["hero"], "core": p["core"], "role": p["role"],
                           "rot": r.uniform(-4, 4), "spin": r.uniform(-18, 18), "drop": r.uniform(0.0, 0.10)})
         # layout
-        if is_stair:
+        both = around.on(L)
+        if both:
+            around.lay(look, L, items, s, W, scene["height"], figures.get(str(c.get("divider", s.get("divider")))))
+            angle, cx, cy = 0, W / 2, 540
+        elif is_stair:
             steps = [it for it in items if it["hero"]] or items
             others = [it for it in items if it not in steps]
             x0, y0 = 330, (330 if others else 260); px = 230
@@ -517,7 +537,8 @@ def build(layer, s, scene):
                 y += rh
             angle, cx = c.get("angle", 0), W / 2
         group = Group((cx, cy), rest={"rot": angle}) if angle else None
-        out = L["out"] - 0.05
+        out = around.leaves(L) if both else L["out"] - 0.05
+        apart = both and "exit" not in ((s.get("lines") or {}).get(L["id"]) or {})
         landings, wings = [], []
         for idx, it in enumerate(items):
             w = it["w"]; t_in = w["start_s"] - 0.07
@@ -533,6 +554,8 @@ def build(layer, s, scene):
             anims["idle"] = {"preset": "beat_bob"} if c.get("beat", True) else {}
             if L.get("fade"):
                 reactions.append((out, "fade_out", {"time": 0.6}))
+            elif apart:
+                reactions.append((out, "part", {"side": it["side"]}))
             elif c["exit"] == "fall":
                 reactions.append((out + it["drop"], "fall", {"spin": it["spin"] * 3}))
             elif c["exit"] == "float":
@@ -547,6 +570,7 @@ def build(layer, s, scene):
                      reactions=reactions, group=group, uid=w["id"])
             u.rest_rot = it["rot"]
             wing = looks.wing(look, it["role"], it["ph"])
+            if both: wing = None    # it would cover the figure
             if wing and any(t_in < b and a < L["out"] + 0.6 for a, b in birds): wing = None   # 0.6 = its exit
             if wing:   # the plate, its wings and its motion become one group, so they stay together
                 center = sp.pos

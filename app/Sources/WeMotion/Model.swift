@@ -50,6 +50,7 @@ struct Layer: Identifiable, Equatable {
             let t = (d["text"]?.string ?? "").split(separator: "\n").joined(separator: " ")
             return t.isEmpty ? "Text" : t
         case "image", "svg", "video":
+            if let n = d["name"]?.string, !n.isEmpty { return n }
             return URL(fileURLWithPath: d["src"]?.string ?? type).lastPathComponent
         case "shape":
             return d["shape"]?.string == "ellipse" ? "Ellipse" : "Rectangle"

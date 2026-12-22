@@ -55,6 +55,8 @@ every level: layers, timeline, inspector.
 - **Zoom** the timeline with a pinch or ⌘-scroll, move along it with a two-finger scroll.
 - Inside a slide the ruler shows its own time and where its zero stands in the project. The song is heard at the real place.
 - Lyrics that should run over the whole clip are a layer of the project above the slides.
+- **Lines around a figure**: Lyrics inspector → How lines are shown → around a figure, and the figure in the middle (a layer of the slide). In Words &
+  Roles a line of its own can be set, and a click between two words moves the place where the figure divides it.
 - **Video and timeline stay in sync**: in Video mode the red playhead follows the playing video, and clicking or
   dragging on a timeline seeks the video. Render in an open slide's window still exports the whole project.
 - **Markers** (⇧⌘M) belong to the slide that is open and keep their time inside it. They don't affect renders.

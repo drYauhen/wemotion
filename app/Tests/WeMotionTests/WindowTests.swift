@@ -54,6 +54,20 @@ final class WindowTests: XCTestCase {
         }
     }
 
+    /// Needs "Around Demo": a song, a layer named Dancer and lines around it.
+    func testLinesAroundAFigure() async throws {
+        try await open("Around Demo")
+        let id = try XCTUnwrap(model.lyricsLayerID)
+        model.selection = id; model.mode = .animate; model.time = 46.4
+        try await pause(4); try shot("around-inspector")
+        window.contentView = NSHostingView(rootView: CastBrowser().environmentObject(model).frame(width: 960, height: 1900))
+        window.setContentSize(NSSize(width: 960, height: 1900))
+        try await pause(6); try shot("around-words")
+        var d = model.layerBinding(id).wrappedValue
+        d["divider"] = nil; model.chooseFigure(&d)
+        XCTAssertEqual(d["divider"], .string("Dancer"))
+    }
+
     /// Needs "Golden Dance Demo" with assets/Gold-Dance-Alpha.png, a picture with five poses.
     func testPosesInAPicture() async throws {
         try await open("Golden Dance Demo")

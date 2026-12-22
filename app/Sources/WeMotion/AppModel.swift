@@ -439,6 +439,7 @@ final class AppModel: ObservableObject {
             l.d["pin"] = nil
             if !l.inRow { l.setStart((scene.starts[i] ?? 0) + l.slideDuration) }
         }
+        else { l.d["name"] = nil }   // lines around a figure find it by its name
         scene.layers.insert(l, at: i + 1); selection = l.id
     }
 

@@ -119,6 +119,23 @@ between them make one row. A look can set `scroll: {font, color, key, line}`; ot
 hero plate. The `cast` command reports per line `scroll`, `mode`, `suggest` and `rushed` (too fast to read at this size).
 In the app: Lyrics inspector → Plates or scrolling line; single lines in Words & Roles. See `motion/scroll.py`.
 
+### Lines around a figure
+A line can stand on both sides of a figure: its beginning on the left, its end on the right.
+
+```yaml
+      divider: Dancer                          # the `name` of a layer next to the lyrics layer
+      sections: {chorus: {around: true}}       # or per line; the nearest of `around` and `scroll` wins
+      lines: {L8: {around: true, break: L8.W3}}   # break = the first word on the right
+      space: 0.26                              # free room in the middle, part of the width (default: the figure's own)
+```
+
+Without `break` the line is divided after the punctuation mark nearest to its middle, else before a joining word, else in
+the middle. The plates get the size that fills both sides. The figure is an ordinary layer (image, video, svg, shape): it is
+on screen only with its lines, with its own `in` / `out`, and stays while lines follow each other; a slide keeps its own time.
+Without `divider` the middle just stays free, for a figure that is already in the background. The halves part sideways
+before the next line; a line's own `exit` wins. In the app: Lyrics inspector → How lines are shown, single lines and their
+break in Words & Roles. Code: `motion/around.py`; checks: `tests/test_around.py`.
+
 ### Words and roles
 Every word plays a **role** (`body`, `hero`, `backing`, or any name such as `name`, `shout`); the look decides how
 a role is drawn, the project decides who plays it. `cast:` rules apply in order, later ones win; selectors are all
