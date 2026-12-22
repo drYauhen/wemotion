@@ -6,6 +6,28 @@ import SwiftUI
 extension SceneDoc {
     var behavior: String { props["panels"] != nil ? "panels" : props["carousel"] != nil ? "carousel" : "" }
 
+    static func title(_ behavior: String) -> String { ["panels": "Panels", "carousel": "Carousel"][behavior] ?? "" }
+    static func icon(_ behavior: String) -> String { behavior == "panels" ? "rectangle.split.3x1" : "arrow.left.and.right.square" }
+
+    /// The slides the behaviour places: panels, or screens of the carousel.
+    func isPlaced(_ l: Layer) -> Bool { isPanel(l) || (behavior == "carousel" && l.isSlide && l.d["in_carousel"] == nil) }
+
+    /// "Carousel, 4 screens"; nil without a behaviour.
+    var behaviorSummary: String? {
+        guard !behavior.isEmpty else { return nil }
+        let n = layers.filter(isPlaced).count, one = behavior == "panels" ? "panel" : "screen"
+        return "\(Self.title(behavior)), \(n) \(n == 1 ? one : one + "s")"
+    }
+
+    /// What a layer is to the behaviour around it, in a word or two; nil when there is nothing to tell.
+    func role(_ l: Layer) -> String? {
+        switch behavior {
+        case "panels": return isPanel(l) ? "panel" : l.d["in_panels"]?.string == "behind" ? "behind the frames" : l.isSlide ? "over the panels" : nil
+        case "carousel": return !l.isSlide ? nil : isPlaced(l) ? "screen" : "over the row"
+        default: return nil
+        }
+    }
+
     func isPanel(_ l: Layer) -> Bool { props["panels"] != nil && l.isSlide && l.d["in_panels"] == nil }
 
     /// Chooses how the slides in this one are placed, and gives them times that fit: panels are there all at once,
@@ -67,6 +89,12 @@ extension SceneDoc {
 }
 
 extension AppModel {
+    /// The name of what is open: the project or a slide.
+    var openName: String {
+        guard let o = trail.last, let l = o.doc.layers.first(where: { $0.id == o.id }) else { return "the Project" }
+        return "“\(l.title)”"
+    }
+
     /// Changes what is inside a slide layer as if it was open.
     func inside(_ id: Layer.ID, _ change: (inout SceneDoc) -> Void) {
         guard let l = scene.layers.first(where: { $0.id == id }) else { return }
@@ -87,12 +115,12 @@ struct BehaviorSection: View {
 
     var body: some View {
         let doc = doc, kind = doc.behavior
-        Section("Behavior") {
+        Section(layer == nil ? "Behavior of \(model.openName)" : "Behavior") {
             Picker("Slides inside", selection: Binding(get: { kind }, set: { k in if k != kind { change { $0.arrange(k) } } })) {
-                Text("stand as they are").tag(""); Text("Panels").tag("panels"); Text("Carousel").tag("carousel")
+                Text("no behavior").tag(""); Text("Panels").tag("panels"); Text("Carousel").tag("carousel")
             }
             if kind.isEmpty {
-                Text("Panels: the slides stand side by side, all at once. Carousel: whole screens in a row that scrolls from one to the next.")
+                Text("The slides lie over each other, each at its own time and place. Panels: side by side, all at once. Carousel: whole screens in a row that scrolls from one to the next.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 let o = Binding<Dict>(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } })
@@ -184,13 +212,14 @@ struct InPanelsSection: View {
 
     var body: some View {
         let slide = d["type"]?.string == "slide"
-        Section("In the Panels") {
+        Section("Role in the Panels of \(model.openName)") {
             Picker("This is", selection: Binding(get: { d["in_panels"]?.string ?? "" }, set: { set($0) })) {
                 Text(slide ? "a panel" : "a layer of its own").tag("")
                 if slide { Text("over the panels").tag("over") }
                 Text("behind the frames").tag("behind")
             }
             .help("Behind the frames: seen only through the panels, so it walks from one into the next under the dividers")
+            ParentButton()
             if slide, d["in_panels"] == nil {
                 let mine = model.scene.layers.filter(model.scene.isPanel)
                 if let k = mine.firstIndex(where: { $0.id == id }) {
@@ -215,15 +244,30 @@ struct InPanelsSection: View {
     }
 }
 
+/// From a part of a behaviour to the behaviour itself: it is set on what is open, not on its parts.
+struct ParentButton: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        Button("\(SceneDoc.title(model.scene.behavior)) Settings…") { model.selected = [] }
+            .help("They are set once for all, on \(model.openName): the top line of the layer list")
+    }
+}
+
 /// A slide inside a slide with a carousel.
 struct InCarouselSection: View {
     @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
 
     var body: some View {
-        Section("In the Carousel") {
+        Section("Role in the Carousel of \(model.openName)") {
             Picker("This is", selection: Binding(get: { d["in_carousel"]?.string ?? "" }, set: { d["in_carousel"] = $0.isEmpty ? nil : .string($0) })) {
                 Text("a screen of the row").tag(""); Text("over the row").tag("over")
             }
+            ParentButton()
         }
     }
+}
+
+extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
 }

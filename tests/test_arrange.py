@@ -98,6 +98,13 @@ def test_all_defaults_inside_a_slide():
         if key == "panels": assert px(b.render(1), 100, 135) == BLUE
 
 
+def test_no_behaviour_is_a_plain_pile():
+    """Without panels or a carousel two slides at the same time lie over each other, in the project and in a slide."""
+    small = {"type": "slide", "start": 0, "duration": 4, "layers": [rect(GREEN, 100, 100)]}
+    a = scene([slide(RED), small]); b = scene([{"type": "slide", "start": 0, "duration": 4, "layers": [slide(RED), small]}])
+    for s in (a, b): im = s.render(1); assert px(im, 240, 135) == GREEN and px(im, 20, 20) == RED and px(im, 460, 250) == RED
+
+
 def test_empty_and_one():
     for k in ("panels", "carousel"):
         for ls in ([], [rect(RED)], [slide(RED)]): scene(ls, duration=4, **{k: {}}).render(1)

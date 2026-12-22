@@ -46,9 +46,11 @@ every level: layers, timeline, inspector.
 - **Collage Motion** in the inspector of a slide: how all its layers come together, burst and leave: *Comes in* (one by one; jump, then fill; fly
   together), *In the middle* (burst and back), *Leaves* (burst). It works on any design. Inside such a slide a layer has *In the Collage*:
   with the others, last, or does not move.
-- **Behavior** in the inspector of a slide, of the open slide and of the project: *Slides inside* stand as they are, as **Panels** (side by
+- **Behavior** in the inspector of a slide, of the open slide and of the project: *Slides inside* have no behavior and lie over each other, or stand as **Panels** (side by
   side, all at once, with *Add Panel*, room between them and one frame for all) or as a **Carousel** (whole screens in a row that scrolls
-  to the next one). Turning it on gives the slides times that fit. A slide of the panels has *In the Panels*: its share of the
+  to the next one). Turning it on gives the slides times that fit. The project is a slide with a song, FPS and styles added, so it can have a behavior like any slide. A behavior is set
+  once, on what holds the slides (the top line of the layer list, with nothing selected). A slide in it shows only its *Role*,
+  with a button to those settings: for panels its share of the
   room, which part is seen, or *over the panels* / *behind the frames* for a figure that walks from one into the next.
 - **Templates**: a saved slide with empty places. Mark the layers to replace with *Template → A place to fill* (a picture, a video, a text
   or a whole slide, at any depth), then *Save as Template…* on the slide. *+ → Slide from a Template…* puts a new slide in; its inspector

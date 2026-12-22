@@ -511,8 +511,13 @@ struct TimelineStrip: View {
                 ForEach(row.lanes.indices, id: \.self) { n in
                     let lane = row.lanes[n]
                     HStack(spacing: 4) {
-                        Image(systemName: "rectangle.stack").font(.system(size: 9)).foregroundStyle(.secondary)
-                        Text(lane.count == 1 ? layers[safe: lane[0]]?.title ?? "" : "Slides (\(lane.count))").font(.caption).lineLimit(1).truncationMode(.tail)
+                        let placed = lane.contains { i in layers[safe: i].map(model.scene.isPlaced) ?? false }, kind = model.scene.behavior
+                        Image(systemName: placed ? SceneDoc.icon(kind) : "rectangle.stack").font(.system(size: 9)).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(lane.count == 1 ? layers[safe: lane[0]]?.title ?? "" : placed ? "\(SceneDoc.title(kind)) (\(lane.count))" : "Slides (\(lane.count))")
+                                .font(.caption).lineLimit(1).truncationMode(.tail)
+                            if placed, lane.count == 1 { Text(kind == "panels" ? "panel" : "Carousel").font(.system(size: 9)).foregroundStyle(.secondary) }
+                        }
                         Spacer(minLength: 0)
                     }
                     .frame(width: labelWidth - 8, height: slideHeight, alignment: .leading)

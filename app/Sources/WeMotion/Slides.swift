@@ -325,7 +325,7 @@ struct SlideBlock: View {
 
     var body: some View {
         let selected = model.selected.contains(layer.id)
-        let places = model.places(of: layer)
+        let places = model.places(of: layer), inside = model.scene.opened(layer).behavior
         let w = max(CGFloat(layer.slideDuration * pps) - 1, 4)
         HStack(spacing: 6) {
             if w > 70 { SlideThumb(id: layer.id).frame(width: 58, height: height - 8) }
@@ -335,7 +335,7 @@ struct SlideBlock: View {
                         if places > 1 { Image(systemName: "link").font(.system(size: 8)).help("The same slide stands in \(places) places: a change inside is seen in all of them") }
                         Text(layer.title).font(.caption).fontWeight(.medium).lineLimit(1)
                     }
-                    Text("\(fmt(layer.slideDuration)) s").font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                    Text("\(fmt(layer.slideDuration)) s" + (inside.isEmpty ? "" : " · " + SceneDoc.title(inside))).font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
                 }
             }
             Spacer(minLength: 0)

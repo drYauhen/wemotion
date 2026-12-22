@@ -44,4 +44,21 @@ final class ArrangeTests: XCTestCase {
         inside = s.opened(s.layers[0]); inside.arrange(""); s.put(inside, into: l.id)
         XCTAssertNil(s.sharedSlides["P"]?.object?["panels"])
     }
+
+    func testRoles() {
+        var s = doc(); XCTAssertNil(s.behaviorSummary); XCTAssertTrue(s.layers.allSatisfy { s.role($0) == nil })
+        s.arrange("carousel"); XCTAssertEqual(s.behaviorSummary, "Carousel, 2 screens"); XCTAssertEqual(s.layers.map { s.role($0) }, [nil, "screen", "screen"])
+        s.layers[2].d["in_carousel"] = .string("over"); XCTAssertEqual(s.behaviorSummary, "Carousel, 1 screen"); XCTAssertEqual(s.role(s.layers[2]), "over the row")
+        s.arrange("panels"); s.layers[0].d["in_panels"] = .string("behind"); s.layers[2].d["in_panels"] = .string("over")
+        XCTAssertEqual(s.layers.map { s.role($0) }, ["behind the frames", "panel", "over the panels"])
+    }
+
+    /// Every slide and the project can go back to no behaviour, and nothing is left in the file.
+    func testNoBehavior() {
+        var s = doc(); s.arrange("panels"); s.arrange(""); XCTAssertEqual(s.behavior, ""); XCTAssertNil(s.json["panels"]); XCTAssertNil(s.json["carousel"])
+        XCTAssertEqual(s.starts, [1: 0, 2: 0])   // both at once: they lie over each other
+        var p = SceneDoc.blank(); let l = Layer.slide("S", duration: 8, layers: doc().layers); p.layers = [l]
+        for k in ["panels", "carousel", ""] { var i = p.opened(p.layers[0]); i.arrange(k); p.put(i, into: l.id); XCTAssertEqual(p.opened(p.layers[0]).behavior, k) }
+        XCTAssertNil(p.layers[0].d["panels"]); XCTAssertNil(p.layers[0].d["carousel"])
+    }
 }
