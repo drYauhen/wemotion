@@ -174,6 +174,33 @@ def test_fit_slide():
     for t in (0, 2, 3.9): assert abs(px(scene([small]), t) - px(scene([s]), t)).mean() < 0.3, t
 
 
+def test_strip():
+    """A running row: endless, only of what is in view, each row and figure where the numbers put it."""
+    dot = slide([{**RED, "size": [20, 20], "position": [10, 10]}], size=[20, 20], position=[W / 2, 100])
+    def reds(sc, t, y=100):
+        on = np.nonzero(px(sc, t)[y, :, 3] > 127)[0]; return on
+    still = scene([{**dot, "strip": {"gap": 30, "speed": 0}}])
+    xs = reds(still, 3); assert W / 2 in xs and W / 2 + 50 in xs and W / 2 + 25 not in xs
+    run = scene([{**dot, "strip": {"gap": 30, "speed": 10, "direction": "right"}}])
+    assert same(px(run, 0), px(run, 5)) and same(px(run, 0), px(run, 35))        # one step further it is the same row
+    assert np.array_equal(reds(run, 1)[:-10], (reds(run, 0) + 10)[:len(reds(run, 1)) - 10]) or 10 + W // 2 in reds(run, 1)
+    left = scene([{**dot, "strip": {"gap": 30, "speed": 10}}]); assert W // 2 - 14 in reds(left, 1) and W // 2 + 4 not in reds(left, 1)
+    two = scene([{**dot, "strip": {"gap": 30, "speed": 0, "rows": 2, "row_gap": 40}}])
+    assert W // 2 in reds(two, 0, 70) and W // 2 not in reds(two, 0, 130) and W // 2 + 25 in reds(two, 0, 130)
+    up = scene([{**dot, "strip": {"gap": 30, "speed": 0, "direction": "up"}}]); ys = np.nonzero(px(up, 0)[:, W // 2, 3] > 127)[0]
+    assert {H // 2, H // 2 - 50} <= set(ys) and H // 2 - 25 not in ys
+    assert up.layout()[0]["box"] == [W / 2 - 10, 0, 20, H]
+
+
+def test_strip_figures_out_of_step():
+    move = {**RED, "size": [10, 10], "position": [10, 5], "move": {"y": [[0, 0], [100, 100, "linear"]]}}
+    sc = scene([slide([move], size=[20, 60], duration=10, strip={"gap": 20, "speed": 0, "offset": 5})]); sp = sc.layers[0].units[0].sprite
+    a = px(sc, 1); col = lambda i: np.nonzero(a[:, W // 2 + 40 * i, 3] > 127)[0].mean()
+    assert abs(col(1) - col(0) - 5) < 0.6 and abs(col(2) - col(0) - 10) < 0.6
+    n = []; real = sp.scene.render; sp.scene.render = lambda *x, **k: n.append(1) or real(*x, **k)
+    px(sc, 2); assert len(n) <= sp.KINDS
+
+
 def test_unused_shared_is_not_saved():
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "scene.yaml")

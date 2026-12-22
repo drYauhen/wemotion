@@ -11,6 +11,7 @@
         end: {section: Chorus, n: 2, edge: end}       # or {marker: Drop}, a marker of the slide around it
       transition: {preset: tear, duration: 0.6}       # how it takes over from the slide before (motion/transitions.py)
       size: [600, 900]       # a small canvas of its own (default: the project's). What is outside of it is not seen
+      strip: {gap: 40, speed: 150}                    # repeated in an endless running row, see StripSprite
       layers: [...]
 
 One slide in several places: its content lies once in the project and every place names it with `use`.
@@ -27,9 +28,9 @@ A slide draws like any other layer, so `position`, `scale`, `in`, `idle`, `out`,
 It has two clocks: its own time starts at `from`, but the song is heard where the slide really stands, at any depth.
 
 Files written before nesting had a top-level `slides:` list; `upgrade` turns them into this form."""
-import copy
+import copy, math
 from PIL import Image
-from .graphics import Sprite
+from .graphics import Sprite, place
 
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared")   # the same for every slide of a project
 
@@ -176,3 +177,60 @@ class SlideSprite(Sprite):
 
     def at(self, t, rest=False):
         self.img = self.scene.render(self.time(t), rest, self.k)
+
+
+STRIP = {"direction": "left", "speed": 150, "gap": 40, "rows": 1, "row_gap": 20, "counter": True, "stagger": True, "offset": 0.0}
+
+
+class StripSprite(SlideSprite):
+    """One slide repeated in a row that runs across the whole canvas and never ends.
+
+        strip:
+          direction: left     # right, up, down
+          speed: 150          # px a second; 0 = the row stands still
+          gap: 40             # px between the figures (less than 0 = they overlap)
+          rows: 1             # several rows (columns when it runs up or down), `row_gap` px apart
+          counter: true       # every other row runs the other way
+          stagger: true       # every other row is shifted by half a step
+          offset: 0.4         # each figure is this many seconds ahead of the one before it, so they do not move as one
+
+    Only the figures in view are drawn. All of them are at most `KINDS` pictures: the slide is rendered once for each
+    different moment it is seen at (once in all without `offset`), the rest is laying that picture down again."""
+    KINDS = 8
+
+    def __init__(self, scene, first, scale, strip, canvas, pos, pv):
+        super().__init__(scene, first, scale, (0, 0), (0, 0))
+        o = self.o = {**STRIP, **strip}; fw, fh = self.fig = self.size
+        self.flat = o["direction"] not in ("up", "down"); self.rows = max(1, int(o["rows"]))
+        along, across = (fw, fh) if self.flat else (fh, fw)
+        self.step = max(along + float(o["gap"]), along * 0.1, 4.0); self.pitch = across + float(o["row_gap"])
+        thick = max(1, math.ceil(across + (self.rows - 1) * max(self.pitch, 1)))
+        self.len = canvas[0 if self.flat else 1]
+        self.size = (self.len, thick) if self.flat else (thick, self.len)
+        x, y = pos; mid = canvas[0 if self.flat else 1] / 2
+        # the row covers the canvas whatever the position is; the position along it moves the figures in it
+        self.phase = (x if self.flat else y) - mid
+        cx, cy = (canvas[0] / 2, y) if self.flat else (x, canvas[1] / 2)
+        self.pivot = pv(self.size); self.pos = (cx - self.size[0] / 2 + self.pivot[0], cy - self.size[1] / 2 + self.pivot[1])
+        self.ahead = [i * float(o["offset"]) for i in range(self.KINDS if o["offset"] else 1)]
+        low = min(self.ahead); self.ahead = [a - low for a in self.ahead]
+        super().play_on(max(self.ahead))   # a figure ahead of the others goes on after the slide's end
+
+    def play_on(self, seconds): super().play_on(seconds + max(self.ahead))
+
+    def at(self, t, rest=False):
+        o, made = self.o, {}
+        img = Image.new("RGBA", self.size); fw, fh = self.fig
+        for r in range(self.rows):
+            back = (o["direction"] in ("left", "up")) != bool(o["counter"] and r % 2)
+            run = (0 if rest else t * float(o["speed"])) * (-1 if back else 1)
+            x0 = self.len / 2 + self.phase + run + (self.step / 2 if o["stagger"] and r % 2 else 0)   # center of figure 0
+            half = (fw if self.flat else fh) / 2
+            for i in range(math.ceil((-half - x0) / self.step), math.floor((self.len + half - x0) / self.step) + 1):
+                k = (i + 3 * r) % len(self.ahead)
+                if k not in made:
+                    made[k] = Sprite(self.scene.render(self.time(max(t, 0.0) + self.ahead[k]), rest, self.k), (fw / 2, fh / 2), (0, 0))
+                a, b = x0 + i * self.step, r * max(self.pitch, 1) + (fh if self.flat else fw) / 2
+                made[k].pos = (a, b) if self.flat else (b, a)
+                place(img, made[k], {})
+        self.img = img

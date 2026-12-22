@@ -157,6 +157,16 @@ final class SlidesTests: XCTestCase {
         XCTAssertEqual(m.insertableShared, [])                      // neither itself nor what holds it
     }
 
+    func testStripBelongsToThePlace() {
+        var a = Layer.slide("A", duration: 5, layers: [shape(1)]); a.d["strip"] = .object(["speed": .number(90)])
+        let m = model([a]); m.linkedCopy(m.scene.layers[0].id)
+        m.scene.layers[1].d["strip"] = nil
+        XCTAssertNil(m.scene.opened(m.scene.layers[0]).props["strip"])
+        m.openSlide(m.scene.layers[0].id); m.scene.layers.append(shape(2)); m.closeSlides(to: 0)
+        XCTAssertNotNil(m.scene.layers[0].d["strip"]); XCTAssertNil(m.scene.layers[1].d["strip"])
+        m.scene.layers[0].d["transition"] = nil; XCTAssertFalse(m.canUnpack(m.scene.layers[0]))
+    }
+
     func testSmallSlideKeepsItsOwnCanvas() {
         var a = Layer.slide("A", duration: 5, layers: [shape(1)]); a.d["scale"] = .number(0.5)
         let m = model([a])

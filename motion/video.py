@@ -11,7 +11,7 @@
 
 The clip is unpacked by ffmpeg in pieces of two seconds, only where it is needed, into the cache folder; any frame can
 then be drawn alone and in any order, so renders stay parallel and repeatable. The clip's sound is not used."""
-import fcntl, hashlib, json, math, os, shutil, subprocess
+import itertools, fcntl, hashlib, json, math, os, shutil, subprocess
 from collections import OrderedDict
 from functools import lru_cache
 from PIL import Image, ImageChops
@@ -90,6 +90,25 @@ class Clip:
     def mask(self, i): return Image.open(self._file(i, "m", "png")).convert("L")
 
 
+class _Ready:
+    """Finished frames (cut out, with their paper edge) of all the clips of this process, the last used ones, up to a
+    limit. A clip that loops, or stands in many places at different moments, is cut only once."""
+    LIMIT = 192 * 2 ** 20
+    def __init__(self): self.items, self.bytes = OrderedDict(), 0
+
+    def get(self, key):
+        if key in self.items: self.items.move_to_end(key); return self.items[key]
+
+    def put(self, key, im):
+        self.items[key] = im; self.bytes += im.width * im.height * 4
+        while self.bytes > self.LIMIT and len(self.items) > 4:
+            old = self.items.popitem(last=False)[1]; self.bytes -= old.width * old.height * 4
+
+
+_ready = _Ready()
+_sources = itertools.count()
+
+
 class VideoSource:
     def __init__(self, path, spec, warn=None):
         self.clip = Clip(path, spec.get("width") or probe(path)["width"]); info = self.clip.info
@@ -104,7 +123,7 @@ class VideoSource:
         self.pad = paper.margin(self.cut) if self.cut else 0
         self.size = (self.w + 2 * self.pad, self.h + 2 * self.pad)
         self._fixed = None      # an outline that does not move is cut once
-        self._cache = OrderedDict()
+        self._id = next(_sources)
 
     def index(self, t):
         """Clip frame at layer time t, or None when the clip is over (end: hide)."""
@@ -118,10 +137,10 @@ class VideoSource:
 
     def frame(self, t):
         i = self.index(t)
-        if i in self._cache: self._cache.move_to_end(i); return self._cache[i]
+        done = _ready.get((self._id, i))
+        if done is not None: return done
         im = Image.new("RGBA", self.size) if i is None else self._draw(i)
-        self._cache[i] = im
-        while len(self._cache) > 4: self._cache.popitem(last=False)
+        _ready.put((self._id, i), im)
         return im
 
     def _draw(self, i):

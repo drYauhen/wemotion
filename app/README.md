@@ -48,6 +48,8 @@ every level: layers, timeline, inspector.
   the playhead, on any level; *Detach from the Others* makes it an ordinary slide again. Plain *Duplicate* is always independent.
 - **Fit to the Figure** cuts a slide's canvas down to what is drawn in it, so it becomes a small transparent figure to put anywhere.
   Do it before making linked copies.
+- **Running Strip** in the inspector of a slide: the figure repeated in an endless row, with speed, direction, gap, rows and a head
+  start for each figure so that they do not dance as one. Belongs to the place, so another linked copy can stand still.
 - **Zoom** the timeline with a pinch or ⌘-scroll, move along it with a two-finger scroll.
 - Inside a slide the ruler shows its own time and where its zero stands in the project. The song is heard at the real place.
 - Lyrics that should run over the whole clip are a layer of the project above the slides.

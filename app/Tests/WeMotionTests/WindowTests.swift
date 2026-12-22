@@ -116,4 +116,13 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(model.scene.width, model.project.content(small).d["size"]?.array?.first?.double)
         XCTAssertTrue(model.warnings.isEmpty)
     }
+
+    /// A strip switched on in the open project: the settings are shown and the engine draws it.
+    func testStrip() async throws {
+        let p = try XCTUnwrap(model.projects.first { (try? String(contentsOf: $0.sceneURL, encoding: .utf8))?.contains("strip:") ?? false })
+        try await open(p.name); XCTAssertFalse(model.isDirty)
+        let l = try XCTUnwrap(model.scene.layers.first { $0.d["strip"] != nil })
+        model.selected = [l.id]; model.time = 111; try await pause(3); try shot("strip")
+        XCTAssertTrue(model.warnings.isEmpty)
+    }
 }

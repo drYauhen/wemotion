@@ -141,7 +141,7 @@ struct SceneDoc: Equatable {
     func opened(_ l: Layer) -> SceneDoc {
         var o = content(l).d
         let size = o["size"]?.array?.compactMap(\.double) ?? []
-        for k in ["use", "size", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow", "pin", "transition"] { o[k] = nil }
+        for k in ["use", "size", "strip", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow", "pin", "transition"] { o[k] = nil }
         for k in Self.shared { o[k] = props[k] }
         if size.count == 2 { o["width"] = .number(size[0]); o["height"] = .number(size[1]) }
         o["duration"] = .number(l.slideFrom + l.slideDuration)

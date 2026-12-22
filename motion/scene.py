@@ -302,6 +302,9 @@ class Layer:
         self.full = (sc.w, sc.h) == (scene["width"], scene["height"])
         for w in sc.warnings: self._warn(scene, f"{s.get('name', 'Slide')}: {w}")
         k = float(s.get("scale", 1.0)); size = (max(1, round(sc.w * k)), max(1, round(sc.h * k)))
+        if s.get("strip"):
+            at = s.get("position", [scene["width"] / 2, scene["height"] / 2])
+            return [Unit(slides.StripSprite(sc, float(s.get("from", 0.0)), k, s["strip"], (scene["width"], scene["height"]), at, self._pv), 0)]
         return [Unit(slides.SlideSprite(sc, float(s.get("from", 0.0)), k, self._pv(size), self._pos(s, scene, size)), 0)]
 
     def build_shape(self, s, scene):
@@ -533,7 +536,7 @@ class Scene:
     @staticmethod
     def _plain(layer, rest):
         s = layer.spec
-        if s.get("scale", 1) != 1 or "position" in s or not layer.full: return False
+        if s.get("scale", 1) != 1 or "position" in s or s.get("strip") or not layer.full: return False
         return rest or not any(s.get(k) for k in ("in", "idle", "out", "move", "ground_shadow")) and \
             all(e.get("off") for e in s.get("effects") or [] if isinstance(e, dict))
 

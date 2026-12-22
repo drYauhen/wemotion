@@ -168,6 +168,9 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   scale, motion, effects and transition belong to the place. Shared slides that stand nowhere are dropped on saving.
 - **Small slides.** `size: [w, h]` gives a slide a canvas of its own: a transparent picture that stands at `position` at any
   `scale`; what is outside the canvas is cut off. Without `size` a slide is as big as what is around it.
+- **Running strip.** `strip: {direction: left, speed: 150, gap: 40, rows: 2, row_gap: 60, counter: true, stagger: true, offset: 0.4}`
+  on a slide repeats it in an endless row across the canvas; made for small slides (`size`). Only figures in view are drawn, and the
+  slide is rendered at most 8 times a frame however many there are (once without `offset`, the head start of each figure in seconds).
 - **Older files** with a `slides:` list still load and look the same: one slide becomes the project itself, several become
   slides in a row. The first save in the new form keeps the old file beside it as `scene (before nested slides).yaml`.
 
