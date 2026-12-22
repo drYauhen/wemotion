@@ -12,6 +12,7 @@ The compositor learns nothing new: units carry cues, reactions and a group.
         - {kind: chorus, n: 3, match: [perfect], role: shout, why: last chorus louder}
         - {ids: [L24.W6], role: hero}
       hero: [angel, saint, trouble]        # older shortcut for a cast rule with role hero
+      scroll: (in a section or line)       # giant row that scrolls instead of plates: see motion/scroll.py
       stair_words: [perfect]               # a line with 2+ of these becomes a staircase that slams down
       font: [Bowlby One, Arial Black]      # first one found is used
       hero_font: [Shrikhand, Georgia Bold Italic]
@@ -36,7 +37,7 @@ from PIL import Image
 from . import presets
 from .presets import P
 from .graphics import Sprite
-from . import looks
+from . import looks, scroll
 from .rand import rng
 
 
@@ -257,9 +258,12 @@ def role_of(rules, word_over, w, L, sec, default="body"):
     return role, why
 
 
-def cast_table(s, song):
-    """Every line and word with its role, the reason and its colors, for the app's word panel and for agents."""
-    look, lines, _ = _plan(s, song)
+def cast_table(s, song, size=(1920, 1080)):
+    """Every line and word with its role, the reason and its colors, for the app's word panel and for agents.
+    A line also says how it is shown: scroll (what is asked: auto, jump... or None = plates), mode (what it does),
+    suggest (what auto picks) and rushed (its words go by too fast to read at this size)."""
+    look, lines, leads = _plan(s, song)
+    scroll.plan(s, look, leads, *size)
 
     def hexc(c): return "#%02X%02X%02X" % looks.color(look, c)[:3]
 
@@ -279,6 +283,9 @@ def cast_table(s, song):
                 words.append({"id": p["w"]["id"], "text": p["w"]["text"], "core": p["core"], "role": p["role"], "why": p["why"],
                               "bg": hexc(bg) if (rc.get("shape") or {}).get("kind", "rounded") != "none" else None,
                               "fg": hexc(fg), "dots": bool(rc.get("dots")) and bg not in ((rc.get("dots") or {}).get("skip_on") or [])})
+            if L.get("scroll"):     # letters without plates
+                for p, w in zip(L["plan"], words):
+                    w.update(bg=None, dots=False, fg="#%02X%02X%02X" % scroll.letter_color(look, p, (s.get("words") or {}).get(w["id"]))[:3])
         else:
             rc = recipe(L["role"])
             fill = rc.get("fill", "pair")
@@ -286,7 +293,8 @@ def cast_table(s, song):
                       "bg": hexc(fill if fill != "pair" else "ink") if (rc.get("shape") or {}).get("kind", "rounded") != "none" else None,
                       "fg": hexc((rc.get("text") or {}).get("color", "cream")), "dots": bool(rc.get("dots"))}]
         out.append({"id": L["id"], "kind": L["kind"], "section": sec.get("name"), "section_kind": sec.get("kind"),
-                    "n": sec.get("n"), "start": L["start"], "words": words})
+                    "n": sec.get("n"), "start": L["start"], "words": words,
+                    **{k: L.get(k) for k in ("scroll", "mode", "suggest", "rushed")}})
     return {"lines": out, "rules": _cast_rules(s), "look_roles": list(look.get("roles", {})),
             "known_roles": sorted(set(looks.CORE_ROLES) | set(looks.FALLBACK) | set(look.get("roles", {})))}
 
@@ -461,7 +469,12 @@ def build(layer, s, scene):
         from . import flight
         birds = [(a - s.get("start", 0.0), b - s.get("start", 0.0)) for a, b in flight.on_screen(scene)]
 
+    giant = {id(L): lines_ for lines_ in scroll.plan(s, look, leads, W, scene["height"]) for L in lines_} \
+        if any(scroll.mode_of(L["cfg"].get("scroll")) for L in leads) else {}
     for k, L in enumerate(leads):
+        if id(L) in giant:
+            if giant[id(L)][0] is L: units += scroll.build(s, look, giant[id(L)], W, scene["height"], seed)
+            continue
         c = L["cfg"]
         is_stair = L["is_stair"]
         items = []

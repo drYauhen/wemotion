@@ -253,6 +253,7 @@ struct LyricsSection: View {
                 get: { sectionValue("verse", "angle")?.double ?? 7 },
                 set: { setSection("verse", "angle", .number($0)) }))
         }
+        ScrollSection(d: $d)
         Section("Exits by section") {
             ForEach(Self.kinds, id: \.0) { kind, label in
                 Picker(label, selection: exit(kind)) {
