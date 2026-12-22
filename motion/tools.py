@@ -42,6 +42,7 @@ def fonts():
 def catalog():
     return {
         "enter": [{"name": n, "easing": presets.DEFAULTS[n]["easing"], "pivot": presets.DEFAULTS[n]["pivot"],
+                   "duration": presets.DEFAULTS[n].get("duration"), "out_easing": presets.DEFAULTS[n].get("out_easing", "inCubic"),
                    "params": _params(fn, n), "schema": _schema(fn, n), "doc": _doc(fn)} for n, fn in presets.ENTER.items()],
         "idle": [{"name": n, "params": _params(fn, n), "schema": _schema(fn, n), "doc": _doc(fn)} for n, fn in presets.IDLE.items()],
         "react": [{"name": n, "params": _params(fn, "react:" + n), "schema": _schema(fn, "react:" + n), "doc": _doc(fn)}
@@ -63,7 +64,8 @@ def _svg_behaviors():
 
 # key order in saved YAML, so the file reads naturally
 _ORDER = ["type", "text", "src", "shape", "font", "size", "width", "scale", "radius", "line_height", "tracking",
-          "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "split", "seed", "start",
+          "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
+          "ground_shadow", "from", "to", "speed", "end", "poses", "jitter", "split", "seed", "start",
           "in", "idle", "out", "move", "animate", "guides", "regions"]
 _SCENE_ORDER = ["width", "height", "fps", "duration", "preview_bg", "music", "styles", "layers", "slides"]
 _SLIDE_ORDER = ["name", "gap", "duration", "markers", "layers"]
@@ -105,11 +107,26 @@ def _dump_yaml(spec, path):
         yaml.dump(spec, f, Dumper=Dumper, allow_unicode=True, sort_keys=False, default_flow_style=None, width=120)
 
 
+def _outline(layer, base):
+    from . import masks
+    from .scene import resolve
+    p = resolve(layer["src"], {"_base": base})
+    if layer.get("type") == "video":
+        from .video import VideoSource, _tidy
+        src = VideoSource(p, {k: v for k, v in layer.items() if k != "cutout"})
+        m = masks.usable(_tidy(src.clip.mask(src.index(0.0))))
+    else: m = masks.subject_mask(p)
+    if m is None: raise ValueError("no clear figure found in this picture")
+    return masks.outline(m)
+
+
 def serve():
     """Reads one JSON line from stdin, answers with one JSON line on stdout.
     {"id": 1, "cmd": "still", "scene": {...}, "t": 1.2, "path": "/tmp/f.png", "base": "/project", "bg": "#223344"}
     {"id": 2, "cmd": "catalog"}"""
     from .scene import Scene
+    from . import cache
+    cache.prune()
     cache_key, scene = None, None
     out = sys.stdout
     for line in sys.stdin:
@@ -133,6 +150,11 @@ def serve():
                 img.save(req["path"])
                 resp = {"ok": True, "path": req["path"], "frames": scene.frames, "warnings": scene.warnings,
                         "layout": scene.layout(), "duration": scene.duration, "slides": scene.slide_times()}
+            elif cmd == "outline":   # the figure's outline as points a person can drag
+                resp = {"ok": True, "points": _outline(req["layer"], req.get("base"))}
+            elif cmd == "video_info":
+                from . import video
+                resp = {"ok": True, **video.probe(req["path"])}
             elif cmd == "effects":
                 from . import effects
                 resp = {"ok": True, "effects": effects.listing(), "dir": effects.user_dir()}

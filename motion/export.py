@@ -1,5 +1,5 @@
 """Export via FFmpeg: RGBA frames are piped into one ffmpeg process that writes several formats at once."""
-import os, subprocess
+import os, subprocess, sys
 import multiprocessing as mp
 
 FORMATS = {
@@ -81,6 +81,7 @@ def _init_worker(args):
     global _SCENE
     from .scene import Scene
     _SCENE = Scene(*args)
+    if "cv2" in sys.modules: sys.modules["cv2"].setNumThreads(1)   # the processes already share the cores
 
 
 def _worker_frame(job):

@@ -74,7 +74,7 @@ extension AppModel {
     /// One slide per image, in file name order, after the selected slide.
     @discardableResult
     func addImageSlides(_ urls: [URL], at index: Int? = nil) -> Bool {
-        let images = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }
+        let images = urls.filter(ImageDrop.isImage)
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         guard !images.isEmpty else { return false }
         let w = project.props["width"]?.double ?? 1920, h = project.props["height"]?.double ?? 1080

@@ -11,6 +11,7 @@ struct LayerBox: Equatable {
     var box: CGRect
     var units: [CGRect]
     var sliced: Bool
+    var frame: CGRect? = nil   // the picture itself, without a cutout's paper margin
 
     static func parse(_ any: Any?) -> [LayerBox] {
         guard let arr = any as? [[String: Any]] else { return [] }
@@ -19,7 +20,8 @@ struct LayerBox: Equatable {
             return v.count == 4 ? CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) : .zero
         }
         return arr.map { o in
-            LayerBox(box: rect(o["box"]), units: (o["units"] as? [Any] ?? []).map(rect), sliced: o["sliced"] as? Bool ?? false)
+            LayerBox(box: rect(o["box"]), units: (o["units"] as? [Any] ?? []).map(rect), sliced: o["sliced"] as? Bool ?? false,
+                     frame: o["frame"] is [Any] ? rect(o["frame"]) : nil)
         }
     }
 }
@@ -76,8 +78,8 @@ extension AppModel {
         let f = max(f, 0.05)
         var d = scene.layers[i].d
         switch d["type"]?.string {
-        case "image", "svg":
-            let base = o["width"]?.double ?? Double(selectedBox?.box.width ?? 500)
+        case "image", "svg", "video":
+            let base = o["width"]?.double ?? Double(selectedBox?.frame?.width ?? selectedBox?.box.width ?? 500)
             d["width"] = .number((base * f).rounded())
             d["scale"] = nil
         case "text":
@@ -94,6 +96,10 @@ extension AppModel {
 
     // MARK: timing (mirrors motion/scene.py)
 
+    private func naturalDuration(_ a: Dict) -> Double? {
+        catalog.enter.first { $0.name == a["preset"]?.string }?.duration
+    }
+
     func spans(layer d: Dict, units: Int, region r: Dict?) -> Spans {
         func anim(_ k: String) -> (Dict?, Bool) {
             if let r, let v = r[k] {
@@ -108,14 +114,14 @@ extension AppModel {
         if let a {
             let n = ownIn ? 1 : max(units, 1)
             let t0 = start + (a["delay"]?.double ?? 0)
-            let t1 = t0 + Double(n - 1) * (ownIn ? 0 : (a["stagger"]?.double ?? 0.05)) + (a["duration"]?.double ?? 0.6)
+            let t1 = t0 + Double(n - 1) * (ownIn ? 0 : (a["stagger"]?.double ?? 0.05)) + (a["duration"]?.double ?? naturalDuration(a) ?? 0.6)
             enter = t0...max(t1, t0)
         }
         let (o, ownOut) = anim("out")
         if let o {
             let n = ownOut ? 1 : max(units, 1)
             let t0 = o["at"]?.double ?? scene.duration
-            let t1 = t0 + Double(n - 1) * (ownOut ? 0 : (o["stagger"]?.double ?? 0)) + (o["duration"]?.double ?? 0.4)
+            let t1 = t0 + Double(n - 1) * (ownOut ? 0 : (o["stagger"]?.double ?? 0)) + (o["duration"]?.double ?? naturalDuration(o) ?? 0.4)
             exit = t0...max(t1, t0)
         }
         if anim("idle").0 != nil {

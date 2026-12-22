@@ -126,6 +126,9 @@ final class AppModel: ObservableObject {
     @Published var warnings: [String] = []
     var autosaveTask: Task<Void, Never>?
 
+    /// The engine is looking for the figure of a cutout.
+    @Published var findingOutline = false
+
     // slide thumbnails for the sequence view
     @Published var slideThumbs: [Slide.ID: NSImage] = [:]
     var slideThumbKeys: [Slide.ID: Dict] = [:]
@@ -348,8 +351,8 @@ final class AppModel: ObservableObject {
     @discardableResult
     func addImages(_ urls: [URL]) -> Bool {
         var added = false
-        for u in urls where UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) == true {
-            add(mediaLayer(u, canvas: scene.width, scene.height))   // image or svg layer
+        for u in urls where ImageDrop.isImage(u) {
+            add(mediaLayer(u, canvas: scene.width, scene.height))   // image, svg or video layer
             added = true
         }
         return added

@@ -68,6 +68,10 @@ Dropping images on the Projects grid starts a new Image project with them.
   (the list comes from `motion/presets.py`; a new preset shows up after Restart Engine).
 - Slices: select an image layer, add horizontal/vertical guides, drag them in Edit mode (right-click a guide to remove it).
   Click a region to give it its own In / Idle / Out, or leave it on “Same as layer”.
+- Video layers: drop a clip or Add → Video…; from / to, speed, what happens at the end. The file is referenced, not copied.
+- Cut Out (image and video layers): the main figure is found automatically, or drag your own outline points in Edit mode;
+  scissors, torn or partly torn edge. Shadow & Poses: the shadow below and the 12-poses-a-second look.
+- Pieces (image layers): Ready-made sets up a burst, pieces flying together, or a torn photo put back by hand.
 - Preview: time slider, ▶ (⌘P), transparency checkerboard or the scene background. Drag a layer in the preview to move it.
 - Render (⌘R): output folder, formats mov / webm / png / preview, progress, Show in Finder.
 

@@ -75,6 +75,7 @@ struct LayerInspector: View {
         switch type {
         case "text": TextSection(d: $d)
         case "image": ImageSection(d: $d)
+        case "video": VideoSection(d: $d)
         case "svg": SvgSection(d: $d)
         case "shape": ShapeSection(d: $d)
         case "lyrics": LyricsSection(d: $d)
@@ -85,9 +86,12 @@ struct LayerInspector: View {
     }
 
     @ViewBuilder private var otherSections: some View {
-        if type == "image" { SlicesSection(d: $d) }
+        if type == "image" || type == "video" { CutoutSection(d: $d) }
+        if type == "image" { PiecesSection(d: $d) }
+        if type == "image", d["pieces"] == nil { SlicesSection(d: $d) }
+        if type == "image" || type == "video" { PaperMotionSection(d: $d) }
         EffectsSection(d: $d)
-        if type != "image" && type != "svg" { FillSection(d: $d) }
+        if !["image", "svg", "video"].contains(type) { FillSection(d: $d) }
         if type == "text" { StrokeShadowSection(d: $d) }
         Section("Position") {
             let c = [(model.scene.width / 2).rounded(), (model.scene.height / 2).rounded()]
@@ -96,7 +100,7 @@ struct LayerInspector: View {
             NumField(label: "Layer start, s", value: $d.num("start", 0))
             Button("Center") { d["position"] = .array(c.map { .number($0) }) }
         }
-        let sliced = type == "image" && $d.regionCount > 0
+        let sliced = type == "image" && d["pieces"] == nil && $d.regionCount > 0
         AnimEditor(title: sliced ? "In — all regions" : "In", key: "in", kind: .enter, d: $d)
         AnimEditor(title: sliced ? "Idle — all regions" : "Idle", key: "idle", kind: .idle, d: $d)
         AnimEditor(title: sliced ? "Out — all regions" : "Out", key: "out", kind: .out, d: $d)
@@ -378,11 +382,11 @@ struct AnimEditor: View {
                     NumField(label: "Starts at, s", value: a.num("at", max(model.scene.duration - 0.5, 0)))
                 }
                 if kind != .idle {
-                    NumField(label: "Duration, s", value: a.num("duration", kind == .out ? 0.4 : 0.6))
+                    NumField(label: "Duration, s", value: a.num("duration", info.duration ?? (kind == .out ? 0.4 : 0.6)))
                     if !inheritable {
                         NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05))
                     }
-                    Picker("Easing", selection: a.str("easing", kind == .out ? "inCubic" : info.easing)) {
+                    Picker("Easing", selection: a.str("easing", kind == .out ? info.outEasing : info.easing)) {
                         ForEach(model.catalog.easings, id: \.self) { Text($0).tag($0) }
                     }
                 }
@@ -396,7 +400,7 @@ struct AnimEditor: View {
                     }
                 }
                 ForEach(info.params, id: \.key) { p in
-                    ParamField(key: p.key, def: p.value, params: a.obj("params"))
+                    ParamField(key: p.key, def: p.value, params: a.obj("params"), choices: info.choices[p.key] ?? [])
                 }
             }
         }
@@ -423,16 +427,25 @@ struct ParamField: View {
     let key: String
     let def: JSONValue
     @Binding var params: Dict
+    var choices: [String] = []
 
     static let names = ["height": "Drop height", "fall": "Fall portion", "squash": "Squash",
                         "amp": "Amplitude", "speed": "Speed", "phase": "Phase offset", "distance": "Distance",
                         "tilt": "Tilt", "angle": "Angle", "from_scale": "Start scale", "scale": "Scale",
-                        "radius": "Blur", "from": "From"]
+                        "radius": "Blur", "from": "From", "bounce": "Bounce", "swing": "Swing, °",
+                        "power": "Power", "spin": "Spin, °", "gravity": "Gravity", "wave": "Outer pieces later",
+                        "spread": "Spread", "turn": "Turn, °", "lift": "Lift"]
 
     var label: String { Self.names[key] ?? key }
 
     var body: some View {
-        if key == "from" {
+        if !choices.isEmpty {
+            Picker(label, selection: $params.str(key, def.string ?? choices[0])) {
+                ForEach(choices, id: \.self) { c in
+                    Text(["up": "top", "down": "bottom"][c] ?? c.replacingOccurrences(of: "_", with: " ")).tag(c)
+                }
+            }
+        } else if key == "from" {
             Picker(label, selection: $params.str(key, def.string ?? "left")) {
                 Text("left").tag("left"); Text("right").tag("right"); Text("top").tag("up"); Text("bottom").tag("down")
             }

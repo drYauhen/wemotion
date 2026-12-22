@@ -2,13 +2,13 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-/// Turns dropped items into local image files: Finder files come as file URLs; images dragged from a browser,
+/// Turns dropped items into local image or video files: Finder files come as file URLs; images dragged from a browser,
 /// Photos or Preview often come only as image data, which is saved to a temporary file first.
 enum ImageDrop {
-    static let types: [UTType] = [.fileURL, .image]
+    static let types: [UTType] = [.fileURL, .image, .movie]
 
     static func isImage(_ u: URL) -> Bool {
-        UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) == true
+        UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) == true || VideoFile.isVideo(u)
     }
 
     /// Loads the providers and calls `done` on the main actor with the image files, in drop order.

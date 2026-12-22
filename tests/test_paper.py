@@ -1,0 +1,131 @@
+"""Checks for paper cutouts, video layers and pictures in pieces. Run: .venv/bin/python tests/test_paper.py"""
+import json, os, subprocess, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = tempfile.mkdtemp(); os.environ["WEMOTION_CACHE"] = os.path.join(TMP, "cache")
+import numpy as np
+from PIL import Image
+from motion import paper
+from motion.scene import Scene
+
+W, H = 480, 270
+POINTS = [[0.2, 0.1], [0.8, 0.1], [0.9, 0.9], [0.1, 0.9]]
+
+
+def picture():
+    p = os.path.join(TMP, "pic.png")
+    if not os.path.exists(p):
+        im = Image.linear_gradient("L").resize((400, 240)); Image.merge("RGB", (im, im.point(lambda v: 255 - v), im)).save(p)
+    return p
+
+
+def clip():
+    """2 s, 10 fps, frame i is gray 10 + 10 * i."""
+    p = os.path.join(TMP, "clip.mp4")
+    if not os.path.exists(p):
+        raw = b"".join(bytes([10 + 10 * i]) * (160 * 120 * 3) for i in range(20))
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "160x120", "-r", "10", "-i", "-",
+                        "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", p], input=raw, check=True)
+    return p
+
+
+def scene(**layer):
+    return Scene({"width": W, "height": H, "fps": 30, "duration": 4, "layers": [{"type": "image", "src": picture(), "width": 300, **layer}]}, TMP)
+
+
+def same(a, b): return np.array_equal(np.asarray(a.convert("RGBa")), np.asarray(b.convert("RGBa")))
+
+
+def test_edges():
+    img = Image.open(picture()).convert("RGBA"); m = paper.polygon(img.size, POINTS)
+    out = {}
+    for e in paper.EDGES:
+        p, pad = paper.cut(img, m, {"edge": e, "seed": 3}); q, _ = paper.cut(img, m, {"edge": e, "seed": 3})
+        assert same(p, q) and p.size == (400 + 2 * pad, 240 + 2 * pad)   # the same settings, the same paper
+        out[e] = np.asarray(p.getchannel("A"))[pad:pad + 240, pad:pad + 400] > 127
+    base = np.asarray(m) > 127
+    assert abs(out["clean"].sum() - base.sum()) < 5 and out["scissors"].sum() > base.sum() * 1.05
+    # partly torn: the untouched side is cut like with scissors, the torn side is not
+    d = out["mixed"] ^ out["scissors"]; assert d[:90].sum() < 20 and d[150:].sum() > 200
+
+
+def test_no_rim_and_odd_settings():
+    img = Image.open(picture()).convert("RGBA"); m = paper.polygon(img.size, POINTS)
+    for o in ({"rim": 0}, {"rim": 0, "edge": "torn", "rough": 0}, {"edge": "unknown"}, {"snip": 0}): assert paper.cut(img, m, o)[0].getbbox()
+    assert paper.cut(img, Image.new("L", img.size), {})[0].getchannel("A").getbbox() is None
+
+
+def test_pieces_cover_the_picture():
+    sc = scene(pieces={"count": 12, "seams": True}, ground_shadow=False); plain = scene()
+    a, b = sc.render(1), plain.render(1)
+    inner = (100, 55, 380, 215); assert len(sc.layers[0].units) == 12
+    assert a.crop(inner).getextrema()[3][0] > 240   # no holes between the pieces
+    assert same(scene(pieces={"count": 12}, ground_shadow=False).render(1).crop(inner), b.crop(inner))   # at rest: the untouched picture
+
+
+def test_shatter_and_put_back():
+    sc = scene(pieces={"count": 8}, out={"preset": "shatter", "at": 1.0}, ground_shadow=False)
+    assert same(sc.render(0.5), scene().render(0.5)) and not same(sc.render(1.6), sc.render(0.5))
+    assert sc.render(3.5).getbbox() is None
+    sc = scene(pieces={"count": 6, "loose": 1}, **{"in": {"preset": "put_back", "delay": 0.5, "stagger": 0.2}})
+    assert sc.render(0).getbbox() and same(sc.render(0), sc.render(0.4)) and same(sc.render(3), sc.render(3.9))
+
+
+def test_shadow_follows_the_height():
+    def dark(t, **kw):
+        sc = Scene({"width": W, "height": H, "fps": 30, "duration": 4, "layers": [
+            {"type": "shape", "size": [W, H], "color": "#FFFFFF"},
+            {"type": "shape", "size": [100, 60], "color": "#FFFFFF", "in": {"preset": "paper_fall", "params": {"from": "above", "swing": 0}}, **kw}]})
+        return 255 * W * H - int(np.asarray(sc.render(t).convert("L")).astype(np.int64).sum())
+    assert dark(3) == 0 and dark(3, ground_shadow={}) > 0
+    assert dark(0.45, ground_shadow={}) > dark(3, ground_shadow={})
+    assert dark(3, ground_shadow={"after": "fade"}) == 0 and dark(0.95, ground_shadow={"after": "fade"}) > 0
+
+
+def test_video_time():
+    def gray(t, **kw):
+        sc = Scene({"width": 160, "height": 120, "fps": 30, "duration": 9, "layers": [{"type": "video", "src": clip(), "width": 160, **kw}]}, TMP)
+        assert not sc.warnings, sc.warnings
+        p = sc.render(t).getpixel((80, 60)); return None if p[3] == 0 else round((p[0] - 10) / 10)
+    assert [gray(t) for t in (0, 0.55, 1.95, 2.35)] == [0, 5, 19, 3]
+    assert gray(0.35, **{"from": 0.5}) == 8 and gray(0.65, **{"from": 0.5, "to": 1.0}) == 6
+    assert gray(5, end="hold") == 19 and gray(5, end="hide") is None and gray(2.15, end="bounce") == 17
+    assert gray(1.05, speed=0.5) == 5 and gray(0.5, start=1) is None and gray(1.55, start=1) == 5
+    assert gray(0.28, poses=5) == 2
+
+
+def test_video_in_a_torn_piece():
+    sc = Scene({"width": W, "height": H, "fps": 30, "duration": 2, "layers": [
+        {"type": "video", "src": clip(), "width": 160, "cutout": {"mask": "points", "points": POINTS, "edge": "torn"}, "ground_shadow": False}]}, TMP)
+    a, b = sc.render(0.05), sc.render(1.05)
+    assert same(a.getchannel("A").convert("RGBA"), b.getchannel("A").convert("RGBA")) and not same(a, b)   # the edge stays, the film runs
+    box = sc.layout()[0]; assert box["frame"][2:] == [160, 120] and box["box"][2] < 190
+
+
+def test_missing_files_are_warnings():
+    for kw in ({"type": "video", "src": "nope.mp4"}, {"type": "video", "src": picture() + ".txt"}, {"cutout": {}, "src": "nope.png"}):
+        sc = scene(**kw); assert sc.warnings and sc.render(0).size == (W, H)
+
+
+def test_the_figure_is_found():
+    """Needs macOS: one clear figure on a plain ground, or an honest "nothing found"."""
+    if sys.platform != "darwin": return
+    from motion import masks
+    p = os.path.join(TMP, "empty.png"); Image.new("RGB", (300, 200), (120, 120, 120)).save(p)
+    assert masks.subject_mask(p) is None
+    sc = scene(src=p, cutout={}); assert any("no clear figure" in w for w in sc.warnings)
+    sc = scene(src=p, cutout={}); assert any("no clear figure" in w for w in sc.warnings)   # said again after a change
+    pts = masks.outline(paper.polygon((300, 200), POINTS)); assert 4 <= len(pts) <= 8
+
+
+def test_yaml_keeps_the_recipe():
+    from motion import tools
+    from motion.scene import load
+    l = {"type": "image", "src": "a.png", "cutout": {"mask": "points", "points": POINTS}, "ground_shadow": False, "poses": 12}
+    p = os.path.join(TMP, "s.yaml"); tools.save_yaml({"width": 1, "height": 1, "duration": 1, "layers": [l]}, p)
+    assert load(p)["layers"][0] == l
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn(); print("ok", name)

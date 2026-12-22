@@ -1,6 +1,7 @@
 Pillow>=10
 numpy
 PyYAML
+opencv-python-headless   # paper cutouts: outlines, distances (Apache-2.0)
 resvg_py     # SVG layers (resvg renderer)
 # + system ffmpeg (brew install ffmpeg)
 moderngl      # GPU effects on layers (background grain, glitch, waves)

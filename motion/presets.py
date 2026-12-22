@@ -39,9 +39,10 @@ class P:
 
 class Ctx:
     """What a preset may know besides its own params. Built by the layer for each unit and frame."""
-    __slots__ = ("t", "lt", "unit", "clock")
-    def __init__(self, t, lt, unit=None, clock=None):
+    __slots__ = ("t", "lt", "unit", "clock", "seed")
+    def __init__(self, t, lt, unit=None, clock=None, seed=1):
         self.t, self.lt, self.unit, self.clock = t, lt, unit, clock   # scene time, layer time, Unit, music clock
+        self.seed = seed   # the layer's seed, for randomness that belongs to the unit
 
     @property
     def uid(self): return getattr(self.unit, "uid", None)
@@ -50,9 +51,10 @@ class Ctx:
     def cues(self): return getattr(self.unit, "cues", {}) or {}
 
 
-def enter(name, easing="outCubic", pivot="center", params=None):
+def enter(name, easing="outCubic", pivot="center", params=None, **more):
+    """more: duration = its natural length, s; out_easing = its easing when it plays as an exit."""
     def deco(fn):
-        ENTER[name] = fn; DEFAULTS[name] = {"easing": easing, "pivot": pivot}
+        ENTER[name] = fn; DEFAULTS[name] = {"easing": easing, "pivot": pivot, **more}
         if params: SCHEMA[name] = params
         return fn
     return deco
@@ -220,6 +222,69 @@ def fly(p, k, ctx=None):
 def reveal_up(p, k, ctx=None):
     """Grows upward from its bottom edge (vertical wipe)."""
     return {"sy": max(p, 0.0001)}
+
+# ---------- paper: the state key "h" is the height above the table, it drives the ground shadow ----------
+
+_FROM = {**DIRS, "top_left": (-1, -1), "top_right": (1, -1), "above": (0, 0)}
+
+
+def _unit_rng(ctx, what):
+    from .rand import rng
+    return rng(getattr(ctx, "seed", 1) if ctx else 1, ctx.uid if ctx else None, what)
+
+
+@enter("paper_fall", easing="linear", duration=0.9, out_easing="linear", params={
+    "from": P("top_left", doc="where it comes from; around: every piece from its own side",
+              choices=["top_left", "top_right", "up", "left", "right", "down", "above", "around"]),
+    "distance": P(900, 0, 3000, "how far away it starts", "px"),
+    "height": P(1.25, 0, 4, "how much larger it is up in the air"),
+    "swing": P(16, 0, 180, "turning on the way down", "deg"),
+    "bounce": P(0.05, 0, 0.3, "small hop after it lands")})
+def paper_fall(p, k, ctx=None):
+    """A piece of paper falls onto the table: large and swinging in the air, its shadow closes in as it lands."""
+    if p >= 1: return {}
+    fall = 0.8
+    u = min(p / fall, 1.0)
+    if p < fall: h = 1 - u ** 1.7
+    else: q = (p - fall) / (1 - fall); h = k.get("bounce", 0.05) * math.sin(math.pi * q) * (1 - q)
+    side = k.get("from", "top_left"); swing = k.get("swing", 16)
+    if side == "around" and ctx is not None and ctx.unit is not None:
+        ox, oy = ctx.unit.offset; r = _unit_rng(ctx, "fall"); a = math.atan2(oy, ox) if ox or oy else r.uniform(-3.14, 3.14)
+        dx, dy = 1.5 * math.cos(a), 1.5 * math.sin(a); swing *= r.uniform(-1, 1) * 2.4
+    else: dx, dy = _FROM.get(side, (-1, -1))
+    d = k.get("distance", 900) * h ** 1.3; s = 1 + k.get("height", 1.25) * h
+    return {"x": dx * d + 40 * math.sin(u * 5) * h, "y": dy * d * 0.75, "rot": swing * h * math.cos(u * 4.2), "sx": s, "sy": s,
+            "h": h, "opacity": min(1.0, p * 14)}
+
+@enter("shatter", easing="linear", duration=2.2, out_easing="linear", params={
+    "power": P(1.0, 0.1, 4, "how hard the pieces are thrown"),
+    "spin": P(120, 0, 720, "how much they turn", "deg"),
+    "gravity": P(1.0, 0, 4, "how fast they drop"),
+    "wave": P(0.08, 0, 0.6, "how much later the outer pieces go")})
+def shatter(p, k, ctx=None):
+    """The picture bursts and its pieces fly off (as an exit), or the pieces fly together (as an enter). For a picture in Pieces."""
+    if p >= 1: return {}
+    if p <= 0: return {"opacity": 0.0}
+    ox, oy = ctx.unit.offset if ctx is not None and ctx.unit is not None else (0.0, 0.0)
+    d = math.hypot(ox, oy); lag = k.get("wave", 0.08) * min(d / 1100, 1.0)
+    x = max(1 - p - lag, 0.0) * 2.2
+    if x <= 0: return {}
+    r = _unit_rng(ctx, "shatter"); g = 1 - math.exp(-2 * x); v = r.uniform(0.8, 1.35) * k.get("power", 1.0)
+    s = 1 + r.uniform(0.1, 0.75) * g
+    return {"x": (ox * 1.5 + ox / (d + 1) * 430) * v * g, "y": (oy * 1.3 + oy / (d + 1) * 250) * v * g + 520 * k.get("gravity", 1.0) * x * x,
+            "rot": r.uniform(-1, 1) * k.get("spin", 120) * g, "sx": s, "sy": s, "h": min(0.02 * min(x * 20, 1) + 0.55 * g, 0.8)}
+
+@enter("put_back", easing="inOutCubic", duration=0.5, out_easing="inOutCubic", params={
+    "spread": P(600, 0, 2000, "how far the pieces are scattered", "px"),
+    "turn": P(150, 0, 180, "how much they are turned", "deg"),
+    "lift": P(0.12, 0, 0.6, "how high a piece is lifted")})
+def put_back(p, k, ctx=None):
+    """Torn pieces lie scattered on the table and are put back one by one, by hand. For a picture in Pieces; a stagger of 0.4 suits it."""
+    if p >= 1: return {}
+    r = _unit_rng(ctx, "scatter"); ox, oy = ctx.unit.offset if ctx is not None and ctx.unit is not None else (0.0, 0.0)
+    sp = k.get("spread", 600); x, y, a = r.uniform(-1, 1) * sp, r.uniform(-1, 1) * sp * 0.6, r.uniform(-1, 1) * k.get("turn", 150)
+    h = math.sin(math.pi * p) * k.get("lift", 0.12); s = 1 + 0.7 * h
+    return {"x": (x - ox) * (1 - p), "y": (y - oy) * (1 - p), "rot": a * (1 - p), "sx": s, "sy": s, "h": h}
 
 @idle("heartbeat")
 def heartbeat(t, i, k, ctx=None):

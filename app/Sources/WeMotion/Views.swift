@@ -121,6 +121,7 @@ struct LayerList: View {
                 Menu {
                     Button("Text") { model.addText() }
                     Button("Image…") { model.chooseImages() }
+                    Button("Video…") { model.chooseVideos() }
                     Button("SVG…") { model.chooseSvg() }
                     Button("Shape") { model.addShape() }
                 } label: { Image(systemName: "plus") }
@@ -128,7 +129,7 @@ struct LayerList: View {
                 Button { model.deleteSelected() } label: { Image(systemName: "minus") }
                     .buttonStyle(.borderless).disabled(model.selection == nil)
                 Spacer()
-                Text("Drop PNG / SVG here").font(.caption).foregroundStyle(.secondary)
+                Text("Drop PNG / SVG / video here").font(.caption).foregroundStyle(.secondary)
             }
             .padding(8)
         }
@@ -159,6 +160,7 @@ struct PreviewCanvas: View {
                 if model.mode == .edit {
                     EditOverlay(k: k)
                     SliceOverlay(k: k)
+                    OutlineOverlay(k: k)
                 }
             }
             .frame(width: w, height: h)

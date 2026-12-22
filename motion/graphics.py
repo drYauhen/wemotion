@@ -170,14 +170,14 @@ def _prepared(sprite, img, k, cache=True):
     """img scaled by k (Lanczos), padded with a transparent border, premultiplied (RGBa). Cached per sprite."""
     key = (id(img), k)
     c = sprite.__dict__.get("_prep") if cache else None
-    if c and key in c: return c[key], _PAD
+    if c and key in c: return c[key][1], _PAD
     src = img if k == 1.0 else img.resize((max(1, round(img.width * k)), max(1, round(img.height * k))), Image.LANCZOS)
     out = Image.new("RGBA", (src.width + 2 * _PAD, src.height + 2 * _PAD))
     out.paste(src, (_PAD, _PAD))
     out = out.convert("RGBa")
     if cache:
         if c is None or len(c) > 3: c = {}
-        c[key] = out
+        c[key] = (img, out)   # the image is kept too: a freed one would give its id to the next video frame
         sprite.__dict__["_prep"] = c
     return out, _PAD
 
@@ -225,3 +225,52 @@ def place(canvas, sprite, st, parent=None, alpha=1.0):
     out = img.transform((ow, oh), Image.AFFINE, coeffs, resample=Image.BICUBIC).convert("RGBA")
     if op < 1: out.putalpha(out.getchannel("A").point(lambda v: int(v * op)))
     canvas.alpha_composite(out, (x0, y0))
+
+
+GROUND_SHADOW = {"rest": 0.4, "air": 0.46, "after": "keep", "distance": 1.0, "softness": 1.0, "color": "#120C08"}
+
+
+def ground_shadow(canvas, sprite, st, options, parent=None, alpha=1.0, scale=1.0, age=1e9):
+    """The shadow a piece of paper throws on what lies below it, from its height st["h"] (0 = lying, 1 = where a fall
+    starts): high up it is pale, soft and far from the piece, on the table thin and tight.
+    options: rest / air = darkness lying / in the air; after: keep | fade (the lying shadow dies out, `age` = seconds
+    since the landing); distance and softness are factors. Drawn at a quarter of the size, it is blurred anyway."""
+    o = {**GROUND_SHADOW, **options}
+    h = max(0.0, st.get("h", 0.0)); near = min(h * 6, 1.0)
+    rest = o["rest"]
+    if o["after"] == "fade":
+        q = min(max((age - 0.15) / 0.45, 0.0), 1.0); rest *= 1 - q * q * (3 - 2 * q)
+    dark = rest * (1 - near) + o["air"] * max(0.0, 1 - h) ** 1.3 * near
+    dark *= max(0.0, min(1.0, st.get("opacity", 1.0) * alpha))
+    img = sprite.img
+    if dark < 0.01 or abs(st.get("sx", 1.0)) < 1e-3 or abs(st.get("sy", 1.0)) < 1e-3: return
+    m = transform(st, sprite.pivot, sprite.pos)
+    if parent is not None: m = mul(parent, m)
+    det = abs(m[0] * m[4] - m[1] * m[3])
+    if det < 1e-8: return
+    Q = 4 if scale > 0.6 else 2
+    dx, dy = (6 + 190 * h) * o["distance"] * scale, (8 + 230 * h) * o["distance"] * scale
+    blur = max((3.5 + 46 * h) * o["softness"] * scale, 0.1)
+    m = (m[0], m[1], m[2] + dx, m[3], m[4], m[5] + dy)
+    xs = [m[0] * u + m[1] * v + m[2] for u in (0, img.width) for v in (0, img.height)]
+    ys = [m[3] * u + m[4] * v + m[5] for u in (0, img.width) for v in (0, img.height)]
+    room = 3 * blur + Q; W, H = canvas.size
+    x0, y0 = max(math.floor((min(xs) - room) / Q), 0), max(math.floor((min(ys) - room) / Q), 0)
+    x1, y1 = min(math.ceil((max(xs) + room) / Q), math.ceil(W / Q)), min(math.ceil((max(ys) + room) / Q), math.ceil(H / Q))
+    if x1 <= x0 or y1 <= y0: return
+    # the piece's outline, small: cached per image
+    f = max(min(round(math.sqrt(det) / Q / 0.05) * 0.05, 1.0), 0.05)
+    c = sprite.__dict__.get("_shade")
+    if not c or c[0] is not img or c[1] != f:
+        a = img.getchannel("A").resize((max(1, round(img.width * f)), max(1, round(img.height * f))), Image.BOX)
+        small = Image.new("L", (a.width + 4, a.height + 4)); small.paste(a, (2, 2))
+        c = sprite.__dict__["_shade"] = (img, f, small, a.width / img.width, a.height / img.height)
+    _, _, small, kx, ky = c
+    a, b, cc, d, e, g = mul((1 / Q, 0, -x0, 0, 1 / Q, -y0), mul(m, (1 / kx, 0, -2 / kx, 0, 1 / ky, -2 / ky)))
+    det = a * e - b * d
+    ia, ib, id_, ie = e / det, -b / det, -d / det, a / det
+    shade = small.transform((x1 - x0, y1 - y0), Image.AFFINE, (ia, ib, -(ia * cc + ib * g), id_, ie, -(id_ * cc + ie * g)), resample=Image.BILINEAR)
+    shade = shade.filter(ImageFilter.GaussianBlur(blur / Q)).resize(((x1 - x0) * Q, (y1 - y0) * Q), Image.BILINEAR)
+    shade = shade.point(lambda v: int(v * dark + 0.5)).crop((0, 0, min(shade.width, W - x0 * Q), min(shade.height, H - y0 * Q)))
+    out = Image.new("RGBA", shade.size, rgba(o["color"])); out.putalpha(shade)
+    canvas.alpha_composite(out, (x0 * Q, y0 * Q))

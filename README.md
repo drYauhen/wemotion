@@ -166,6 +166,42 @@ an empty `{}` (or a missing entry) uses the layer's animation, `{in: {}}` turns 
 
 Try `scenes/slices.yaml`. In the editor, select an image layer, add guides under Slices and drag them in the preview.
 
+## Paper cutouts
+An image or video layer can be cut out like a figure from a magazine (`motion/paper.py`). The recipe is kept, never a
+finished PNG. Sizes are scene pixels.
+
+    - type: image
+      src: assets/band.jpg
+      width: 1500
+      cutout:
+        mask: auto          # auto = the main figure (macOS Vision, offline) | points | full
+        points: [[0.2, 0.1], [0.8, 0.1], [0.5, 0.9]]   # for mask: points, fractions of the picture
+        edge: scissors      # scissors | torn | mixed (torn_side, torn_part) | clean
+        rim: 12             # white paper around the figure; snip = scissors roughness, rough = raggedness of a tear
+      in: {preset: paper_fall, params: {from: top_left}}
+      ground_shadow: {after: fade}   # keep (default for paper) | fade after the landing; `false` = none
+
+The shadow is drawn from the piece's height (state key `h`, set by `paper_fall`, `shatter`, `put_back`): pale, soft
+and far away in the air, thin on the table. Any layer can have a `ground_shadow`. `poses: 12` with `jitter: 3` makes an
+image or video layer move like a cutout film shot by hand.
+
+`pieces: {count: 26, style: torn | mosaic, rim, loose, seams, border, seed}` tears an image into pieces and every piece
+follows the layer's in / out: `out: {preset: shatter, at: 1}` bursts it, `in: {preset: paper_fall, stagger: 0.09,
+params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, stagger: 0.4}` puts a torn photo back by hand.
+
+## Video layers
+    - type: video
+      src: /path/to/Short.mp4     # referenced, not copied; its sound is not used
+      width: 560
+      from: 3.5                   # seconds of the clip; `to` defaults to its end
+      to: 8
+      speed: 1
+      end: loop                   # loop | bounce | hold | hide
+      cutout: {mask: auto}        # cuts the moving figure out of every frame; mask: points = a fixed torn or cut piece
+
+Frames and masks are unpacked by ffmpeg, only where needed, into `~/Library/Caches/WeMotion` (or `$WEMOTION_CACHE`;
+the oldest clips go above 8 GB). The figure finder needs macOS 14 and the Swift compiler (Xcode or its command line tools).
+
 ## SVG layers
 The animation lives in the scene, not in the SVG: elements are picked by `#id`, `.class` or tag and driven by
 behaviours (`bounce`, `spin`, `swing`, `pulse`, `float`, `blink`) or keyframe tracks. The layer's own in/idle/out
@@ -192,7 +228,7 @@ neighbour lands. Layers that generate their units (the coming `lyrics` layer) gi
 (`cues: {in, out}`), reactions, a stable `uid` and a parent `Group` (a tilted line that moves as one).
 Randomness should come from `motion.rand.rng(seed, uid, purpose)`, so one edit never reshuffles everything.
 
-Tests: `.venv/bin/python tests/test_foundation.py`.
+Tests: `.venv/bin/python tests/test_foundation.py` and `.venv/bin/python tests/test_paper.py`.
 
 Relative image paths are looked up next to the scene file first (`--base` overrides that folder), then in the working directory.
 A missing image renders as a red placeholder with a warning instead of failing the render.

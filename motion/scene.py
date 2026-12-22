@@ -2,8 +2,9 @@
 import json, math, os
 from PIL import Image, ImageDraw
 from . import easing, presets, keys
-from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix
+from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
+from . import paper, cache
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -67,8 +68,10 @@ class Unit:
       layer's delay + order * stagger and out.at are used.
     `reactions` are impulses [(t, name, params), ...] in layer time, added on top (e.g. shaken when a neighbour lands).
     `group` is a parent (a Group) whose transform moves the unit with its siblings (a lyric line).
-    `uid` is a stable id (e.g. "L12.W3") for seeds and overrides."""
-    def __init__(self, sprite, order, anims=None, cues=None, reactions=None, group=None, uid=None):
+    `uid` is a stable id (e.g. "L12.W3") for seeds and overrides.
+    `offset` is where the unit rests, from the layer's center (a piece of a torn picture)."""
+    def __init__(self, sprite, order, anims=None, cues=None, reactions=None, group=None, uid=None, offset=(0.0, 0.0)):
+        self.offset = offset
         self.sprite, self.order, self.anims = sprite, order, anims or {}
         self.cues, self.reactions, self.group, self.uid = cues or {}, reactions or [], group, uid
 
@@ -105,6 +108,8 @@ class Layer:
         self.pivot = spec.get("pivot", default_pivot)
         self._center = (scene["width"] / 2, scene["height"] / 2)
         self.clock = scene.get("_clock")
+        self.whole = None   # sprite of the uncut picture, drawn instead of its pieces while they rest (see _pieces)
+        self.frame = None   # [x, y, w, h] of the picture at rest, without the paper margin of a cutout
         self.units = getattr(self, "build_" + spec["type"])(spec, scene)
         n = len(self.units); order = list(range(n))
         mode = (self.anim_in or {}).get("order", "forward")
@@ -112,6 +117,12 @@ class Layer:
         elif mode == "center": order = sorted(order, key=lambda i: abs(i - (n - 1) / 2))
         elif mode == "random": rng(spec.get("seed", 1), "order").shuffle(order)
         for rank, i in enumerate(order): self.units[i].order = rank
+        # paper throws a shadow unless told otherwise; any other layer can ask for one
+        o = spec.get("ground_shadow", {} if spec.get("cutout") or spec.get("pieces") else None)
+        self.shadow = (o if isinstance(o, dict) else {}) if o not in (None, False) else None
+        if self.whole:
+            self._whole_from = max([sum(self._in_time(u)) for u in self.units if self._anim(u, "in")[0]] or [-1e9])
+            self._whole_to = min([self._out_time(u)[0] for u in self.units if self._anim(u, "out")[0]] or [1e9])
 
     # ---------- building units ----------
     def build_text(self, s, scene):
@@ -144,14 +155,84 @@ class Layer:
         sc = s.get("scale", 1.0)
         if "width" in s: sc = s["width"] / img.width
         if sc != 1: img = img.resize((round(img.width * sc), round(img.height * sc)), Image.LANCZOS)
+        self._set_frame(s, scene, img.size)
+        pad, whole = 0, img
+        if isinstance(s.get("cutout"), dict): img, pad = self._cutout(img, s, scene)
+        if isinstance(s.get("pieces"), dict): return self._pieces(img, s, scene)
         guides = s.get("guides") or {}
         if not guides.get("h") and not guides.get("v"):
             u = Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)
-            self._attach_depth(u, s, scene, img)
+            self._attach_depth(u, s, scene, img, pad, whole.size)
             return [u]
-        return self._slices(img, s, scene, guides)
+        return self._slices(img, s, scene, guides, pad)
 
-    def _attach_depth(self, unit, s, scene, img):
+    def _set_frame(self, s, scene, size):
+        cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2])
+        self.frame = [cx - size[0] / 2, cy - size[1] / 2, size[0], size[1]]
+
+    def _cutout(self, img, s, scene):
+        """The picture cut along its outline (motion/paper.py): (piece, pad)."""
+        o = {**paper.DEFAULTS, **s["cutout"]}; p = resolve(s["src"], scene)
+        def mask():
+            if o["mask"] == "points" and len(o.get("points") or []) >= 3: return paper.polygon(img.size, o["points"])
+            if o["mask"] == "auto" and os.path.exists(p):
+                from . import masks
+                try: m = masks.subject_mask(p)
+                except Exception as e: self._warn(scene, f"Cutout of {os.path.basename(p)}: {e}"); m = None
+                else:
+                    if m is None: self._warn(scene, f"Cutout: no clear figure found in {os.path.basename(p)}, draw the outline by hand")
+                if m is not None: return m.resize(img.size, Image.BILINEAR)
+            return Image.new("L", img.size, 255)
+        key = ("cut", cache.stamp(p) if os.path.exists(p) else p, img.size, json.dumps(o, sort_keys=True))
+        # warnings must come back on every rebuild, so only a real cut is remembered
+        n = len(scene.setdefault("_warnings", [])); r = paper.memo(key, lambda: paper.cut(img, mask(), o))
+        if len(scene["_warnings"]) > n: paper.forget(key)
+        return r
+
+    @staticmethod
+    def _warn(scene, msg):
+        w = scene.setdefault("_warnings", [])
+        if msg not in w: w.append(msg)
+
+    def _pieces(self, img, s, scene):
+        """The picture torn into pieces, each a unit of its own (motion/paper.py)."""
+        o = {**paper.PIECES, **s["pieces"]}; p = resolve(s["src"], scene)
+        if o["border"] > 0:   # a photo print: white paper around the picture
+            b = round(o["border"]); big = Image.new("RGBA", (img.width + 2 * b, img.height + 2 * b), rgba(o["paper"]))
+            big.alpha_composite(img, (b, b)); img = big
+        key = ("tear", cache.stamp(p) if os.path.exists(p) else p, img.size, json.dumps([o, s.get("cutout")], sort_keys=True))
+        parts = paper.memo(key, lambda: paper.tear(img, o))
+        cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2]); w, h = img.size
+        units, loose = [], float(o["loose"])
+        for i, (im, (x, y), (px, py)) in enumerate(parts):
+            pos = (cx - w / 2 + px, cy - h / 2 + py); off = (px - w / 2, py - h / 2); g = None
+            if loose > 0:
+                r = rng(o["seed"], i, "loose")
+                g = Group(pos, {"x": (off[0] * 0.035 + r.uniform(-7, 7)) * loose, "y": (off[1] * 0.035 + r.uniform(-6, 6)) * loose,
+                                "rot": r.uniform(-2.6, 2.6) * loose})
+            units.append(Unit(Sprite(im, (px - x, py - y), pos), 0, group=g, uid=f"P{i + 1}", offset=off))
+        if not o["seams"] and loose <= 0 and not self.anim_idle:
+            self.whole = Sprite(img, (w / 2, h / 2), (cx, cy))
+        from . import effects
+        if "depth" in effects.needs(s.get("effects")): self._warn(scene, "The depth effect does not work on a picture in pieces")
+        return units
+
+    def build_video(self, s, scene):
+        from .video import VideoSource
+        p = resolve(s["src"], scene)
+        try:
+            if not os.path.exists(p): raise ValueError("file not found")
+            src = VideoSource(p, s, lambda m: self._warn(scene, m))
+            sprite = LiveSprite(src, self._pv(src.size), self._pos(s, scene, src.size))
+        except (OSError, ValueError, RuntimeError) as e:
+            self._warn(scene, f"Video {os.path.basename(s['src'])}: {e}")
+            img = _placeholder(f"video: {os.path.basename(s['src'])}")
+            self._set_frame(s, scene, img.size)
+            return [Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)]
+        self._set_frame(s, scene, (src.w, src.h))
+        return [Unit(sprite, 0)]
+
+    def _attach_depth(self, unit, s, scene, img, pad=0, size=None):
         """Effects that need depth get the image's depth map as a twin sprite (same size, pivot and place)."""
         from . import effects
         if "depth" not in effects.needs(s.get("effects")): return
@@ -159,19 +240,21 @@ class Layer:
         if not os.path.exists(p): return
         try:
             from . import depth
-            d = Image.open(depth.depth_map(p, scene.get("_base"))).convert("L").resize(img.size, Image.BILINEAR)
+            d = Image.open(depth.depth_map(p, scene.get("_base"))).convert("L").resize(size or img.size, Image.BILINEAR)
+            if pad: d = paper.spread(d, pad)
         except Exception as e:
             scene.setdefault("_warnings", []).append(f"Depth map for {os.path.basename(p)} failed: {e}")
             return
         twin = Image.merge("RGBA", (d, d, d, img.getchannel("A")))
         unit.depth = Sprite(twin, unit.sprite.pivot, unit.sprite.pos)
 
-    def _slices(self, img, s, scene, guides):
+    def _slices(self, img, s, scene, guides, pad=0):
         """Cut the image along guides (fractions 0..1 of its height/width) into a grid of regions.
         Regions go row by row, top-left first; `regions[i]` may give region i its own in/idle/out/pivot."""
         w, h = img.size
-        ys = [0] + sorted(round(min(max(g, 0), 1) * h) for g in guides.get("h", [])) + [h]
-        xs = [0] + sorted(round(min(max(g, 0), 1) * w) for g in guides.get("v", [])) + [w]
+        # guides are fractions of the picture, without the paper margin of a cutout
+        ys = [0] + sorted(round(pad + min(max(g, 0), 1) * (h - 2 * pad)) for g in guides.get("h", [])) + [h]
+        xs = [0] + sorted(round(pad + min(max(g, 0), 1) * (w - 2 * pad)) for g in guides.get("v", [])) + [w]
         cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2])
         left, top = cx - w / 2, cy - h / 2
         overrides = s.get("regions") or []
@@ -250,30 +333,55 @@ class Layer:
             return (a, True) if a and a.get("preset") else (None, True)
         return getattr(self, "anim_" + key), False
 
+    def _in_time(self, unit):
+        """(start, duration) of the unit's enter, scene time."""
+        a, own = self._anim(unit, "in")
+        if "in" in unit.cues:   # the unit's own time (a sung word)
+            t0 = self.start + unit.cues["in"] + a.get("delay", 0)
+        else:   # a region's own animation is timed by its delay alone; shared ones step by stagger
+            t0 = self.start + a.get("delay", 0) + (0 if own else unit.order * a.get("stagger", 0.05))
+        return t0, max(a.get("duration", presets.DEFAULTS[a["preset"]].get("duration", 0.6)), 1e-6)
+
+    def _out_time(self, unit):
+        o, own = self._anim(unit, "out")
+        if "out" in unit.cues: t0 = self.start + unit.cues["out"] + o.get("delay", 0)
+        else: t0 = o.get("at", 0) + (0 if own else unit.order * o.get("stagger", 0))
+        return t0, max(o.get("duration", presets.DEFAULTS[o["preset"]].get("duration", 0.4)), 1e-6)
+
+    def whole_alpha(self, t):
+        """How much of the uncut picture covers its resting pieces: 1 = only the picture is drawn."""
+        if self.whole is None or t >= self._whole_to or t < self._whole_from: return 0.0
+        return min(1.0, (t - self._whole_from) / 0.35)
+
+    def posed(self, t, unit):
+        """With `poses: 12` the layer is shot like a cutout film: 12 poses a second, each laid down by hand
+        (`jitter`, px). Returns (time of the pose, small shift of this unit)."""
+        n = self.spec.get("poses") or 0
+        if n <= 0: return t, None
+        i = math.floor((t - self.start) * n + 1e-6); j = float(self.spec.get("jitter") or 0)
+        st = None
+        if j > 0:
+            r = rng(self.spec.get("seed", 1), unit.uid or unit.order, "pose", i // 2)
+            st = {"x": r.uniform(-j, j), "y": r.uniform(-j, j), "rot": r.uniform(-j, j) * 0.4}
+        return self.start + i / n, st
+
     def state(self, unit, t):
-        ctx = presets.Ctx(t, t - self.start, unit, self.clock)
+        ctx = presets.Ctx(t, t - self.start, unit, self.clock, self.spec.get("seed", 1))
         st = {}; pin = 1.0
         a, own = self._anim(unit, "in")
         if a:
             name = a["preset"]; ease = easing.get(a.get("easing", presets.DEFAULTS[name]["easing"]))
-            if "in" in unit.cues:   # the unit's own time (a sung word)
-                t0 = self.start + unit.cues["in"] + a.get("delay", 0)
-            else:   # a region's own animation is timed by its delay alone; shared ones step by stagger
-                step = 0 if own else unit.order * a.get("stagger", 0.05)
-                t0 = self.start + a.get("delay", 0) + step
-            pin = min(1.0, max(0.0, (t - t0) / max(a.get("duration", 0.6), 1e-6)))
+            t0, dur = self._in_time(unit)
+            pin = min(1.0, max(0.0, (t - t0) / dur)); st["age"] = t - t0 - dur
             st = combine(st, presets.ENTER[name](ease(pin), a.get("params", {}), ctx))
         i, own = self._anim(unit, "idle")
         if i:
             st = combine(st, presets.IDLE[i["preset"]](t, unit.order, i.get("params", {}), ctx), w=pin)
         o, own = self._anim(unit, "out")
         if o:
-            name = o["preset"]; ease = easing.get(o.get("easing", "inCubic"))
-            if "out" in unit.cues:
-                t0 = self.start + unit.cues["out"] + o.get("delay", 0)
-            else:
-                t0 = o.get("at", 0) + (0 if own else unit.order * o.get("stagger", 0))
-            q = min(1.0, max(0.0, (t - t0) / max(o.get("duration", 0.4), 1e-6)))
+            name = o["preset"]; ease = easing.get(o.get("easing", presets.DEFAULTS[name].get("out_easing", "inCubic")))
+            t0, dur = self._out_time(unit)
+            q = min(1.0, max(0.0, (t - t0) / dur))
             if q > 0: st = combine(st, presets.ENTER[name](1 - ease(q), o.get("params", {}), ctx))
         for rt, name, params in unit.reactions:
             dt = t - (self.start + rt)
@@ -355,16 +463,31 @@ class Scene:
                 size = (canvas.width + 2 * pad[0], canvas.height + 2 * pad[1])
                 canvas = Image.new("RGBA", size)
                 if any(getattr(u, "depth", None) for u in layer.units): dcanvas = Image.new("RGBA", size)
+            whole = 0.0 if rest and layer.whole is None else 1.0 if rest else layer.whole_alpha(t)
+            drawn = []
             for u in layer.units:
+                if whole >= 1 or (not rest and lt < 0 and layer.spec["type"] == "video"): break   # a video starts at its start
                 if u.cues and (lt < u.cues.get("show", -1e9) or lt > u.cues.get("gone", 1e9)): continue   # not on screen now
-                u.sprite.at(lt, rest)
+                tu, shift = (t, None) if rest else layer.posed(t, u)
                 parent, alpha = base, la
                 if u.group is not None:
                     gm, ga = u.group.matrix(t, presets.Ctx(t, t - layer.start, u, layer.clock), rest)
                     parent = gm if parent is None else mul(parent, gm); alpha *= ga
-                st = {} if rest else layer.state(u, t)
+                st = {} if rest else layer.state(u, tu)
+                if shift: st = combine(st, shift)
+                if st.get("opacity", 1.0) * alpha <= 0.003: continue
+                drawn.append((u, st, parent, alpha, tu - layer.start))
+            if layer.spec.get("pieces"): drawn.sort(key=lambda d: d[1].get("h", 0.0))   # the higher piece covers the lower
+            for u, st, parent, alpha, lu in drawn:
+                u.sprite.at(lu, rest)
+                if layer.shadow is not None:
+                    ground_shadow(canvas, u.sprite, st, layer.shadow, parent, alpha, scale, st.get("age", 1e9))
                 place(canvas, u.sprite, st, parent, alpha)
                 if dcanvas is not None and getattr(u, "depth", None): place(dcanvas, u.depth, st, parent, alpha)
+            if whole > 0:
+                if layer.shadow is not None and whole >= 1:
+                    ground_shadow(canvas, layer.whole, {}, layer.shadow, base, la, scale, 1e9 if rest else t - layer._whole_from)
+                place(canvas, layer.whole, {}, base, la * whole)
             if stack:
                 target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn, dcanvas, pad, bounds))
                 canvas = target
@@ -410,7 +533,7 @@ class Scene:
                         return 0 <= (m[4] * x - m[1] * y) / det <= iw and 0 <= (m[0] * y - m[3] * x) / det <= ih
                     return abs(det) > 1e-8 and all(inside(x, y) for x in (-px, w + px) for y in (-py, h + py))
                 if covers(0, 0) and not covers(*pad): bounds = frame
-        elif layer.spec["type"] == "image": bounds = frame   # slices: they may move apart, keep the frame's edge
+        elif layer.spec["type"] in ("image", "video"): bounds = frame   # slices: they may move apart, keep the frame's edge
         if any(pad):
             shift = (1.0, 0.0, float(pad[0]), 0.0, 1.0, float(pad[1]))
             base = shift if base is None else mul(shift, base)
@@ -424,12 +547,16 @@ class Scene:
             boxes = []
             for u in layer.units:
                 sp = u.sprite
-                boxes.append([sp.pos[0] - sp.pivot[0], sp.pos[1] - sp.pivot[1], sp.img.width, sp.img.height])
+                x0, y0, x1, y1 = (0, 0, sp.img.width, sp.img.height)
+                if layer.spec.get("cutout") and not layer.spec.get("guides"):   # the figure, not the empty picture around it
+                    x0, y0, x1, y1 = sp.img.getchannel("A").getbbox() or (x0, y0, x1, y1)
+                boxes.append([sp.pos[0] - sp.pivot[0] + x0, sp.pos[1] - sp.pivot[1] + y0, x1 - x0, y1 - y0])
             if boxes:
                 x0 = min(b[0] for b in boxes); y0 = min(b[1] for b in boxes)
                 x1 = max(b[0] + b[2] for b in boxes); y1 = max(b[1] + b[3] for b in boxes)
                 box = [x0, y0, x1 - x0, y1 - y0]
             else:
                 box = [0, 0, 0, 0]
-            out.append({"box": box, "units": boxes, "sliced": bool(layer.spec.get("guides"))})
+            out.append({"box": box, "units": boxes, "sliced": bool(layer.spec.get("guides")) and not layer.spec.get("pieces"),
+                        "frame": layer.frame})
         return out

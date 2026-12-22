@@ -49,7 +49,7 @@ struct Layer: Identifiable, Equatable {
         case "text":
             let t = (d["text"]?.string ?? "").split(separator: "\n").joined(separator: " ")
             return t.isEmpty ? "Text" : t
-        case "image", "svg":
+        case "image", "svg", "video":
             return URL(fileURLWithPath: d["src"]?.string ?? type).lastPathComponent
         case "shape":
             return d["shape"]?.string == "ellipse" ? "Ellipse" : "Rectangle"
@@ -62,7 +62,8 @@ struct Layer: Identifiable, Equatable {
     var icon: String {
         switch type {
         case "text": return "textformat"
-        case "image": return "photo"
+        case "image": return d["cutout"] != nil ? "scissors" : "photo"
+        case "video": return "film"
         case "svg": return "scribble.variable"
         case "shape": return d["shape"]?.string == "ellipse" ? "circle" : "rectangle"
         case "lyrics": return "music.note.list"
@@ -107,6 +108,9 @@ struct PresetInfo: Identifiable {
     let easing: String
     let doc: String
     let params: [(key: String, value: JSONValue)]
+    var duration: Double? = nil          // its natural length, when it is not the usual one
+    var outEasing = "inCubic"
+    var choices: [String: [String]] = [:]   // parameters that are a list to pick from
 }
 
 struct Catalog {
@@ -124,7 +128,9 @@ struct Catalog {
             (json[k]?.array ?? []).compactMap { $0.object }.map { o in
                 PresetInfo(name: o["name"]?.string ?? "?", easing: o["easing"]?.string ?? "outCubic",
                            doc: o["doc"]?.string ?? "",
-                           params: (o["params"]?.object ?? [:]).sorted { $0.key < $1.key }.map { ($0.key, $0.value) })
+                           params: (o["params"]?.object ?? [:]).sorted { $0.key < $1.key }.map { ($0.key, $0.value) },
+                           duration: o["duration"]?.double, outEasing: o["out_easing"]?.string ?? "inCubic",
+                           choices: (o["schema"]?.object ?? [:]).compactMapValues { $0.object?["choices"]?.array?.compactMap { $0.string } })
             }
         }
         enter = presets("enter"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors")
