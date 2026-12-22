@@ -102,6 +102,23 @@ Settings cascade: defaults → `sections` by kind (`verse`, `pre`, `chorus`, `br
 
 Layout positions are made for 1920×1080 for now. See `motion/lyrics.py`.
 
+### Scrolling lines
+
+Instead of plates a line can stand as one giant row of letters that moves through the frame while it is sung:
+
+```yaml
+      sections: {chorus: {scroll: auto}}      # auto | jump | follow | steady; without it: plates
+      lines: {L10: {scroll: jump}, L12: {scroll: off}}
+      scroll_size: 0.57                       # letter size, part of the frame height (also per section or line)
+      scroll_y: 0.52
+```
+
+`jump` hops from word to word (fast singing, long lines), `follow` keeps the sung word near the middle, `steady` moves at
+one speed. `auto` picks for each line: fast or long lines jump, slow short ones follow or go steady. Lines without a pause
+between them make one row. A look can set `scroll: {font, color, key, line}`; otherwise the colors come from its palette and
+hero plate. The `cast` command reports per line `scroll`, `mode`, `suggest` and `rushed` (too fast to read at this size).
+In the app: Lyrics inspector → Plates or scrolling line; single lines in Words & Roles. See `motion/scroll.py`.
+
 ### Words and roles
 Every word plays a **role** (`body`, `hero`, `backing`, or any name such as `name`, `shout`); the look decides how
 a role is drawn, the project decides who plays it. `cast:` rules apply in order, later ones win; selectors are all

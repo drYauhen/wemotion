@@ -25,6 +25,11 @@ struct CastLine: Identifiable, Equatable {
     let section: String?
     let n: Int?
     let words: [CastWord]
+    // how the line is shown (motion/scroll.py): nil scroll = plates
+    var scroll: String? = nil
+    var mode: String? = nil
+    var suggest: String? = nil
+    var rushed = false
 }
 
 struct CastRule: Identifiable, Equatable {
@@ -120,7 +125,7 @@ struct CastBrowser: View {
         .confirmationDialog("Save the role changes to the project?", isPresented: $confirmSave) {
             Button("Save") { save() }
             Button("Keep Editing", role: .cancel) {}
-        } message: { Text("The animation will use the new roles.") }
+        } message: { Text("The animation will use the new roles and line styles.") }
         .confirmationDialog("You have unsaved role changes.", isPresented: $confirmClose) {
             Button("Save and Close") { save(); dismiss() }
             Button("Discard Changes", role: .destructive) { dismiss() }
@@ -233,6 +238,9 @@ struct CastBrowser: View {
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(L.id).font(.caption2).monospaced().foregroundStyle(.tertiary).frame(width: 42, alignment: .trailing)
+                    if L.kind == "lead" && L.suggest != nil {
+                        LineStyleMenu(line: L, own: LineStyle.line(current, L.id)) { m in edit { LineStyle.setLine(&$0, L.id, m) } }
+                    } else { Color.clear.frame(width: 84, height: 1) }
                     FlowRow(spacing: 4) {
                         if L.kind == "backing", let w0 = L.words.first {
                             chip(CastWord(id: L.id, text: "(" + w0.text + ")", core: nil, role: w0.role, why: w0.why,
@@ -356,7 +364,7 @@ struct CastBrowser: View {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("wemotion-roles").path
         Task { @MainActor in
             do {
-                let r = try await model.server.call(["cmd": "cast", "layer": layerAny, "song": song])
+                let r = try await model.server.call(["cmd": "cast", "layer": layerAny, "song": song, "size": [model.scene.width, model.scene.height]])
                 st.error = nil
                 st.lookRoles = r["look_roles"] as? [String] ?? []
                 st.lines = (r["lines"] as? [[String: Any]] ?? []).map { L in
@@ -368,7 +376,9 @@ struct CastBrowser: View {
                                           why: $0["why"] as? String, bg: $0["bg"] as? String, fg: $0["fg"] as? String,
                                           dots: $0["dots"] as? Bool ?? false,
                                           emphasis: ($0["role"] as? String).map { $0 != "body" } ?? false)
-                             })
+                             },
+                             scroll: L["scroll"] as? String, mode: L["mode"] as? String,
+                             suggest: L["suggest"] as? String, rushed: L["rushed"] as? Bool ?? false)
                 }
                 st.rules = (r["rules"] as? [[String: Any]] ?? []).enumerated().map { i, r in
                     CastRule(id: i, summary: Self.summary(r), role: r["role"] as? String ?? "?",

@@ -213,7 +213,7 @@ def serve():
             elif cmd == "cast":
                 from . import lyrics
                 with open(req["song"]) as f: song = json.load(f)
-                resp = {"ok": True, **lyrics.cast_table(req.get("layer") or {}, song)}
+                resp = {"ok": True, **lyrics.cast_table(req.get("layer") or {}, song, tuple(req.get("size") or (1920, 1080)))}
             elif cmd == "word_options":
                 from . import lyrics
                 with open(req["song"]) as f: song = json.load(f)
