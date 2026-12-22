@@ -20,6 +20,7 @@ The compositor learns nothing new: units carry cues, reactions and a group.
         bridge: {soft: true, enter: fade_up, exit: float, beat: false, y: 520}
       title: {text: "Perfect, Perfect, Perfect", intro: [1.2, 10.9], outro: [207.6, 219.0], sticker: We Sang}
       lines:   {L14: {...}}                # per line overrides (stable ids from the song data)
+      wings: auto                          # auto = no wings while a flight layer is on screen | always
       words:   {L24.W6: {role: hero}}      # per word overrides (set by hand; win over cast rules)
 
 Cast rules apply in order, later ones win. A rule's selectors are all optional and must all hold:
@@ -445,6 +446,14 @@ def build(layer, s, scene):
     look, lines, leads = _plan(s, song)
     W = scene["width"]
     units, bi = [], 0
+    # wings and a flying hawk compete: while a flight layer is on screen, winged plates keep their wings hidden
+    birds = []
+    if s.get("wings", "auto") != "always":
+        from . import flight
+        for f in scene.get("layers", []):
+            if f.get("type") == "flight":
+                shift = f.get("start", 0.0) - s.get("start", 0.0)
+                birds += [(a + shift, b + shift) for a, b in flight.windows(f, scene)]
 
     for k, L in enumerate(leads):
         c = L["cfg"]
@@ -519,6 +528,7 @@ def build(layer, s, scene):
                      reactions=reactions, group=group, uid=w["id"])
             u.rest_rot = it["rot"]
             wing = looks.wing(look, it["role"], it["ph"])
+            if wing and any(t_in < b and a < L["out"] + 0.6 for a, b in birds): wing = None   # 0.6 = its exit
             if wing:   # the plate, its wings and its motion become one group, so they stay together
                 center = sp.pos
                 body = Group(center, rest={"rot": it["rot"]}, fn=lambda t, ctx, u=u: layer.state(u, t), parent=group)

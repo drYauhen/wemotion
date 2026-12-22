@@ -142,6 +142,15 @@ def test_winged_plate_and_hold():
     assert song_scene(dict(lay, hold=3)).render(20).getbbox() is None
 
 
+def test_no_wings_while_something_flies():
+    lay = {"type": "lyrics", "look": "Garage Linocut", "hold": 3, "cast": [{"match": ["fly"], "role": "winged"}]}
+    def winged(when, **kw):
+        sc = Scene({"width": 960, "height": 540, "fps": 30, "duration": 60, "_song": SONG,
+                    "layers": [{"type": "flight", "size": 100, "when": when}, dict(lay, **kw)]})
+        return any("wing" in u.uid for u in sc.layers[1].units)
+    assert winged([[20, 30]]) and not winged([[13, 30]]) and winged([[13, 30]], wings="always")
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
