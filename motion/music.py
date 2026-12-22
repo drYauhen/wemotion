@@ -70,6 +70,20 @@ def load_music(spec, resolve):
     return Clock(beats, (song or {}).get("sections"), float(m.get("offset", 0.0))), song, warnings
 
 
+def gaps(song, duration=None, hold=3.0, min_gap=6.0):
+    """[(start, end)]: the parts without singing (intro, solos, outro) that last min_gap seconds or more.
+    A line is over when its last word ends, at most `hold` seconds after that word starts: aligners stretch
+    the last word over the whole solo."""
+    out, last = [], 0.0
+    for L in sorted((L for L in song.get("lines", []) if L.get("start_s") is not None), key=lambda L: L["start_s"]):
+        ws = [w for w in L.get("words", []) if "start_s" in w and "end_s" in w]
+        if L["start_s"] - last >= min_gap: out.append((last, L["start_s"]))
+        for w in ws or [L]: last = max(last, min(w["end_s"], w["start_s"] + hold))
+    end = duration or song.get("duration_s") or last
+    if end - last >= min_gap: out.append((last, end))
+    return out
+
+
 # ---------- beat detection (numpy only) ----------
 
 SR, HOP = 11025, 128

@@ -78,9 +78,10 @@ struct LayerInspector: View {
         case "svg": SvgSection(d: $d)
         case "shape": ShapeSection(d: $d)
         case "lyrics": LyricsSection(d: $d)
+        case "flight": FlightSection(d: $d)
         default: Text("Unknown layer type: \(type)")
         }
-        if type == "lyrics" { EmptyView() } else { otherSections }
+        if type == "flight" { EffectsSection(d: $d) } else if type != "lyrics" { otherSections }
     }
 
     @ViewBuilder private var otherSections: some View {
@@ -243,6 +244,30 @@ struct LyricsSection: View {
                 }
                 Toggle("\(label): bob on the beat", isOn: beat(kind))
             }
+        }
+    }
+}
+
+/// Something that flies through the parts of the song without words (motion/flight.py).
+struct FlightSection: View {
+    @Binding var d: Dict
+
+    var body: some View {
+        Section("Flight") {
+            Picker("Path", selection: $d.str("path", "circle")) {
+                Text("circle").tag("circle"); Text("hover").tag("hover"); Text("cross").tag("cross")
+            }
+            NumField(label: "How many", value: $d.num("count", 1))
+            NumField(label: "Size, px", value: $d.num("size", 420))
+            NumField(label: "Radius, px", value: $d.num("radius", 420))
+            if (d["path"]?.string ?? "circle") == "circle" {
+                NumField(label: "Seconds per circle", value: $d.num("period", 9))
+                NumField(label: "Tilt (1 = from below)", value: $d.num("tilt", 0.5))
+            }
+            NumField(label: "Center X", value: $d.item("position", 0, [960, 540]))
+            NumField(label: "Center Y", value: $d.item("position", 1, [960, 540]))
+            NumField(label: "Seed", value: $d.num("seed", 1))
+            Text("Appears by itself where nobody sings.").font(.caption).foregroundStyle(.secondary)
         }
     }
 }

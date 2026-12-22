@@ -110,6 +110,35 @@ def beat_bob(t, i, k, ctx=None):
     return {"sx": s, "sy": s}
 
 
+@presets.enter("wing_open", easing="linear", params={
+    "dur": P(0.9, 0.2, 3, "length (set to the duration)", "s"), "side": P(1, -1, 1, "1 = right wing, -1 = left"),
+    "fold": P(95, 0, 180, "how far down it is folded at first", "deg"), "delay": P(0.12, 0, 1, "wait for the plate to land", "s")})
+def wing_open(p, k, ctx=None):
+    """A wing swings open from behind its plate and overshoots a little."""
+    d = p * k.get("dur", 0.9) - k.get("delay", 0.12)
+    q = _spring(d, 13, 6) if p < 1 else 1.0
+    s = 0.25 + 0.75 * _clamp(d / 0.22)
+    return {"rot": -k.get("side", 1) * k.get("fold", 95) * (1 - q), "sx": s, "sy": s}
+
+
+@presets.idle("wing_beat", params={"side": P(1, -1, 1, "1 = right wing, -1 = left"), "amp": P(9, 0, 60, "stroke on a beat", "deg"),
+                                   "sway": P(2.5, 0, 20, "slow sway between the beats", "deg")})
+def wing_beat(t, i, k, ctx=None):
+    """Wings dip on every beat (deeper on strong ones) and sway slowly in between."""
+    a = k.get("sway", 2.5) * math.sin(t * 2.2)
+    clock = getattr(ctx, "clock", None)
+    if clock:
+        dt, strong = clock.since_beat(t)
+        if dt is not None: a -= k.get("amp", 9) * (1.0 if strong else 0.5) * math.sin(_clamp(dt / 0.42) * math.pi)
+    return {"rot": k.get("side", 1) * a}
+
+
+@presets.react("soar", params={"g": P(2600, 0, 8000, "upward pull", "px/s²"), "spin": P(0, -200, 200, "spin", "deg/s")})
+def soar(dt, k, ctx=None):
+    """Takes off: flies straight up, faster and faster."""
+    return {"y": -k.get("g", 2600) * dt * dt, "rot": k.get("spin", 0) * dt}
+
+
 @presets.react("knock", params={"vx": P(700, 0, 3000, "sideways speed", "px/s"), "ax": P(2600, 0, 8000, "sideways pull", "px/s²"),
                                 "vy": P(-300, -2000, 2000, "upward kick (negative = up)", "px/s"),
                                 "g": P(2200, 0, 8000, "gravity", "px/s²"), "spin": P(160, -720, 720, "spin", "deg/s")})
@@ -363,13 +392,14 @@ def _plan(s, song, warn=None):
                           "out_fixed": b, "fade": key == "outro", "stair": True, "sec_info": {"name": "Title", "kind": "title"}})
             if t_cfg.get("sticker"):
                 lines.append({"id": f"T{key}S", "kind": "backing", "text": t_cfg["sticker"], "words": ws[:1], "start": a + 2.2,
-                              "end": a + 2.6, "sec": "title", "out_fixed": b - 0.3, "pos": ((1560, 900), 6), "big": True,
+                              "end": a + 2.6, "sec": "title", "out_fixed": b - 0.3, "pos": (tuple(t_cfg.get("sticker_pos") or (1560, 900)), 6), "big": True,
                               "fade": key == "outro", "sec_info": {"name": "Title", "kind": "title"}})
     lines.sort(key=lambda L: L["start"])
     leads = [L for L in lines if L["kind"] == "lead"]
     for i, L in enumerate(leads):
         nxt = leads[i + 1]["start"] if i + 1 < len(leads) else L["end"] + 2.8
-        L["out"] = L.get("out_fixed", min(nxt, L["end"] + 2.8))
+        # `hold`: a line leaves at most this long after its last word starts (aligners stretch it over a solo)
+        L["out"] = L.get("out_fixed", min(nxt, L["end"] + 2.8, L["words"][-1]["start_s"] + float(s.get("hold") or 1e9)))
 
     # colors: the look's shared cycle of [plate, text] pairs, given to words in time order; a role with its own
     # `pairs:` in the look cycles through those instead (e.g. every hero red)
@@ -424,7 +454,7 @@ def build(layer, s, scene):
             w = p["w"]
             img, pv, (pw, ph) = looks.plate(look, p["role"], w["text"], p["size"], p["pair"])
             r = rng(seed, w["id"])
-            items.append({"w": w, "img": img, "pv": pv, "pw": pw, "ph": ph, "hero": p["hero"], "core": p["core"],
+            items.append({"w": w, "img": img, "pv": pv, "pw": pw, "ph": ph, "hero": p["hero"], "core": p["core"], "role": p["role"],
                           "rot": r.uniform(-4, 4), "spin": r.uniform(-18, 18), "drop": r.uniform(0.0, 0.10)})
         # layout
         if is_stair:
@@ -443,6 +473,11 @@ def build(layer, s, scene):
                 if row and rw + it["pw"] + 16 > maxw: rows.append(row); row, rw = [], 0
                 row.append(it); rw += it["pw"] + 16
             rows.append(row)
+            if len(rows) > 1 and c.get("balance"):   # even rows instead of one lonely word on the last one
+                total = sum(it["pw"] + 16 for it in items); share = total / len(rows); run, even = 0, [[] for _ in rows]
+                for it in items:
+                    even[min(int((run + it["pw"] / 2) / share), len(rows) - 1)].append(it); run += it["pw"] + 16
+                rows = [r for r in even if r]
             rh = max(it["ph"] for it in items) + 20
             cy = c["y"] + (c.get("alt", 0) if k % 2 else -c.get("alt", 0))
             y = cy - rh * len(rows) / 2
@@ -455,7 +490,7 @@ def build(layer, s, scene):
             angle, cx = c.get("angle", 0), W / 2
         group = Group((cx, cy), rest={"rot": angle}) if angle else None
         out = L["out"] - 0.05
-        landings = []
+        landings, wings = [], []
         for idx, it in enumerate(items):
             w = it["w"]; t_in = w["start_s"] - 0.07
             anims, reactions = {}, []
@@ -483,7 +518,23 @@ def build(layer, s, scene):
             u = Unit(sp, idx, anims, cues={"in": t_in, "show": t_in - 0.05, "gone": L["out"] + 1.4},
                      reactions=reactions, group=group, uid=w["id"])
             u.rest_rot = it["rot"]
+            wing = looks.wing(look, it["role"], it["ph"])
+            if wing:   # the plate, its wings and its motion become one group, so they stay together
+                center = sp.pos
+                body = Group(center, rest={"rot": it["rot"]}, fn=lambda t, ctx, u=u: layer.state(u, t), parent=group)
+                show = {k: u.cues[k] for k in ("show", "gone")}
+                for side, img in ((1, wing[0]), (-1, wing[1])):
+                    root = (img.width * (0.2 if side > 0 else 0.8), img.height * 0.55)
+                    at = (center[0] + side * (it["pw"] / 2 - it["ph"] * 0.12), center[1] - it["ph"] * 0.1)
+                    pre = {"in": {"preset": "wing_open", "duration": 0.9, "params": {"dur": 0.9, "side": side}},
+                           "idle": {"preset": "wing_beat", "params": {"side": side}}, "out": {}}
+                    tilt = Group(at, rest={"rot": side * wing[2]}, parent=body)
+                    wings.append(Unit(Sprite(img, root, at), idx, pre, cues=dict(show, **{"in": t_in}), group=tilt, uid=f"{w['id']}.wing{side:+d}"))
+                u.rest_rot = 0
+                units.append(Unit(sp, idx, {"in": {}, "idle": {}, "out": {}}, cues=show, group=body, uid=w["id"]))
+                continue
             units.append(u)
+        if wings: units[len(units) - len(items):len(units) - len(items)] = wings   # wings go behind the whole line
         # each landing shakes the plates that landed before it
         for t_land, it in landings:
             for t0, other in landings:

@@ -54,6 +54,7 @@ struct Layer: Identifiable, Equatable {
         case "shape":
             return d["shape"]?.string == "ellipse" ? "Ellipse" : "Rectangle"
         case "lyrics": return "Lyrics"
+        case "flight": return "Flight: " + (d["src"]?.string ?? "hawk") + ", " + (d["path"]?.string ?? "circle")
         default: return type
         }
     }
@@ -65,6 +66,7 @@ struct Layer: Identifiable, Equatable {
         case "svg": return "scribble.variable"
         case "shape": return d["shape"]?.string == "ellipse" ? "circle" : "rectangle"
         case "lyrics": return "music.note.list"
+        case "flight": return "bird"
         default: return "questionmark"
         }
     }

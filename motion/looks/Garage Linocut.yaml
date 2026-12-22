@@ -1,0 +1,49 @@
+name: Garage Linocut
+description: >-
+  Late-60s garage rock flyer: hand-cut blocks in bone and ink, a flared poster face, one hot poppy red for the
+  key words. The "winged" role grows linocut wings that open and beat with the music. Made for "Too High to Cry" (We Sang).
+version: 1
+
+palette:
+  bone: "#EFE6D2"
+  ink: "#161412"
+  poppy: "#E8411C"
+  marigold: "#F2A51D"
+fonts:
+  body: [Chicle-Regular, Ranchers-Regular, Arial Black]
+  hero: [SpicyRice-Regular, Shrikhand-Regular, Arial Black]
+
+colors:
+  cycle: [[bone, ink], [ink, bone]]
+  soft: [[ink, bone]]
+
+roles:
+  body:    {font: body, size: 104, small: 92, plate: block}
+  hero:    {font: hero, size: 138, small: 118, plate: hot}
+  winged:  {font: hero, size: 150, small: 126, plate: winged}
+  backing: {font: body, size: 60, big: 74, badge: 66, plate: label}
+
+plates:
+  block:
+    shape: {kind: cut, rough: 5, pad: [24, 6], line: 1.08}
+    fill: pair
+    text: {color: pair}
+    outline: {width: 2, color: ink}
+    grain: {amount: 0.12}
+  hot:
+    extends: block
+    shape: {rough: 7, pad: [30, 8]}
+    fill: poppy
+    text: {color: bone}
+    outline: {width: 5, color: ink}
+  winged:
+    extends: hot
+    wings: {art: wing, width: 2.5, angle: 30, color: bone, line: ink}
+  label:
+    shape: {kind: cut, rough: 4, pad: [22, 6], line: 1.1}
+    fill: marigold
+    text: {color: ink}
+    outline: {width: 3, color: ink}
+
+sample_bg: "#5B5752"
+sample_words: {winged: [fly, high]}

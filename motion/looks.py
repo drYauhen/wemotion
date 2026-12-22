@@ -16,6 +16,7 @@ Where looks live (first match wins): the user's library (`$WEMOTION_LOOKS`, defa
 import copy
 import glob
 import json
+import math
 import os
 from functools import lru_cache
 
@@ -31,7 +32,7 @@ SS = 2   # plates are drawn at 2x and scaled down: smooth edges without a vector
 
 # what each part of a plate recipe takes (for the editor and for agents)
 SCHEMA = {
-    "shape": {"kind": "rounded | oval | none", "radius": "corner radius, px (rounded)",
+    "shape": {"kind": "rounded | rect | oval | cut (hand-cut block, uneven edges) | none", "rough": "cut: how uneven, px", "radius": "corner radius, px (rounded)",
               "pad": "[x, y] space around the text, px", "line": "box height as a multiple of the font size"},
     "fill": "color of the plate: a palette name, a hex color, or 'pair' (the background of the word's color pair)",
     "text": {"color": "palette name, hex or 'pair' (the text color of the pair)", "stroke": "outline width, px",
@@ -39,6 +40,9 @@ SCHEMA = {
     "shadow": {"dx": "px", "dy": "px", "color": "hex", "alpha": "0..1"},
     "dots": {"step": "grid step, px", "r": "dot radius, px", "color": "palette name or hex", "alpha": "0..1",
              "skip_on": "list of fill colors that get no dots"},
+    "outline": {"width": "px", "color": "palette name or hex: a line around the plate"},
+    "wings": {"art": "print art name (motion/art.py)", "width": "wing length as a multiple of the plate height",
+              "angle": "how far up the open wings point, degrees", "color": "light ink", "line": "dark ink"},
     "grain": {"amount": "paper noise 0..1", "seed": "noise pattern"},
     "role": {"font": "a key of fonts", "size": "px", "small": "px in small sections", "plate": "a key of plates",
              "pairs": "optional own [plate, text] color pairs for this role (else the shared colors.cycle)",
@@ -189,16 +193,25 @@ def _plate(key, text, size, pair):
     pw, ph = int(tw + 2 * padx), int(size * line + 2 * pady)
     sh = rc.get("shadow")
     sx, sy = (sh.get("dx", 0), sh.get("dy", 0)) if sh else (0, 0)
-    o = 2   # transparent margin
+    ol = rc.get("outline") or {}
+    o = 2 + (math.ceil(shape.get("rough", 5)) + 1 if kind == "cut" else 0) + math.ceil(ol.get("width", 0))   # transparent margin
     W, H = int((pw + abs(sx) + 2 * o) * SS), int((ph + abs(sy) + 2 * o) * SS)
     ox, oy = o + max(-sx, 0), o + max(-sy, 0)          # where the box starts (room for a shadow to the left/top)
     box = (ox * SS, oy * SS, (ox + pw) * SS, (oy + ph) * SS)
     r = shape.get("radius", 14) * SS
 
+    if kind == "cut":   # corners and a few points along the edges, each a little off (the same for the same word)
+        from .rand import rng
+        rnd = rng(shape.get("seed", 1), "cut", text, size); j = shape.get("rough", 5) * SS
+        n = max(2, round(pw / 90))
+        ring = [(i / n, 0) for i in range(n)] + [(1, 0), (1, 0.5)] + [(1 - i / n, 1) for i in range(n)] + [(0, 1), (0, 0.5)]
+        cut = [(x, y, rnd.uniform(-j, j) if x in (0, 1) else rnd.uniform(-3, 3) * SS, rnd.uniform(-j, j) * 0.8) for x, y in ring]
+
     def draw_shape(d, b, fill):
         if kind == "oval": d.ellipse(b, fill=fill)
         elif kind == "rounded": d.rounded_rectangle(b, r, fill=fill)
         elif kind == "rect": d.rectangle(b, fill=fill)
+        elif kind == "cut": d.polygon([(b[0] + x * (b[2] - b[0]) + dx, b[1] + y * (b[3] - b[1]) + dy) for x, y, dx, dy in cut], fill=fill)
 
     img = Image.new("RGBA", (W, H))
     if kind != "none":
@@ -208,6 +221,10 @@ def _plate(key, text, size, pair):
             draw_shape(ImageDraw.Draw(s), (box[0] + sx * SS, box[1] + sy * SS, box[2] + sx * SS, box[3] + sy * SS), col)
             img.alpha_composite(s)
         mask = Image.new("L", (W, H)); draw_shape(ImageDraw.Draw(mask), box, 255)
+        if ol.get("width"):
+            from PIL import ImageFilter
+            edge = mask.filter(ImageFilter.MaxFilter(int(ol["width"] * SS) * 2 + 1))
+            line = Image.new("RGBA", (W, H), color(look, ol.get("color", "#FFFFFF"))); line.putalpha(edge); img.alpha_composite(line)
         fill_name = rc.get("fill", "pair")
         fill_key = pair[0] if fill_name == "pair" and pair else fill_name
         card = Image.new("RGBA", (W, H), color(look, fill_name, pair, 0))
@@ -229,10 +246,23 @@ def _plate(key, text, size, pair):
     return img, (ox + pw / 2, oy + ph / 2), (pw, ph)
 
 
+def wing(look, role, plate_h):
+    """The open right wing of a role whose plate recipe has `wings:` -> (img, img mirrored, angle), or None."""
+    from . import art
+    r = look["roles"][base_role(look, role)]
+    w = look.get("plates", {}).get(r.get("plate"), {}).get("wings")
+    if not w: return None
+    path, _ = art.find(w.get("art", "wing"))
+    if not path: return None
+    light, dark = ("#%02X%02X%02X" % color(look, w.get(k, d))[:3] for k, d in (("color", "#FFFFFF"), ("line", "#000000")))
+    width = round(plate_h * w.get("width", 2.4))
+    return art.tinted(path, width, light, dark), art.tinted(path, width, light, dark, True), w.get("angle", 28)
+
+
 # Roles are an open list. A project may cast words to any role name; a look draws the roles it knows and the rest
 # fall back: first the role's own `fallback:` in the look, then these defaults, then body.
 CORE_ROLES = ["body", "hero", "backing"]
-FALLBACK = {"name": "hero", "accent": "hero", "title": "hero", "shout": "hero", "whisper": "body", "backing_loud": "backing"}
+FALLBACK = {"name": "hero", "accent": "hero", "title": "hero", "shout": "hero", "winged": "hero", "whisper": "body", "backing_loud": "backing"}
 
 
 def base_role(look, role, _seen=()):

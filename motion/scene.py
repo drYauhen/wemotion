@@ -206,6 +206,10 @@ class Layer:
     def build_lyrics(self, s, scene):
         return lyrics.build(self, s, scene)
 
+    def build_flight(self, s, scene):
+        from . import flight
+        return flight.build(self, s, scene)
+
     def build_shape(self, s, scene):
         w, h = s.get("size", [400, 40]); r = s.get("radius", 0)
         mask = Image.new("L", (w, h)); d = ImageDraw.Draw(mask)
