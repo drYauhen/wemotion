@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import around, paper, cache, slides, transitions, poses, figures
+from . import around, collage, paper, cache, slides, transitions, poses, figures
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -110,6 +110,7 @@ class Layer:
         self.pivot = spec.get("pivot", default_pivot)
         self._center = (scene["width"] / 2, scene["height"] / 2)
         self.visits = None
+        self.carry = None   # fn(t) -> (matrix, opacity, height): the move a collage gives the whole layer (motion/collage.py)
         self.clock = scene.get("_clock")
         self.beat_poses = poses.Timing(spec, self.clock, self.start) if isinstance(spec.get("pose_beats"), dict) else None
         self.whole = None   # sprite of the uncut picture, drawn instead of its pieces while they rest (see _pieces)
@@ -183,10 +184,12 @@ class Layer:
         if figures.windows(s.get("figures")) and os.path.exists(p := resolve(s["src"], scene)):
             try: return self._figures(p, s, scene)
             except (OSError, ValueError, RuntimeError) as e: self._warn(scene, f"Poses of {os.path.basename(p)}: {e}")
-        img = _open_image(s["src"], scene)
-        sc = s.get("scale", 1.0)
-        if "width" in s: sc = s["width"] / img.width
-        if sc != 1: img = img.resize((round(img.width * sc), round(img.height * sc)), Image.LANCZOS)
+        def sized():
+            img = _open_image(s["src"], scene); sc = s.get("scale", 1.0)
+            if "width" in s: sc = s["width"] / img.width
+            return img if sc == 1 else img.resize((round(img.width * sc), round(img.height * sc)), Image.LANCZOS)
+        p = resolve(s["src"], scene)
+        img = paper.memo(("sized", cache.stamp(p), s.get("width"), s.get("scale")), sized) if os.path.exists(p) else sized()
         self._set_frame(s, scene, img.size)
         pad, whole = 0, img
         if isinstance(s.get("cutout"), dict): img, pad = self._cutout(img, s, scene)
@@ -341,6 +344,11 @@ class Layer:
         sc = Scene(slides.inner(s, scene), scene.get("_base"))
         self.full = (sc.w, sc.h) == (scene["width"], scene["height"])
         for w in sc.warnings: self._warn(scene, f"{s.get('name', 'Slide')}: {w}")
+        if isinstance(s.get("collage"), dict):
+            made = collage.Collage(s["collage"], sc, float(s.get("from", 0.0)), s.get("seed", 1),
+                                   lambda m: self._warn(scene, f"{s.get('name', 'Slide')}: {m}"))
+            at = s.get("position", self._center)
+            if made.jumps: self.carry = lambda t: made.sheet(t - self.start, at)
         k = float(s.get("scale", 1.0)); size = (max(1, round(sc.w * k)), max(1, round(sc.h * k)))
         if s.get("strip"):
             at = s.get("position", [scene["width"] / 2, scene["height"] / 2])
@@ -497,7 +505,7 @@ class Scene:
         """A slide with a transition keeps the slides that end at its start on screen, under it, until it has taken over."""
         ls = [l for l in self.layers if l.end is not None]
         for i, b in enumerate(ls):
-            tr = b.spec.get("transition"); d = min(transitions.length(tr), b.end - b.start)
+            tr = b.spec.get("transition"); d = min(max(transitions.length(tr), collage.lead(b.spec)), b.end - b.start)
             if isinstance(tr, dict) and tr.get("preset") and tr["preset"] not in transitions.TRANSITIONS:
                 Layer._warn(self.spec, f"Unknown transition: {tr['preset']}")
             if d <= 0: continue
@@ -554,12 +562,16 @@ class Scene:
     def _draw(self, canvas, layer, t, rest, scale, root):
         """One layer with its effects onto the canvas."""
         from .graphics import place
-        if layer.end is not None and self._plain(layer, rest):   # the slide fills the frame as it is: no resampling
+        if layer.end is not None and (rest or layer.carry is None) and self._plain(layer, rest):   # the slide fills the frame as it is: no resampling
             sp = layer.units[0].sprite
             canvas.alpha_composite(sp.scene.render(sp.time(t - layer.start), rest, scale)); return
         stack = None if rest else [e for e in (layer.spec.get("effects") or []) if isinstance(e, dict) and not e.get("off")]
         target, dcanvas, pad, bounds = canvas, None, (0, 0), None
         lm, la = layer.move_matrix(t, rest)
+        cm, ca, lift = layer.carry(t) if layer.carry and not rest else (None, 1.0, 0.0)
+        if ca <= 0.003: return
+        la *= ca
+        if cm is not None: lm = cm if lm is None else mul(cm, lm)
         base = lm if root is None else (root if lm is None else mul(root, lm))
         lt = t - layer.start
         if stack:
@@ -592,12 +604,12 @@ class Scene:
             if rest: u.sprite.at(lu, rest)
             else: layer.show(u, t, t - layer.start if layer.end is not None else lu)
             if layer.shadow is not None:
-                ground_shadow(canvas, u.sprite, st, layer.shadow, parent, alpha, scale, st.get("age", 1e9))
+                ground_shadow(canvas, u.sprite, {**st, "h": st.get("h", 0.0) + lift} if lift else st, layer.shadow, parent, alpha, scale, st.get("age", 1e9))
             place(canvas, u.sprite, st, parent, alpha)
             if dcanvas is not None and getattr(u, "depth", None): place(dcanvas, u.depth, st, parent, alpha)
         if whole > 0:
             if layer.shadow is not None and whole >= 1:
-                ground_shadow(canvas, layer.whole, {}, layer.shadow, base, la, scale, 1e9 if rest else t - layer._whole_from)
+                ground_shadow(canvas, layer.whole, {"h": lift} if lift else {}, layer.shadow, base, la, scale, 1e9 if rest else t - layer._whole_from)
             place(canvas, layer.whole, {}, base, la * whole)
         if stack:
             target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn, dcanvas, pad, bounds))

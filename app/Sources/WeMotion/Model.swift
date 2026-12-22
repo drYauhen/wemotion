@@ -142,7 +142,7 @@ struct SceneDoc: Equatable {
     func opened(_ l: Layer) -> SceneDoc {
         var o = content(l).d
         let size = o["size"]?.array?.compactMap(\.double) ?? []
-        for k in ["use", "size", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow", "pin", "transition"] { o[k] = nil }
+        for k in ["use", "size", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow", "pin", "transition", "collage", "in_collage", "seed"] { o[k] = nil }
         for k in Self.shared { o[k] = props[k] }
         if size.count == 2 { o["width"] = .number(size[0]); o["height"] = .number(size[1]) }
         o["duration"] = .number(l.slideFrom + l.slideDuration)
@@ -190,6 +190,7 @@ struct Catalog {
     var enter: [PresetInfo] = []
     var transitions: [PresetInfo] = []
     var idle: [PresetInfo] = []
+    var collage = CollageCatalog()
     var easings: [String] = []
     var formats: [String] = ["mov", "webm", "png", "preview"]
     var fonts: [String] = []
@@ -198,8 +199,8 @@ struct Catalog {
     init() {}
 
     init(json: Dict) {
-        func presets(_ k: String) -> [PresetInfo] {
-            (json[k]?.array ?? []).compactMap { $0.object }.map { o in
+        func presets(_ k: String, in from: Dict? = nil) -> [PresetInfo] {
+            ((from ?? json)[k]?.array ?? []).compactMap { $0.object }.map { o in
                 PresetInfo(name: o["name"]?.string ?? "?", easing: o["easing"]?.string ?? "outCubic",
                            doc: o["doc"]?.string ?? "",
                            params: (o["params"]?.object ?? [:]).sorted { $0.key < $1.key }.map { ($0.key, $0.value) },
@@ -208,6 +209,8 @@ struct Catalog {
             }
         }
         enter = presets("enter"); transitions = presets("transitions"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors")
+        let c = json["collage"]?.object ?? [:]
+        collage = CollageCatalog(enter: presets("in", in: c), middle: presets("middle", in: c), out: presets("out", in: c))
         easings = (json["easings"]?.array ?? []).compactMap { $0.string }
         fonts = (json["fonts"]?.array ?? []).compactMap { $0.string }
         if let f = json["formats"]?.array { formats = f.compactMap { $0.string } }

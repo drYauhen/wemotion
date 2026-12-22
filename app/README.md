@@ -43,6 +43,9 @@ every level: layers, timeline, inspector.
   with it; pull the edge away to free it. In the inspector: Stands / Ends → *on a mark*, with an offset in seconds.
 - **Transition from the slide before** in the inspector: fade, push, cover, zoom, flash, iris, wipe, tear. It starts at the slide's
   start, and the slide before plays on underneath. The orange corner of a block shows how long it takes.
+- **Collage Motion** in the inspector of a slide: how all its layers come together, burst and leave: *Comes in* (one by one; jump, then fill; fly
+  together), *In the middle* (burst and back), *Leaves* (burst). It works on any design. Inside such a slide a layer has *In the Collage*:
+  with the others, last, or does not move.
 - **Make Linked Copy** (right-click a slide): the same slide in one more place. Open any of them, and a change inside is seen in
   all; time, length, place, size and transition stay separate. Linked slides have a chain sign. *+ → Linked Slide* puts one at
   the playhead, on any level; *Detach from the Others* makes it an ordinary slide again. Plain *Duplicate* is always independent.

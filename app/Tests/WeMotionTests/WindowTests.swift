@@ -165,4 +165,23 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(model.scene.rows, rows); try await pause(2); try shot("rows-after")
         XCTAssertTrue(model.warnings.isEmpty)
     }
+
+    /// Needs "Collage Demo": the motion of a slide and the part of a layer in it are shown, changed, drawn and saved.
+    func testCollageMotion() async throws {
+        try await open("Collage Demo")
+        XCTAssertFalse(model.isDirty); XCTAssertTrue(model.warnings.isEmpty)
+        let i = try XCTUnwrap(model.scene.layers.firstIndex { CollageMotion.name($0.d, "in") == "one_by_one" }), l = model.scene.layers[i]
+        XCTAssertFalse(model.catalog.collage["in"].isEmpty)
+        model.selected = [l.id]; model.mode = .animate; model.time = (model.scene.starts[i] ?? 0) + 1.5; try await pause(3); try shot("collage-one-by-one")
+        CollageMotion.set(&model.scene.layers[i].d, "in", "jump_and_fill"); try await pause(3); try shot("collage-jump")
+        XCTAssertTrue(model.warnings.isEmpty)
+        model.openSlide(l.id); XCTAssertTrue(model.insideCollage)
+        model.selected = [try XCTUnwrap(model.scene.layers.last).id]; try await pause(3); try shot("collage-inside")
+        model.scene.layers[model.scene.layers.count - 1].d["in_collage"] = .string("last")
+        model.closeSlides(to: 0); try await until { !self.model.isDirty }
+        let saved = model.project.json
+        try await open("Collage Demo")
+        XCTAssertEqual(JSONValue.object(saved), .object(model.project.json)); XCTAssertTrue(model.warnings.isEmpty)
+        XCTAssertEqual(CollageMotion.name(model.scene.layers[i].d, "in"), "jump_and_fill")
+    }
 }

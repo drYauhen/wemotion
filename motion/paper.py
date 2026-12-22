@@ -192,8 +192,16 @@ _memo = OrderedDict()
 def forget(key): _memo.pop(key, None)
 
 
-def memo(key, make, keep=24):
+def _weight(v):
+    """Bytes of the pictures in a remembered result."""
+    if isinstance(v, Image.Image): return v.width * v.height * len(v.getbands())
+    return sum(map(_weight, v)) if isinstance(v, (tuple, list)) else 0
+
+
+def memo(key, make, room=400_000_000):
+    """The result of make(), remembered. A collage has dozens of pieces, so the limit is their size, not their number."""
     if key in _memo: _memo.move_to_end(key); return _memo[key]
     v = _memo[key] = make()
-    while len(_memo) > keep: _memo.popitem(last=False)
+    total = sum(map(_weight, _memo.values()))
+    while total > room and len(_memo) > 1: total -= _weight(_memo.popitem(last=False)[1])
     return v

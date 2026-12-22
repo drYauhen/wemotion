@@ -96,11 +96,13 @@ struct LayerInspector: View {
     }
 
     @ViewBuilder private var otherSections: some View {
+        if model.insideCollage { ElementSection(d: $d) }
         if type == "image" { FiguresSection(d: $d) }
         if type == "image" || type == "video" { CutoutSection(d: $d) }
         if type == "image", !sheet { PiecesSection(d: $d) }
         if type == "image", !sheet, d["pieces"] == nil { SlicesSection(d: $d) }
         if type == "image" || type == "video" { PaperMotionSection(d: $d) }
+        if type == "slide" { CollageSection(d: $d) }
         if type == "slide" { StripSection(d: $d) }
         if type == "slide" { AnimEditor(title: "Transition from the slide before", key: "transition", kind: .transition, d: $d) }
         EffectsSection(d: $d)

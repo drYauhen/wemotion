@@ -205,6 +205,17 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
 - **Running strip.** `strip: {direction: left, speed: 150, gap: 40, rows: 2, row_gap: 60, counter: true, stagger: true, offset: 0.4}`
   on a slide repeats it in an endless row across the canvas; made for small slides (`size`). Only figures in view are drawn, and the
   slide is rendered at most 8 times a frame however many there are (once without `offset`, the head start of each figure in seconds).
+- **Collage motion.** One setting moves all the layers of a slide, whatever the design is:
+
+      collage:
+        in: {preset: one_by_one, params: {pace: auto}}      # or jump_and_fill {missing: 0.35, pace}, fly_together {time}
+        middle: {preset: burst_and_back, at: 6, params: {away: 1.6, time: 1.5}}
+        out: {preset: burst, params: {time: 1.5}}           # `at` (seconds from the slide's start) is optional in both
+
+  The motion reads the collage: a layer that covers the frame is the base and stays, big elements come first, nothing lands before
+  what it lies on, landings fall on the beats (without a song a beat is 0.5 s). A layer inside can say `in_collage: last` or
+  `in_collage: still`. Elements keep their own in / idle / out. The slide before is seen under a sheet that jumps in. It belongs to
+  the place, so linked copies of one collage can move differently. Code: `motion/collage.py`; checks: `tests/test_collage.py`.
 - **Older files** with a `slides:` list still load and look the same: one slide becomes the project itself, several become
   slides in a row. The first save in the new form keeps the old file beside it as `scene (before nested slides).yaml`.
 
