@@ -184,4 +184,23 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(JSONValue.object(saved), .object(model.project.json)); XCTAssertTrue(model.warnings.isEmpty)
         XCTAssertEqual(CollageMotion.name(model.scene.layers[i].d, "in"), "jump_and_fill")
     }
+
+    /// Needs "Panels Demo": carousel, panels and frames are shown, changed, drawn and saved.
+    func testPanelsAndCarousel() async throws {
+        try await open("Panels Demo")
+        XCTAssertFalse(model.isDirty); XCTAssertTrue(model.warnings.isEmpty); XCTAssertEqual(model.scene.behavior, "carousel")
+        model.selected = []; model.mode = .animate; model.time = 12.2; try await pause(3); try shot("carousel-project")
+        let l = try XCTUnwrap(model.scene.layers.first { $0.isSlide })
+        model.selected = [l.id]; model.time = 8; try await pause(3); try shot("panels-from-outside")
+        model.openSlide(l.id); XCTAssertEqual(model.scene.behavior, "panels")
+        let i = try XCTUnwrap(model.scene.layers.firstIndex(where: model.scene.isPanel))
+        model.selected = [model.scene.layers[i].id]; model.time = 8; try await pause(3); try shot("panel-inside")
+        model.scene.setShare(0, 2); model.scene.layers[i].d["frame"] = .object(["kind": .string("film")]); try await pause(3); try shot("panel-changed")
+        let n = model.scene.layers.filter(model.scene.isPanel).count
+        model.addBlankSlide(); XCTAssertEqual(model.scene.layers.filter(model.scene.isPanel).count, n + 1); try await pause(3); try shot("panel-added")
+        XCTAssertTrue(model.warnings.isEmpty)
+        model.closeSlides(to: 0); try await until { !self.model.isDirty }
+        let saved = model.project.json
+        try await open("Panels Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json)); XCTAssertTrue(model.warnings.isEmpty)
+    }
 }

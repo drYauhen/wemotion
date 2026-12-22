@@ -44,6 +44,7 @@ struct SceneInspector: View {
             }
             ColorPicker("Preview background", selection: p.color("preview_bg", "#2B2F3A"), supportsOpacity: false)
         }
+        BehaviorSection()
         Section("File") {
             Text(model.fileURL?.path ?? "not saved").font(.caption).textSelection(.enabled)
             Text("Layers: \(model.scene.layers.count)").foregroundStyle(.secondary)
@@ -96,26 +97,32 @@ struct LayerInspector: View {
     }
 
     @ViewBuilder private var otherSections: some View {
+        let panel = model.scene.props["panels"] != nil && type == "slide" && d["in_panels"] == nil
+        let screen = model.scene.behavior == "carousel" && type == "slide" && d["in_carousel"] == nil
+        if model.scene.props["panels"] != nil { InPanelsSection(id: model.selection, d: $d) }
+        if model.scene.behavior == "carousel", type == "slide" { InCarouselSection(d: $d) }
         if model.insideCollage { ElementSection(d: $d) }
+        if type == "slide", let i = model.selectedIndex { BehaviorSection(layer: model.scene.layers[i]) }
+        if type == "slide" { FrameSection(none: panel && model.scene.props["panels"]?.object?["frame"] != nil ? "as the others" : "none", d: $d) }
         if type == "image" { FiguresSection(d: $d) }
         if type == "image" || type == "video" { CutoutSection(d: $d) }
         if type == "image", !sheet { PiecesSection(d: $d) }
         if type == "image", !sheet, d["pieces"] == nil { SlicesSection(d: $d) }
         if type == "image" || type == "video" { PaperMotionSection(d: $d) }
         if type == "slide" { CollageSection(d: $d) }
-        if type == "slide" { StripSection(d: $d) }
-        if type == "slide" { AnimEditor(title: "Transition from the slide before", key: "transition", kind: .transition, d: $d) }
+        if type == "slide", !panel, !screen { StripSection(d: $d) }
+        if type == "slide", !screen { AnimEditor(title: "Transition from the slide before", key: "transition", kind: .transition, d: $d) }
         EffectsSection(d: $d)
         if !["image", "svg", "video", "slide"].contains(type) { FillSection(d: $d) }
         if type == "text" { StrokeShadowSection(d: $d) }
-        Section("Position") {
+        if !panel { Section("Position") {
             let c = [(model.scene.width / 2).rounded(), (model.scene.height / 2).rounded()]
             NumField(label: "Center X", value: $d.item("position", 0, c))
             NumField(label: "Center Y", value: $d.item("position", 1, c))
             if type == "slide" { NumField(label: "Scale", value: $d.num("scale", 1)) }
             else { NumField(label: "Layer start, s", value: $d.num("start", 0)) }
             Button("Center") { d["position"] = .array(c.map { .number($0) }) }
-        }
+        } }
         let sliced = type == "image" && !sheet && d["pieces"] == nil && $d.regionCount > 0
         AnimEditor(title: sliced ? "In — all regions" : "In", key: "in", kind: .enter, d: $d)
         AnimEditor(title: sliced ? "Idle — all regions" : "Idle", key: "idle", kind: .idle, d: $d)

@@ -205,6 +205,22 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
 - **Running strip.** `strip: {direction: left, speed: 150, gap: 40, rows: 2, row_gap: 60, counter: true, stagger: true, offset: 0.4}`
   on a slide repeats it in an endless row across the canvas; made for small slides (`size`). Only figures in view are drawn, and the
   slide is rendered at most 8 times a frame however many there are (once without `offset`, the head start of each figure in seconds).
+- **Frame.** `frame: {kind: torn, params: {rim: 10, rough: 0.7}, seed: 1}` is the edge of any slide (`motion/frames.py`): `torn` paper,
+  a `line` (width, radius, color) or a `film` strip with perforations. It belongs to the place, like effects.
+- **Panels.** `panels:` in a slide (or in the project) puts the slides in it side by side, all at once (`motion/arrange.py`):
+
+      panels: {gap: 26, margin: 26, direction: across, widths: [1.15, 0.9, 1], color: "#FFFFFF", shadow: true, frame: {kind: torn}}
+
+  `frame` is one frame for all, a slide's own wins. A panel shows its slide as large as it takes to fill it; `focus: [0.5, 0.5]` is the
+  part that is seen, `scale` above 1 comes closer. `in_panels: over` on a slide: it is no panel and lies over them.
+  `in_panels: behind` on any layer: it is seen only through the panels, so it passes from one to the next under the frames.
+- **Carousel.** `carousel:` makes the slides whole screens in a row that scrolls from one to the next, the neighbours smaller and darker:
+
+      carousel: {time: 3.4, front: 0.66, side: 0.46, shade: 0.38, gap: 70, direction: across, fill: true, ring: true, begin: front}
+
+  The middle of a change is the start of the next slide. `begin: front`: a screen stands still until its own start; `seen`: it plays as
+  soon as it is seen. `fill: false`: the neighbours are always in view. `in`, `out` and `transition` of the screens are not used;
+  `in_carousel: over` on a slide keeps it out of the row. Both are part of the slide's content, shared slides included, and see one level down only.
 - **Collage motion.** One setting moves all the layers of a slide, whatever the design is:
 
       collage:

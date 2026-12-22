@@ -473,7 +473,7 @@ final class AppModel: ObservableObject {
 
     /// Dragging the selected layer in the preview (offset in scene pixels).
     func dragSelected(by t: CGSize) {
-        guard let i = selectedIndex else { return }
+        guard let i = selectedIndex, !scene.isPanel(scene.layers[i]) else { return }
         let pos = scene.layers[i].d["position"]?.array?.compactMap { $0.double } ?? [scene.width / 2, scene.height / 2]
         if dragOrigin == nil { dragOrigin = pos }
         guard let o = dragOrigin, o.count >= 2 else { return }

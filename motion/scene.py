@@ -1,10 +1,10 @@
 """Scene: loads YAML/JSON, splits layers into units and computes their transforms over time."""
-import json, math, os
-from PIL import Image, ImageDraw
+import copy, json, math, os
+from PIL import Image, ImageChops, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import around, collage, paper, cache, slides, transitions, poses, figures
+from . import arrange, around, collage, frames, paper, cache, slides, transitions, poses, figures
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -111,6 +111,7 @@ class Layer:
         self._center = (scene["width"] / 2, scene["height"] / 2)
         self.visits = None
         self.carry = None   # fn(t) -> (matrix, opacity, height): the move a collage gives the whole layer (motion/collage.py)
+        self.stage = None   # fn(t) -> (matrix, brightness) or None: its place in a carousel (motion/arrange.py)
         self.clock = scene.get("_clock")
         self.beat_poses = poses.Timing(spec, self.clock, self.start) if isinstance(spec.get("pose_beats"), dict) else None
         self.whole = None   # sprite of the uncut picture, drawn instead of its pieces while they rest (see _pieces)
@@ -341,19 +342,27 @@ class Layer:
     def build_slide(self, s, scene):
         bad = slides.content(s, scene)[1]
         if bad: self._warn(scene, f"{s.get('name', 'Slide')}: {bad}")
-        sc = Scene(slides.inner(s, scene), scene.get("_base"))
+        lead = s.get("_lead", 0.0)   # a screen of a carousel that plays before its turn
+        sc = Scene(slides.inner({**s, "start": s["start"] - lead, "duration": s["duration"] + lead} if lead else s, scene), scene.get("_base"))
         self.full = (sc.w, sc.h) == (scene["width"], scene["height"])
         for w in sc.warnings: self._warn(scene, f"{s.get('name', 'Slide')}: {w}")
         if isinstance(s.get("collage"), dict):
             made = collage.Collage(s["collage"], sc, float(s.get("from", 0.0)), s.get("seed", 1),
                                    lambda m: self._warn(scene, f"{s.get('name', 'Slide')}: {m}"))
             at = s.get("position", self._center)
-            if made.jumps: self.carry = lambda t: made.sheet(t - self.start, at)
-        k = float(s.get("scale", 1.0)); size = (max(1, round(sc.w * k)), max(1, round(sc.h * k)))
+            if made.jumps and not s.get("_row"): self.carry = lambda t: made.sheet(t - self.start, at)
+        k, window = arrange.window(s, (sc.w, sc.h)) if s.get("_box") else (float(s.get("scale", 1.0)), None)
+        frame = s.get("frame")
+        if isinstance(frame, dict) and frame.get("kind") not in frames.FRAMES: self._warn(scene, f"{s.get('name', 'Slide')}: unknown frame: {frame.get('kind')}")
+        size = (max(1, round(sc.w * k)), max(1, round(sc.h * k)))
         if s.get("strip"):
             at = s.get("position", [scene["width"] / 2, scene["height"] / 2])
-            return [Unit(slides.StripSprite(sc, float(s.get("from", 0.0)), k, s["strip"], (scene["width"], scene["height"]), at, self._pv), 0)]
-        return [Unit(slides.SlideSprite(sc, float(s.get("from", 0.0)), k, self._pv(size), self._pos(s, scene, size)), 0)]
+            return [Unit(slides.StripSprite(sc, float(s.get("from", 0.0)), k, s["strip"], (scene["width"], scene["height"]), at, self._pv, frame), 0)]
+        sprite = slides.SlideSprite(sc, float(s.get("from", 0.0)), k, self._pv(size), self._pos(s, scene, size)); sprite.ahead = lead
+        if window:   # the frame goes around the panel, not around the slide it shows
+            return [Unit(frames.ViewSprite(sprite, frames.make(frame, s["_box"]), window), 0)]
+        if frame or s.get("_row"): sprite = frames.ViewSprite(sprite, frames.make(frame, (sc.w, sc.h), k))
+        return [Unit(sprite, 0)]
 
     def build_shape(self, s, scene):
         w, h = s.get("size", [400, 40]); r = s.get("radius", 0)
@@ -483,8 +492,15 @@ class Scene:
         layers, warns = slides.settle(layers, spec)
         spec["_warnings"] += warns; spec["layers"] = layers
         self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)
+        layers = arrange.panels(layers, spec)
+        self.order = arrange.order(layers) if spec.get("panels") else list(range(len(layers)))
+        self.carousel, row = arrange.row(layers, spec); self.ghosts = []
+        for j, i in enumerate(row):   # its screens come and go with the row, not in ways of their own
+            l = layers[i] = {**{k: v for k, v in layers[i].items() if k not in ("in", "out", "transition", "strip")}, "_row": True}
+            if self.carousel.begin == "seen": l["_lead"] = max(0.0, l["start"] - self.carousel.seen_from(j))
         self.layers = self._build(layers, spec)
         self._hand_over()
+        if self.carousel: self._line_up([self.layers[i] for i in row])
         self.warnings = spec["_warnings"]
 
     @staticmethod
@@ -500,6 +516,18 @@ class Scene:
         for n, v in spec["_visits"].items():
             if n in named and named[n].end is None: named[n].come_with(v)
         return [made[i] for i in range(len(layers))]
+
+    def _line_up(self, ls):
+        """Gives the screens their places in the carousel; in a ring the last one is also seen before the first, and the
+        first after the last, as they look at their end."""
+        c, n = self.carousel, len(ls)
+        for j, l in enumerate(ls):
+            l.stage = c.stage(j)
+            l.units[0].sprite.play_on(max(0.0, (c.changes[j + 1][1] if j + 1 < n - 1 else self.duration) - l.end))
+        for j, l in ((-1, ls[-1]), (n, ls[0])) if c.ring else ():
+            g = copy.copy(l); sp = l.units[0].sprite; g.stage = c.stage(j)
+            still = frames.ViewSprite(sp.slide, sp.made, sp.window, still=True); g.units = [Unit(still, 0)]
+            self.ghosts.append(g)
 
     def _hand_over(self):
         """A slide with a transition keeps the slides that end at its start on screen, under it, until it has taken over."""
@@ -543,8 +571,18 @@ class Scene:
         scale < 1 renders a smaller frame (draft previews): sprites are drawn straight at that size."""
         canvas = Image.new("RGBA", (max(1, round(self.w * scale)), max(1, round(self.h * scale))))
         root = None if scale == 1.0 else scale_matrix(scale)
-        for layer in self.layers:
+        color = (self.spec.get("panels") or {}).get("color"); ghosts = [] if rest else self.ghosts
+        for i in self.order:
+            layer = self.layers[i]
+            if color and arrange.is_panel(layer.spec): canvas.alpha_composite(Image.new("RGBA", canvas.size, rgba(color))); color = None
+            if layer.stage and not rest:
+                for g in ghosts:
+                    if g.stage(t): self._draw(canvas, g, g.end - 0.02, rest, scale, root, g.stage(t))
+                ghosts = []; at = layer.stage(t)
+                if at: self._draw(canvas, layer, t, rest, scale, root, at)
+                continue
             if not self.on_screen(layer, t, rest): continue
+            if self.spec.get("panels") and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
             fx = None if rest or layer.end is None else self._taking_over(layer, t, canvas.size, scale)
             away = [] if rest else [st for b in layer.next if (f := self._taking_over(b, t, canvas.size, scale)) and (st := f.get("old"))]
             if fx is None and not away: self._draw(canvas, layer, t, rest, scale, root); continue
@@ -553,25 +591,41 @@ class Scene:
             transitions.lay(canvas, own, fx or {})
         return canvas
 
+    def _behind(self, canvas, layer, t, rest, scale, root):
+        """A layer that passes behind the frames of the panels: it is seen only where the panels show their slides."""
+        own, holes = Image.new("RGBA", canvas.size), Image.new("RGBA", canvas.size)
+        self._draw(own, layer, t, rest, scale, root)
+        for p in self.layers:
+            if not arrange.is_panel(p.spec) or not self.on_screen(p, t, rest): continue
+            sp = p.units[0].sprite; sp.bare = True
+            try: self._draw(holes, p, t, rest, scale, root, bare=True)
+            finally: sp.bare = False
+        own.putalpha(ImageChops.multiply(own.getchannel("A"), holes.getchannel("A")))
+        canvas.alpha_composite(own)
+
     @staticmethod
     def _taking_over(layer, t, size, scale):
         """What the slide's transition does at t (transitions.look), or None."""
         tr = layer.spec.get("transition")
         return transitions.look(tr, t - layer.start, size, scale, layer.spec.get("seed", 1), layer.end - layer.start) if tr else None
 
-    def _draw(self, canvas, layer, t, rest, scale, root):
-        """One layer with its effects onto the canvas."""
+    def _draw(self, canvas, layer, t, rest, scale, root, stage=None, bare=False):
+        """One layer with its effects onto the canvas. stage: its place in a carousel (matrix, brightness); bare: only its
+        shape, without effects and shadow."""
         from .graphics import place
-        if layer.end is not None and (rest or layer.carry is None) and self._plain(layer, rest):   # the slide fills the frame as it is: no resampling
+        if stage: layer.units[0].sprite.shade = stage[1]
+        if layer.end is not None and not bare and (rest or layer.carry is None and (stage is None or stage[0] is None)) and self._plain(layer, rest):   # the slide fills the frame as it is: no resampling
             sp = layer.units[0].sprite
             canvas.alpha_composite(sp.scene.render(sp.time(t - layer.start), rest, scale)); return
-        stack = None if rest else [e for e in (layer.spec.get("effects") or []) if isinstance(e, dict) and not e.get("off")]
+        stack = None if rest or bare else [e for e in (layer.spec.get("effects") or []) if isinstance(e, dict) and not e.get("off")]
         target, dcanvas, pad, bounds = canvas, None, (0, 0), None
         lm, la = layer.move_matrix(t, rest)
         cm, ca, lift = layer.carry(t) if layer.carry and not rest else (None, 1.0, 0.0)
         if ca <= 0.003: return
         la *= ca
         if cm is not None: lm = cm if lm is None else mul(cm, lm)
+        if stage and stage[0]: lm = stage[0] if lm is None else mul(stage[0], lm)
+        shadow = None if bare else layer.shadow
         base = lm if root is None else (root if lm is None else mul(root, lm))
         lt = t - layer.start
         if stack:
@@ -603,13 +657,13 @@ class Scene:
         for u, st, parent, alpha, lu in drawn:
             if rest: u.sprite.at(lu, rest)
             else: layer.show(u, t, t - layer.start if layer.end is not None else lu)
-            if layer.shadow is not None:
-                ground_shadow(canvas, u.sprite, {**st, "h": st.get("h", 0.0) + lift} if lift else st, layer.shadow, parent, alpha, scale, st.get("age", 1e9))
+            if shadow is not None:
+                ground_shadow(canvas, u.sprite, {**st, "h": st.get("h", 0.0) + lift} if lift else st, shadow, parent, alpha, scale, st.get("age", 1e9))
             place(canvas, u.sprite, st, parent, alpha)
             if dcanvas is not None and getattr(u, "depth", None): place(dcanvas, u.depth, st, parent, alpha)
         if whole > 0:
-            if layer.shadow is not None and whole >= 1:
-                ground_shadow(canvas, layer.whole, {"h": lift} if lift else {}, layer.shadow, base, la, scale, 1e9 if rest else t - layer._whole_from)
+            if shadow is not None and whole >= 1:
+                ground_shadow(canvas, layer.whole, {"h": lift} if lift else {}, shadow, base, la, scale, 1e9 if rest else t - layer._whole_from)
             place(canvas, layer.whole, {}, base, la * whole)
         if stack:
             target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn, dcanvas, pad, bounds))
@@ -618,7 +672,7 @@ class Scene:
     @staticmethod
     def _plain(layer, rest):
         s = layer.spec
-        if s.get("scale", 1) != 1 or "position" in s or s.get("strip") or not layer.full: return False
+        if s.get("scale", 1) != 1 or "position" in s or s.get("strip") or s.get("frame") or s.get("_box") or not layer.full: return False
         return rest or not any(s.get(k) for k in ("in", "idle", "out", "move", "ground_shadow")) and \
             all(e.get("off") for e in s.get("effects") or [] if isinstance(e, dict))
 
@@ -676,7 +730,8 @@ class Scene:
             boxes = []
             for u in layer.units:
                 sp = u.sprite
-                x0, y0, x1, y1 = (0, 0, sp.img.width, sp.img.height)
+                p = getattr(sp, "pad", 0)   # the slide, not the room around it for a torn edge
+                x0, y0, x1, y1 = (p, p, sp.img.width - p, sp.img.height - p)
                 if layer.spec.get("cutout") and not layer.spec.get("guides"):   # the figure, not the empty picture around it
                     x0, y0, x1, y1 = sp.img.getchannel("A").getbbox() or (x0, y0, x1, y1)
                 boxes.append([sp.pos[0] - sp.pivot[0] + x0, sp.pos[1] - sp.pivot[1] + y0, x1 - x0, y1 - y0])

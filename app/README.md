@@ -46,6 +46,11 @@ every level: layers, timeline, inspector.
 - **Collage Motion** in the inspector of a slide: how all its layers come together, burst and leave: *Comes in* (one by one; jump, then fill; fly
   together), *In the middle* (burst and back), *Leaves* (burst). It works on any design. Inside such a slide a layer has *In the Collage*:
   with the others, last, or does not move.
+- **Behavior** in the inspector of a slide, of the open slide and of the project: *Slides inside* stand as they are, as **Panels** (side by
+  side, all at once, with *Add Panel*, room between them and one frame for all) or as a **Carousel** (whole screens in a row that scrolls
+  to the next one). Turning it on gives the slides times that fit. A slide of the panels has *In the Panels*: its share of the
+  room, which part is seen, or *over the panels* / *behind the frames* for a figure that walks from one into the next.
+- **Frame** in the inspector of any slide: torn paper, a line or a film strip.
 - **Make Linked Copy** (right-click a slide): the same slide in one more place. Open any of them, and a change inside is seen in
   all; time, length, place, size and transition stay separate. Linked slides have a chain sign. *+ → Linked Slide* puts one at
   the playhead, on any level; *Detach from the Others* makes it an ordinary slide again. Plain *Duplicate* is always independent.

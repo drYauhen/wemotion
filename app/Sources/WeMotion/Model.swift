@@ -142,7 +142,7 @@ struct SceneDoc: Equatable {
     func opened(_ l: Layer) -> SceneDoc {
         var o = content(l).d
         let size = o["size"]?.array?.compactMap(\.double) ?? []
-        for k in ["use", "size", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow", "pin", "transition", "collage", "in_collage", "seed"] { o[k] = nil }
+        for k in ["use", "size", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow", "pin", "transition", "collage", "in_collage", "seed", "frame", "focus", "in_panels", "in_carousel"] { o[k] = nil }
         for k in Self.shared { o[k] = props[k] }
         if size.count == 2 { o["width"] = .number(size[0]); o["height"] = .number(size[1]) }
         o["duration"] = .number(l.slideFrom + l.slideDuration)
@@ -159,6 +159,7 @@ struct SceneDoc: Equatable {
         layers[i].d["duration"] = .number(d)
         var c: Dict = ["markers": s.props["markers"] ?? .null, "layers": .array(s.layers.map { .object($0.d) })]
         if s.props["markers"] == nil { c["markers"] = nil }
+        for k in ["panels", "carousel"] { c[k] = s.props[k] }
         if sized { c["size"] = .array([.number(s.width), .number(s.height)]) }
         setContent(c, of: i)
     }
@@ -191,6 +192,7 @@ struct Catalog {
     var transitions: [PresetInfo] = []
     var idle: [PresetInfo] = []
     var collage = CollageCatalog()
+    var frames: [PresetInfo] = []
     var easings: [String] = []
     var formats: [String] = ["mov", "webm", "png", "preview"]
     var fonts: [String] = []
@@ -208,7 +210,7 @@ struct Catalog {
                            choices: (o["schema"]?.object ?? [:]).compactMapValues { $0.object?["choices"]?.array?.compactMap { $0.string } })
             }
         }
-        enter = presets("enter"); transitions = presets("transitions"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors")
+        enter = presets("enter"); transitions = presets("transitions"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors"); frames = presets("frames")
         let c = json["collage"]?.object ?? [:]
         collage = CollageCatalog(enter: presets("in", in: c), middle: presets("middle", in: c), out: presets("out", in: c))
         easings = (json["easings"]?.array ?? []).compactMap { $0.string }

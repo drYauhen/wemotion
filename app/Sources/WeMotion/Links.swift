@@ -1,12 +1,12 @@
 import SwiftUI
 
-// One slide in several places. The project keeps the content once, in `shared: {name: {layers, markers, size}}`, and every
+// One slide in several places. The project keeps the content once, in `shared: {name: {layers, markers, size, panels, carousel}}`, and every
 // place names it with `use` (motion/slides.py). Opening any of the places edits the shared content; when a place starts and
 // ends, where it stands, its size, motion and transition are its own.
 
 extension SceneDoc {
     /// What the places of a shared slide have in common.
-    static let contentKeys = ["layers", "markers", "size"]
+    static let contentKeys = ["layers", "markers", "size", "panels", "carousel"]
 
     var sharedSlides: Dict {
         get { props["shared"]?.object ?? [:] }

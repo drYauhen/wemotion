@@ -49,6 +49,11 @@ extension AppModel {
     /// They go under the lyrics, so the words stay on top.
     func insertSlides(_ new: [Layer]) {
         guard !new.isEmpty else { return }
+        if scene.props["panels"] != nil {
+            scene.addPanels(new); selected = [new[0].id]
+            if mode == .edit { mode = .animate }
+            return
+        }
         let slides = scene.layers.indices.filter { scene.layers[$0].isSlide }
         let anchor = selectedIndex.flatMap { scene.layers[$0].isSlide ? $0 : nil } ?? slides.last { scene.layers[$0].inRow }
         let lyrics = scene.layers.firstIndex { $0.type == "lyrics" } ?? scene.layers.count
@@ -136,7 +141,8 @@ extension AppModel {
     func canUnpack(_ l: Layer) -> Bool {
         guard l.isSlide, let i = scene.layers.firstIndex(where: { $0.id == l.id }) else { return false }
         return abs((scene.starts[i] ?? 0) - l.slideFrom) < 0.0005 && scene.content(l).d["size"] == nil
-            && ["in", "idle", "out", "move", "effects", "position", "scale", "ground_shadow", "transition", "strip", "collage"].allSatisfy { l.d[$0] == nil }
+            && ["in", "idle", "out", "move", "effects", "position", "scale", "ground_shadow", "transition", "strip", "collage", "frame", "in_panels", "in_carousel"].allSatisfy { l.d[$0] == nil }
+            && scene.opened(l).behavior.isEmpty && !scene.isPanel(l)
     }
 
     func unpackSlide(_ id: Layer.ID) {

@@ -1,0 +1,229 @@
+import SwiftUI
+
+// MARK: - Behaviours that place the slides inside a slide (motion/arrange.py) and the frame of a slide (motion/frames.py)
+// `panels` and `carousel` are part of a slide's content, like its layers; `frame` belongs to the place.
+
+extension SceneDoc {
+    var behavior: String { props["panels"] != nil ? "panels" : props["carousel"] != nil ? "carousel" : "" }
+
+    func isPanel(_ l: Layer) -> Bool { props["panels"] != nil && l.isSlide && l.d["in_panels"] == nil }
+
+    /// Chooses how the slides in this one are placed, and gives them times that fit: panels are there all at once,
+    /// screens of a carousel follow each other.
+    mutating func arrange(_ kind: String) {
+        let length = duration
+        props["panels"] = kind == "panels" ? .object([:]) : nil
+        props["carousel"] = kind == "carousel" ? .object([:]) : nil
+        if kind == "panels" {
+            for i in layers.indices where isPanel(layers[i]) { stand(&layers[i], length) }
+        } else if kind == "carousel" {
+            let mine = layers.indices.filter { layers[$0].isSlide && layers[$0].d["in_carousel"] == nil }
+            let spans = mine.compactMap { i in starts[i].map { ($0, $0 + layers[i].slideDuration) } }.sorted { $0.0 < $1.0 }
+            guard zip(spans, spans.dropFirst()).contains(where: { $1.0 < $0.1 - 0.01 }) else { return }
+            for (k, i) in mine.enumerated() {
+                layers[i].setStart(0); layers[i].setPin("end", nil)
+                if k > 0 { layers[i].d["start"] = nil; layers[i].d["gap"] = .number(0) }
+                layers[i].d["duration"] = .number((length / Double(mine.count) * 1000).rounded() / 1000)
+            }
+        }
+    }
+
+    private func stand(_ l: inout Layer, _ length: Double) {
+        l.setStart(0); l.setPin("end", nil); l.d["duration"] = .number((length * 1000).rounded() / 1000)
+    }
+
+    /// New slides as panels after the last one. An empty one gets a canvas of the panel's size.
+    mutating func addPanels(_ new: [Layer]) {
+        let length = duration, last = layers.lastIndex(where: isPanel), first = layers.filter(isPanel).count
+        let at = last.map { $0 + 1 } ?? layers.firstIndex { $0.type == "lyrics" } ?? layers.count
+        var new = new
+        for i in new.indices {
+            stand(&new[i], length)
+            if new[i].d["layers"]?.array?.isEmpty ?? true, new[i].use == nil {
+                new[i].d["size"] = .array(panelSize(first + i, of: first + new.count).map { .number($0) })
+            }
+        }
+        layers.insert(contentsOf: new, at: at)
+    }
+
+    /// Size of panel k of n, as motion/arrange.py counts it.
+    func panelSize(_ k: Int, of n: Int) -> [Double] {
+        let o = props["panels"]?.object ?? [:], gap = o["gap"]?.double ?? 26, margin = o["margin"]?.double ?? 26
+        let down = o["direction"]?.string == "down", shares = (0..<n).map { share($0) }
+        let room = max((down ? height : width) - 2 * margin - gap * Double(n - 1), 8 * Double(n))
+        let long = (room * shares[k] / shares.reduce(0, +)).rounded(), across = max((down ? width : height) - 2 * margin, 8).rounded()
+        return down ? [across, long] : [long, across]
+    }
+
+    func share(_ k: Int) -> Double { max(props["panels"]?.object?["widths"]?.array?[safe: k]?.double ?? 1, 0.05) }
+
+    mutating func setShare(_ k: Int, _ v: Double) {
+        var o = props["panels"]?.object ?? [:]
+        var all = (0..<max(layers.filter(isPanel).count, k + 1)).map { share($0) }
+        all[k] = max(v, 0.05)
+        o["widths"] = all.allSatisfy { $0 == 1 } ? nil : .array(all.map { .number($0) })
+        props["panels"] = .object(o)
+    }
+}
+
+extension AppModel {
+    /// Changes what is inside a slide layer as if it was open.
+    func inside(_ id: Layer.ID, _ change: (inout SceneDoc) -> Void) {
+        guard let l = scene.layers.first(where: { $0.id == id }) else { return }
+        var s = scene, doc = s.opened(l)
+        change(&doc); s.put(doc, into: id); scene = s
+    }
+}
+
+/// "Behavior" in the inspector of a slide, of the open slide and of the project.
+struct BehaviorSection: View {
+    var layer: Layer?   // nil: what is open now
+    @EnvironmentObject var model: AppModel
+
+    private var doc: SceneDoc { layer.map { model.scene.opened($0) } ?? model.scene }
+    private func change(_ f: (inout SceneDoc) -> Void) {
+        if let layer { model.inside(layer.id, f) } else { f(&model.scene) }
+    }
+
+    var body: some View {
+        let doc = doc, kind = doc.behavior
+        Section("Behavior") {
+            Picker("Slides inside", selection: Binding(get: { kind }, set: { k in if k != kind { change { $0.arrange(k) } } })) {
+                Text("stand as they are").tag(""); Text("Panels").tag("panels"); Text("Carousel").tag("carousel")
+            }
+            if kind.isEmpty {
+                Text("Panels: the slides stand side by side, all at once. Carousel: whole screens in a row that scrolls from one to the next.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                let o = Binding<Dict>(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } })
+                if kind == "panels" { panels(o, doc) } else { carousel(o) }
+            }
+        }
+        if kind == "panels" {
+            FrameSection(title: "Frame of the Panels", none: "none",
+                         d: Binding(get: { self.doc.props["panels"]?.object ?? [:] }, set: { v in change { $0.props["panels"] = .object(v) } }))
+        }
+    }
+
+    @ViewBuilder private func panels(_ o: Binding<Dict>, _ doc: SceneDoc) -> some View {
+        LabeledContent("Panels", value: "\(doc.layers.filter(doc.isPanel).count)")
+        Button("Add Panel") {
+            change { s in s.addPanels([.slide("Panel \(s.layers.filter(s.isPanel).count + 1)", duration: s.duration)]) }
+        }.help("One more slide beside the others. Open it to put a collage, a video or a picture in.")
+        way(o)
+        NumField(label: "Between them, px", value: o.num("gap", 26))
+        NumField(label: "Around them, px", value: o.num("margin", 26))
+        Toggle("Color between them", isOn: o.has("color") { .string("#FFFFFF") })
+        if o.wrappedValue["color"] != nil { ColorPicker("Color", selection: o.color("color", "#FFFFFF"), supportsOpacity: false) }
+        Toggle("Shadow", isOn: on(o, "shadow"))
+    }
+
+    @ViewBuilder private func carousel(_ o: Binding<Dict>) -> some View {
+        way(o)
+        NumField(label: "A change takes, s", value: o.num("time", 3.4)).help("Out of the screen, along the row and into the next one")
+        Picker("Screens play", selection: o.str("begin", "front")) {
+            Text("from the front").tag("front"); Text("once seen").tag("seen")
+        }
+        .help("From the front: a screen stands still until it has come forward. Once seen: it plays at the side already.")
+        Toggle("Fills the frame between changes", isOn: on(o, "fill")).help("Off: the neighbours are always seen at the sides")
+        percent("Current screen, %", o, "front", 0.66)
+        percent("Its neighbours, %", o, "side", 0.46)
+        percent("Brightness of the neighbours, %", o, "shade", 0.38)
+        NumField(label: "Between them, px", value: o.num("gap", 70))
+        Toggle("The last one stands before the first", isOn: on(o, "ring"))
+        Text("In, Out and Transition of the screens are not used here: the row brings them.").font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func way(_ o: Binding<Dict>) -> some View {
+        Picker("Direction", selection: o.str("direction", "across")) { Text("across").tag("across"); Text("down").tag("down") }
+    }
+    private func on(_ o: Binding<Dict>, _ k: String) -> Binding<Bool> {
+        Binding(get: { o.wrappedValue[k] != .bool(false) }, set: { o.wrappedValue[k] = $0 ? nil : .bool(false) })
+    }
+    private func percent(_ label: String, _ o: Binding<Dict>, _ k: String, _ def: Double) -> some View {
+        NumField(label: label, value: Binding(get: { ((o.wrappedValue[k]?.double ?? def) * 100).rounded() },
+                                              set: { o.wrappedValue[k] = .number($0.clamped(0, 100) / 100) }))
+    }
+}
+
+/// The edge of a slide, in `d.frame`: torn paper, a line, a film strip.
+struct FrameSection: View {
+    var title = "Frame"
+    var none = "none"
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+
+    static let titles = ["torn": "Torn paper", "line": "Line", "film": "Film strip"]
+    static let labels = ["rim": "Paper rim, px", "rough": "Rough edge", "paper": "Paper", "width": "Width, px", "radius": "Round corners, px", "color": "Color"]
+
+    var body: some View {
+        let kind = d["frame"]?.object?["kind"]?.string ?? "", list = model.catalog.frames
+        Section(title) {
+            Picker("Edge", selection: Binding(get: { kind }, set: { d["frame"] = $0.isEmpty ? nil : .object(["kind": .string($0)]) })) {
+                Text(none).tag("")
+                if !kind.isEmpty, !list.contains(where: { $0.name == kind }) { Text("missing: \(kind)").tag(kind) }
+                ForEach(list) { Text(Self.titles[$0.name] ?? $0.name).tag($0.name) }
+            }
+            if let info = list.first(where: { $0.name == kind }) {
+                let params = $d.obj("frame").obj("params")
+                ForEach(info.params, id: \.key) { p in
+                    if let c = p.value.string { ColorPicker(Self.labels[p.key] ?? p.key, selection: params.color(p.key, c), supportsOpacity: false) }
+                    else { NumField(label: Self.labels[p.key] ?? p.key, value: params.num(p.key, p.value.double ?? 0)) }
+                }
+                if kind == "torn" { NumField(label: "Seed", value: $d.obj("frame").num("seed", 1)).help("Another number tears the paper differently") }
+            }
+        }
+    }
+}
+
+/// A layer inside a slide with panels: a panel, or something that lies over them or passes behind their frames.
+struct InPanelsSection: View {
+    let id: Layer.ID?
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let slide = d["type"]?.string == "slide"
+        Section("In the Panels") {
+            Picker("This is", selection: Binding(get: { d["in_panels"]?.string ?? "" }, set: { set($0) })) {
+                Text(slide ? "a panel" : "a layer of its own").tag("")
+                if slide { Text("over the panels").tag("over") }
+                Text("behind the frames").tag("behind")
+            }
+            .help("Behind the frames: seen only through the panels, so it walks from one into the next under the dividers")
+            if slide, d["in_panels"] == nil {
+                let mine = model.scene.layers.filter(model.scene.isPanel)
+                if let k = mine.firstIndex(where: { $0.id == id }) {
+                    NumField(label: "Its share of the room", value: Binding(get: { model.scene.share(k) }, set: { model.scene.setShare(k, $0) }))
+                        .help("1: as wide as the others. 2: twice as wide.")
+                }
+                NumField(label: "Closer, ×", value: Binding(get: { max(d["scale"]?.double ?? 1, 1) }, set: { d["scale"] = $0 <= 1 ? nil : .number($0) }))
+                focus("Seen part: left to right, %", 0)
+                focus("Seen part: top to bottom, %", 1)
+            }
+        }
+    }
+
+    /// A slide that stops being a panel keeps its size: it gets a place of its own in the middle.
+    private func set(_ v: String) {
+        d["in_panels"] = v.isEmpty ? nil : .string(v)
+        if !v.isEmpty { d["focus"] = nil }
+    }
+    private func focus(_ label: String, _ i: Int) -> some View {
+        let f = $d.item("focus", i, [0.5, 0.5])
+        return NumField(label: label, value: Binding(get: { (f.wrappedValue * 100).rounded() }, set: { f.wrappedValue = $0.clamped(0, 100) / 100 }))
+    }
+}
+
+/// A slide inside a slide with a carousel.
+struct InCarouselSection: View {
+    @Binding var d: Dict
+
+    var body: some View {
+        Section("In the Carousel") {
+            Picker("This is", selection: Binding(get: { d["in_carousel"]?.string ?? "" }, set: { d["in_carousel"] = $0.isEmpty ? nil : .string($0) })) {
+                Text("a screen of the row").tag(""); Text("over the row").tag("over")
+            }
+        }
+    }
+}

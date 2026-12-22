@@ -11,6 +11,8 @@
         end: {section: Chorus, n: 2, edge: end}       # or {marker: Drop}, a marker of the slide around it
       transition: {preset: tear, duration: 0.6}       # how it takes over from the slide before (motion/transitions.py)
       size: [600, 900]       # a small canvas of its own (default: the project's). What is outside of it is not seen
+      frame: {kind: torn}                             # torn paper, a line or film around it (motion/frames.py)
+      panels: {gap: 26} / carousel: {time: 3.4}       # how it places the slides in it (motion/arrange.py)
       strip: {gap: 40, speed: 150}                    # repeated in an endless running row, see StripSprite
       layers: [...]
 
@@ -22,7 +24,7 @@ One slide in several places: its content lies once in the project and every plac
       - {type: slide, use: dancer, start: 44.1, duration: 7}
       - {type: slide, use: dancer, start: 107.7, duration: 7, position: [400, 540], scale: 0.5}
 
-`size`, `layers` and `markers` are shared; everything else belongs to the place. Each place hears the song where it stands.
+`size`, `layers`, `markers`, `panels` and `carousel` are shared; everything else belongs to the place. Each place hears the song where it stands.
 
 A slide draws like any other layer, so `position`, `scale`, `in`, `idle`, `out`, `move` and `effects` work on it.
 It has two clocks: its own time starts at `from`, but the song is heard where the slide really stands, at any depth.
@@ -30,8 +32,10 @@ It has two clocks: its own time starts at `from`, but the song is heard where th
 Files written before nesting had a top-level `slides:` list; `upgrade` turns them into this form."""
 import copy, math
 from PIL import Image
+from . import frames
 from .graphics import Sprite, place
 
+CONTENT = ("panels", "carousel")   # how the slide places the slides in it (motion/arrange.py); part of its content
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared")   # the same for every slide of a project
 
 
@@ -120,7 +124,8 @@ def content(layer, scene):
     empty = {**layer, "layers": [], "markers": []}
     if not isinstance(made, dict): return empty, f"the shared slide \"{name}\" is not in the project"
     if name in scene.get("_inside", ()): return empty, f"the shared slide \"{name}\" is used inside itself"
-    return {**layer, "layers": made.get("layers") or [], "markers": made.get("markers") or [], "size": made.get("size")}, None
+    return {**layer, "layers": made.get("layers") or [], "markers": made.get("markers") or [], "size": made.get("size"),
+            **{k: made.get(k) for k in CONTENT}}, None
 
 
 def used(spec):
@@ -145,6 +150,7 @@ def inner(layer, scene):
     # the scene must reach the slide's end even when its beginning is trimmed off
     sub.update(duration=layer.get("from", 0.0) + layer.get("duration", 3.0), layers=layer.get("layers") or [],
                markers=layer.get("markers") or [], _inside=(*scene.get("_inside", ()), layer.get("use")))
+    sub.update({k: layer[k] for k in CONTENT if layer.get(k)})
     if layer.get("size"): sub["width"], sub["height"] = (max(1, round(v)) for v in layer["size"])
     return sub
 
@@ -153,6 +159,7 @@ class SlideSprite(Sprite):
     """The picture of a slide at its own time. `scene` draws straight at the wanted size, so an enlarged slide stays sharp."""
     def __init__(self, scene, first, scale, pivot, pos):
         self.scene, self.first, self.k = scene, first, scale
+        self.ahead = 0.0  # it plays for this long before its start already (motion/arrange.py)
         self.tail = 0.0   # it plays on for this long after its end, under the transition of the next slide
         self.size = (max(1, round(scene.w * scale)), max(1, round(scene.h * scale)))
         super().__init__(None, pivot, pos)
@@ -173,7 +180,7 @@ class SlideSprite(Sprite):
     def img(self, v): self._img = v
 
     def time(self, t):
-        return self.first + min(max(t, 0.0), self.scene.duration + self.tail - self.first - 1e-6)
+        return self.first + min(max(t + self.ahead, 0.0), self.scene.duration + self.tail - self.first - 1e-6)
 
     def at(self, t, rest=False):
         self.img = self.scene.render(self.time(t), rest, self.k)
@@ -198,8 +205,8 @@ class StripSprite(SlideSprite):
     different moment it is seen at (once in all without `offset`), the rest is laying that picture down again."""
     KINDS = 8
 
-    def __init__(self, scene, first, scale, strip, canvas, pos, pv):
-        super().__init__(scene, first, scale, (0, 0), (0, 0))
+    def __init__(self, scene, first, scale, strip, canvas, pos, pv, frame=None):
+        super().__init__(scene, first, scale, (0, 0), (0, 0)); self.made = frames.make(frame, (scene.w, scene.h), scale)
         o = self.o = {**STRIP, **strip}; fw, fh = self.fig = self.size
         self.flat = o["direction"] not in ("up", "down"); self.rows = max(1, int(o["rows"]))
         along, across = (fw, fh) if self.flat else (fh, fw)
@@ -212,11 +219,11 @@ class StripSprite(SlideSprite):
         self.phase = (x if self.flat else y) - mid
         cx, cy = (canvas[0] / 2, y) if self.flat else (x, canvas[1] / 2)
         self.pivot = pv(self.size); self.pos = (cx - self.size[0] / 2 + self.pivot[0], cy - self.size[1] / 2 + self.pivot[1])
-        self.ahead = [i * float(o["offset"]) for i in range(self.KINDS if o["offset"] else 1)]
-        low = min(self.ahead); self.ahead = [a - low for a in self.ahead]
-        super().play_on(max(self.ahead))   # a figure ahead of the others goes on after the slide's end
+        self.heads = [i * float(o["offset"]) for i in range(self.KINDS if o["offset"] else 1)]
+        low = min(self.heads); self.heads = [a - low for a in self.heads]
+        super().play_on(max(self.heads))   # a figure ahead of the others goes on after the slide's end
 
-    def play_on(self, seconds): super().play_on(seconds + max(self.ahead))
+    def play_on(self, seconds): super().play_on(seconds + max(self.heads))
 
     def at(self, t, rest=False):
         o, made = self.o, {}
@@ -227,9 +234,10 @@ class StripSprite(SlideSprite):
             x0 = self.len / 2 + self.phase + run + (self.step / 2 if o["stagger"] and r % 2 else 0)   # center of figure 0
             half = (fw if self.flat else fh) / 2
             for i in range(math.ceil((-half - x0) / self.step), math.floor((self.len + half - x0) / self.step) + 1):
-                k = (i + 3 * r) % len(self.ahead)
+                k = (i + 3 * r) % len(self.heads)
                 if k not in made:
-                    made[k] = Sprite(self.scene.render(self.time(max(t, 0.0) + self.ahead[k]), rest, self.k), (fw / 2, fh / 2), (0, 0))
+                    im = frames.put(self.scene.render(self.time(max(t, 0.0) + self.heads[k]), rest, self.k), self.made)
+                    made[k] = Sprite(im, (im.width / 2, im.height / 2), (0, 0))
                 a, b = x0 + i * self.step, r * max(self.pitch, 1) + (fh if self.flat else fw) / 2
                 made[k].pos = (a, b) if self.flat else (b, a)
                 place(img, made[k], {})
