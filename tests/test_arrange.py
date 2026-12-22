@@ -87,6 +87,17 @@ def test_inside_a_slide_and_shared():
     assert near(px(a, 100, 135), RED) and near(px(a, 380, 135), GREEN) and np.array_equal(np.asarray(a), np.asarray(b))
 
 
+def test_all_defaults_inside_a_slide():
+    """`panels: {}` and `carousel: {}` are what the app writes first; a slide does the same with its slides as the project."""
+    kids = [slide(RED, 4), slide(GREEN, 4, start=4)]; band = {"type": "slide", "start": 0, "duration": 8, "layers": [rect(BLUE, W, 60)], "in_panels": "behind"}
+    for key, ls in (("carousel", kids), ("panels", [band, slide(RED, 8), slide(GREEN, 8)])):
+        a = scene(copy.deepcopy(ls), **{key: {}}); b = scene([{"type": "slide", "start": 0, "duration": 8, key: {}, "layers": copy.deepcopy(ls)}])
+        for t in (1, 3.2, 4, 5): assert np.array_equal(np.asarray(a.render(t)), np.asarray(b.render(t))), (key, t)
+        plain = scene([{"type": "slide", "start": 0, "duration": 8, "layers": copy.deepcopy(ls)}])
+        assert not np.array_equal(np.asarray(plain.render(4)), np.asarray(b.render(4)))
+        if key == "panels": assert px(b.render(1), 100, 135) == BLUE
+
+
 def test_empty_and_one():
     for k in ("panels", "carousel"):
         for ls in ([], [rect(RED)], [slide(RED)]): scene(ls, duration=4, **{k: {}}).render(1)

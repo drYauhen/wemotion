@@ -156,7 +156,7 @@ def inner(layer, scene):
     # the scene must reach the slide's end even when its beginning is trimmed off
     sub.update(duration=layer.get("from", 0.0) + layer.get("duration", 3.0), layers=layer.get("layers") or [],
                markers=layer.get("markers") or [], _inside=(*scene.get("_inside", ()), layer.get("use")))
-    sub.update({k: layer[k] for k in CONTENT if layer.get(k)})
+    sub.update({k: layer[k] for k in CONTENT if layer.get(k) is not None})
     if layer.get("size"): sub["width"], sub["height"] = (max(1, round(v)) for v in layer["size"])
     if not layer.get("use") and layer["type"] == "slide" and is_empty_place(layer):
         sub["layers"] = [{"type": "image", "place": {"name": layer["place"].get("name") or layer.get("name"), "size": [sub["width"], sub["height"]]}}]

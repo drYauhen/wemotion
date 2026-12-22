@@ -525,7 +525,7 @@ class Scene:
         spec["_warnings"] += warns; spec["layers"] = layers
         self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)
         layers = arrange.panels(layers, spec)
-        self.order = arrange.order(layers) if spec.get("panels") else list(range(len(layers)))
+        self.order = arrange.order(layers) if spec.get("panels") is not None else list(range(len(layers)))
         self.carousel, row = arrange.row(layers, spec); self.ghosts = []
         for j, i in enumerate(row):   # its screens come and go with the row, not in ways of their own
             l = layers[i] = {**{k: v for k, v in layers[i].items() if k not in ("in", "out", "transition", "strip")}, "_row": True}
@@ -614,7 +614,7 @@ class Scene:
                 if at: self._draw(canvas, layer, t, rest, scale, root, at)
                 continue
             if not self.on_screen(layer, t, rest): continue
-            if self.spec.get("panels") and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
+            if self.spec.get("panels") is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
             fx = None if rest or layer.end is None else self._taking_over(layer, t, canvas.size, scale)
             away = [] if rest else [st for b in layer.next if (f := self._taking_over(b, t, canvas.size, scale)) and (st := f.get("old"))]
             if fx is None and not away: self._draw(canvas, layer, t, rest, scale, root); continue
