@@ -151,8 +151,18 @@ struct Breadcrumbs: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        if model.level == .slide, let s = model.currentSlide {
-            HStack(spacing: 4) {
+        HStack(spacing: 4) {
+            Button { model.showLibrary() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.grid.2x2")
+                    Text("All Projects")
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Close this project and go back to all projects (⇧⌘L). It saves itself.")
+            if model.level == .slide, let s = model.currentSlide {
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                 Button("All Slides") { model.showSequence() }
                     .buttonStyle(.borderless)
                     .help("Back to all slides of the project (⌘0)")

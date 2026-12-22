@@ -23,14 +23,24 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(marksExpanded, forKey: "marksExpanded") }
     }
     @Published var hiddenMarkLayers: Set<MarkLayer> = []
-    /// Video mode renders at full size (slow) instead of half size.
-    @Published var videoFullSize = UserDefaults.standard.bool(forKey: "videoFullSize") {
+    /// Preview ranges of projects closed in this session, so each project gets its own back.
+    var savedRanges: [URL: SavedRange] = [:]
+    /// Size of the Video mode preview, percent of the canvas. The final render is always full size.
+    static let videoPercents = [100, 75, 50, 25]
+    @Published var videoPercent = AppModel.storedVideoPercent {
         didSet {
-            UserDefaults.standard.set(videoFullSize, forKey: "videoFullSize")
-            if videoFullSize != oldValue, mode == .video { ensureVideo() }
+            UserDefaults.standard.set(videoPercent, forKey: "videoPercent")
+            if videoPercent != oldValue, mode == .video { ensureVideo() }
         }
     }
-    var videoWasFullSize = false
+    /// The size the current preview video was rendered at.
+    @Published var videoRenderedPercent = 0
+    private static var storedVideoPercent: Int {
+        let d = UserDefaults.standard
+        let p = d.integer(forKey: "videoPercent")
+        if videoPercents.contains(p) { return p }
+        return d.bool(forKey: "videoFullSize") ? 100 : 50   // the old "Full size" checkbox
+    }
     /// Where the current preview video starts on the timeline (its t = 0).
     var videoOffset: Double = 0
     /// The range the current preview video was rendered for.
@@ -152,6 +162,8 @@ final class AppModel: ObservableObject {
 
     /// Replaces the whole document (open, new, import).
     func loadDoc(_ p: ProjectDoc) {
+        if mode == .video { mode = .edit }
+        previewRange = nil   // a range belongs to the project it was made in
         syncing = true
         project = p; savedProject = p; slideIndex = 0; scene = p.scene(0)
         syncing = false

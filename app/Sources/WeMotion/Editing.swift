@@ -128,43 +128,63 @@ extension AppModel {
 
     // MARK: video mode
 
+    /// The preview video on screen matches the scene, the range and the chosen size.
+    var videoIsCurrent: Bool {
+        videoURL != nil && videoScene == videoKey && videoRange == previewRange && videoRenderedPercent == videoPercent
+    }
+
+    /// Pixel size of a preview at this percent; rounded like the engine does (even sizes for video).
+    func videoSize(_ percent: Int) -> String {
+        func px(_ v: Double) -> Int {
+            let n = max(1, Int((v * Double(percent) / 100).rounded(.toNearestOrEven)))
+            return n + n % 2
+        }
+        return "\(px(scene.width))×\(px(scene.height))"
+    }
+
+    func cancelVideo() {
+        videoJob?.cancel()
+        videoJob = nil; videoRendering = false
+    }
+
     /// Renders a preview video for the current scene unless the last one is still current.
     func ensureVideo() {
+        cancelVideo()
+        guard !videoIsCurrent else { return }
         let range = previewRange
-        let full = videoFullSize
-        guard videoScene != videoKey || videoURL == nil || videoRange != range || videoWasFullSize != full else { return }
-        videoJob?.cancel()
+        let percent = videoPercent
         do {
+            // a folder of its own for every render: a cancelled one may still be writing its file,
+            // and the player only loads a file with a new name
             let dir = FileManager.default.temporaryDirectory
                 .appendingPathComponent("wemotion-video-\(ProcessInfo.processInfo.processIdentifier)")
+                .appendingPathComponent(String(UUID().uuidString.prefix(8)))
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let snapshot = videoKey
             let file = dir.appendingPathComponent("clip.json")
             try JSONSerialization.data(withJSONObject: JSONValue.object(snapshot).any).write(to: file)
             let job = RenderJob()
             videoRendering = true; videoProgress = 0
-            // long clips (a whole song) preview at half size: four times faster, still fine in the window
-            // half size by default: four times faster and fine in the window
-            var extra = full ? [] : ["--scale", "0.5"]
+            var extra = percent == 100 ? [] : ["--scale", String(Double(percent) / 100)]
             if let r = range { extra += ["--range", String(format: "%.3f-%.3f", r.lowerBound, r.upperBound)] }
             try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: dir, formats: ["preview"], extraArgs: extra,
-                          onProgress: { [weak self] a, b in self?.videoProgress = Double(a) / Double(max(b, 1)) },
-                          onFinish: { [weak self] ok, outs, err in
-                              guard let self else { return }
+                          onProgress: { [weak self, weak job] a, b in
+                              guard let self, let job, self.videoJob === job else { return }
+                              self.videoProgress = Double(a) / Double(max(b, 1))
+                          },
+                          onFinish: { [weak self, weak job] ok, outs, err in
+                              guard let self, let job, self.videoJob === job else {
+                                  try? FileManager.default.removeItem(at: dir)   // cancelled or replaced
+                                  return
+                              }
                               self.videoRendering = false; self.videoJob = nil
                               if ok, let p = outs.first(where: { $0.hasSuffix(".mp4") }) {
                                   self.videoScene = snapshot
                                   self.videoRange = range
-                                  self.videoWasFullSize = full
+                                  self.videoRenderedPercent = percent
                                   self.videoOffset = range?.lowerBound ?? 0
-                                  // a new name for every render, so the player really loads the new file
-                                  let fresh = dir.appendingPathComponent("preview-\(UUID().uuidString.prefix(8)).mp4")
-                                  if (try? FileManager.default.moveItem(at: URL(fileURLWithPath: p), to: fresh)) != nil {
-                                      if let old = self.videoURL { try? FileManager.default.removeItem(at: old) }
-                                      self.videoURL = fresh
-                                  } else {
-                                      self.videoURL = URL(fileURLWithPath: p)
-                                  }
+                                  if let old = self.videoURL { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
+                                  self.videoURL = URL(fileURLWithPath: p)
                               } else if !err.isEmpty {
                                   self.previewError = err
                               }
@@ -238,6 +258,14 @@ struct VideoPane: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
+        VStack(spacing: 0) {
+            VideoSizeBar()
+            Divider()
+            player
+        }
+    }
+
+    private var player: some View {
         ZStack {
             Color.black
             if let u = model.videoURL {
@@ -246,12 +274,11 @@ struct VideoPane: View {
             if model.videoRendering {
                 VStack(spacing: 8) {
                     ProgressView(value: model.videoProgress).frame(width: 220)
-                    Text("Rendering preview video…").font(.callout).foregroundStyle(.white)
+                    Text("Rendering preview · \(model.videoSize(model.videoPercent))…").font(.callout).foregroundStyle(.white)
                 }
                 .padding(16)
                 .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-            } else if (model.videoScene != model.videoKey || model.videoRange != model.previewRange
-                       || model.videoWasFullSize != model.videoFullSize) && model.videoURL != nil {
+            } else if model.videoURL != nil && !model.videoIsCurrent {
                 VStack {
                     Spacer()
                     Button("Scene changed — re-render video") { model.ensureVideo() }
@@ -259,6 +286,39 @@ struct VideoPane: View {
                 }
             }
         }
+    }
+}
+
+/// Above the preview video: says that it is a preview, at which size, and switches the size.
+struct VideoSizeBar: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Preview").font(.callout).fontWeight(.semibold)
+            Picker("Preview size", selection: $model.videoPercent) {
+                ForEach(AppModel.videoPercents, id: \.self) { p in
+                    Text(p == 100 ? "Full" : "\(p)%").tag(p)
+                }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .help("Size of the preview video. Smaller is faster. The final render is always full size.")
+            Text(status).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+    }
+
+    /// What is on screen now; while a new size renders, the old video stays until it is ready.
+    private var status: String {
+        let full = model.videoSize(100)
+        let shown = model.videoURL == nil ? model.videoPercent : model.videoRenderedPercent
+        let size = model.videoSize(shown)
+        if model.videoRendering, model.videoURL != nil, shown != model.videoPercent {
+            return "\(size) → \(model.videoSize(model.videoPercent))"
+        }
+        return shown == 100 ? "\(size), native size" : "\(size) of \(full)"
     }
 }
 
@@ -379,6 +439,11 @@ struct TimelineStrip: View {
                                 .offset(x: labelWidth + CGFloat(model.time / dur) * w)
                                 .allowsHitTesting(false)
                         }
+                        .overlay(alignment: .topLeading) {
+                            if let r = model.previewRange {
+                                RangeBand(range: r, width: w, duration: dur).offset(x: labelWidth)
+                            }
+                        }
                     Divider()
                 }
                 ScrollView(.vertical) {
@@ -391,7 +456,7 @@ struct TimelineStrip: View {
                 }
                 .overlay(alignment: .topLeading) {
                     if let r = model.previewRange {
-                        RangeBand(range: r, width: w, duration: dur, height: max(geo.size.height - TimeRuler.height, 0))
+                        RangeBand(range: r, width: w, duration: dur)
                             .offset(x: labelWidth)
                     }
                 }
@@ -557,12 +622,19 @@ func clock(_ t: Double) -> String {
     return sec == sec.rounded() ? String(format: "%d:%02d", m, Int(sec)) : String(format: "%d:%04.1f", m, sec)
 }
 
-/// The preview range drawn on a timeline.
+/// The part of the timeline a project had marked when it was closed.
+struct SavedRange {
+    let range: ClosedRange<Double>
+    let level: AppModel.Level
+    let slide: Int
+}
+
+/// The preview range drawn on a timeline. Without a height it fills the view it lies on.
 struct RangeBand: View {
     let range: ClosedRange<Double>
     let width: CGFloat
     let duration: Double
-    let height: CGFloat
+    var height: CGFloat? = nil
     var strong = false
 
     var body: some View {

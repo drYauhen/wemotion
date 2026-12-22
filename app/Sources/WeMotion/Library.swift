@@ -109,6 +109,7 @@ extension AppModel {
                 mode = .edit
                 loadDoc(ProjectDoc(json: JSONValue(any: r["scene"]).object ?? [:]))
                 projectDir = p.url; fileURL = p.sceneURL
+                restoreRange(of: p.url)
                 if level == .slide { time = thumbTime(scene) } else { time = 0; pickSlide(0); refreshSlideThumbs() }
                 lastOutputs = []; renderMessage = nil
                 videoURL = nil; videoScene = nil
@@ -134,10 +135,19 @@ extension AppModel {
 
     /// Saves and closes the open project, if any.
     func leaveProject() async {
-        guard projectDir != nil else { return }
+        guard let dir = projectDir else { return }
+        savedRanges[dir] = previewRange.map { SavedRange(range: $0, level: level, slide: slideIndex) }
+        cancelVideo()
         autosaveTask?.cancel()
         if isDirty { await saveProject() }
         projectDir = nil
+    }
+
+    /// Brings back the preview range this project had when it was closed, if it still fits the timeline in front.
+    private func restoreRange(of dir: URL) {
+        guard let s = savedRanges[dir], s.level == level, s.slide == slideIndex,
+              s.range.upperBound <= activeDuration + 0.001 else { return }
+        previewRange = s.range
     }
 
     /// Called on every scene edit: projects autosave shortly after the last change.

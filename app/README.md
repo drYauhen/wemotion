@@ -31,7 +31,7 @@ On first launch the demo scenes from `scenes/` are imported as sample projects.
 A project is a sequence of slides. Each slide is a small scene of its own: layers, slices, animations, duration.
 - The **sequence view** shows all slides on one timeline. Slides play back to back; a slide's *Gap before* adds a
   pause after the previous slide, a negative gap overlaps it. Click a slide to select it, double-click (or ⌘↩) to edit it.
-- Inside a slide you get the usual editor; **All Slides** in the toolbar (⌘0) goes back.
+- Inside a slide you get the usual editor; **All Slides** in the toolbar (⌘0) goes back. **All Projects** (⇧⌘L) closes the project.
 - Add slides with + in the slide list or the Slides menu (⇧⌘N blank). Dropping several images on the sequence view
   creates one slide per image, in file name order. Right-click a slide to duplicate, move or delete it.
 - Render always exports the whole sequence as one clip.
@@ -49,7 +49,11 @@ The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):
 - **Edit** — the composition at rest, no animation, so nothing is hidden. Click to select a layer or a region of a
   sliced image, drag to move, use the corner handle to resize, drag guides. Drop images from Finder onto the canvas.
 - **Animate** — live preview from the engine with a time slider. Exact pixels, but playback may skip frames.
-- **Video** — renders a quick preview video in the background and plays it smoothly in the window.
+- **Video** — renders a preview video in the background and plays it smoothly in the window. The bar above it shows
+  the preview's size and switches it: Full, 75%, 50% (default), 25%. Smaller is faster; Render always uses full size.
+
+A preview range (⌥-drag on the time ruler) belongs to the project it was made in: it comes back when you reopen that
+project, until you quit the app.
 
 Under the canvas, a timeline shows one row per layer and per region with its In (blue), Idle (green) and Out (orange).
 Click a row to select it; click or drag on the bars to move the playhead (switches to Animate).

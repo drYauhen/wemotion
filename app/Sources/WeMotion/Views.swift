@@ -48,10 +48,6 @@ struct EditorView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button { model.showLibrary() } label: { Label("Projects", systemImage: "square.grid.2x2") }
-                    .help("Back to all projects")
-            }
             ToolbarItem(placement: .navigation) { Breadcrumbs() }
             ToolbarItem(placement: .principal) {
                 Picker("Mode", selection: $model.mode) {
@@ -263,10 +259,6 @@ struct TimelineBar: View {
             }
             Button { model.addMarker() } label: { Label("Marker", systemImage: "flag") }
                 .help("Add a named marker at the playhead (⇧⌘M). It stays with its slide.")
-            if model.mode == .video {
-                Toggle("Full size", isOn: $model.videoFullSize).toggleStyle(.checkbox)
-                    .help("Render the preview video at full size. Off: half size, about four times faster.")
-            }
             Toggle("Background", isOn: $model.showBackground).toggleStyle(.checkbox)
                 .help("Show the preview on preview_bg instead of the transparency checkerboard")
         }
