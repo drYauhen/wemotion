@@ -336,7 +336,7 @@ struct SlideBlock: View {
                         if let song { Image(systemName: "music.note").font(.system(size: 8)).help("It has a song of its own: \(song)") }
                         Text(layer.title).font(.caption).fontWeight(.medium).lineLimit(1)
                     }
-                    Text("\(fmt(layer.slideDuration)) s" + (inside.isEmpty ? "" : " · " + SceneDoc.title(inside)) + (song.map { " · " + $0 } ?? "")).font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                    Text("\(fmt(layer.slideDuration)) s" + (inside.isEmpty ? "" : " · " + SceneDoc.title(inside)) + (song.map { $0 == layer.title ? "" : " · " + $0 } ?? "")).font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
                 }
             }
             Spacer(minLength: 0)

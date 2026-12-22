@@ -81,7 +81,21 @@ With song data the project also has beats, word timings and sections, and the `l
       beats: music/beats.json      # detected from the audio
       offset: 0
 
-`motion.music.import_song(project_dir, word_timing)` writes the snapshot, detects the beats and returns this block.
+`motion.music.import_song(project_dir, word_timing, name="too-high")` writes the snapshot into `music/<name>/`, detects the beats
+and returns this block.
+
+**A song on any slide.** `music` can lie on the project or on any slide in it, and everything inside listens to the nearest
+song above it: beats, words, sections, pins, poses. A song of a slide runs on the slide's own time (`offset: -43.3` = the slide
+begins 43.3 s into the song) and moves with the slide. So a long clip of three songs is three slides, each with its `music`, and
+none in the project. What is heard when songs meet:
+
+- a song of its own silences the one around it while the slide is on screen; the outer song runs on unheard and is back afterwards
+- with a transition the sound crosses over during the same time as the picture
+- in a carousel only the main screen sounds; the change happens while the next screen comes to the middle
+- of two songs at the same moment the one that started last is heard
+
+`styles` are looked up the same way: the slide's own first, then those around it. A pin of a slide stands on the song around the
+slide, the pins inside it on the slide's own song. Code: `motion/sound.py`; checks: `tests/test_songs.py`.
 
 ## Lyrics layer
 Turns the song into paper plates: every word pops in when it is sung, bobs on the beat and leaves in its section's
@@ -187,8 +201,8 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   slide's real place on the timeline, at any depth.
 - A slide's `out` without `at` ends together with the slide. A slide is not drawn outside its `start` … `start + duration`.
 - Without `duration` the project ends with its last slide.
-- Canvas size, fps, `styles` and `music` belong to the project; slides inside use them. `styles` are named animations; any
-  in/idle/out can use one with `{style: name}` plus overrides.
+- Fps and the size of the finished video belong to the project alone. `music` and `styles` can lie on any slide, the nearest above
+  counts (see Music). `styles` are named animations; any in/idle/out can use one with `{style: name}` plus overrides.
 - **Pins.** Instead of numbers a slide's start and / or end can stand on marks and move with them:
   `pin: {start: {section: Chorus, n: 2, plus: -0.3}, end: {section: Chorus, n: 2, edge: end}}`, or `{marker: Drop}` for a
   marker (`markers: [{t: 51.2, name: Drop}]`) of the slide around it. `n` counts sections of the same name. Song sections work

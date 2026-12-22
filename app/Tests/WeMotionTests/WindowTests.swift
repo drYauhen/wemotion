@@ -203,6 +203,28 @@ final class WindowTests: XCTestCase {
         try await open("Panels Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json)); XCTAssertTrue(model.warnings.isEmpty)
     }
 
+    /// Needs "Three Songs Demo": three slides with songs of their own, no song in the project.
+    func testSongs() async throws {
+        try await open("Three Songs Demo"); model.marksExpanded = true
+        XCTAssertFalse(model.isDirty); XCTAssertTrue(model.warnings.isEmpty); XCTAssertNil(model.musicBlock)
+        model.selected = []; model.mode = .animate; model.time = 6; try await pause(3); try shot("songs-project")
+        let ids = model.scene.layers.map(\.id)
+        model.selected = [ids[1]]; model.time = 20; try await pause(3); try shot("songs-slide")
+        model.openSlide(ids[1]); model.selected = []; try await pause(3); try shot("songs-inside")
+        XCTAssertEqual(model.songOrigin, 0); XCTAssertTrue(model.songSections.contains { $0.name == "Chorus" })
+        let l = try XCTUnwrap(model.scene.layers.first { $0.type == "lyrics" }); model.selected = [l.id]; try await pause(1); try shot("songs-lyrics")
+        model.closeSlides(to: 0)
+        let known = await model.librarySongs(); XCTAssertGreaterThanOrEqual(known.count, 3)
+        let high = try XCTUnwrap(known.first { SongFile.name($0.block) == "Too High to Cry" }); XCTAssertTrue(high.hasWords)
+        model.setSong(nil, on: ids[2]); await model.putSong(high, on: nil)      // now the project sings, and the third slide hears it
+        model.selected = [ids[2]]; model.time = 40; try await pause(3); try shot("songs-around")
+        XCTAssertEqual(model.scene.song?["song"], .string("music/too-high-to-cry/song.json")); XCTAssertNil(model.scene.ownSong(model.scene.layers[2]))
+        XCTAssertTrue(model.warnings.isEmpty); XCTAssertNil(model.previewError)
+        let saved = model.project.json
+        try await until { !self.model.isDirty }
+        try await open("Three Songs Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
+    }
+
     /// Needs "Panels Demo" and no templates yet: two of its screens become templates, one is put into a new project and filled.
     func testTemplates() async throws {
         guard model.templates().isEmpty else { throw XCTSkip("the copy of the library has templates already") }

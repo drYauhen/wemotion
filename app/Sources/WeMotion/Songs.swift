@@ -43,6 +43,8 @@ extension AppModel {
     var musicBlock: Dict? { singer?.doc.song }
     /// Where time 0 of the open slide is on the timeline of the slide that song belongs to.
     var songOrigin: Double { singer?.origin ?? 0 }
+    /// Is there a song around the open slide, whatever it has itself.
+    var hearsAround: Bool { upwards.dropFirst().contains { $0.doc.song != nil } }
     /// Whose song it is, nil when the open slide has it itself.
     var songOwner: String? {
         guard let s = singer, s.depth < trail.count else { return nil }
@@ -158,7 +160,7 @@ struct SongInspector: View {
                         }
                     }
                 }
-                Button(isProject || model.musicBlock == nil ? "Remove Song" : "Remove, Hear the One Around", role: .destructive) { model.setSong(nil, on: layer?.id) }
+                Button(!(layer == nil ? model.hearsAround : model.musicBlock != nil) ? "Remove Song" : "Remove, Hear the One Around", role: .destructive) { model.setSong(nil, on: layer?.id) }
             }
             if !isProject, own != nil {
                 Text("Words, beats and sections inside this slide come from this song. It replaces any song around while the slide is on screen.")

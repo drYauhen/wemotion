@@ -48,7 +48,7 @@ every level: layers, timeline, inspector.
   with the others, last, or does not move.
 - **Behavior** in the inspector of a slide, of the open slide and of the project: *Slides inside* have no behavior and lie over each other, or stand as **Panels** (side by
   side, all at once, with *Add Panel*, room between them and one frame for all) or as a **Carousel** (whole screens in a row that scrolls
-  to the next one). Turning it on gives the slides times that fit. The project is a slide with a song, FPS and styles added, so it can have a behavior like any slide. A behavior is set
+  to the next one). Turning it on gives the slides times that fit. The project is a slide too, only without a place, a role and an in and out of its own, so it can have a behavior like any slide. A behavior is set
   once, on what holds the slides (the top line of the layer list, with nothing selected). A slide in it shows only its *Role*,
   with a button to those settings: for panels its share of the
   room, which part is seen, or *over the panels* / *behind the frames* for a figure that walks from one into the next.
@@ -56,6 +56,9 @@ every level: layers, timeline, inspector.
   or a whole slide, at any depth), then *Save as Template…* on the slide. *+ → Slide from a Template…* puts a new slide in; its inspector
   lists the **Places**: choose or drop a file for each, or fill the empty ones at once. A picture fills its place and is cropped, a
   cutout figure fits inside. The new slide has no link back to the template. Templates are folders in `Templates/` of the library.
+- **Song** in the inspector of a slide, of the open slide and of the project: which song is heard there and whose it is. A slide can get *a
+  song of its own*, from another project of the library (with words, sections and beats) or any sound file (beats only), and
+  begin at any second or section of it. Everything inside follows that song. Such a slide has a note sign on the timeline.
 - **Frame** in the inspector of any slide: torn paper, a line or a film strip.
 - **Make Linked Copy** (right-click a slide): the same slide in one more place. Open any of them, and a change inside is seen in
   all; time, length, place, size and transition stay separate. Linked slides have a chain sign. *+ → Linked Slide* puts one at
@@ -67,7 +70,7 @@ every level: layers, timeline, inspector.
 - **Rows:** of two slides that overlap in time the upper row is in front. Moving a slide leaves the others in their rows; only
   a slide that runs into another one gets a different row. Remembered as `row` in the file, which the engine does not read.
 - **Zoom** the timeline with a pinch or ⌘-scroll, move along it with a two-finger scroll.
-- Inside a slide the ruler shows its own time and where its zero stands in the project. The song is heard at the real place.
+- Inside a slide the ruler shows its own time and where its zero stands in the project. The song around it is heard at the real place, a song of its own on the slide's time.
 - Lyrics that should run over the whole clip are a layer of the project above the slides.
 - **Lines around a figure**: Lyrics inspector → How lines are shown → around a figure, and the figure in the middle (a layer of the slide). In Words &
   Roles a line of its own can be set, and a click between two words moves the place where the figure divides it.
