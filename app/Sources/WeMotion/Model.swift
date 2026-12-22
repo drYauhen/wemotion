@@ -140,7 +140,7 @@ struct SceneDoc: Equatable {
     /// The slide layer `l` of this scene, opened.
     func opened(_ l: Layer) -> SceneDoc {
         var o = l.d
-        for k in ["type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow"] { o[k] = nil }
+        for k in ["type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow", "pin", "transition"] { o[k] = nil }
         for k in Self.shared { o[k] = props[k] }
         o["duration"] = .number(l.slideFrom + l.slideDuration)
         return SceneDoc(json: o)
@@ -150,7 +150,9 @@ struct SceneDoc: Equatable {
     mutating func put(_ s: SceneDoc, into id: Layer.ID) {
         guard let i = layers.firstIndex(where: { $0.id == id }) else { return }
         for k in Self.shared { props[k] = s.props[k] }
-        layers[i].d["duration"] = .number(max(s.duration - layers[i].slideFrom, 0.1))
+        let d = max(s.duration - layers[i].slideFrom, 0.1)
+        if abs(d - layers[i].slideDuration) > 0.0005 { layers[i].setPin("end", nil) }   // a new length wins over the mark
+        layers[i].d["duration"] = .number(d)
         layers[i].d["markers"] = s.props["markers"]
         layers[i].d["layers"] = .array(s.layers.map { .object($0.d) })
     }
@@ -180,6 +182,7 @@ struct PresetInfo: Identifiable {
 
 struct Catalog {
     var enter: [PresetInfo] = []
+    var transitions: [PresetInfo] = []
     var idle: [PresetInfo] = []
     var easings: [String] = []
     var formats: [String] = ["mov", "webm", "png", "preview"]
@@ -198,7 +201,7 @@ struct Catalog {
                            choices: (o["schema"]?.object ?? [:]).compactMapValues { $0.object?["choices"]?.array?.compactMap { $0.string } })
             }
         }
-        enter = presets("enter"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors")
+        enter = presets("enter"); transitions = presets("transitions"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors")
         easings = (json["easings"]?.array ?? []).compactMap { $0.string }
         fonts = (json["fonts"]?.array ?? []).compactMap { $0.string }
         if let f = json["formats"]?.array { formats = f.compactMap { $0.string } }
@@ -301,7 +304,7 @@ extension Layer {
     var inRow: Bool { d["gap"] != nil }
 
     mutating func setStart(_ t: Double) {
-        d["gap"] = nil
+        d["gap"] = nil; setPin("start", nil)
         d["start"] = .number((max(t, 0) * 1000).rounded() / 1000)
     }
 

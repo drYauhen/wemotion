@@ -99,6 +99,7 @@ struct LayerInspector: View {
         if type == "image" { PiecesSection(d: $d) }
         if type == "image", d["pieces"] == nil { SlicesSection(d: $d) }
         if type == "image" || type == "video" { PaperMotionSection(d: $d) }
+        if type == "slide" { AnimEditor(title: "Transition from the slide before", key: "transition", kind: .transition, d: $d) }
         EffectsSection(d: $d)
         if !["image", "svg", "video", "slide"].contains(type) { FillSection(d: $d) }
         if type == "text" { StrokeShadowSection(d: $d) }
@@ -357,7 +358,7 @@ struct StrokeShadowSection: View {
 // MARK: - Animation
 
 struct AnimEditor: View {
-    enum Kind { case enter, idle, out }
+    enum Kind { case enter, idle, out, transition }
     let title: String
     let key: String
     let kind: Kind
@@ -367,7 +368,7 @@ struct AnimEditor: View {
     @EnvironmentObject var model: AppModel
 
     private static let off = "__none__"
-    private var presets: [PresetInfo] { kind == .idle ? model.catalog.idle : model.catalog.enter }
+    private var presets: [PresetInfo] { kind == .transition ? model.catalog.transitions : kind == .idle ? model.catalog.idle : model.catalog.enter }
     private var current: String {
         guard let a = d[key] else { return "" }
         return a.object?["preset"]?.string ?? (inheritable ? Self.off : "")
@@ -395,7 +396,7 @@ struct AnimEditor: View {
                 }
                 if kind != .idle {
                     NumField(label: "Duration, s", value: a.num("duration", info.duration ?? (kind == .out ? 0.4 : 0.6)))
-                    if !inheritable {
+                    if !inheritable && kind != .transition {
                         NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05))
                     }
                     Picker("Easing", selection: a.str("easing", kind == .out ? info.outEasing : info.easing)) {
@@ -446,7 +447,8 @@ struct ParamField: View {
                         "tilt": "Tilt", "angle": "Angle", "from_scale": "Start scale", "scale": "Scale",
                         "radius": "Blur", "from": "From", "bounce": "Bounce", "swing": "Swing, °",
                         "power": "Power", "spin": "Spin, °", "gravity": "Gravity", "wave": "Outer pieces later",
-                        "spread": "Spread", "turn": "Turn, °", "lift": "Lift"]
+                        "spread": "Spread", "turn": "Turn, °", "lift": "Lift", "soft": "Softness", "rough": "Rough edge", "rim": "Paper rim",
+                        "paper": "Paper", "color": "Color", "x": "Center X", "y": "Center Y"]
 
     var label: String { Self.names[key] ?? key }
 
@@ -461,6 +463,8 @@ struct ParamField: View {
             Picker(label, selection: $params.str(key, def.string ?? "left")) {
                 Text("left").tag("left"); Text("right").tag("right"); Text("top").tag("up"); Text("bottom").tag("down")
             }
+        } else if def.string?.hasPrefix("#") == true {
+            ColorPicker(label, selection: $params.color(key, def.string ?? "#FFFFFF"))
         } else if let n = def.double {
             NumField(label: label, value: $params.num(key, n))
         } else {

@@ -82,4 +82,46 @@ final class SlidesTests: XCTestCase {
         XCTAssertEqual(m.scene.layers.map(\.type), ["shape", "slide", "slide", "lyrics"])
         XCTAssertEqual(m.scene.starts, [1: 4, 2: 7])
     }
+
+    private let song = [SongSection(name: "Verse", kind: "verse", occurrence: 1, start: 0, end: 9.98),
+                        SongSection(name: "Chorus", kind: "chorus", occurrence: 1, start: 10, end: 20),
+                        SongSection(name: "Chorus", kind: "chorus", occurrence: 2, start: 30, end: 40)]
+
+    func testPinsAreWorkedOutAtEveryDepth() {
+        var deep = Layer.slide("Deep", duration: 1); deep.setPin("start", ["section": .string("Chorus"), "n": .number(1)])
+        var a = Layer.slide("A", duration: 5, layers: [deep])
+        a.setPin("start", ["section": .string("Verse"), "plus": .number(4)]); a.setPin("end", ["section": .string("Chorus"), "n": .number(2), "edge": .string("end")])
+        let s = SceneDoc(props: ["duration": .number(60)], layers: [a]).settled(sections: song, origin: 0)
+        XCTAssertEqual(s.starts[0], 4); XCTAssertEqual(s.layers[0].slideDuration, 36)
+        XCTAssertEqual(s.opened(s.layers[0]).starts[0], 6)
+        XCTAssertEqual(TimeMark.all(sections: song, origin: 0, markers: []).first { $0.title == "End of Verse" }?.time, 10)
+    }
+
+    func testSlideFollowsItsMarker() {
+        var a = Layer.slide("A", duration: 2); a.setStart(1)
+        let m = model([a]); m.scene.markers = [Marker(id: 0, t: 6, name: "Drop")]
+        m.time = 15
+        let o = m.scene
+        m.dragSlide(a.id, .move, by: 4.9, from: o, snap: 0.3)      // let go near the marker: pinned
+        XCTAssertEqual(m.scene.layers[0].pin("start"), ["marker": .string("Drop")])
+        m.moveMarker(0, to: 8); XCTAssertEqual(m.scene.starts[0], 8)
+        XCTAssertEqual(m.project.starts[0], 8)
+        let p = m.scene
+        m.dragSlide(a.id, .trimEnd, by: 3, from: p, snap: 0); XCTAssertEqual(m.scene.starts[0], 8); XCTAssertNotNil(m.scene.layers[0].pin("start"))
+        m.dragSlide(a.id, .move, by: 2, from: p, snap: 0.3)        // pulled away: free
+        XCTAssertNil(m.scene.layers[0].d["pin"]); XCTAssertEqual(m.scene.starts[0], 10)
+        m.scene = p; m.deleteMarker(0)
+        XCTAssertNil(m.scene.layers[0].d["pin"]); XCTAssertEqual(m.scene.starts[0], 8)
+    }
+
+    func testNewLengthInsideFreesTheEnd() {
+        var a = Layer.slide("A", duration: 2); a.setPin("end", ["marker": .string("Drop")])
+        let m = model([a]); m.scene.markers = [Marker(id: 0, t: 6, name: "Drop")]
+        XCTAssertEqual(m.scene.layers[0].slideDuration, 6)
+        m.openSlide(m.scene.layers[0].id)
+        m.scene.layers.append(shape(1)); XCTAssertNotNil(m.project.layers[0].pin("end"))
+        m.scene.props["duration"] = .number(3)
+        m.closeSlides(to: 0)
+        XCTAssertNil(m.scene.layers[0].pin("end")); XCTAssertEqual(m.scene.layers[0].slideDuration, 3)
+    }
 }

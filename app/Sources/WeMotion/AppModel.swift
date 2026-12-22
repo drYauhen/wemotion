@@ -47,7 +47,12 @@ final class AppModel: ObservableObject {
     private var syncing = false
     /// The open slide. An edit goes up through the slides around it into the project.
     @Published var scene = SceneDoc.blank() {
-        didSet { if !syncing { commit() } }
+        didSet {
+            guard !syncing else { return }
+            let s = settled(scene)   // slides follow the marks they are pinned to
+            if s != scene { syncing = true; scene = s; syncing = false }
+            commit()
+        }
     }
     /// Selected layers. `selection` is the one the inspector shows, when exactly one is selected.
     @Published var selected: Set<Layer.ID> = [] {
@@ -177,9 +182,9 @@ final class AppModel: ObservableObject {
     func loadDoc(_ p: SceneDoc, dir: URL? = nil, file: URL? = nil) {
         if mode == .video { mode = .edit }
         slideThumbs = [:]; slideThumbKeys = [:]
-        show(p, trail: [])
         project = p; savedProject = p
         projectDir = dir; fileURL = file
+        show(p, trail: [])
         // several slides are seen in time; a single picture is composed at rest
         if p.layers.contains(where: \.isSlide), mode == .edit { mode = .animate }
     }
@@ -188,7 +193,7 @@ final class AppModel: ObservableObject {
     func show(_ s: SceneDoc, trail t: [Opened]) {
         previewRange = nil   // a range belongs to the timeline it was made on
         syncing = true
-        trail = t; scene = s
+        trail = t; scene = settled(s)
         syncing = false
         selected = []
         timelineZoom = 1; timelineScroll = 0
@@ -419,6 +424,7 @@ final class AppModel: ObservableObject {
         var l = scene.layers[i]; l.id = UUID()
         if l.isSlide {   // the copy stands right after it
             l.d["name"] = .string(l.title + " copy")
+            l.d["pin"] = nil
             if !l.inRow { l.setStart((scene.starts[i] ?? 0) + l.slideDuration) }
         }
         scene.layers.insert(l, at: i + 1); selection = l.id

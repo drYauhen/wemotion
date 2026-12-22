@@ -41,7 +41,8 @@ def test_own_time_and_window():
 
 def test_row():
     ls = [slide([], start=2, duration=3), RED, slide([], gap=0, duration=4), slide([], gap=-1, duration=2)]
-    assert slides.place(ls) == {0: 2.0, 2: 5.0, 3: 8.0} and slides.length(ls) == 10
+    got, _ = slides.settle(ls, {})
+    assert [l["start"] for l in got if l["type"] == "slide"] == [2, 5, 8] and slides.length(got) == 10
     assert Scene({**BASE, "layers": ls}).duration == 10
 
 
@@ -84,6 +85,53 @@ def test_old_files():
         tools.save_yaml(two, p); tools.save_yaml(load(p), p)
         assert "slides:" not in open(p).read().split("layers:")[0] and open(os.path.join(d, "scene (before nested slides).yaml")).read() == before
         assert same(px(Scene(load(p)), 4), px(sc, 4))
+
+
+def test_pins():
+    song = {"music": True}
+    ls = [slide([RED], start=1, duration=9, pin={"start": {"section": "Chorus", "plus": -0.5}, "end": {"section": "Chorus", "edge": "end"}}),
+          slide([BLUE], start=2, duration=2, pin={"start": {"marker": "Drop"}}), slide([RED], start=3, duration=2, pin={"start": {"marker": "gone"}})]
+    sc = scene(ls, markers=[{"t": 6, "name": "Drop"}], **song)
+    assert sc.slide_times() == [(9.5, 30.5), (6.0, 2.0), (3.0, 2.0)] and len(sc.warnings) == 1, (sc.slide_times(), sc.warnings)
+    # inside a slide the mark is where the song is heard, and markers are its own
+    deep = scene([slide([slide([RED], duration=1, pin={"start": {"section": "Chorus"}}), slide([RED], duration=1, pin={"start": {"marker": "m"}})],
+                        start=4, duration=20, markers=[{"t": 2, "name": "m"}])], **song)
+    assert deep.layers[0].units[0].sprite.scene.slide_times() == [(6.0, 1.0), (2.0, 1.0)]
+    # a section lasts until the next one, also when the words leave a hair between them
+    s = {"_song": {"sections": [{"name": "A", "start_s": 0, "end_s": 4.98}, {"name": "B", "start_s": 5, "end_s": 9}]}}
+    assert slides.mark_time({"section": "A", "edge": "end"}, s) == 5 and slides.mark_time({"section": "B", "edge": "end"}, s) == 9
+    assert slides.mark_time({"section": "A", "n": 2}, s) is None
+
+
+def test_transitions():
+    from motion.transitions import TRANSITIONS
+    full = lambda c: {"type": "shape", "size": [W, H], "color": c}
+    row = lambda tr, a=None: scene([slide([full("#FF0000")], gap=0, duration=3, **(a or {})), slide([full("#0000FF")], gap=0, duration=3, transition=tr)], duration=6)
+    cut = row(None)
+    for n in TRANSITIONS:
+        sc = row({"preset": n, "duration": 1}); assert not sc.warnings and sc.slide_times() == [(0, 3), (3, 3)]
+        for t in (2.99, 4.0, 5): assert same(px(sc, t), px(cut, t)), (n, t)
+        mid = px(sc, 3.5); assert mid[..., 3].min() > 250, n      # never a hole between the slides
+        if n != "flash": assert mid[..., 0].max() > 100 and mid[..., 2].max() > 100, n   # both are seen
+        assert same(px(sc, 3.4, rest=True), px(cut, 3.4, rest=True))
+        small = px(sc, 3.5, scale=0.5); big = np.asarray(sc.render(3.5).resize((W // 2, H // 2), 4)).astype(int)
+        assert abs(small - big).mean() < 6, (n, abs(small - big).mean())   # a half-size preview shows the same moment
+    push = row({"preset": "push", "duration": 1, "easing": "linear", "params": {"from": "right"}})
+    assert px(push, 3.5)[90, 40, 0] == 255 and px(push, 3.5)[90, 280, 2] == 255
+
+
+def test_old_slide_plays_on():
+    """Under a transition the slide before goes on moving, and so do the slides inside it."""
+    bar = {"type": "shape", "size": [20, H], "color": "#FFFFFF", "move": {"x": [[0, -100], [4, 100, "linear"]]}}
+    top = slide([], start=2, duration=2, transition={"preset": "flash", "duration": 1, "params": {"color": "#00000000"}})
+    sc = scene([slide([slide([bar], duration=2)], start=0, duration=2), top]); ref = scene([slide([bar], start=0, duration=9)])
+    for t in (2.2, 2.8): assert same(px(sc, t), px(ref, t)), t
+    assert px(sc, 3.1).max() == 0
+
+
+def test_transition_from_below_warns():
+    sc = scene([slide([BLUE], start=2, duration=2, name="B", transition={"preset": "fade"}), slide([RED], start=0, duration=2)])
+    assert any("above" in w for w in sc.warnings)
 
 
 for n, f in list(globals().items()):

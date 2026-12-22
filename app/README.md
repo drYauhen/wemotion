@@ -39,6 +39,10 @@ every level: layers, timeline, inspector.
 - On the timeline drag a slide to move it and its edges to trim it. It sticks to the playhead, markers, sections and other
   slides. A slide stands either *at its own time* or *right after the slide before it* (Stands, in the inspector); slides
   in a row push each other.
+- **On a mark:** an edge let go on a section of the song or on a marker is pinned to it (a small pin on the block) and moves
+  with it; pull the edge away to free it. In the inspector: Stands / Ends → *on a mark*, with an offset in seconds.
+- **Transition from the slide before** in the inspector: fade, push, cover, zoom, flash, iris, wipe, tear. It starts at the slide's
+  start, and the slide before plays on underneath. The orange corner of a block shows how long it takes.
 - **Zoom** the timeline with a pinch or ⌘-scroll, move along it with a two-finger scroll.
 - Inside a slide the ruler shows its own time and where its zero stands in the project. The song is heard at the real place.
 - Lyrics that should run over the whole clip are a layer of the project above the slides.

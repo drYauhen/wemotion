@@ -116,6 +116,7 @@ extension AppModel {
                 let before = scene.layers.indices.last { $0 < i && scene.layers[$0].isSlide }
                 if before.map({ !picked.contains($0) }) ?? false { l.setStart(a) }
             }
+            if l.isSlide { l.dropMarkerPins() }   // the markers stay outside
             inside.append(l)
         }
         var s = Layer.slide("Slide \(slideCount + 1)", duration: scene.duration, layers: inside)
@@ -133,14 +134,14 @@ extension AppModel {
     func canUnpack(_ l: Layer) -> Bool {
         guard l.isSlide, let i = scene.layers.firstIndex(where: { $0.id == l.id }) else { return false }
         return abs((scene.starts[i] ?? 0) - l.slideFrom) < 0.0005
-            && ["in", "idle", "out", "move", "effects", "position", "scale", "ground_shadow"].allSatisfy { l.d[$0] == nil }
+            && ["in", "idle", "out", "move", "effects", "position", "scale", "ground_shadow", "transition"].allSatisfy { l.d[$0] == nil }
     }
 
     func unpackSlide(_ id: Layer.ID) {
         guard let i = scene.layers.firstIndex(where: { $0.id == id }), canUnpack(scene.layers[i]) else { return }
         let inner = scene.opened(scene.layers[i])
         var out = inner.layers
-        for (k, a) in inner.starts { out[k].setStart(a) }
+        for (k, a) in inner.starts { if out[k].inRow { out[k].setStart(a) }; out[k].dropMarkerPins() }
         scene.rearrange { $0.replaceSubrange(i...i, with: out) }
         selected = Set(out.map(\.id))
     }
@@ -162,29 +163,34 @@ extension AppModel {
         func near(_ t: Double) -> Double? {
             points.min { abs($0 - t) < abs($1 - t) }.flatMap { abs($0 - t) <= snap ? $0 : nil }
         }
+        // an edge let go on a mark is pinned to it, an edge pulled away from its mark is free again
+        func pin(_ side: String, _ t: Double) { l.setPin(side, marks(in: origin).first { $0.fits(side) && abs($0.time - t) < 0.0005 }?.key) }
         switch kind {
         case .move:
-            var a = max(start + dt, 0)
-            if let p = near(a) { a = p } else if let p = near(a + o.slideDuration) { a = max(p - o.slideDuration, 0) }
+            l.d["pin"] = nil
+            var a = max(start + dt, 0), stuck = false
+            if let p = near(a) { a = p; stuck = true } else if let p = near(a + o.slideDuration) { a = max(p - o.slideDuration, 0) }
             place(a)
+            if stuck, !o.inRow { pin("start", a) }
         case .trimEnd:
-            let e = near(end + dt) ?? end + dt
-            l.d["duration"] = r(max(e - start, 0.1))
+            let p = near(end + dt), e = max(p ?? end + dt, start + 0.1)
+            l.d["duration"] = r(e - start); l.setPin("end", nil)
+            if p != nil { pin("end", e) }
         case .trimStart:
-            var a = near(start + dt) ?? start + dt
+            let p = near(start + dt)
+            var a = p ?? start + dt
             a = min(max(a, start - o.slideFrom, 0), end - 0.1)
             let from = o.slideFrom + a - start
             l.d["from"] = from > 0.0005 ? r(from) : nil
             l.d["duration"] = r(end - a)
-            if !o.inRow { place(a) }   // in the row the slides after it close up
+            if !o.inRow { place(a); if a == p { pin("start", a) } }   // in the row the slides after it close up
         }
         if scene.layers[i] != l { scene.layers[i] = l }
     }
 
     /// Times a dragged edge sticks to: song sections, markers, the playhead, other slides, the ends of the timeline.
     private func snapPoints(except id: Layer.ID, in s: SceneDoc) -> [Double] {
-        let o = timelineOrigin
-        var out = [0, s.duration, time] + s.markers.map(\.t) + songSections.flatMap { [$0.start - o, $0.end - o] }
+        var out = [0, s.duration, time] + marks(in: s).map(\.time)
         for (i, a) in s.starts where s.layers[i].id != id { out += [a, a + s.layers[i].slideDuration] }
         return out
     }
@@ -320,6 +326,15 @@ struct SlideBlock: View {
                     .offset(x: CGFloat((m.t - layer.slideFrom) * pps)).help(m.name)
             }
         }
+        .overlay(alignment: .topLeading) {   // its transition: the new slide grows over the old one
+            let t = model.transitionLength(layer)
+            if t > 0 {
+                Path { p in let x = min(CGFloat(t * pps), w); p.move(to: .zero); p.addLine(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: 0, y: height)); p.closeSubpath() }
+                    .fill(Color.orange.opacity(0.55)).allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .bottomLeading) { if layer.pin("start") != nil { pinBadge("start") } }
+        .overlay(alignment: .bottomTrailing) { if layer.pin("end") != nil && w > 24 { pinBadge("end") } }
         .overlay(RoundedRectangle(cornerRadius: 5).stroke(selected ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: selected ? 2 : 1))
         .clipped()
         .contentShape(Rectangle())
@@ -350,6 +365,14 @@ struct SlideBlock: View {
         .offset(x: CGFloat(start * pps))
     }
 
+    private func pinBadge(_ side: String) -> some View {
+        let key = TimeMark.key(layer.pin(side) ?? [:])
+        let mark = model.marks(in: model.scene).first { $0.key == key }
+        return Image(systemName: mark == nil ? "pin.slash" : "pin.fill").font(.system(size: 8))
+            .foregroundStyle(mark == nil ? Color.red : Color.accentColor).padding(2)
+            .help(mark.map { "Its \(side) is pinned to \($0.title) and moves with it. Drag the edge away to free it." } ?? "The mark it was pinned to is gone")
+    }
+
     private func isEdge(_ x: CGFloat, _ w: CGFloat) -> Bool {
         let grip = min(7, w / 4)
         return x < grip || x > w - grip
@@ -362,23 +385,49 @@ struct SlideSection: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
 
+    private func pinned(_ side: String) -> Bool { Layer(d: d).pin(side) != nil }
+    private func nearest(_ side: String, _ t: Double, after: Double = -1) -> Dict? {
+        model.marks(in: model.scene).filter { $0.fits(side) && $0.time >= 0 && $0.time > after + 0.1 && $0.time <= model.scene.duration + 0.001 }
+            .min { abs($0.time - t) < abs($1.time - t) }?.key
+    }
+
     var body: some View {
         let i = model.selectedIndex ?? 0
         let start = model.scene.starts[i] ?? 0
         Section("Slide") {
             TextField("Name", text: $d.str("name", "Slide"))
-            Picker("Stands", selection: Binding(get: { d["gap"] != nil }, set: { row in
-                if row { d["start"] = nil; d["gap"] = .number(0) } else { var l = Layer(d: d); l.setStart(start); d = l.d }
+            Picker("Stands", selection: Binding(get: { pinned("start") ? 2 : d["gap"] != nil ? 1 : 0 }, set: { how in
+                var l = Layer(d: d)
+                l.setStart(start)
+                if how == 1 { l.d["start"] = nil; l.d["gap"] = .number(0) }
+                if how == 2 { l.setPin("start", nearest("start", start)) }
+                d = l.d
             })) {
-                Text("at its own time").tag(false); Text("right after the slide before it").tag(true)
+                Text("at its own time").tag(0); Text("right after the slide before it").tag(1)
+                if pinned("start") || nearest("start", start) != nil { Text("on a mark").tag(2) }
             }
-            if d["gap"] != nil {
+            if pinned("start") {
+                PinFields(side: "start", d: $d)
+                LabeledContent("Starts at", value: clock(start))
+            } else if d["gap"] != nil {
                 NumField(label: "Pause before, s", value: $d.num("gap", 0))
                 LabeledContent("Starts at", value: clock(start))
             } else {
                 NumField(label: "Starts at, s", value: $d.num("start", 0))
             }
-            NumField(label: "Duration, s", value: $d.num("duration", 3))
+            let end = start + Layer(d: d).slideDuration
+            Picker("Ends", selection: Binding(get: { pinned("end") }, set: { on in
+                var l = Layer(d: d); l.setPin("end", on ? nearest("end", end, after: start) : nil); d = l.d
+            })) {
+                Text("after its duration").tag(false)
+                if pinned("end") || nearest("end", end, after: start) != nil { Text("on a mark").tag(true) }
+            }
+            if pinned("end") {
+                PinFields(side: "end", d: $d)
+                LabeledContent("Duration", value: "\(fmt(end - start)) s")
+            } else {
+                NumField(label: "Duration, s", value: $d.num("duration", 3))
+            }
             NumField(label: "Skip its first, s", value: $d.num("from", 0))
             LabeledContent("Layers inside", value: "\(d["layers"]?.array?.count ?? 0)")
             HStack {
@@ -386,6 +435,29 @@ struct SlideSection: View {
                 if let l = model.scene.layers[safe: i], model.canUnpack(l) { Button("Take Apart") { model.unpackSlide(l.id) } }
             }
         }
+    }
+}
+
+/// The mark one side of a slide is pinned to.
+struct PinFields: View {
+    let side: String
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let pin = Layer(d: d).pin(side) ?? [:], key = TimeMark.key(pin)
+        let marks = model.marks(in: model.scene).filter { ($0.time >= 0 && $0.time <= model.scene.duration + 0.001 && $0.fits(side)) || $0.key == key }
+        Picker("Mark", selection: Binding(get: { key }, set: { set($0, plus: pin["plus"]?.double ?? 0) })) {
+            if !marks.contains(where: { $0.key == key }) { Text("missing: \((pin["section"] ?? pin["marker"])?.string ?? "?")").tag(key) }
+            ForEach(marks) { m in Text("\(m.title) · \(clock(m.time))").tag(m.key) }
+        }
+        NumField(label: "Later (+) or earlier (−), s", value: Binding(get: { pin["plus"]?.double ?? 0 }, set: { set(key, plus: $0) }))
+    }
+
+    private func set(_ key: Dict, plus: Double) {
+        var l = Layer(d: d), k = key
+        if plus != 0 { k["plus"] = .number(plus) }
+        l.setPin(side, k); d = l.d
     }
 }
 
@@ -416,12 +488,19 @@ extension AppModel {
 
     func renameMarker(_ id: Marker.ID) {
         guard let m = scene.markers[safe: id], let name = askText("Rename Marker", info: "", value: m.name) else { return }
-        scene.markers[id].name = name
+        let only = scene.markers.filter { $0.name == m.name }.count == 1
+        var s = scene
+        s.markers[id].name = name
+        if only { s.repin(marker: m.name, to: name) }
+        scene = s
     }
 
     func deleteMarker(_ id: Marker.ID) {
         guard scene.markers.indices.contains(id) else { return }
-        scene.markers.remove(at: id)
+        var s = scene
+        let gone = s.markers.remove(at: id).name
+        if !s.markers.contains(where: { $0.name == gone }) { s.repin(marker: gone, to: nil) }   // the slides stay where they stand
+        scene = s
     }
 
     func askText(_ title: String, info: String, value: String) -> String? {

@@ -155,6 +155,14 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
 - Without `duration` the project ends with its last slide.
 - Canvas size, fps, `styles` and `music` belong to the project; slides inside use them. `styles` are named animations; any
   in/idle/out can use one with `{style: name}` plus overrides.
+- **Pins.** Instead of numbers a slide's start and / or end can stand on marks and move with them:
+  `pin: {start: {section: Chorus, n: 2, plus: -0.3}, end: {section: Chorus, n: 2, edge: end}}`, or `{marker: Drop}` for a
+  marker (`markers: [{t: 51.2, name: Drop}]`) of the slide around it. `n` counts sections of the same name. Song sections work
+  at any depth. `start` / `duration` in the file are then the last known values, used when the mark is gone (with a warning).
+- **Transitions.** `transition: {preset: tear, duration: 0.7, easing: inOutCubic, params: {from: left}}` on a slide: how it takes over
+  from the one before. Presets: fade, push, cover, zoom, flash, iris, wipe, tear (torn paper). It begins at the slide's start; the
+  slide that ends there plays on underneath until it is over, so nothing has to overlap. The new slide must lie above the old
+  one in the list. Layers above both (lyrics) are not touched. Add one in `motion/transitions.py`.
 - **Older files** with a `slides:` list still load and look the same: one slide becomes the project itself, several become
   slides in a row. The first save in the new form keeps the old file beside it as `scene (before nested slides).yaml`.
 

@@ -46,11 +46,11 @@ def windows(s, scene):
 def on_screen(scene):
     """[(start, end)] on the scene's timeline when something flies, in the slides inside it too."""
     from . import slides
-    layers = scene.get("layers") or []; starts = slides.place(layers); out = []
+    out = []; layers = slides.settle(scene.get("layers") or [], scene)[0]
     for i, f in enumerate(layers):
         if f.get("type") == "flight": out += [(a + f.get("start", 0.0), b + f.get("start", 0.0)) for a, b in windows(f, scene)]
-        elif i in starts:
-            f = {**f, "start": starts[i]}; by = f["start"] - f.get("from", 0.0); end = f["start"] + f.get("duration", 3.0)
+        elif f.get("type") == "slide":
+            by = f["start"] - f.get("from", 0.0); end = f["start"] + f["duration"]
             out += [(max(a + by, f["start"]), min(b + by, end)) for a, b in on_screen(slides.inner(f, scene)) if a + by < end and b + by > f["start"]]
     return out
 

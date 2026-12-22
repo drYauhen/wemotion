@@ -83,4 +83,16 @@ final class WindowTests: XCTestCase {
         try await open("Slides Demo")
         model.timelineZoom = 8; model.timelineScroll = 40; try await pause(3); try shot("zoomed")
     }
+
+    /// Every project of the copy that has slides on marks: the inspector and the timeline show the pins and transitions.
+    func testPinnedSlides() async throws {
+        let p = try XCTUnwrap(model.projects.first { (try? String(contentsOf: $0.sceneURL, encoding: .utf8))?.contains("pin:") ?? false })
+        try await open(p.name)
+        XCTAssertFalse(model.isDirty); XCTAssertEqual(model.scene, model.settled(model.scene))
+        XCTAssertFalse(model.catalog.transitions.isEmpty)
+        model.marksExpanded = true
+        model.selected = [try XCTUnwrap(model.scene.layers.first { $0.pin("start") != nil }).id]
+        model.time = 44.5; model.timelineZoom = 6; model.timelineScroll = 41; try await pause(3); try shot("pinned")
+        XCTAssertTrue(model.warnings.isEmpty)
+    }
 }

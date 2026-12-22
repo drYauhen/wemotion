@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import paper, cache, slides
+from . import paper, cache, slides, transitions
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -101,6 +101,7 @@ class Layer:
     def __init__(self, spec, scene):
         self.spec = spec; self.start = spec.get("start", 0.0)
         self.end = self.start + spec.get("duration", 3.0) if spec["type"] == "slide" else None   # a slide has its own window
+        self.tail, self.next = 0.0, []   # a slide plays on under the transitions of the next ones (Scene._hand_over)
         st = scene.get("styles") or {}
         self.anim_in = apply_style(spec.get("in"), st)
         self.anim_out = apply_style(spec.get("out"), st)
@@ -411,11 +412,26 @@ class Scene:
         self.clock = spec.get("_clock")
         self.fps = spec.get("fps", 30)
         layers = spec.get("layers") or []
-        starts = slides.place(layers)
-        spec["layers"] = layers = [{**l, "start": starts[i]} if i in starts else l for i, l in enumerate(layers)]
+        layers, warns = slides.settle(layers, spec)
+        spec["_warnings"] += warns; spec["layers"] = layers
         self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)
         self.layers = [Layer(l, spec) for l in layers]
+        self._hand_over()
         self.warnings = spec["_warnings"]
+
+    def _hand_over(self):
+        """A slide with a transition keeps the slides that end at its start on screen, under it, until it has taken over."""
+        ls = [l for l in self.layers if l.end is not None]
+        for i, b in enumerate(ls):
+            tr = b.spec.get("transition"); d = min(transitions.length(tr), b.end - b.start)
+            if isinstance(tr, dict) and tr.get("preset") and tr["preset"] not in transitions.TRANSITIONS:
+                Layer._warn(self.spec, f"Unknown transition: {tr['preset']}")
+            if d <= 0: continue
+            for j, a in enumerate(ls):
+                if a is b or not (a.start < b.start and b.start - 0.05 <= a.end < b.start + d): continue
+                if j > i: Layer._warn(self.spec, f"{b.spec.get('name', 'Slide')}: the slide before it lies above it and hides its transition"); continue
+                a.tail = max(a.tail, b.start + d - a.end); a.units[0].sprite.play_on(a.tail)
+                a.next.append(b)
 
     @staticmethod
     def _audio(spec):
@@ -432,9 +448,9 @@ class Scene:
         """[(start, duration)] of each slide that lies in this one."""
         return [(l.start, l.end - l.start) for l in self.layers if l.end is not None]
 
-    def on_screen(self, layer, t):
+    def on_screen(self, layer, t, rest=False):
         """Slides are drawn only in their own time; the last one stays when the clip is over."""
-        return layer.end is None or layer.start <= t < layer.end or (t >= self.duration and layer.end >= self.duration)
+        return layer.end is None or layer.start <= t < layer.end + (0 if rest else layer.tail) or (t >= self.duration and layer.end >= self.duration)
 
     @property
     def frames(self): return round(self.duration * self.fps)
@@ -442,59 +458,74 @@ class Scene:
     def render(self, t, rest=False, scale=1.0):
         """rest=True draws every layer at rest (no animation) — the editor's composition view.
         scale < 1 renders a smaller frame (draft previews): sprites are drawn straight at that size."""
-        from .graphics import place
         canvas = Image.new("RGBA", (max(1, round(self.w * scale)), max(1, round(self.h * scale))))
         root = None if scale == 1.0 else scale_matrix(scale)
         for layer in self.layers:
-            if not self.on_screen(layer, t): continue
-            if layer.end is not None and self._plain(layer, rest):   # the slide fills the frame as it is: no resampling
-                sp = layer.units[0].sprite
-                canvas.alpha_composite(sp.scene.render(sp.time(t - layer.start), rest, scale)); continue
-            stack = None if rest else [e for e in (layer.spec.get("effects") or []) if isinstance(e, dict) and not e.get("off")]
-            target, dcanvas, pad, bounds = canvas, None, (0, 0), None
-            lm, la = layer.move_matrix(t, rest)
-            base = lm if root is None else (root if lm is None else mul(root, lm))
-            lt = t - layer.start
-            if stack:
-                from . import effects
-                warned = self.spec.setdefault("_fx_warned", set())
-                def warn(msg):
-                    if msg not in warned: warned.add(msg); self.warnings.append(msg)
-                base, pad, bounds = self._fx_room(layer, stack, t, base, scale, warn)
-                # the layer alone (with room around the frame for effects that look past its edge), then its effects,
-                # then composited
-                size = (canvas.width + 2 * pad[0], canvas.height + 2 * pad[1])
-                canvas = Image.new("RGBA", size)
-                if any(getattr(u, "depth", None) for u in layer.units): dcanvas = Image.new("RGBA", size)
-            whole = 0.0 if rest and layer.whole is None else 1.0 if rest else layer.whole_alpha(t)
-            drawn = []
-            for u in layer.units:
-                if whole >= 1 or (not rest and lt < 0 and layer.spec["type"] == "video"): break   # a video starts at its start
-                if u.cues and (lt < u.cues.get("show", -1e9) or lt > u.cues.get("gone", 1e9)): continue   # not on screen now
-                tu, shift = (t, None) if rest else layer.posed(t, u)
-                parent, alpha = base, la
-                if u.group is not None:
-                    gm, ga = u.group.matrix(t, presets.Ctx(t, t - layer.start, u, layer.clock), rest)
-                    parent = gm if parent is None else mul(parent, gm); alpha *= ga
-                st = {} if rest else layer.state(u, tu)
-                if shift: st = combine(st, shift)
-                if st.get("opacity", 1.0) * alpha <= 0.003: continue
-                drawn.append((u, st, parent, alpha, tu - layer.start))
-            if layer.spec.get("pieces"): drawn.sort(key=lambda d: d[1].get("h", 0.0))   # the higher piece covers the lower
-            for u, st, parent, alpha, lu in drawn:
-                u.sprite.at(t - layer.start if layer.end is not None else lu, rest)
-                if layer.shadow is not None:
-                    ground_shadow(canvas, u.sprite, st, layer.shadow, parent, alpha, scale, st.get("age", 1e9))
-                place(canvas, u.sprite, st, parent, alpha)
-                if dcanvas is not None and getattr(u, "depth", None): place(dcanvas, u.depth, st, parent, alpha)
-            if whole > 0:
-                if layer.shadow is not None and whole >= 1:
-                    ground_shadow(canvas, layer.whole, {}, layer.shadow, base, la, scale, 1e9 if rest else t - layer._whole_from)
-                place(canvas, layer.whole, {}, base, la * whole)
-            if stack:
-                target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn, dcanvas, pad, bounds))
-                canvas = target
+            if not self.on_screen(layer, t, rest): continue
+            fx = None if rest or layer.end is None else self._taking_over(layer, t, canvas.size, scale)
+            away = [] if rest else [st for b in layer.next if (f := self._taking_over(b, t, canvas.size, scale)) and (st := f.get("old"))]
+            if fx is None and not away: self._draw(canvas, layer, t, rest, scale, root); continue
+            own = Image.new("RGBA", canvas.size); self._draw(own, layer, t, rest, scale, root)
+            for st in away: own = transitions.moved(own, st)
+            transitions.lay(canvas, own, fx or {})
         return canvas
+
+    @staticmethod
+    def _taking_over(layer, t, size, scale):
+        """What the slide's transition does at t (transitions.look), or None."""
+        tr = layer.spec.get("transition")
+        return transitions.look(tr, t - layer.start, size, scale, layer.spec.get("seed", 1), layer.end - layer.start) if tr else None
+
+    def _draw(self, canvas, layer, t, rest, scale, root):
+        """One layer with its effects onto the canvas."""
+        from .graphics import place
+        if layer.end is not None and self._plain(layer, rest):   # the slide fills the frame as it is: no resampling
+            sp = layer.units[0].sprite
+            canvas.alpha_composite(sp.scene.render(sp.time(t - layer.start), rest, scale)); return
+        stack = None if rest else [e for e in (layer.spec.get("effects") or []) if isinstance(e, dict) and not e.get("off")]
+        target, dcanvas, pad, bounds = canvas, None, (0, 0), None
+        lm, la = layer.move_matrix(t, rest)
+        base = lm if root is None else (root if lm is None else mul(root, lm))
+        lt = t - layer.start
+        if stack:
+            from . import effects
+            warned = self.spec.setdefault("_fx_warned", set())
+            def warn(msg):
+                if msg not in warned: warned.add(msg); self.warnings.append(msg)
+            base, pad, bounds = self._fx_room(layer, stack, t, base, scale, warn)
+            # the layer alone (with room around the frame for effects that look past its edge), then its effects,
+            # then composited
+            size = (canvas.width + 2 * pad[0], canvas.height + 2 * pad[1])
+            canvas = Image.new("RGBA", size)
+            if any(getattr(u, "depth", None) for u in layer.units): dcanvas = Image.new("RGBA", size)
+        whole = 0.0 if rest and layer.whole is None else 1.0 if rest else layer.whole_alpha(t)
+        drawn = []
+        for u in layer.units:
+            if whole >= 1 or (not rest and lt < 0 and layer.spec["type"] == "video"): break   # a video starts at its start
+            if u.cues and (lt < u.cues.get("show", -1e9) or lt > u.cues.get("gone", 1e9)): continue   # not on screen now
+            tu, shift = (t, None) if rest else layer.posed(t, u)
+            parent, alpha = base, la
+            if u.group is not None:
+                gm, ga = u.group.matrix(t, presets.Ctx(t, t - layer.start, u, layer.clock), rest)
+                parent = gm if parent is None else mul(parent, gm); alpha *= ga
+            st = {} if rest else layer.state(u, tu)
+            if shift: st = combine(st, shift)
+            if st.get("opacity", 1.0) * alpha <= 0.003: continue
+            drawn.append((u, st, parent, alpha, tu - layer.start))
+        if layer.spec.get("pieces"): drawn.sort(key=lambda d: d[1].get("h", 0.0))   # the higher piece covers the lower
+        for u, st, parent, alpha, lu in drawn:
+            u.sprite.at(t - layer.start if layer.end is not None else lu, rest)
+            if layer.shadow is not None:
+                ground_shadow(canvas, u.sprite, st, layer.shadow, parent, alpha, scale, st.get("age", 1e9))
+            place(canvas, u.sprite, st, parent, alpha)
+            if dcanvas is not None and getattr(u, "depth", None): place(dcanvas, u.depth, st, parent, alpha)
+        if whole > 0:
+            if layer.shadow is not None and whole >= 1:
+                ground_shadow(canvas, layer.whole, {}, layer.shadow, base, la, scale, 1e9 if rest else t - layer._whole_from)
+            place(canvas, layer.whole, {}, base, la * whole)
+        if stack:
+            target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn, dcanvas, pad, bounds))
+            canvas = target
 
     @staticmethod
     def _plain(layer, rest):
