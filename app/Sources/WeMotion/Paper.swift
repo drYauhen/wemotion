@@ -119,16 +119,16 @@ struct CutoutSection: View {
             if d["type"]?.string == "video" { ClipPartRow(d: $d) }
             Toggle("Cut out of paper", isOn: $d.has("cutout") { .object(["mask": .string("auto"), "edge": .string("scissors")]) })
             if d["cutout"] != nil {
-                Picker("Outline", selection: Binding(get: { mask }, set: { v in
+                if FigureSheet.windows(d).isEmpty { Picker("Outline", selection: Binding(get: { mask }, set: { v in
                     if v == "points", (d["cutout"]?.object?["points"]?.array ?? []).count < 3, let id = model.selection {
                         model.editOutline(id)
                     } else { c.wrappedValue["mask"] = .string(v) }
                 })) {
                     Text("main figure").tag("auto"); Text("my points").tag("points"); Text("whole picture").tag("full")
                 }
-                .help("Main figure: found automatically, in a video in every frame. My points: an outline you drag in Edit mode.")
+                .help("Main figure: found automatically, in a video in every frame. My points: an outline you drag in Edit mode.") }
                 if model.findingOutline { ProgressView("Finding the figure…").controlSize(.small) }
-                if mask == "points" {
+                if mask == "points", FigureSheet.windows(d).isEmpty {
                     Text("Drag the points in Edit mode. Click a small dot to add a point, right-click a point to remove it.")
                         .font(.caption).foregroundStyle(.secondary)
                     Button("Start Again from the Main Figure") { if let id = model.selection { model.editOutline(id) } }
@@ -397,7 +397,7 @@ struct PaperMotionSection: View {
                 SliderField(label: "Distance", value: o.num("distance", 1), range: 0...3)
                 SliderField(label: "Softness", value: o.num("softness", 1), range: 0.2...3)
             }
-            PoseRhythm(d: $d)
+            if FigureSheet.windows(d).isEmpty { PoseRhythm(d: $d) }   // else it stands with the poses
         }
     }
 }
@@ -411,7 +411,7 @@ struct OutlineOverlay: View {
 
     var body: some View {
         if let i = model.selectedIndex, i < model.layout.count, let f = model.layout[i].frame,
-           let c = model.scene.layers[i].d["cutout"]?.object, c["mask"]?.string == "points",
+           let c = model.scene.layers[i].d["cutout"]?.object, c["mask"]?.string == "points", FigureSheet.windows(model.scene.layers[i].d).isEmpty,
            let pts = c["points"]?.array?.compactMap({ p -> CGPoint? in
                guard let a = p.array, let x = a[safe: 0]?.double, let y = a[safe: 1]?.double else { return nil }
                return CGPoint(x: x, y: y)

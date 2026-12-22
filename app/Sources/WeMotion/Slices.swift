@@ -170,7 +170,7 @@ struct SliceOverlay: View {
 
     var body: some View {
         if let id = model.selection, let layer = model.scene.layers.first(where: { $0.id == id }),
-           layer.type == "image", layer.d["pieces"] == nil, let frame = model.imageFrame(layer) {
+           layer.type == "image", layer.d["pieces"] == nil, FigureSheet.windows(layer.d).isEmpty, let frame = model.imageFrame(layer) {
             let d = model.layerBinding(id)
             let r = CGRect(x: frame.minX * k, y: frame.minY * k, width: frame.width * k, height: frame.height * k)
             let hs = d.guides(.h), vs = d.guides(.v)

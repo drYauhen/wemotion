@@ -54,6 +54,22 @@ final class WindowTests: XCTestCase {
         }
     }
 
+    /// Needs "Golden Dance Demo" with assets/Gold-Dance-Alpha.png, a picture with five poses.
+    func testPosesInAPicture() async throws {
+        try await open("Golden Dance Demo")
+        let l = Layer(d: ["type": .string("image"), "src": .string("assets/Gold-Dance-Alpha.png"), "width": .number(1800),
+                          "position": .array([.number(960), .number(540)])])
+        model.scene.layers = [l]; model.selection = l.id; try await pause(3); try shot("poses-before")
+        model.findFigures(l.id); try await until { !self.model.findingPoses }
+        let d = try XCTUnwrap(model.scene.layers.first).d
+        XCTAssertEqual(FigureSheet.windows(d).count, 5); XCTAssertNotNil(d["pose_beats"])
+        try await pause(3); try shot("poses-found")
+        model.scene.layers[0].d["cutout"] = .object(["edge": .string("scissors")]); model.scene.layers[0].d["width"] = .number(3200)
+        try await pause(3); try shot("poses-paper"); XCTAssertTrue(model.warnings.isEmpty)
+        model.scene.layers[0].d["figures"] = .array([FigureSheet.windows(d)[3], FigureSheet.windows(d)[0]]); try await pause(3)
+        try shot("poses-order")
+    }
+
     func testEditSaveReopen() async throws {
         try await open("Slides Demo")
         model.time = 46; try await pause(3); try shot("demo-root")

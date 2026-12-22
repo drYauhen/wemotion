@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import paper, cache, slides, transitions, poses
+from . import paper, cache, slides, transitions, poses, figures
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -154,6 +154,9 @@ class Layer:
         return units
 
     def build_image(self, s, scene):
+        if figures.windows(s.get("figures")) and os.path.exists(p := resolve(s["src"], scene)):
+            try: return self._figures(p, s, scene)
+            except (OSError, ValueError, RuntimeError) as e: self._warn(scene, f"Poses of {os.path.basename(p)}: {e}")
         img = _open_image(s["src"], scene)
         sc = s.get("scale", 1.0)
         if "width" in s: sc = s["width"] / img.width
@@ -168,6 +171,16 @@ class Layer:
             self._attach_depth(u, s, scene, img, pad, whole.size)
             return [u]
         return self._slices(img, s, scene, guides, pad)
+
+    def _figures(self, path, s, scene):
+        """The poses of a sheet, one at a time (motion/figures.py)."""
+        src = figures.FigureSource(path, s)
+        if self.beat_poses: self.beat_poses.frames = list(range(len(src.windows)))
+        sprite = LiveSprite(src, self._pv(src.size), self._pos(s, scene, src.size))
+        self._set_frame(s, scene, (src.w, src.h))
+        from . import effects
+        if "depth" in effects.needs(s.get("effects")): self._warn(scene, "The depth effect does not work on poses from a picture")
+        return [Unit(sprite, 0)]
 
     def _set_frame(self, s, scene, size):
         cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2])
@@ -379,7 +392,7 @@ class Layer:
             return (self.start + math.floor((t - self.start) * n + 1e-6) / n if n > 0 else t), self._by_hand(unit, self.beat_poses.at(t)[0])
         if n <= 0: return t, None
         i = math.floor((t - self.start) * n + 1e-6)
-        return self.start + i / n, self._by_hand(unit, i // 2)
+        return self.start + i / n, self._by_hand(unit, i if self.spec.get("figures") else i // 2)
 
     def _by_hand(self, unit, i):
         """How far off pose i of a unit was laid down (`jitter`, px)."""
@@ -620,6 +633,6 @@ class Scene:
                 box = [x0, y0, x1 - x0, y1 - y0]
             else:
                 box = [0, 0, 0, 0]
-            out.append({"box": box, "units": boxes, "sliced": bool(layer.spec.get("guides")) and not layer.spec.get("pieces"),
+            out.append({"box": box, "units": boxes, "sliced": bool(layer.spec.get("guides")) and not layer.spec.get("pieces") and not layer.spec.get("figures"),
                         "frame": layer.frame})
         return out

@@ -243,6 +243,21 @@ The scene keeps the rule, not the times: a layer or slide moved along the song t
 poses stays. Beats are a steady grid fitted to the audio; hits and quiet parts are read from the sound itself and cached.
 Code: `motion/poses.py`; checks: `tests/test_poses.py`.
 
+### Poses from one picture
+A still picture with the same figure in several poses side by side can dance: the poses are shown one after another on one spot.
+
+    - type: image
+      src: assets/dance.png        # transparent, or on a plain background
+      width: 3200                  # of the whole picture
+      figures: [[0.02, 0.03, 0.17, 0.94], [0.21, 0.03, 0.17, 0.94]]   # the poses in playing order; one may stand there twice
+      poses: 5                     # so many a second, or
+      pose_beats: {every: beat}    # on the beats, with the settings above
+      end: loop                    # loop | bounce | hold | hide
+
+In the editor: Poses in the Picture → Find Poses. The windows are placed by the middle of the body (head and feet) with the feet on
+one line, so a raised knee does not push the figure aside; faint haze in the transparent background is dropped. The figures must
+not touch each other. `cutout` adds a paper edge. Code: `motion/figures.py`; checks: `tests/test_figures.py`.
+
 `pieces: {count: 26, style: torn | mosaic, rim, loose, seams, border, seed}` tears an image into pieces and every piece
 follows the layer's in / out: `out: {preset: shatter, at: 1}` bursts it, `in: {preset: paper_fall, stagger: 0.09,
 params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, stagger: 0.4}` puts a torn photo back by hand.

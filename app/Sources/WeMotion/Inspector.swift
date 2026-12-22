@@ -70,9 +70,10 @@ struct LayerInspector: View {
     @EnvironmentObject var model: AppModel
 
     var type: String { d["type"]?.string ?? "" }
+    private var sheet: Bool { !FigureSheet.windows(d).isEmpty }   // poses from one picture
 
     var body: some View {
-        if type == "image", let r = model.selectedRegion, r < $d.regionCount {
+        if type == "image", !sheet, let r = model.selectedRegion, r < $d.regionCount {
             RegionInspector(index: r, d: $d)
         } else {
             layerBody
@@ -95,9 +96,10 @@ struct LayerInspector: View {
     }
 
     @ViewBuilder private var otherSections: some View {
+        if type == "image" { FiguresSection(d: $d) }
         if type == "image" || type == "video" { CutoutSection(d: $d) }
-        if type == "image" { PiecesSection(d: $d) }
-        if type == "image", d["pieces"] == nil { SlicesSection(d: $d) }
+        if type == "image", !sheet { PiecesSection(d: $d) }
+        if type == "image", !sheet, d["pieces"] == nil { SlicesSection(d: $d) }
         if type == "image" || type == "video" { PaperMotionSection(d: $d) }
         if type == "slide" { StripSection(d: $d) }
         if type == "slide" { AnimEditor(title: "Transition from the slide before", key: "transition", kind: .transition, d: $d) }
@@ -112,7 +114,7 @@ struct LayerInspector: View {
             else { NumField(label: "Layer start, s", value: $d.num("start", 0)) }
             Button("Center") { d["position"] = .array(c.map { .number($0) }) }
         }
-        let sliced = type == "image" && d["pieces"] == nil && $d.regionCount > 0
+        let sliced = type == "image" && !sheet && d["pieces"] == nil && $d.regionCount > 0
         AnimEditor(title: sliced ? "In — all regions" : "In", key: "in", kind: .enter, d: $d)
         AnimEditor(title: sliced ? "Idle — all regions" : "Idle", key: "idle", kind: .idle, d: $d)
         AnimEditor(title: sliced ? "Out — all regions" : "Out", key: "out", kind: .out, d: $d)
@@ -196,10 +198,10 @@ struct ImageSection: View {
                 Spacer()
                 Button("Replace…") {
                     let p = NSOpenPanel(); p.allowedContentTypes = [.image]
-                    if p.runModal() == .OK, let u = p.url { d["src"] = .string(model.relativePath(u)) }
+                    if p.runModal() == .OK, let u = p.url { d["src"] = .string(model.relativePath(u)); d["figures"] = nil }
                 }
             }
-            NumField(label: "Width, px", value: $d.num("width", 500))
+            NumField(label: FigureSheet.windows(d).isEmpty ? "Width, px" : "Whole picture width, px", value: $d.num("width", 500))
         }
     }
 }

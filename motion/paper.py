@@ -103,6 +103,8 @@ def cut(img, mask, options=None):
     if edge == "clean":
         out = src.copy(); out.putalpha(Image.fromarray(m)); return out, 0
     pad, rim, rough, seed = margin({**o, "edge": edge}), max(float(o["rim"]), 0.0), max(float(o["rough"]), 0.0), int(o["seed"])
+    if own.min() < 255:   # what is transparent is paper inside the cut, not the color hidden there
+        flat = Image.new("RGBA", src.size, rgba(o["paper"])); flat.alpha_composite(src); src = flat
     rgb = cv2.copyMakeBorder(np.asarray(src.convert("RGB")), pad, pad, pad, pad, cv2.BORDER_REPLICATE).astype(np.float32)
     m = cv2.copyMakeBorder(m, pad, pad, pad, pad, cv2.BORDER_CONSTANT)
     sh = m.shape; fine = noise(sh, 2.2, seed + 9)

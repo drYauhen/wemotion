@@ -133,13 +133,17 @@ class Timing:
 
     def moment(self, i, end="loop"):
         """The place in the clip of pose i, by the layer's `end`; None = the poses are over (end: hide)."""
-        n = len(self.frames)
-        if i >= n:
-            if end == "hide": return None
-            if end == "hold": i = n - 1
-            elif end == "bounce" and n > 1: i %= 2 * n - 2; i = i if i < n else 2 * n - 2 - i
-            else: i %= n
-        return self.frames[i]
+        i = turn(i, len(self.frames), end)
+        return None if i is None else self.frames[i]
+
+
+def turn(i, n, end="loop"):
+    """Which of n poses is the i-th one played, by the layer's `end`; None = they are over (end: hide)."""
+    if i < n: return i
+    if end == "hide": return None
+    if end == "hold": return n - 1
+    if end == "bounce" and n > 1: i %= 2 * n - 2; return i if i < n else 2 * n - 2 - i
+    return i % n
 
 
 # ---------- finding the poses in a clip ----------

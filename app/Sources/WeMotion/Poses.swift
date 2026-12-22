@@ -45,34 +45,36 @@ struct PoseRhythm: View {
     private var rate: Double { d["poses"]?.double ?? 0 }
     private var onBeat: Bool { d["pose_beats"]?.object != nil }
     private var isVideo: Bool { d["type"]?.string == "video" }
+    private var isSheet: Bool { FigureSheet.windows(d).count > 0 }   // poses from one picture: always held
 
     var body: some View {
-        if isVideo {
+        if isVideo || isSheet {
             Picker("Poses change", selection: Binding(
-                get: { onBeat ? "beat" : rate > 0 ? "even" : "smooth" },
+                get: { onBeat ? "beat" : rate > 0 || isSheet ? "even" : "smooth" },
                 set: { v in
                     if v == "beat" {
                         if d["poses"] == nil { d["poses"] = .number(5) }
                         d["pose_beats"] = .object(["every": .string("beat")])
-                        if let id = model.selection { model.findPoses(id) }
+                        if isVideo, let id = model.selection { model.findPoses(id) }
                     } else {
                         d["pose_beats"] = nil
-                        d["poses"] = v == "even" ? .number(rate > 0 ? rate : 12) : nil
+                        d["poses"] = v == "even" ? .number(rate > 0 ? rate : isSheet ? 5 : 12) : nil
                     }
                 })) {
-                Text("not held, smooth").tag("smooth"); Text("evenly").tag("even"); Text("on the beat").tag("beat")
+                if isVideo { Text("not held, smooth").tag("smooth") }
+                Text("evenly").tag("even"); Text("on the beat").tag("beat")
             }
             .help("On the beat: the figure stands still and jumps to its next pose with the music, wherever the layer stands on the timeline.")
         }
         if onBeat { BeatPoses(d: $d) }
-        if !isVideo || rate > 0 || onBeat {
+        if !isVideo || rate > 0 || onBeat {   // a still picture without poses can move like a cutout film, too
             SliderField(label: onBeat ? "Without a song, per second" : "Poses per second", value: Binding(
-                get: { rate },
-                set: { d["poses"] = $0 < 1 ? (isVideo ? .number(1) : nil) : .number($0.rounded()) }), range: (isVideo ? 1 : 0)...24,
+                get: { rate > 0 || !isSheet ? rate : 5 },
+                set: { d["poses"] = $0 < 1 ? (isVideo || isSheet ? .number(1) : nil) : .number($0.rounded()) }), range: (isVideo || isSheet ? 1 : 0)...24,
                 help: onBeat ? "The even rhythm where there is no song: before it, after it, or in a project without music. In and Out move at this rhythm too."
-                             : (isVideo ? "" : "0 = smooth. ") + "12 looks like a cutout film shot by hand, 5 like rough paper animation.")
+                             : (isVideo || isSheet ? "" : "0 = smooth. ") + "12 looks like a cutout film shot by hand, 5 like rough paper animation.")
         }
-        if rate > 0 || onBeat { SliderField(label: "Hand jitter, px", value: $d.num("jitter", 0), range: 0...12) }
+        if rate > 0 || onBeat || isSheet { SliderField(label: "Hand jitter, px", value: $d.num("jitter", 0), range: 0...12) }
     }
 }
 
@@ -94,7 +96,7 @@ private struct BeatPoses: View {
         if model.musicBlock?["audio"] == nil && model.musicBlock?["beats"] == nil {
             Text("This project has no song yet, so the poses change evenly.").font(.caption).foregroundStyle(.secondary)
         }
-        PoseStrip(d: $d)
+        if d["type"]?.string == "video" { PoseStrip(d: $d) }
     }
 }
 

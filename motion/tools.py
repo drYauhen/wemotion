@@ -66,7 +66,7 @@ def _svg_behaviors():
 
 
 # key order in saved YAML, so the file reads naturally
-_ORDER = ["type", "name", "text", "src", "shape", "font", "size", "width", "crop", "scale", "radius", "line_height", "tracking",
+_ORDER = ["type", "name", "text", "src", "shape", "font", "size", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
           "gap", "duration", "pin", "transition", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "markers", "use", "layers"]
@@ -151,6 +151,18 @@ def _poses(req):
             "from": src.a, "to": src.b, "fps": src.clip.info["fps"]}
 
 
+def _figures(req):
+    """{figures, paths}: the poses in a picture as windows, found (`find`) or the layer's own, with small pictures of them."""
+    from . import figures, poses
+    from .scene import resolve
+    layer = {**req["layer"]}; p = resolve(layer["src"], {"_base": req.get("base")})
+    if req.get("find"): layer["figures"] = figures.find(p)
+    wins = figures.windows(layer.get("figures"))
+    if not wins: raise ValueError("no figures found in this picture")
+    paths = poses.thumbs(figures.FigureSource(p, layer), range(len(wins)), req["dir"], int(req.get("height", 150)))
+    return {"figures": [list(f) for f in wins], "paths": paths}
+
+
 def _clip_part(req):
     """The whole frame of a clip at `t`, to draw a frame on: {path, from, to, fps}; with `find` also the figures in it."""
     from .scene import resolve
@@ -222,6 +234,8 @@ def serve():
                 resp = {"ok": True, "points": _outline(req["layer"], req.get("base"))}
             elif cmd == "poses":   # poses of a video layer: found in the clip (or the given `times`), with small pictures
                 resp = {"ok": True, **_poses(req)}
+            elif cmd == "figures":   # the poses of the figure in a still picture
+                resp = {"ok": True, **_figures(req)}
             elif cmd == "clip_part":   # the clip's whole frame and the figures in it, to choose one of them
                 resp = {"ok": True, **_clip_part(req)}
             elif cmd == "fit_slide":
