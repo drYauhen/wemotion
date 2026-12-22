@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import paper, cache, slides, transitions
+from . import paper, cache, slides, transitions, poses
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -110,6 +110,7 @@ class Layer:
         self.pivot = spec.get("pivot", default_pivot)
         self._center = (scene["width"] / 2, scene["height"] / 2)
         self.clock = scene.get("_clock")
+        self.beat_poses = poses.Timing(spec, self.clock, self.start) if isinstance(spec.get("pose_beats"), dict) else None
         self.whole = None   # sprite of the uncut picture, drawn instead of its pieces while they rest (see _pieces)
         self.frame = None   # [x, y, w, h] of the picture at rest, without the paper margin of a cutout
         self.units = getattr(self, "build_" + spec["type"])(spec, scene)
@@ -371,15 +372,29 @@ class Layer:
 
     def posed(self, t, unit):
         """With `poses: 12` the layer is shot like a cutout film: 12 poses a second, each laid down by hand
-        (`jitter`, px). Returns (time of the pose, small shift of this unit)."""
+        (`jitter`, px). Returns (time of the pose, small shift of this unit). `pose_beats` only shifts here: the way in and
+        out would stumble if it waited for the beats, so it stays on the even rhythm of `poses`."""
         n = self.spec.get("poses") or 0
+        if self.beat_poses:
+            return (self.start + math.floor((t - self.start) * n + 1e-6) / n if n > 0 else t), self._by_hand(unit, self.beat_poses.at(t)[0])
         if n <= 0: return t, None
-        i = math.floor((t - self.start) * n + 1e-6); j = float(self.spec.get("jitter") or 0)
-        st = None
-        if j > 0:
-            r = rng(self.spec.get("seed", 1), unit.uid or unit.order, "pose", i // 2)
-            st = {"x": r.uniform(-j, j), "y": r.uniform(-j, j), "rot": r.uniform(-j, j) * 0.4}
-        return self.start + i / n, st
+        i = math.floor((t - self.start) * n + 1e-6)
+        return self.start + i / n, self._by_hand(unit, i // 2)
+
+    def _by_hand(self, unit, i):
+        """How far off pose i of a unit was laid down (`jitter`, px)."""
+        j = float(self.spec.get("jitter") or 0)
+        if j <= 0: return None
+        r = rng(self.spec.get("seed", 1), unit.uid or unit.order, "pose", i)
+        return {"x": r.uniform(-j, j), "y": r.uniform(-j, j), "rot": r.uniform(-j, j) * 0.4}
+
+    def show(self, unit, t, lt):
+        """Sets the unit's picture: at layer time lt, or for a video on the beat, its pose at scene time t."""
+        src, p = getattr(unit.sprite, "source", None), self.beat_poses
+        if p is None or not hasattr(src, "still"): unit.sprite.at(lt); return
+        i, t0 = p.at(t)
+        if p.frames: unit.sprite.img = src.still(p.moment(i, src.end))
+        else: unit.sprite.at(t0 - self.start)
 
     def state(self, unit, t):
         ctx = presets.Ctx(t, t - self.start, unit, self.clock, self.spec.get("seed", 1))
@@ -520,7 +535,8 @@ class Scene:
             drawn.append((u, st, parent, alpha, tu - layer.start))
         if layer.spec.get("pieces"): drawn.sort(key=lambda d: d[1].get("h", 0.0))   # the higher piece covers the lower
         for u, st, parent, alpha, lu in drawn:
-            u.sprite.at(t - layer.start if layer.end is not None else lu, rest)
+            if rest: u.sprite.at(lu, rest)
+            else: layer.show(u, t, t - layer.start if layer.end is not None else lu)
             if layer.shadow is not None:
                 ground_shadow(canvas, u.sprite, st, layer.shadow, parent, alpha, scale, st.get("age", 1e9))
             place(canvas, u.sprite, st, parent, alpha)

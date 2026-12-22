@@ -135,8 +135,13 @@ class VideoSource:
             else: i %= n
         return int(round(self.a * fps)) + i
 
-    def frame(self, t):
-        i = self.index(t)
+    def still(self, moment):
+        """The picture at a moment of the clip itself (seconds), whatever from, to and speed say; None = nothing."""
+        return self._frame(None if moment is None else min(max(int(moment * self.clip.info["fps"] + 1e-4), 0), self.clip.count - 1))
+
+    def frame(self, t): return self._frame(self.index(t))
+
+    def _frame(self, i):
         done = _ready.get((self._id, i))
         if done is not None: return done
         im = Image.new("RGBA", self.size) if i is None else self._draw(i)

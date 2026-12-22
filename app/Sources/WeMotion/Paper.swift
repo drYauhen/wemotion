@@ -227,13 +227,7 @@ struct PaperMotionSection: View {
                 SliderField(label: "Distance", value: o.num("distance", 1), range: 0...3)
                 SliderField(label: "Softness", value: o.num("softness", 1), range: 0.2...3)
             }
-            SliderField(label: "Poses per second", value: Binding(
-                get: { d["poses"]?.double ?? 0 },
-                set: { d["poses"] = $0 < 1 ? nil : .number($0.rounded()) }), range: 0...24,
-                help: "0 = smooth. 12 looks like a cutout film shot by hand.")
-            if (d["poses"]?.double ?? 0) > 0 {
-                SliderField(label: "Hand jitter, px", value: $d.num("jitter", 0), range: 0...12)
-            }
+            PoseRhythm(d: $d)
         }
     }
 }

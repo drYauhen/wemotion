@@ -68,7 +68,7 @@ def _svg_behaviors():
 # key order in saved YAML, so the file reads naturally
 _ORDER = ["type", "name", "text", "src", "shape", "font", "size", "width", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
-          "ground_shadow", "from", "to", "speed", "end", "poses", "jitter", "split", "seed", "start",
+          "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
           "gap", "duration", "pin", "transition", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "markers", "use", "layers"]
 _SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "music", "styles", "markers", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
@@ -134,6 +134,23 @@ def _outline(layer, base):
     return masks.outline(m)
 
 
+def _poses(req):
+    """{times, paths, from, to, fps}. req: layer, scene, base, dir, times?, count? (default: so that the clip keeps its tempo)."""
+    from . import poses
+    from .music import load_music
+    from .scene import resolve
+    from .video import VideoSource
+    layer = req["layer"]; warns = []
+    src = VideoSource(resolve(layer["src"], {"_base": req.get("base")}), layer, warns.append)
+    times = req.get("times")
+    if times is None:
+        o = layer.get("pose_beats") or {}
+        clock = load_music({**(req.get("scene") or {}), "_base": req.get("base")}, resolve)[0]
+        times = poses.propose(src, req.get("count") or poses.how_many(src, clock, o.get("every", "beat")))
+    return {"times": times, "paths": poses.thumbs(src, times, req["dir"], int(req.get("height", 150))), "warnings": warns,
+            "from": src.a, "to": src.b, "fps": src.clip.info["fps"]}
+
+
 def fit_slide(layer, spec, base=None, room=0.03):
     """A slide with a canvas just around what it draws: its size, its layers moved to fit, and the offset from the center of
     the old canvas to the center of the new one. The picture stays where it was. It looks at moments along the whole slide, so moving figures keep their room."""
@@ -191,6 +208,8 @@ def serve():
                         "layout": scene.layout(), "duration": scene.duration, "slides": scene.slide_times()}
             elif cmd == "outline":   # the figure's outline as points a person can drag
                 resp = {"ok": True, "points": _outline(req["layer"], req.get("base"))}
+            elif cmd == "poses":   # poses of a video layer: found in the clip (or the given `times`), with small pictures
+                resp = {"ok": True, **_poses(req)}
             elif cmd == "fit_slide":
                 resp = {"ok": True, **fit_slide(req["layer"], req["scene"], req.get("base"))}
             elif cmd == "video_info":

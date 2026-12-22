@@ -229,6 +229,20 @@ The shadow is drawn from the piece's height (state key `h`, set by `paper_fall`,
 and far away in the air, thin on the table. Any layer can have a `ground_shadow`. `poses: 12` with `jitter: 3` makes an
 image or video layer move like a cutout film shot by hand.
 
+### Poses on the beat
+`pose_beats` on a video layer holds each pose until the music asks for the next one:
+
+      pose_beats:
+        every: beat          # beat | half (two poses a beat) | two (every second beat) | bar
+        quiet: bar           # in quiet parts: bar = once a bar | hold = stand still | keep = go on
+        hits: 0.25           # 0..1: extra poses on the strongest real hits between the beats (1 = up to 4 a bar)
+        frames: [0.1, 1.25]  # the poses, moments of the clip; without them its own frame at every beat is held
+      poses: 5               # the even rhythm where there is no song
+
+The scene keeps the rule, not the times: a layer or slide moved along the song takes the beats of its new place, the list of
+poses stays. Beats are a steady grid fitted to the audio; hits and quiet parts are read from the sound itself and cached.
+Code: `motion/poses.py`; checks: `tests/test_poses.py`.
+
 `pieces: {count: 26, style: torn | mosaic, rim, loose, seams, border, seed}` tears an image into pieces and every piece
 follows the layer's in / out: `out: {preset: shatter, at: 1}` bursts it, `in: {preset: paper_fall, stagger: 0.09,
 params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, stagger: 0.4}` puts a torn photo back by hand.
@@ -272,7 +286,7 @@ neighbour lands. Layers that generate their units (the coming `lyrics` layer) gi
 (`cues: {in, out}`), reactions, a stable `uid` and a parent `Group` (a tilted line that moves as one).
 Randomness should come from `motion.rand.rng(seed, uid, purpose)`, so one edit never reshuffles everything.
 
-Tests: `.venv/bin/python tests/test_foundation.py` and `.venv/bin/python tests/test_paper.py`.
+Tests: `.venv/bin/python tests/test_foundation.py`, and the same for the other files in `tests/`.
 
 Relative image paths are looked up next to the scene file first (`--base` overrides that folder), then in the working directory.
 A missing image renders as a red placeholder with a warning instead of failing the render.

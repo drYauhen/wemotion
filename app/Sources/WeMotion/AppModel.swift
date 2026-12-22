@@ -139,6 +139,7 @@ final class AppModel: ObservableObject {
 
     /// The engine is looking for the figure of a cutout.
     @Published var findingOutline = false
+    @Published var findingPoses = false
     /// The engine is measuring what a slide draws.
     @Published var fittingSlide = false
 

@@ -14,12 +14,13 @@ import numpy as np
 
 
 class Clock:
-    def __init__(self, beats=None, sections=None, offset=0.0):
+    def __init__(self, beats=None, sections=None, offset=0.0, audio=None):
         self.beats = list((beats or {}).get("beat_s", []))
         self.downbeats = set(round(b, 3) for b in (beats or {}).get("downbeat_s", []))
         self.period = (beats or {}).get("period") or (60.0 / beats["bpm"] if beats and beats.get("bpm") else 0.5)
         self.sections = sections or []
         self.offset = offset
+        self.audio, self._shared = audio, {}   # shared with the clocks of the slides inside (slides.shift_clock)
 
     def beat(self, t):
         """(index, phase 0..1, strong) of the beat at scene time t; index -1 before the first beat."""
@@ -45,6 +46,25 @@ class Clock:
         if i < 0: return None, False
         return t - self.offset - self.beats[i], strong
 
+    def _grid(self):
+        """(beats, downbeats, period); a project with a song file but without a beats file gets them from the sound."""
+        if self.beats or not self.audio: return self.beats, self.downbeats, self.period
+        if "grid" not in self._shared:
+            d = _beats_of(self.audio)
+            self._shared["grid"] = d["beat_s"], set(round(b, 3) for b in d["downbeat_s"]), d["period"]
+        return self._shared["grid"]
+
+    def beat_period(self): return self._grid()[2]
+
+    def pose_cues(self, every, quiet, hits):
+        """When held poses change (motion/poses.py), in song time, or None without beats."""
+        key = (every, quiet, hits)
+        if key not in self._shared:
+            from . import poses
+            beats, down, period = self._grid()
+            self._shared[key] = poses.Cues(beats, down, period, poses.listen(self.audio) if self.audio else None, *key) if beats else None
+        return self._shared[key]
+
     def section(self, t):
         st = t - self.offset
         for s in self.sections:
@@ -66,10 +86,12 @@ def load_music(spec, resolve):
         if os.path.exists(p):
             with open(p, encoding="utf-8") as f: beats = json.load(f)
         else: warnings.append(f"Missing beats: {m['beats']} (run: python -m motion beats <project>)")
-    if not song and not beats: return None, None, warnings
+    audio = resolve(m["audio"], spec) if m.get("audio") else None
+    if audio and not os.path.exists(audio): audio = None
+    if not song and not beats and not audio: return None, None, warnings
     offset = float(m.get("offset", 0.0))
     from .slides import shift_song   # the words follow the offset like the beats do
-    return Clock(beats, (song or {}).get("sections"), offset), shift_song(song, -offset), warnings
+    return Clock(beats, (song or {}).get("sections"), offset, audio), shift_song(song, -offset), warnings
 
 
 def gaps(song, duration=None, hold=3.0, min_gap=6.0):
@@ -152,6 +174,20 @@ def detect_beats(path, bpm_range=(70, 190)):
     bar = max(range(4), key=lambda k: env[idx[k::4]].sum())
     return {"bpm": round(60 / period, 2), "period": round(period, 5), "beat_s": beats,
             "downbeat_s": beats[bar::4], "source": "auto"}
+
+
+def _beats_of(path):
+    """detect_beats, remembered in the cache folder."""
+    import hashlib
+    from . import cache
+    p = os.path.join(cache.folder("sound"), hashlib.sha1((cache.stamp(path) + "|beats").encode()).hexdigest()[:20] + ".json")
+    if not os.path.exists(p):
+        try: d = detect_beats(path)
+        except (ValueError, IndexError): d = {"beat_s": [], "downbeat_s": [], "period": 0.5}   # too short to have a beat
+        with open(f"{p}.{os.getpid()}", "w", encoding="utf-8") as f:
+            json.dump({**d, "beat_s": [float(b) for b in d["beat_s"]], "downbeat_s": [float(b) for b in d["downbeat_s"]], "period": float(d["period"])}, f)
+        os.replace(f"{p}.{os.getpid()}", p)
+    with open(p, encoding="utf-8") as f: return json.load(f)
 
 
 def write_beats(audio, out_path):
