@@ -39,7 +39,6 @@ extension AppModel {
 
     func modeChanged() {
         playing = false
-        if level == .sequence && mode == .edit { mode = .animate; return }
         switch mode {
         case .edit, .animate: schedulePreview()
         case .video: ensureVideo()
@@ -51,7 +50,9 @@ extension AppModel {
     /// Picks the frontmost layer under a point (scene pixels); for a sliced image also the region.
     func hit(_ p: CGPoint) -> (Layer.ID, Int?)? {
         for i in scene.layers.indices.reversed() where i < layout.count {
-            let lb = layout[i]
+            let lb = layout[i], l = scene.layers[i]
+            // a slide is on the canvas only in its own time
+            if l.isSlide, let a = scene.starts[i], !(a..<(a + l.slideDuration)).contains(time) { continue }
             guard lb.box.contains(p) else { continue }
             if lb.sliced, let r = lb.units.firstIndex(where: { $0.contains(p) }) { return (scene.layers[i].id, r) }
             if !lb.sliced { return (scene.layers[i].id, nil) }
@@ -82,6 +83,8 @@ extension AppModel {
             let base = o["width"]?.double ?? Double(selectedBox?.frame?.width ?? selectedBox?.box.width ?? 500)
             d["width"] = .number((base * f).rounded())
             d["scale"] = nil
+        case "slide":
+            d["scale"] = .number(((o["scale"]?.double ?? 1) * f * 1000).rounded() / 1000)
         case "text":
             d["size"] = .number(max(4, ((o["size"]?.double ?? 160) * f).rounded()))
         case "shape":
@@ -393,6 +396,7 @@ struct TimelineStrip: View {
     @EnvironmentObject var model: AppModel
     private let labelWidth: CGFloat = 150
     private let rowHeight: CGFloat = 20
+    private let slideHeight: CGFloat = 42
 
     struct Row: Identifiable {
         let id: String
@@ -401,13 +405,33 @@ struct TimelineStrip: View {
         let title: String
         let spans: Spans
         let indent: Bool
+        var slides: [Int] = []   // layer indices of the slides that share this row
     }
 
     private var rows: [Row] {
         var out: [Row] = []
-        let layers = model.scene.layers
+        let layers = model.scene.layers, starts = model.scene.starts
+        var lanes: [[Int]] = []
+        func closeLanes() {
+            for lane in lanes {
+                out.append(Row(id: "slides-\(layers[lane[0]].id)", layerID: layers[lane[0]].id, region: nil,
+                               title: lane.count == 1 ? layers[lane[0]].title : "Slides (\(lane.count))",
+                               spans: Spans(visible: 0...0), indent: false, slides: lane))
+            }
+            lanes = []
+        }
         for i in layers.indices.reversed() {
             let l = layers[i]
+            if l.isSlide {   // neighbours in the list share a row while they do not overlap in time
+                let a = starts[i] ?? 0, b = a + l.slideDuration
+                let free = lanes.lastIndex { $0.allSatisfy { k in
+                    let c = starts[k] ?? 0
+                    return b <= c + 0.001 || a >= c + layers[k].slideDuration - 0.001
+                } }
+                if let f = free { lanes[f].append(i) } else { lanes.append([i]) }
+                continue
+            }
+            closeLanes()
             let lb = i < model.layout.count ? model.layout[i] : nil
             let units = lb?.units.count ?? 1
             out.append(Row(id: "\(l.id)", layerID: l.id, region: nil, title: l.title,
@@ -421,6 +445,7 @@ struct TimelineStrip: View {
                 }
             }
         }
+        closeLanes()
         return out
     }
 
@@ -428,70 +453,103 @@ struct TimelineStrip: View {
         let rows = self.rows
         VStack(spacing: 0) {
             GeometryReader { geo in
-                let w = max(geo.size.width - labelWidth - 12, 10)
+                let view = max(geo.size.width - labelWidth - 12, 10)
                 let dur = max(model.scene.duration, 0.01)
+                let w = view * CGFloat(model.timelineZoom)                 // the whole duration; `view` of it is on screen
+                let shift = CGFloat(model.timelineScroll / dur) * w
                 VStack(spacing: 0) {
-                TimeRuler(width: w, duration: dur, labelWidth: labelWidth)
-                    .overlay(alignment: .topLeading) {
-                        Rectangle().fill(Color.red).frame(width: 1.5, height: TimeRuler.height)
-                            .offset(x: labelWidth + CGFloat(model.time / dur) * w)
-                            .allowsHitTesting(false)
-                    }
+                TimeRuler(width: w, duration: dur, labelWidth: labelWidth, view: view, shift: shift)
+                    .overlay(alignment: .topLeading) { playhead(w, view, shift, dur) }
                 if model.marksExpanded {
-                    MarkLanes(width: w, duration: dur, labelWidth: labelWidth)
+                    MarkLanes(width: w, duration: dur, labelWidth: labelWidth, view: view, shift: shift)
                         .padding(.top, 1)
-                        .overlay(alignment: .topLeading) {
-                            Rectangle().fill(Color.red).frame(width: 1.5)
-                                .offset(x: labelWidth + CGFloat(model.time / dur) * w)
-                                .allowsHitTesting(false)
-                        }
-                        .overlay(alignment: .topLeading) {
-                            if let r = model.previewRange {
-                                RangeBand(range: r, width: w, duration: dur).offset(x: labelWidth)
-                            }
-                        }
+                        .overlay(alignment: .topLeading) { playhead(w, view, shift, dur) }
+                        .overlay(alignment: .topLeading) { range(w, view, shift, dur) }
                     Divider()
                 }
                 ScrollView(.vertical) {
                     VStack(spacing: 2) {
                         ForEach(rows) { row in
-                            rowView(row, width: w, duration: dur)
+                            if row.slides.isEmpty { rowView(row, width: w, duration: dur, view: view, shift: shift) }
+                            else { slideRow(row, width: w, duration: dur, view: view, shift: shift) }
                         }
                     }
                     .padding(.vertical, 4)
                 }
+                .overlay(alignment: .topLeading) { range(w, view, shift, dur) }
                 .overlay(alignment: .topLeading) {
-                    if let r = model.previewRange {
-                        RangeBand(range: r, width: w, duration: dur)
-                            .offset(x: labelWidth)
-                    }
-                }
-                .overlay(alignment: .topLeading) {
-                    // marks of this slide: thin lines across the rows (names are in the mark lanes)
-                    if let s = model.currentSlide, !model.hiddenMarkLayers.contains(.app) {
-                        ForEach(s.markers) { m in
-                            Rectangle().fill(Color.yellow.opacity(0.7)).frame(width: 1)
-                                .offset(x: labelWidth + CGFloat(min(m.t, dur) / dur) * w)
-                                .allowsHitTesting(false)
+                    // marks of the open slide: thin lines across the rows (names are in the mark lanes)
+                    if !model.hiddenMarkLayers.contains(.app) {
+                        ZStack(alignment: .topLeading) {
+                            ForEach(model.scene.markers) { m in
+                                Rectangle().fill(Color.yellow.opacity(0.7)).frame(width: 1)
+                                    .offset(x: CGFloat(min(m.t, dur) / dur) * w)
+                            }
                         }
+                        .modifier(TimeWindow(width: view, shift: shift)).offset(x: labelWidth).allowsHitTesting(false)
                     }
                 }
-                .overlay(alignment: .topLeading) {
-                    // playhead
-                    Rectangle().fill(Color.red).frame(width: 1.5)
-                        .offset(x: labelWidth + CGFloat(model.time / dur) * w)
-                        .allowsHitTesting(false)
+                .overlay(alignment: .topLeading) { playhead(w, view, shift, dur) }
                 }
-                }
+                .background(TimelineWheel(model: model, label: labelWidth))
             }
         }
-        .frame(height: min(CGFloat(rows.count) * (rowHeight + 2) + 10 + TimeRuler.height + 2, 190)
+        .frame(height: min(rows.reduce(0) { $0 + ($1.slides.isEmpty ? rowHeight : slideHeight) + 2 } + 10 + TimeRuler.height + 2, 230)
                + (model.marksExpanded ? CGFloat(MarkLayer.allCases.count) * (MarkLanes.laneHeight + 1) + 3 : 0))
         .background(Color(nsColor: .controlBackgroundColor))
+        .onChange(of: model.time) { _, _ in model.followPlayhead() }
+        .onChange(of: model.scene.duration) { _, _ in model.scrollTimeline(to: model.timelineScroll) }
     }
 
-    private func rowView(_ row: Row, width w: CGFloat, duration dur: Double) -> some View {
-        let selected = model.selection == row.layerID && model.selectedRegion == row.region
+    private func playhead(_ w: CGFloat, _ view: CGFloat, _ shift: CGFloat, _ dur: Double) -> some View {
+        let x = CGFloat(model.time / dur) * w - shift
+        return Rectangle().fill(Color.red).frame(width: 1.5)
+            .offset(x: labelWidth + x)
+            .opacity(x >= -1 && x <= view + 1 ? 1 : 0)
+            .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private func range(_ w: CGFloat, _ view: CGFloat, _ shift: CGFloat, _ dur: Double) -> some View {
+        if let r = model.previewRange {
+            RangeBand(range: r, width: w, duration: dur)
+                .modifier(TimeWindow(width: view, shift: shift)).offset(x: labelWidth).allowsHitTesting(false)
+        }
+    }
+
+    /// Slides side by side, like clips on a track.
+    private func slideRow(_ row: Row, width w: CGFloat, duration dur: Double, view: CGFloat, shift: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Image(systemName: "rectangle.stack").font(.system(size: 9)).foregroundStyle(.secondary)
+                Text(row.title).font(.caption).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 0)
+            }
+            .frame(width: labelWidth - 8, alignment: .leading)
+            .padding(.leading, 8)
+            .contentShape(Rectangle())
+            .onTapGesture { model.selected = Set(row.slides.map { model.scene.layers[$0].id }) }
+            ZStack(alignment: .topLeading) {
+                Rectangle().fill(Color.secondary.opacity(0.08))
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                        if model.mode == .edit { model.mode = .animate }
+                        model.time = (Double(v.location.x / w) * dur).clamped(0, dur)
+                    })
+                ForEach(row.slides, id: \.self) { i in
+                    if let l = model.scene.layers[safe: i], l.isSlide {
+                        SlideBlock(layer: l, start: model.scene.starts[i] ?? 0, pps: Double(w) / dur, height: slideHeight).id(l.id)
+                    }
+                }
+            }
+            .frame(width: w, height: slideHeight, alignment: .topLeading)
+            .coordinateSpace(name: "timeline")
+            .modifier(TimeWindow(width: view, shift: shift))
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func rowView(_ row: Row, width w: CGFloat, duration dur: Double, view: CGFloat, shift: CGFloat) -> some View {
+        let selected = model.selected.contains(row.layerID) && model.selectedRegion == row.region
         func x(_ t: Double) -> CGFloat { CGFloat(t / dur) * w }
         func bar(_ r: ClosedRange<Double>?, _ c: Color) -> some View {
             Group {
@@ -527,41 +585,56 @@ struct TimelineStrip: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { v in
-                        if NSEvent.modifierFlags.contains(.command) { pick(row) }
                         if model.mode == .edit { model.mode = .animate }
                         model.time = (Double(v.location.x / w) * dur).clamped(0, dur)
                     }
             )
+            .modifier(TimeWindow(width: view, shift: shift))
             Spacer(minLength: 0)
         }
+        .contextMenu { LayerMenu(ids: model.selected.contains(row.layerID) ? model.selected : [row.layerID]) }
         .background(selected ? Color.accentColor.opacity(0.18) : Color.clear)
     }
 
     private func pick(_ row: Row) {
+        if NSEvent.modifierFlags.contains(.command) || NSEvent.modifierFlags.contains(.shift), row.region == nil {
+            if model.selected.contains(row.layerID), model.selected.count > 1 { model.selected.remove(row.layerID) }
+            else { model.selected.insert(row.layerID) }
+            return
+        }
         model.selection = row.layerID
         model.selectedRegion = row.region
     }
 }
 
 /// Time ruler on top of the layer rows: drag it to move the playhead without touching the selection.
-/// Shows slide time (0 = start of this slide); the project time of the slide start is in the label column.
+/// Shows the open slide's own time (0 = its start); where that is in the project is in the label column.
 struct TimeRuler: View {
     @EnvironmentObject var model: AppModel
     static let height: CGFloat = 18
     let width: CGFloat
     let duration: Double
     let labelWidth: CGFloat
+    let view: CGFloat
+    let shift: CGFloat
     @State private var hoverT: Double = 0
     @State private var dragFrom: Double?
 
     private var step: Double {
         let pps = Double(width) / duration
-        for s in [0.5, 1, 2, 5, 10, 15, 30, 60] where s * pps >= 44 { return s }
+        for s in [0.1, 0.5, 1, 2, 5, 10, 15, 30, 60] where s * pps >= 44 { return s }
         return 120
     }
 
+    /// Only the marks on screen are drawn: a zoomed song would have thousands.
+    private var ticks: ClosedRange<Int> {
+        let pps = Double(width) / duration
+        let a = Int(Double(shift) / pps / step), b = Int(min(Double(shift + view) / pps, duration) / step)
+        return max(a, 0)...max(a, b, 0)
+    }
+
     var body: some View {
-        let start = model.project.starts[safe: model.slideIndex] ?? 0
+        let start = model.timelineOrigin
         HStack(spacing: 0) {
             HStack(spacing: 4) {
                 Button { model.marksExpanded.toggle() } label: {
@@ -569,13 +642,13 @@ struct TimeRuler: View {
                 }
                 .buttonStyle(.plain)
                 .help(model.marksExpanded ? "Collapse the mark lanes into triangles on the ruler" : "Show the mark lanes with names")
-                Text(model.project.slides.count > 1 ? "Slide time · starts \(clock(start))" : "Time")
+                Text(model.trail.isEmpty ? "Time" : "Slide time · 0 = \(clock(start))")
                     .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
             }
                 .frame(width: labelWidth - 8, alignment: .leading)
                 .padding(.leading, 8)
-                .help("Times here count from the start of this slide. In the whole project this slide starts at \(clock(start)).")
+                .help(model.trail.isEmpty ? "Time in the project" : "Times here count from the start of this slide. In the whole project that is \(clock(start)).")
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.secondary.opacity(0.12))
                 if let r = model.previewRange {
@@ -584,8 +657,8 @@ struct TimeRuler: View {
                 if !model.marksExpanded {
                     MarkTicks(width: width, duration: duration, height: Self.height)
                 }
-                ForEach(Array(stride(from: 0.0, through: duration, by: step)), id: \.self) { t in
-                    let x = CGFloat(t / duration) * width
+                ForEach(ticks, id: \.self) { n in
+                    let t = Double(n) * step, x = CGFloat(t / duration) * width
                     Rectangle().fill(Color.secondary.opacity(0.5)).frame(width: 1, height: 6)
                         .offset(x: x, y: Self.height - 6)
                     Text(clock(t)).font(.system(size: 9)).monospacedDigit().foregroundStyle(.secondary)
@@ -593,7 +666,6 @@ struct TimeRuler: View {
                 }
             }
             .frame(width: width, height: Self.height, alignment: .topLeading)
-            .clipped()
             .contentShape(Rectangle())
             .onContinuousHover { phase in
                 if case .active(let p) = phase { hoverT = (Double(p.x / width) * duration).clamped(0, duration) }
@@ -614,6 +686,7 @@ struct TimeRuler: View {
                 }
                 .onEnded { _ in dragFrom = nil })
             .contextMenu { RangeMenu(at: hoverT) }
+            .modifier(TimeWindow(width: view, shift: shift))
             .help("Drag to move the playhead. ⌥-drag or right-click to set a preview range: Video mode then renders only that part.")
             Spacer(minLength: 0)
         }
@@ -626,13 +699,6 @@ func clock(_ t: Double) -> String {
     if t < 60 { return t == t.rounded() ? "\(Int(t))s" : String(format: "%.1fs", t) }
     let m = Int(t) / 60, sec = t - Double(m * 60)
     return sec == sec.rounded() ? String(format: "%d:%02d", m, Int(sec)) : String(format: "%d:%04.1f", m, sec)
-}
-
-/// The part of the timeline a project had marked when it was closed.
-struct SavedRange {
-    let range: ClosedRange<Double>
-    let level: AppModel.Level
-    let slide: Int
 }
 
 /// The preview range drawn on a timeline. Without a height it fills the view it lies on.

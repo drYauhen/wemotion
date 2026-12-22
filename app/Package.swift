@@ -6,6 +6,7 @@ let package = Package(
     name: "WeMotion",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "WeMotion", path: "Sources/WeMotion")
+        .executableTarget(name: "WeMotion", path: "Sources/WeMotion"),
+        .testTarget(name: "WeMotionTests", dependencies: ["WeMotion"], path: "Tests/WeMotionTests")   // swift test
     ]
 )

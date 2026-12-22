@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import paper, cache
+from . import paper, cache, slides
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -100,6 +100,7 @@ class Group:
 class Layer:
     def __init__(self, spec, scene):
         self.spec = spec; self.start = spec.get("start", 0.0)
+        self.end = self.start + spec.get("duration", 3.0) if spec["type"] == "slide" else None   # a slide has its own window
         st = scene.get("styles") or {}
         self.anim_in = apply_style(spec.get("in"), st)
         self.anim_out = apply_style(spec.get("out"), st)
@@ -293,6 +294,12 @@ class Layer:
         from . import flight
         return flight.build(self, s, scene)
 
+    def build_slide(self, s, scene):
+        sc = Scene(slides.inner(s, scene), scene.get("_base"))
+        for w in sc.warnings: self._warn(scene, f"{s.get('name', 'Slide')}: {w}")
+        k = float(s.get("scale", 1.0)); size = (max(1, round(sc.w * k)), max(1, round(sc.h * k)))
+        return [Unit(slides.SlideSprite(sc, float(s.get("from", 0.0)), k, self._pv(size), self._pos(s, scene, size)), 0)]
+
     def build_shape(self, s, scene):
         w, h = s.get("size", [400, 40]); r = s.get("radius", 0)
         mask = Image.new("L", (w, h)); d = ImageDraw.Draw(mask)
@@ -345,6 +352,8 @@ class Layer:
     def _out_time(self, unit):
         o, own = self._anim(unit, "out")
         if "out" in unit.cues: t0 = self.start + unit.cues["out"] + o.get("delay", 0)
+        elif self.end is not None and "at" not in o:   # a slide without a set time leaves just before its end
+            return self.end - (d := max(o.get("duration", presets.DEFAULTS[o["preset"]].get("duration", 0.4)), 1e-6)), d
         else: t0 = o.get("at", 0) + (0 if own else unit.order * o.get("stagger", 0))
         return t0, max(o.get("duration", presets.DEFAULTS[o["preset"]].get("duration", 0.4)), 1e-6)
 
@@ -392,7 +401,7 @@ class Scene:
     def __init__(self, spec, base=None):
         """base: folder that relative asset paths are resolved against (the scene's project folder)."""
         self.args = (spec, base)   # to rebuild the same scene in another process (parallel export)
-        spec = dict(spec); spec["_base"] = base; spec["_warnings"] = []
+        spec = dict(slides.upgrade(spec)); spec["_base"] = base; spec["_warnings"] = []
         self.spec = spec; self.w, self.h = spec["width"], spec["height"]
         self.audio = self._audio(spec)
         if "_clock" not in spec and spec.get("music"):
@@ -401,22 +410,11 @@ class Scene:
             spec["_clock"], spec["_song"] = clock, song; spec["_warnings"] += warns
         self.clock = spec.get("_clock")
         self.fps = spec.get("fps", 30)
-        self.slides = []   # (start, duration, Scene) when the project is a sequence of slides
-        if "slides" in spec:
-            t = 0.0
-            for sl in spec["slides"]:
-                start = max(0.0, t + sl.get("gap", 0.0)); dur = sl.get("duration", 3.0)
-                sub = {k: spec[k] for k in ("width", "height", "fps", "preview_bg", "styles", "_clock", "_song") if k in spec}
-                sub.update(duration=dur, layers=sl.get("layers", []))
-                sc = Scene(sub, base)
-                spec["_warnings"] += [f"{sl.get('name', 'Slide')}: {w}" for w in sc.warnings]
-                self.slides.append((start, dur, sc))
-                t = start + dur
-            self.duration = max([a + b for a, b, _ in self.slides] or [0.0])
-            self.layers = []
-        else:
-            self.duration = spec["duration"]
-            self.layers = [Layer(l, spec) for l in spec["layers"]]
+        layers = spec.get("layers") or []
+        starts = slides.place(layers)
+        spec["layers"] = layers = [{**l, "start": starts[i]} if i in starts else l for i, l in enumerate(layers)]
+        self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)
+        self.layers = [Layer(l, spec) for l in layers]
         self.warnings = spec["_warnings"]
 
     @staticmethod
@@ -431,8 +429,12 @@ class Scene:
         return p, float(m.get("offset", 0.0))
 
     def slide_times(self):
-        """[(start, duration)] of each slide on the project timeline."""
-        return [(a, b) for a, b, _ in self.slides]
+        """[(start, duration)] of each slide that lies in this one."""
+        return [(l.start, l.end - l.start) for l in self.layers if l.end is not None]
+
+    def on_screen(self, layer, t):
+        """Slides are drawn only in their own time; the last one stays when the clip is over."""
+        return layer.end is None or layer.start <= t < layer.end or (t >= self.duration and layer.end >= self.duration)
 
     @property
     def frames(self): return round(self.duration * self.fps)
@@ -442,11 +444,12 @@ class Scene:
         scale < 1 renders a smaller frame (draft previews): sprites are drawn straight at that size."""
         from .graphics import place
         canvas = Image.new("RGBA", (max(1, round(self.w * scale)), max(1, round(self.h * scale))))
-        for start, dur, sc in self.slides:   # slides: each plays its own scene in its time window
-            if start <= t < start + dur or (t >= self.duration and start + dur >= self.duration):
-                canvas.alpha_composite(sc.render(min(t - start, dur - 1e-6), rest, scale))
         root = None if scale == 1.0 else scale_matrix(scale)
         for layer in self.layers:
+            if not self.on_screen(layer, t): continue
+            if layer.end is not None and self._plain(layer, rest):   # the slide fills the frame as it is: no resampling
+                sp = layer.units[0].sprite
+                canvas.alpha_composite(sp.scene.render(sp.time(t - layer.start), rest, scale)); continue
             stack = None if rest else [e for e in (layer.spec.get("effects") or []) if isinstance(e, dict) and not e.get("off")]
             target, dcanvas, pad, bounds = canvas, None, (0, 0), None
             lm, la = layer.move_matrix(t, rest)
@@ -479,7 +482,7 @@ class Scene:
                 drawn.append((u, st, parent, alpha, tu - layer.start))
             if layer.spec.get("pieces"): drawn.sort(key=lambda d: d[1].get("h", 0.0))   # the higher piece covers the lower
             for u, st, parent, alpha, lu in drawn:
-                u.sprite.at(lu, rest)
+                u.sprite.at(t - layer.start if layer.end is not None else lu, rest)
                 if layer.shadow is not None:
                     ground_shadow(canvas, u.sprite, st, layer.shadow, parent, alpha, scale, st.get("age", 1e9))
                 place(canvas, u.sprite, st, parent, alpha)
@@ -492,6 +495,13 @@ class Scene:
                 target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn, dcanvas, pad, bounds))
                 canvas = target
         return canvas
+
+    @staticmethod
+    def _plain(layer, rest):
+        s = layer.spec
+        if s.get("scale", 1) != 1 or "position" in s: return False
+        return rest or not any(s.get(k) for k in ("in", "idle", "out", "move", "ground_shadow")) and \
+            all(e.get("off") for e in s.get("effects") or [] if isinstance(e, dict))
 
     def _fx_room(self, layer, stack, t, base, scale, warn):
         """Room around the frame for the layer's effects: (matrix, pad, bounds).

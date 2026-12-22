@@ -107,10 +107,11 @@ extension AppModel {
             do {
                 let r = try await server.call(["cmd": "load", "path": p.sceneURL.path])
                 mode = .edit
-                loadDoc(ProjectDoc(json: JSONValue(any: r["scene"]).object ?? [:]))
-                projectDir = p.url; fileURL = p.sceneURL
+                time = 0
+                loadDoc(SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:]), dir: p.url, file: p.sceneURL)
                 restoreRange(of: p.url)
-                if level == .slide { time = thumbTime(scene) } else { time = 0; pickSlide(0); refreshSlideThumbs() }
+                time = scene.layers.contains(where: \.isSlide) ? 0 : thumbTime(scene)
+                refreshSlideThumbs()
                 lastOutputs = []; renderMessage = nil
                 videoURL = nil; videoScene = nil
                 screen = .editor
@@ -136,7 +137,7 @@ extension AppModel {
     /// Saves and closes the open project, if any.
     func leaveProject() async {
         guard let dir = projectDir else { return }
-        savedRanges[dir] = previewRange.map { SavedRange(range: $0, level: level, slide: slideIndex) }
+        if trail.isEmpty { savedRanges[dir] = previewRange }
         cancelVideo()
         autosaveTask?.cancel()
         if isDirty { await saveProject() }
@@ -145,9 +146,8 @@ extension AppModel {
 
     /// Brings back the preview range this project had when it was closed, if it still fits the timeline in front.
     private func restoreRange(of dir: URL) {
-        guard let s = savedRanges[dir], s.level == level, s.slide == slideIndex,
-              s.range.upperBound <= activeDuration + 0.001 else { return }
-        previewRange = s.range
+        guard let r = savedRanges[dir], r.upperBound <= activeDuration + 0.001 else { return }
+        previewRange = r
     }
 
     /// Called on every scene edit: projects autosave shortly after the last change.
@@ -164,7 +164,7 @@ extension AppModel {
         guard let dir = projectDir else { return }
         let snapshot = project
         do {
-            _ = try await server.call(["cmd": "save_yaml", "scene": JSONValue.object(snapshot.flatJSON ?? snapshot.json).any,
+            _ = try await server.call(["cmd": "save_yaml", "scene": JSONValue.object(snapshot.json).any,
                                        "path": dir.appendingPathComponent("scene.yaml").path])
             setSaved(snapshot)
             await writeThumbnail(snapshot, in: dir)
@@ -181,8 +181,12 @@ extension AppModel {
     }
 
     /// Project thumbnail: the first slide at a moment when its layers are on screen.
-    func writeThumbnail(_ p: ProjectDoc, in dir: URL) async {
-        await writeStill(p.json, t: p.starts[0] + thumbTime(p.scene(0)), to: dir.appendingPathComponent("thumb.png"),
+    func writeThumbnail(_ p: SceneDoc, in dir: URL) async {
+        var t = thumbTime(p)
+        if let i = p.layers.firstIndex(where: \.isSlide), p.layers.allSatisfy(\.isSlide) {
+            t = (p.starts[i] ?? 0) + max(thumbTime(p.opened(p.layers[i])) - p.layers[i].slideFrom, 0)
+        }
+        await writeStill(p.json, t: t, to: dir.appendingPathComponent("thumb.png"),
                          width: 640, base: dir, bg: p.props["preview_bg"]?.string)
     }
 
@@ -216,8 +220,7 @@ extension AppModel {
             do {
                 try fm.createDirectory(at: dir.appendingPathComponent("assets"), withIntermediateDirectories: true)
                 mode = .edit
-                loadDoc(.blank(width: width, height: height))
-                projectDir = dir; fileURL = dir.appendingPathComponent("scene.yaml")
+                loadDoc(.blank(width: width, height: height), dir: dir, file: dir.appendingPathComponent("scene.yaml"))
                 time = 0; lastOutputs = []; renderMessage = nil
                 screen = .editor
                 switch kind {
@@ -264,20 +267,24 @@ extension AppModel {
     func importScene(_ file: URL, open: Bool = true) async -> ProjectInfo? {
         do {
             let r = try await server.call(["cmd": "load", "path": file.path])
-            var s = ProjectDoc(json: JSONValue(any: r["scene"]).object ?? [:])
+            var s = SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:])
             let dir = uniqueProjectURL(file.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: " ").capitalized)
             let assets = dir.appendingPathComponent("assets")
             try fm.createDirectory(at: assets, withIntermediateDirectories: true)
-            for (si, i) in s.slides.indices.flatMap({ si in s.slides[si].layers.indices.map { (si, $0) } }) {
-                guard let src = s.slides[si].layers[i].d["src"]?.string else { continue }
+            func take(_ d: Dict) throws -> Dict {   // the slides inside too
+                var d = d
+                if let ls = d["layers"]?.array { d["layers"] = .array(try ls.map { .object(try take($0.object ?? [:])) }) }
+                guard let src = d["src"]?.string else { return d }
                 let candidates = src.hasPrefix("/") ? [URL(fileURLWithPath: src)]
                     : [file.deletingLastPathComponent().appendingPathComponent(src), root.appendingPathComponent(src)]
-                guard let found = candidates.first(where: { fm.fileExists(atPath: $0.path) }) else { continue }
+                guard let found = candidates.first(where: { fm.fileExists(atPath: $0.path) }) else { return d }
                 let dest = assets.appendingPathComponent(found.lastPathComponent)
                 if !fm.fileExists(atPath: dest.path) { try fm.copyItem(at: found, to: dest) }
-                s.slides[si].layers[i].d["src"] = .string("assets/" + dest.lastPathComponent)
+                d["src"] = .string("assets/" + dest.lastPathComponent)
+                return d
             }
-            _ = try await server.call(["cmd": "save_yaml", "scene": JSONValue.object(s.flatJSON ?? s.json).any,
+            for i in s.layers.indices { s.layers[i].d = try take(s.layers[i].d) }
+            _ = try await server.call(["cmd": "save_yaml", "scene": JSONValue.object(s.json).any,
                                        "path": dir.appendingPathComponent("scene.yaml").path])
             await writeThumbnail(s, in: dir)
             refreshProjects()

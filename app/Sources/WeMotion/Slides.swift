@@ -1,0 +1,554 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+// Slides inside slides. The project is the root slide; a slide holds layers, and a layer can be a slide again.
+// Every level is edited with the same tools: open a slide by double-click, go back through the path in the toolbar.
+// A slide stands at a time of its own (`start`) or right after the slide before it (`gap`), see motion/slides.py.
+
+extension AppModel {
+    // MARK: moving between levels
+
+    /// Opens a slide of the open timeline.
+    func openSlide(_ id: Layer.ID) {
+        guard let i = scene.layers.firstIndex(where: { $0.id == id }), scene.layers[i].isSlide else { return }
+        playing = false
+        let l = scene.layers[i]
+        let local = time - (scene.starts[i] ?? 0) + l.slideFrom
+        let inside = scene.opened(l)
+        if mode == .video { mode = .animate }
+        show(inside, trail: trail + [Opened(doc: scene, id: id)])
+        time = (l.slideFrom...inside.duration).contains(local) ? local : max(thumbTime(inside), l.slideFrom)
+        if mode != .edit { mode = .edit }
+        schedulePreview(); refreshSlideThumbs()
+    }
+
+    /// Goes back up to a level of the path: 0 = the root.
+    func closeSlides(to depth: Int) {
+        guard depth >= 0, depth < trail.count else { return }
+        playing = false
+        if mode == .video { mode = .animate }
+        let atRoot = time + timelineOrigin
+        let o = trail[depth]
+        show(o.doc, trail: Array(trail.prefix(depth)))
+        time = (atRoot - timelineOrigin).clamped(0, scene.duration)
+        selected = [o.id]
+        if mode == .edit { mode = .animate }
+        schedulePreview(); refreshSlideThumbs()
+    }
+
+    func openSelectedSlide() { if let id = selection { openSlide(id) } }
+
+    // MARK: adding
+
+    private var slideCount: Int { scene.layers.filter(\.isSlide).count }
+
+    /// Puts new slides into the open one: after the selected slide, else at the end of the row, else at the playhead.
+    /// They go under the lyrics, so the words stay on top.
+    func insertSlides(_ new: [Layer]) {
+        guard !new.isEmpty else { return }
+        let slides = scene.layers.indices.filter { scene.layers[$0].isSlide }
+        let anchor = selectedIndex.flatMap { scene.layers[$0].isSlide ? $0 : nil } ?? slides.last { scene.layers[$0].inRow }
+        let lyrics = scene.layers.firstIndex { $0.type == "lyrics" } ?? scene.layers.count
+        var at = lyrics, new = new
+        if let a = anchor {
+            at = a + 1
+            let end = (scene.starts[a] ?? 0) + scene.layers[a].slideDuration
+            for i in new.indices { if i > 0 || scene.layers[a].inRow { new[i].d["gap"] = .number(0) } else { new[i].setStart(end) } }
+        } else {
+            for i in new.indices { if i > 0 { new[i].d["gap"] = .number(0) } else { new[i].setStart(time) } }
+        }
+        // the row keeps flowing: a slide after the new ones moves along
+        scene.layers.insert(contentsOf: new, at: at)
+        selected = [new[0].id]
+        if scene.props["duration"] == nil || time < (scene.starts[at] ?? 0) { time = (scene.starts[at] ?? 0).clamped(0, scene.duration) }
+        if mode == .edit { mode = .animate }
+    }
+
+    func addBlankSlide() {
+        var length = 3.0
+        // on a song: until the end of the section under the playhead
+        let anchored = selectedIndex.map { scene.layers[$0].isSlide } ?? false
+        if !anchored, let s = songSections.first(where: { $0.start <= time + timelineOrigin && time + timelineOrigin < $0.end - 1 }) {
+            length = s.end - time - timelineOrigin
+        }
+        insertSlides([.slide("Slide \(slideCount + 1)", duration: length)])
+    }
+
+    func chooseImageSlides() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.image]; p.allowsMultipleSelection = true
+        p.message = "Each image becomes a slide of its own"
+        guard p.runModal() == .OK else { return }
+        addImageSlides(p.urls)
+    }
+
+    /// One slide per image, in file name order.
+    @discardableResult
+    func addImageSlides(_ urls: [URL]) -> Bool {
+        let files = urls.filter(ImageDrop.isImage)
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        guard !files.isEmpty else { return false }
+        insertSlides(files.map {
+            .slide($0.deletingPathExtension().lastPathComponent, duration: 3, layers: [mediaLayer($0, canvas: scene.width, scene.height)])
+        })
+        return true
+    }
+
+    /// Files dropped on the canvas: new slides where there are slides already, layers otherwise.
+    @discardableResult
+    func dropImages(_ urls: [URL]) -> Bool {
+        slideCount > 0 && mode != .edit ? addImageSlides(urls) : addImages(urls)
+    }
+
+    // MARK: turning layers into a slide and back
+
+    /// Selected layers become one slide in the same place. The picture stays as it was.
+    func makeSlide() {
+        let picked = scene.layers.indices.filter { selected.contains(scene.layers[$0].id) }
+        guard let top = picked.last else { return }
+        let starts = scene.starts
+        var inside: [Layer] = []
+        for i in picked {
+            var l = scene.layers[i]
+            // a slide whose neighbour stays outside keeps its time, not its place in the row
+            if l.isSlide, l.inRow, let a = starts[i] {
+                let before = scene.layers.indices.last { $0 < i && scene.layers[$0].isSlide }
+                if before.map({ !picked.contains($0) }) ?? false { l.setStart(a) }
+            }
+            inside.append(l)
+        }
+        var s = Layer.slide("Slide \(slideCount + 1)", duration: scene.duration, layers: inside)
+        s.setStart(0)
+        let gone = Set(inside.map(\.id)), below = scene.layers[..<top].filter { !gone.contains($0.id) }.count
+        scene.rearrange { ls in
+            ls.removeAll { gone.contains($0.id) }
+            ls.insert(s, at: below)
+        }
+        selected = [s.id]
+    }
+
+    /// A slide can be taken apart when its layers would look the same outside: it starts with the open timeline
+    /// and has no motion or place of its own.
+    func canUnpack(_ l: Layer) -> Bool {
+        guard l.isSlide, let i = scene.layers.firstIndex(where: { $0.id == l.id }) else { return false }
+        return abs((scene.starts[i] ?? 0) - l.slideFrom) < 0.0005
+            && ["in", "idle", "out", "move", "effects", "position", "scale", "ground_shadow"].allSatisfy { l.d[$0] == nil }
+    }
+
+    func unpackSlide(_ id: Layer.ID) {
+        guard let i = scene.layers.firstIndex(where: { $0.id == id }), canUnpack(scene.layers[i]) else { return }
+        let inner = scene.opened(scene.layers[i])
+        var out = inner.layers
+        for (k, a) in inner.starts { out[k].setStart(a) }
+        scene.rearrange { $0.replaceSubrange(i...i, with: out) }
+        selected = Set(out.map(\.id))
+    }
+
+    // MARK: moving and trimming on the timeline
+
+    enum SlideDrag { case move, trimStart, trimEnd }
+
+    /// Applies a drag of `dt` seconds to the slide, counted from how the scene was when the drag began.
+    func dragSlide(_ id: Layer.ID, _ kind: SlideDrag, by dt: Double, from origin: SceneDoc, snap: Double) {
+        guard let i = origin.layers.firstIndex(where: { $0.id == id }), let start = origin.starts[i] else { return }
+        let o = origin.layers[i], end = start + o.slideDuration
+        var l = o
+        func r(_ v: Double) -> JSONValue { .number((v * 1000).rounded() / 1000) }
+        func place(_ a: Double) {   // a slide of the row keeps its place in it: the pause before it changes
+            if let g = o.d["gap"]?.double { l.d["gap"] = r(a - (start - g)) } else { l.setStart(a) }
+        }
+        let points = snapPoints(except: id, in: origin)
+        func near(_ t: Double) -> Double? {
+            points.min { abs($0 - t) < abs($1 - t) }.flatMap { abs($0 - t) <= snap ? $0 : nil }
+        }
+        switch kind {
+        case .move:
+            var a = max(start + dt, 0)
+            if let p = near(a) { a = p } else if let p = near(a + o.slideDuration) { a = max(p - o.slideDuration, 0) }
+            place(a)
+        case .trimEnd:
+            let e = near(end + dt) ?? end + dt
+            l.d["duration"] = r(max(e - start, 0.1))
+        case .trimStart:
+            var a = near(start + dt) ?? start + dt
+            a = min(max(a, start - o.slideFrom, 0), end - 0.1)
+            let from = o.slideFrom + a - start
+            l.d["from"] = from > 0.0005 ? r(from) : nil
+            l.d["duration"] = r(end - a)
+            if !o.inRow { place(a) }   // in the row the slides after it close up
+        }
+        if scene.layers[i] != l { scene.layers[i] = l }
+    }
+
+    /// Times a dragged edge sticks to: song sections, markers, the playhead, other slides, the ends of the timeline.
+    private func snapPoints(except id: Layer.ID, in s: SceneDoc) -> [Double] {
+        let o = timelineOrigin
+        var out = [0, s.duration, time] + s.markers.map(\.t) + songSections.flatMap { [$0.start - o, $0.end - o] }
+        for (i, a) in s.starts where s.layers[i].id != id { out += [a, a + s.layers[i].slideDuration] }
+        return out
+    }
+
+    // MARK: thumbnails
+
+    /// Redraws the thumbnails of slides that changed since their last thumbnail.
+    func refreshSlideThumbs() {
+        thumbTask?.cancel()
+        guard slideCount > 0 else { return }
+        thumbTask = Task {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            let dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wemotion-thumbs-\(ProcessInfo.processInfo.processIdentifier)")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            for l in scene.layers where l.isSlide {
+                guard !Task.isCancelled, let i = scene.layers.firstIndex(where: { $0.id == l.id }) else { return }
+                let s = scene.opened(l)
+                let key = engineJSON(s, origin: timelineOrigin + (scene.starts[i] ?? 0) - l.slideFrom)
+                guard slideThumbKeys[l.id] != key else { continue }
+                let url = dir.appendingPathComponent("\(l.id).png")
+                await writeStill(key, t: max(thumbTime(s), l.slideFrom), to: url, width: 320, base: assetBase ?? root,
+                                 bg: scene.props["preview_bg"]?.string)
+                if let data = try? Data(contentsOf: url), let img = NSImage(data: data) {
+                    slideThumbs[l.id] = img; slideThumbKeys[l.id] = key
+                }
+            }
+        }
+    }
+
+    /// The names on the way from the root to the open slide.
+    var pathNames: [String] {
+        [sceneName] + trail.map { o in o.doc.layers.first { $0.id == o.id }?.title ?? "Slide" }
+    }
+}
+
+// MARK: - The path in the toolbar
+
+struct Breadcrumbs: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button { model.showLibrary() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.grid.2x2")
+                    Text("All Projects")
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Close this project and go back to all projects (⇧⌘L). It saves itself.")
+            let names = model.pathNames
+            ForEach(names.indices, id: \.self) { i in
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                if i == names.count - 1 {
+                    Text(names[i]).fontWeight(.semibold).lineLimit(1)
+                } else {
+                    Button(names[i]) { model.closeSlides(to: i) }
+                        .buttonStyle(.borderless).lineLimit(1)
+                        .help(i == names.count - 2 ? "Back to the slide around this one (⌘↑)" : "Go back to \(names[i])")
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Menus
+
+/// What can be done with the selected layers; used by the layer list and the timeline.
+struct LayerMenu: View {
+    @EnvironmentObject var model: AppModel
+    let ids: Set<Layer.ID>
+
+    var body: some View {
+        if ids.count == 1, let l = model.scene.layers.first(where: { ids.contains($0.id) }), l.isSlide {
+            Button("Open Slide") { model.openSlide(l.id) }
+            Button("Take Slide Apart") { model.unpackSlide(l.id) }.disabled(!model.canUnpack(l))
+            Divider()
+        }
+        Button(ids.count > 1 ? "Turn \(ids.count) Layers into a Slide" : "Turn into a Slide") { model.selected = ids; model.makeSlide() }
+        if ids.count == 1 { Button("Duplicate") { model.selected = ids; model.duplicateSelected() } }
+        Button("Delete", role: .destructive) { model.selected = ids; model.deleteSelected() }
+    }
+}
+
+struct SlideThumb: View {
+    @EnvironmentObject var model: AppModel
+    let id: Layer.ID
+
+    var body: some View {
+        ZStack {
+            Color(hex: model.scene.props["preview_bg"]?.string ?? "#2B2F3A")
+            if let img = model.slideThumbs[id] {
+                Image(nsImage: img).resizable().aspectRatio(contentMode: .fit)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 3))
+    }
+}
+
+// MARK: - A slide on the timeline
+
+struct SlideBlock: View {
+    @EnvironmentObject var model: AppModel
+    let layer: Layer
+    let start: Double
+    let pps: Double          // points per second
+    let height: CGFloat
+    @State private var origin: SceneDoc?
+    @State private var kind = AppModel.SlideDrag.move
+    @State private var hoverEdge = false
+
+    var body: some View {
+        let selected = model.selected.contains(layer.id)
+        let w = max(CGFloat(layer.slideDuration * pps) - 1, 4)
+        HStack(spacing: 6) {
+            if w > 70 { SlideThumb(id: layer.id).frame(width: 58, height: height - 8) }
+            if w > 24 {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(layer.title).font(.caption).fontWeight(.medium).lineLimit(1)
+                    Text("\(fmt(layer.slideDuration)) s").font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, w > 24 ? 4 : 0)
+        .frame(width: w, height: height, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(selected ? 0.4 : 0.2)))
+        .overlay(alignment: .topLeading) {   // marks inside the slide
+            ForEach(model.scene.opened(layer).markers) { m in
+                Rectangle().fill(Color.yellow).frame(width: 2, height: 8)
+                    .offset(x: CGFloat((m.t - layer.slideFrom) * pps)).help(m.name)
+            }
+        }
+        .overlay(RoundedRectangle(cornerRadius: 5).stroke(selected ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: selected ? 2 : 1))
+        .clipped()
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            var edge = false
+            if case .active(let p) = phase { edge = isEdge(p.x, w) }
+            if edge != hoverEdge { hoverEdge = edge; if edge { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+        }
+        .onTapGesture(count: 2) { model.openSlide(layer.id) }
+        .simultaneousGesture(TapGesture().onEnded {
+            if NSEvent.modifierFlags.contains(.command) {
+                if model.selected.contains(layer.id) { model.selected.remove(layer.id) } else { model.selected.insert(layer.id) }
+            } else if NSEvent.modifierFlags.contains(.shift) { model.selected.insert(layer.id) } else { model.selected = [layer.id] }
+        })
+        // the timeline's own space: the block moves under the pointer while it is dragged
+        .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("timeline"))
+            .onChanged { v in
+                if origin == nil {
+                    origin = model.scene; model.selected = [layer.id]
+                    let x = v.startLocation.x - CGFloat(start * pps)
+                    kind = !isEdge(x, w) ? .move : x < w / 2 ? .trimStart : .trimEnd
+                }
+                if let o = origin { model.dragSlide(layer.id, kind, by: Double(v.translation.width) / pps, from: o, snap: 7 / pps) }
+            }
+            .onEnded { _ in origin = nil })
+        .contextMenu { LayerMenu(ids: model.selected.contains(layer.id) ? model.selected : [layer.id]) }
+        .help("\(layer.title): \(clock(start))–\(clock(start + layer.slideDuration)). Double-click to open, drag to move, drag an edge to trim.")
+        .offset(x: CGFloat(start * pps))
+    }
+
+    private func isEdge(_ x: CGFloat, _ w: CGFloat) -> Bool {
+        let grip = min(7, w / 4)
+        return x < grip || x > w - grip
+    }
+}
+
+// MARK: - Inspector
+
+struct SlideSection: View {
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let i = model.selectedIndex ?? 0
+        let start = model.scene.starts[i] ?? 0
+        Section("Slide") {
+            TextField("Name", text: $d.str("name", "Slide"))
+            Picker("Stands", selection: Binding(get: { d["gap"] != nil }, set: { row in
+                if row { d["start"] = nil; d["gap"] = .number(0) } else { var l = Layer(d: d); l.setStart(start); d = l.d }
+            })) {
+                Text("at its own time").tag(false); Text("right after the slide before it").tag(true)
+            }
+            if d["gap"] != nil {
+                NumField(label: "Pause before, s", value: $d.num("gap", 0))
+                LabeledContent("Starts at", value: clock(start))
+            } else {
+                NumField(label: "Starts at, s", value: $d.num("start", 0))
+            }
+            NumField(label: "Duration, s", value: $d.num("duration", 3))
+            NumField(label: "Skip its first, s", value: $d.num("from", 0))
+            LabeledContent("Layers inside", value: "\(d["layers"]?.array?.count ?? 0)")
+            HStack {
+                Button("Open Slide") { model.openSelectedSlide() }
+                if let l = model.scene.layers[safe: i], model.canUnpack(l) { Button("Take Apart") { model.unpackSlide(l.id) } }
+            }
+        }
+    }
+}
+
+/// Several layers are selected.
+struct SelectionSection: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Section("\(model.selected.count) layers selected") {
+            Button("Turn into a Slide") { model.makeSlide() }
+            Text("They move into a new slide in the same place. The picture stays as it is.").font(.caption).foregroundStyle(.secondary)
+            Button("Delete", role: .destructive) { model.deleteSelected() }
+        }
+    }
+}
+
+// MARK: - Markers
+
+extension AppModel {
+    /// Adds a named marker at the playhead of the open slide.
+    func addMarker() {
+        videoPlayer?.pause()
+        playing = false
+        let ms = scene.markers
+        guard let name = askText("Add Marker", info: "\(pathNames.last ?? "") · \(fmt(time)) s", value: "Marker \(ms.count + 1)") else { return }
+        scene.markers = ms + [Marker(id: ms.count, t: time, name: name)]
+    }
+
+    func renameMarker(_ id: Marker.ID) {
+        guard let m = scene.markers[safe: id], let name = askText("Rename Marker", info: "", value: m.name) else { return }
+        scene.markers[id].name = name
+    }
+
+    func deleteMarker(_ id: Marker.ID) {
+        guard scene.markers.indices.contains(id) else { return }
+        scene.markers.remove(at: id)
+    }
+
+    func askText(_ title: String, info: String, value: String) -> String? {
+        let a = NSAlert()
+        a.messageText = title; a.informativeText = info
+        let f = NSTextField(string: value)
+        f.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        a.accessoryView = f
+        a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
+        a.window.initialFirstResponder = f
+        guard a.runModal() == .alertFirstButtonReturn else { return nil }
+        let s = f.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.isEmpty ? nil : s
+    }
+}
+
+// MARK: - Preview range
+
+extension AppModel {
+    /// Sets the preview range to the part between the markers around time t (or the ends of the timeline).
+    func rangeBetweenMarkers(at t: Double) {
+        let marks = scene.markers.map(\.t).sorted()
+        let a = marks.last(where: { $0 <= t + 0.001 }) ?? 0
+        let b = marks.first(where: { $0 > t + 0.001 }) ?? activeDuration
+        setRange(a, b)
+    }
+
+    func setRangeStart(_ t: Double) { setRange(t, previewRange?.upperBound ?? activeDuration) }
+    func setRangeEnd(_ t: Double) { setRange(previewRange?.lowerBound ?? 0, t) }
+
+    func setRange(_ a: Double, _ b: Double) {
+        let lo = min(a, b).clamped(0, activeDuration), hi = max(a, b).clamped(0, activeDuration)
+        guard hi - lo >= 0.1 else { return }
+        previewRange = lo...hi
+        if !(previewRange?.contains(time) ?? true) { time = lo }
+    }
+}
+
+/// Right-click menu of the time ruler.
+struct RangeMenu: View {
+    @EnvironmentObject var model: AppModel
+    let at: Double
+
+    var body: some View {
+        Button("Preview Between Markers") { model.rangeBetweenMarkers(at: at) }
+        Button("Preview From Here") { model.setRangeStart(at) }
+        Button("Preview Up To Here") { model.setRangeEnd(at) }
+        if model.previewRange != nil {
+            Divider()
+            Button("Clear Preview Range") { model.previewRange = nil }
+        }
+    }
+}
+
+// MARK: - Timeline zoom
+
+/// Shows a part of a wide timeline: the content is as wide as the whole duration.
+struct TimeWindow: ViewModifier {
+    let width: CGFloat
+    let shift: CGFloat
+
+    func body(content: Content) -> some View {
+        content.offset(x: -shift).frame(width: width, alignment: .leading).clipped().contentShape(Rectangle())
+    }
+}
+
+extension AppModel {
+    static let maxZoom = 60.0
+
+    /// Zooms the timeline and keeps the time `at` where it is on screen (default: the playhead).
+    func zoomTimeline(_ z: Double, at: Double? = nil) {
+        let z = z.clamped(1, Self.maxZoom), dur = max(scene.duration, 0.01)
+        let old = dur / timelineZoom
+        let pin = at ?? ((timelineScroll...(timelineScroll + old)).contains(time) ? time : timelineScroll + old / 2)
+        let k = (pin - timelineScroll) / old
+        timelineZoom = z
+        scrollTimeline(to: pin - k * dur / z)
+    }
+
+    func scrollTimeline(to t: Double) {
+        let dur = max(scene.duration, 0.01)
+        timelineScroll = t.clamped(0, max(dur - dur / timelineZoom, 0))
+    }
+
+    /// Turns the page when the playhead runs out of the visible part.
+    func followPlayhead() {
+        let view = scene.duration / timelineZoom
+        if timelineZoom > 1, time > timelineScroll + view || time < timelineScroll { scrollTimeline(to: time - view * 0.1) }
+    }
+}
+
+/// Two-finger scroll moves along the timeline, a pinch or ⌘-scroll zooms it.
+struct TimelineWheel: NSViewRepresentable {
+    let model: AppModel
+    let label: CGFloat
+
+    final class Catcher: NSView {
+        var model: AppModel?
+        var label: CGFloat = 0
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { [weak self] e in
+                guard let self, let model = self.model, e.window === self.window else { return e }
+                let p = self.convert(e.locationInWindow, from: nil)
+                guard self.bounds.contains(p) else { return e }
+                return MainActor.assumeIsolated { self.handle(e, p, model) }
+            }
+        }
+
+        @MainActor private func handle(_ e: NSEvent, _ p: NSPoint, _ model: AppModel) -> NSEvent? {
+            let w = max(Double(bounds.width - label - 12), 10), view = model.scene.duration / model.timelineZoom
+            let at = model.timelineScroll + (Double(p.x - label) / w).clamped(0, 1) * view
+            if e.type == .magnify { model.zoomTimeline(model.timelineZoom * (1 + e.magnification), at: at); return nil }
+            if e.modifierFlags.contains(.command) { model.zoomTimeline(model.timelineZoom * exp(e.scrollingDeltaY * 0.01), at: at); return nil }
+            guard abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY), model.timelineZoom > 1 else { return e }
+            model.scrollTimeline(to: model.timelineScroll - e.scrollingDeltaX / w * view)
+            return nil
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        deinit { if let m = monitor { NSEvent.removeMonitor(m) } }
+    }
+
+    func makeNSView(context: Context) -> Catcher { let v = Catcher(); v.model = model; v.label = label; return v }
+    func updateNSView(_ v: Catcher, context: Context) { v.model = model; v.label = label }
+}

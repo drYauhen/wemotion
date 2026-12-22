@@ -150,7 +150,7 @@ struct EffectRow: View {
                     .multilineTextAlignment(.trailing)
                 }
                 Button("Add Playhead Time") {
-                    let t = ((model.playheadSlide?.local ?? model.time) * 100).rounded() / 100
+                    let t = ((model.time) * 100).rounded() / 100
                     var a = (e["at"]?.array ?? []).compactMap { $0.double }
                     a.append(t)
                     e["at"] = .array(a.sorted().map { .number($0) })

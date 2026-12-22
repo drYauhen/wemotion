@@ -129,25 +129,36 @@ extend plates. Built-in looks are in `motion/looks/` (Paper Pop, Swiss Minimal);
 (a sheet of sample plates), `look_new`. In the app: Lyrics inspector → Look → Browse….
 
 ## Slides
-A scene can be a sequence of slides, each a scene of its own with `name`, `duration`, `layers` and an optional `gap`
-(pause after the previous slide; negative overlaps it). The clip length is the end of the last slide.
-Project-wide `styles` are named animations; any in/idle/out can use one with `{style: name}` plus overrides.
+A project is a slide, and a slide can hold slides: `slide` is one more layer kind, with `layers` of its own. Everything
+works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle` / `out`, `move` and `effects` like any layer.
 
     width: 1920
     height: 1080
-    styles:
-      band_from_right: {preset: back_in, duration: 0.8, params: {from: right}}
-    slides:
-      - name: Poster
+    layers:
+      - {type: image, src: assets/cover.jpg}
+      - type: slide
+        name: Dancers
+        start: 44.1          # its place on the timeline around it
+        duration: 7
+        from: 0.5            # own time cut off its beginning (default 0)
+        in: {preset: fade, duration: 0.5}
+        layers: [...]
+      - type: slide
+        gap: 0               # instead of start: right after the slide before it (+ pause, - overlap)
         duration: 3
         layers: [...]
-      - name: Title
-        gap: -0.2
-        duration: 2.5
-        layers:
-          - {type: text, text: SEE YOU THERE, in: {style: band_from_right}}
+      - {type: lyrics}       # above the slides: runs through all of them
 
-Try `scenes/sequence.yaml`.
+- **Two clocks.** Animations inside a slide run on its own time, from 0. The song (beats, sections, words) is heard at the
+  slide's real place on the timeline, at any depth.
+- A slide's `out` without `at` ends together with the slide. A slide is not drawn outside its `start` … `start + duration`.
+- Without `duration` the project ends with its last slide.
+- Canvas size, fps, `styles` and `music` belong to the project; slides inside use them. `styles` are named animations; any
+  in/idle/out can use one with `{style: name}` plus overrides.
+- **Older files** with a `slides:` list still load and look the same: one slide becomes the project itself, several become
+  slides in a row. The first save in the new form keeps the old file beside it as `scene (before nested slides).yaml`.
+
+Try `scenes/sequence.yaml` (the older form). Code: `motion/slides.py`; checks: `tests/test_slides.py`.
 
 ## Slicing an image
 Guides cut a static image into a grid of regions; each region can have its own in/idle/out.

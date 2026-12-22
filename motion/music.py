@@ -67,7 +67,9 @@ def load_music(spec, resolve):
             with open(p, encoding="utf-8") as f: beats = json.load(f)
         else: warnings.append(f"Missing beats: {m['beats']} (run: python -m motion beats <project>)")
     if not song and not beats: return None, None, warnings
-    return Clock(beats, (song or {}).get("sections"), float(m.get("offset", 0.0))), song, warnings
+    offset = float(m.get("offset", 0.0))
+    from .slides import shift_song   # the words follow the offset like the beats do
+    return Clock(beats, (song or {}).get("sections"), offset), shift_song(song, -offset), warnings
 
 
 def gaps(song, duration=None, hold=3.0, min_gap=6.0):

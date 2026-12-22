@@ -1,0 +1,86 @@
+import XCTest
+import SwiftUI
+@testable import WeMotion
+
+/// Draws the real window off screen on a copy of a library. Skipped unless both are set:
+/// WEMOTION_TEST_LIBRARY=<copy of a library> WEMOTION_TEST_SHOTS=<folder> swift test --filter WindowTests
+@MainActor
+final class WindowTests: XCTestCase {
+    var model: AppModel!, window: NSWindow!, shots = ""
+
+    override func setUp() async throws {
+        let e = ProcessInfo.processInfo.environment
+        guard let lib = e["WEMOTION_TEST_LIBRARY"], let out = e["WEMOTION_TEST_SHOTS"] else { throw XCTSkip("no library copy given") }
+        UserDefaults.standard.set(lib, forKey: "libraryDir"); shots = out
+        try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+        _ = NSApplication.shared
+        model = AppModel()
+        window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1440, height: 900), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(model).frame(width: 1440, height: 868))
+        try await until { self.model.screen == .library && !self.model.projects.isEmpty }
+    }
+    override func tearDown() async throws { model?.server.stop(); window?.close() }
+
+    func until(_ s: Double = 20, _ ok: @escaping () -> Bool) async throws {
+        let end = Date().addingTimeInterval(s)
+        while !ok() { if Date() > end { return XCTFail("timed out") }; try await Task.sleep(nanoseconds: 50_000_000) }
+    }
+    func pause(_ s: Double) async throws { try await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+    func shot(_ name: String) throws {
+        let v = window.contentView!; v.layoutSubtreeIfNeeded(); v.displayIfNeeded()
+        let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
+        v.cacheDisplay(in: v.bounds, to: r)
+        try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/\(name).png"))
+    }
+    func open(_ name: String) async throws {
+        model.openProject(try XCTUnwrap(model.projects.first { $0.name == name }))
+        try await until { self.model.projectDir?.lastPathComponent == name }
+        try await pause(4)
+    }
+
+    func testEveryProjectOpensUnchanged() async throws {
+        for p in model.projects {
+            let before = try String(contentsOf: p.sceneURL, encoding: .utf8)
+            try await open(p.name)
+            XCTAssertFalse(model.warnings.contains { $0.contains("Missing") }, p.name)
+            try shot("project-\(p.name)")
+            for l in model.scene.layers where l.isSlide {
+                model.openSlide(l.id); try await pause(0.3); model.closeSlides(to: 0)
+            }
+            XCTAssertFalse(model.isDirty, p.name)
+            try await pause(1.2)
+            XCTAssertEqual(before, try String(contentsOf: p.sceneURL, encoding: .utf8), p.name)
+        }
+    }
+
+    func testEditSaveReopen() async throws {
+        try await open("Slides Demo")
+        model.time = 46; try await pause(3); try shot("demo-root")
+        let dancers = try XCTUnwrap(model.scene.layers.first { $0.title == "Dancers" })
+        model.openSlide(dancers.id); try await pause(3); try shot("demo-inside")
+        XCTAssertEqual(model.time, 46 - 44.124, accuracy: 0.01)
+        model.openSlide(try XCTUnwrap(model.scene.layers.first(where: \.isSlide)).id); try await pause(2); try shot("demo-inside-2")
+        model.closeSlides(to: 1)
+        model.selected = Set(model.scene.layers.suffix(2).map(\.id)); model.makeSlide()
+        try await pause(3); try shot("demo-made-slide")
+        model.closeSlides(to: 0)
+        try await until { !self.model.isDirty }
+        let saved = model.project.json
+        try await open("Slides Demo")
+        XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
+
+        try await open("Paper Demo")
+        let dir = try XCTUnwrap(model.projectDir), copy = dir.appendingPathComponent("scene (before nested slides).yaml")
+        let old = try String(contentsOf: dir.appendingPathComponent("scene.yaml"), encoding: .utf8)
+        model.scene.layers[0].d["name"] = .string("Renamed")
+        try await until { !self.model.isDirty }
+        if old.contains("\nslides:") { XCTAssertEqual(old, try String(contentsOf: copy, encoding: .utf8)) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
+    }
+
+    func testZoomedTimeline() async throws {
+        try await open("Slides Demo")
+        model.timelineZoom = 8; model.timelineScroll = 40; try await pause(3); try shot("zoomed")
+    }
+}

@@ -6,15 +6,14 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class AppModel: ObservableObject {
-    // project = a sequence of slides; `scene` is the slide being edited
-    @Published var project = ProjectDoc.blank()
-    @Published private(set) var savedProject = ProjectDoc.blank()
-    @Published var slideIndex = 0 { didSet { if slideIndex != oldValue { previewRange = nil } } }
-    /// Sequence: all slides on one timeline. Slide: inside one slide, editing its layers.
-    enum Level { case sequence, slide }
-    @Published var level: Level = .slide { didSet { if level != oldValue { previewRange = nil } } }
+    /// The whole project: the root slide with everything in it.
+    @Published var project = SceneDoc.blank()
+    @Published private(set) var savedProject = SceneDoc.blank()
+    /// The slides around the open one, from the root down. Empty = the root itself is open.
+    @Published private(set) var trail: [Opened] = []
+    struct Opened: Equatable { var doc: SceneDoc; var id: Layer.ID }   // id: the layer of `doc` that was opened
     /// Part of the timeline to focus on: Video mode renders only this part, Animate mode loops in it.
-    /// Times are on the timeline in front (slide time or project time). Not saved.
+    /// Times are on the timeline of the open slide. Not saved.
     @Published var previewRange: ClosedRange<Double>? {
         didSet { if previewRange != oldValue, mode == .video { ensureVideo() } }
     }
@@ -24,7 +23,7 @@ final class AppModel: ObservableObject {
     }
     @Published var hiddenMarkLayers: Set<MarkLayer> = []
     /// Preview ranges of projects closed in this session, so each project gets its own back.
-    var savedRanges: [URL: SavedRange] = [:]
+    var savedRanges: [URL: ClosedRange<Double>] = [:]
     /// Size of the Video mode preview, percent of the canvas. The final render is always full size.
     static let videoPercents = [100, 75, 50, 25]
     @Published var videoPercent = AppModel.storedVideoPercent {
@@ -46,11 +45,17 @@ final class AppModel: ObservableObject {
     /// The range the current preview video was rendered for.
     var videoRange: ClosedRange<Double>?
     private var syncing = false
+    /// The open slide. An edit goes up through the slides around it into the project.
     @Published var scene = SceneDoc.blank() {
-        didSet { if !syncing { project.apply(scene, to: slideIndex) } }
+        didSet { if !syncing { commit() } }
     }
-    @Published var selection: Layer.ID? {
-        didSet { if selection != oldValue { selectedRegion = nil } }
+    /// Selected layers. `selection` is the one the inspector shows, when exactly one is selected.
+    @Published var selected: Set<Layer.ID> = [] {
+        didSet { if selected != oldValue { selectedRegion = nil } }
+    }
+    var selection: Layer.ID? {
+        get { selected.count == 1 ? selected.first : nil }
+        set { selected = newValue.map { [$0] } ?? [] }
     }
     /// Selected region of a sliced image layer (index into its regions), nil = the whole layer.
     @Published var selectedRegion: Int?
@@ -129,9 +134,13 @@ final class AppModel: ObservableObject {
     /// The engine is looking for the figure of a cutout.
     @Published var findingOutline = false
 
-    // slide thumbnails for the sequence view
-    @Published var slideThumbs: [Slide.ID: NSImage] = [:]
-    var slideThumbKeys: [Slide.ID: Dict] = [:]
+    // timeline zoom: 1 = the whole slide fits; scroll = the time at its left edge
+    @Published var timelineZoom = 1.0
+    @Published var timelineScroll = 0.0
+
+    // thumbnails of the slides on the open timeline
+    @Published var slideThumbs: [Layer.ID: NSImage] = [:]
+    var slideThumbKeys: [Layer.ID: Dict] = [:]
     var thumbTask: Task<Void, Never>?
 
     let server: EngineServer
@@ -161,40 +170,70 @@ final class AppModel: ObservableObject {
     }
 
     var isDirty: Bool { project != savedProject }
-    func setSaved(_ p: ProjectDoc? = nil) { savedProject = p ?? project }
+    func setSaved(_ p: SceneDoc? = nil) { savedProject = p ?? project }
 
-    /// Replaces the whole document (open, new, import).
-    func loadDoc(_ p: ProjectDoc) {
+    /// Replaces the whole document (open, new, import). The folder comes with it, so that the first preview
+    /// already looks for pictures in the right place.
+    func loadDoc(_ p: SceneDoc, dir: URL? = nil, file: URL? = nil) {
         if mode == .video { mode = .edit }
-        previewRange = nil   // a range belongs to the project it was made in
-        syncing = true
-        project = p; savedProject = p; slideIndex = 0; scene = p.scene(0)
-        syncing = false
         slideThumbs = [:]; slideThumbKeys = [:]
-        selection = nil
-        level = p.slides.count > 1 ? .sequence : .slide
-        if level == .sequence && mode == .edit { mode = .animate }
+        show(p, trail: [])
+        project = p; savedProject = p
+        projectDir = dir; fileURL = file
+        // several slides are seen in time; a single picture is composed at rest
+        if p.layers.contains(where: \.isSlide), mode == .edit { mode = .animate }
     }
 
-    /// Points `scene` at slide i without counting it as an edit.
-    func setSlide(_ i: Int) {
-        let i = i.clamped(0, project.slides.count - 1)
+    /// Opens a slide of the project without counting it as an edit.
+    func show(_ s: SceneDoc, trail t: [Opened]) {
+        previewRange = nil   // a range belongs to the timeline it was made on
         syncing = true
-        slideIndex = i; scene = project.scene(i)
+        trail = t; scene = s
         syncing = false
-        selection = nil
+        selected = []
+        timelineZoom = 1; timelineScroll = 0
     }
 
-    /// The scene the engine draws right now: the whole project or the open slide.
-    var activeJSON: Dict { level == .sequence ? project.json : scene.json }
-    /// What a preview video depends on: the active scene without markers (they don't change the picture).
-    var videoKey: Dict {
-        guard level == .sequence else { return scene.json }
-        var p = project
-        for i in p.slides.indices { p.slides[i].markers = [] }
-        return p.json
+    private func commit() {
+        var s = scene
+        for i in trail.indices.reversed() {
+            trail[i].doc.put(s, into: trail[i].id)
+            s = trail[i].doc
+        }
+        if project != s { project = s }
     }
-    var activeDuration: Double { level == .sequence ? project.duration : scene.duration }
+
+    /// Where time 0 of the open slide is on the project's timeline (and so in the song).
+    var timelineOrigin: Double {
+        trail.reduce(0) { sum, o in
+            guard let i = o.doc.layers.firstIndex(where: { $0.id == o.id }) else { return sum }
+            return sum + (o.doc.starts[i] ?? 0) - o.doc.layers[i].slideFrom
+        }
+    }
+
+    /// A slide as a scene of its own for the engine: it hears the song from where it stands.
+    func engineJSON(_ s: SceneDoc, origin: Double) -> Dict {
+        var o = s.json
+        if origin != 0, var m = o["music"]?.object {
+            m["offset"] = .number((m["offset"]?.double ?? 0) - origin)
+            o["music"] = .object(m)
+        }
+        return o
+    }
+
+    /// What the engine draws right now: the open slide with everything in it.
+    var activeJSON: Dict { engineJSON(scene, origin: timelineOrigin) }
+    /// What a preview video depends on: the open slide without markers (they don't change the picture).
+    var videoKey: Dict {
+        func clean(_ d: Dict) -> Dict {
+            var d = d
+            d["markers"] = nil
+            if let ls = d["layers"]?.array { d["layers"] = .array(ls.map { $0.object.map { .object(clean($0)) } ?? $0 }) }
+            return d
+        }
+        return clean(activeJSON)
+    }
+    var activeDuration: Double { scene.duration }
     var sceneName: String {
         projectDir?.lastPathComponent ?? fileURL?.deletingPathExtension().lastPathComponent ?? "untitled"
     }
@@ -242,7 +281,7 @@ final class AppModel: ObservableObject {
 
     func newScene() {
         guard confirmDiscard() else { return }
-        loadDoc(.blank()); fileURL = nil; time = 0
+        time = 0; loadDoc(.blank())
         schedulePreview()
     }
 
@@ -259,8 +298,8 @@ final class AppModel: ObservableObject {
         await leaveProject()
         do {
             let r = try await server.call(["cmd": "load", "path": url.path])
-            loadDoc(ProjectDoc(json: JSONValue(any: r["scene"]).object ?? [:]))
-            fileURL = url; time = min(time, activeDuration)
+            loadDoc(SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:]), file: url)
+            time = min(time, activeDuration)
             screen = .editor
             schedulePreview()
         } catch {
@@ -286,7 +325,7 @@ final class AppModel: ObservableObject {
     private func write(to url: URL) async {
         do {
             let snapshot = project
-            let json = JSONValue.object(snapshot.flatJSON ?? snapshot.json).any
+            let json = JSONValue.object(snapshot.json).any
             if url.pathExtension.lowercased() == "json" {
                 let data = try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
                 try data.write(to: url)
@@ -369,13 +408,19 @@ final class AppModel: ObservableObject {
     }
 
     func deleteSelected() {
-        guard let i = selectedIndex else { return }
-        scene.layers.remove(at: i); selection = nil
+        guard !selected.isEmpty else { return }
+        let gone = selected
+        selected = []
+        scene.layers.removeAll { gone.contains($0.id) }
     }
 
     func duplicateSelected() {
         guard let i = selectedIndex else { return }
         var l = scene.layers[i]; l.id = UUID()
+        if l.isSlide {   // the copy stands right after it
+            l.d["name"] = .string(l.title + " copy")
+            if !l.inRow { l.setStart((scene.starts[i] ?? 0) + l.slideDuration) }
+        }
         scene.layers.insert(l, at: i + 1); selection = l.id
     }
 
@@ -420,7 +465,7 @@ final class AppModel: ObservableObject {
         previewBusy = true
         let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(activeJSON).any,
                                   "t": time, "path": previewPath.path, "max_width": 1280,
-                                  "rest": mode == .edit && level == .slide,
+                                  "rest": mode == .edit,
                                   "base": assetBase?.path ?? root.path]
         Task {
             do {

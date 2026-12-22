@@ -459,10 +459,7 @@ def build(layer, s, scene):
     birds = []
     if s.get("wings", "auto") != "always":
         from . import flight
-        for f in scene.get("layers", []):
-            if f.get("type") == "flight":
-                shift = f.get("start", 0.0) - s.get("start", 0.0)
-                birds += [(a + shift, b + shift) for a, b in flight.windows(f, scene)]
+        birds = [(a - s.get("start", 0.0), b - s.get("start", 0.0)) for a, b in flight.on_screen(scene)]
 
     for k, L in enumerate(leads):
         c = L["cfg"]

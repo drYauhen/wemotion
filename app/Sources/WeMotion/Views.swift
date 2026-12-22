@@ -27,23 +27,20 @@ struct EditorView: View {
 
     var body: some View {
         NavigationSplitView {
-            Group {
-                if model.level == .sequence { SlideList() } else { LayerList() }
-            }
+            LayerList()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 360)
         } detail: {
             VStack(spacing: 0) {
                 if model.mode == .video { VideoPane() } else { PreviewCanvas() }
                 Divider()
-                if model.mode != .edit || model.level == .sequence { TimelineBar(); Divider() }
-                if model.level == .sequence { SlideTimeline() } else { TimelineStrip() }
+                TimelineBar()
+                Divider()
+                TimelineStrip()
                 Divider()
                 RenderBar()
             }
             .inspector(isPresented: $showInspector) {
-                Group {
-                    if model.level == .sequence { Form { SlideInspector() }.formStyle(.grouped) } else { Inspector() }
-                }
+                Inspector()
                     .inspectorColumnWidth(min: 300, ideal: 340, max: 460)
             }
         }
@@ -51,12 +48,12 @@ struct EditorView: View {
             ToolbarItem(placement: .navigation) { Breadcrumbs() }
             ToolbarItem(placement: .principal) {
                 Picker("Mode", selection: $model.mode) {
-                    ForEach(AppModel.Mode.allCases.filter { model.level == .slide || $0 != .edit }, id: \.self) { m in
+                    ForEach(AppModel.Mode.allCases, id: \.self) { m in
                         Text(m.rawValue).tag(m)
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: model.level == .slide ? 210 : 150)
+                .frame(width: 210)
                 .help("Edit: composition at rest · Animate: live preview · Video: smooth preview render")
             }
             ToolbarItemGroup {
@@ -68,10 +65,9 @@ struct EditorView: View {
         }
         .onChange(of: model.project) { _, _ in
             if model.mode != .video { model.schedulePreview() }
-            if model.level == .sequence { model.refreshSlideThumbs() }
+            model.refreshSlideThumbs()
             model.sceneChanged()
         }
-        .onChange(of: model.level) { _, _ in model.schedulePreview() }
         .onChange(of: model.time) { _, _ in if model.mode != .video { model.schedulePreview() } }
     }
 }
@@ -83,12 +79,12 @@ struct LayerList: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            List(selection: $model.selection) {
+            List(selection: $model.selected) {
                 Section {
                     Button { model.selection = nil } label: {
-                        Label("Canvas \(Int(model.scene.width))×\(Int(model.scene.height)), \(fmt(model.scene.duration)) s",
-                              systemImage: "rectangle.dashed")
-                            .foregroundStyle(model.selection == nil ? Color.accentColor : .primary)
+                        Label(model.trail.isEmpty ? "Canvas \(Int(model.scene.width))×\(Int(model.scene.height)), \(fmt(model.scene.duration)) s"
+                              : "This slide, \(fmt(model.scene.duration)) s", systemImage: "rectangle.dashed")
+                            .foregroundStyle(model.selected.isEmpty ? Color.accentColor : .primary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -97,11 +93,8 @@ struct LayerList: View {
                     ForEach(model.scene.layers.reversed()) { layer in
                         Label(layer.title, systemImage: layer.icon)
                             .lineLimit(1)
+                            .badge(layer.isSlide ? Text(fmt(layer.slideDuration) + " s").font(.caption).monospacedDigit() : nil)
                             .tag(layer.id)
-                            .contextMenu {
-                                Button("Duplicate") { model.selection = layer.id; model.duplicateSelected() }
-                                Button("Delete", role: .destructive) { model.selection = layer.id; model.deleteSelected() }
-                            }
                     }
                     .onInsert(of: ImageDrop.types) { _, providers in
                         ImageDrop.load(providers) { model.addImages($0) }
@@ -114,6 +107,11 @@ struct LayerList: View {
                     }
                 }
             }
+            .contextMenu(forSelectionType: Layer.ID.self) { ids in
+                if !ids.isEmpty { LayerMenu(ids: ids) }
+            } primaryAction: { ids in
+                if ids.count == 1, let id = ids.first { model.openSlide(id) }
+            }
             .onDeleteCommand { model.deleteSelected() }
 
             Divider()
@@ -124,10 +122,14 @@ struct LayerList: View {
                     Button("Video…") { model.chooseVideos() }
                     Button("SVG…") { model.chooseSvg() }
                     Button("Shape") { model.addShape() }
+                    Divider()
+                    Button("Blank Slide") { model.addBlankSlide() }
+                    Button("Slides from Images…") { model.chooseImageSlides() }
+                    if !model.selected.isEmpty { Button("Slide from Selected Layers") { model.makeSlide() } }
                 } label: { Image(systemName: "plus") }
                 .menuStyle(.borderlessButton).fixedSize()
                 Button { model.deleteSelected() } label: { Image(systemName: "minus") }
-                    .buttonStyle(.borderless).disabled(model.selection == nil)
+                    .buttonStyle(.borderless).disabled(model.selected.isEmpty)
                 Spacer()
                 Text("Drop PNG / SVG / video here").font(.caption).foregroundStyle(.secondary)
             }
@@ -200,9 +202,7 @@ struct PreviewCanvas: View {
             }
         }
         .overlay(alignment: .bottomLeading) {
-            Text(model.level == .sequence
-                 ? "Sequence: all slides in time. Double-click a slide below to edit it. Drop images to add one slide per image."
-                 : model.mode == .edit
+            Text(model.mode == .edit
                  ? "Edit: everything at rest. Click to select a layer or region, drag to move, corner handle to resize. Drop images here."
                  : "Animate: live engine preview — may skip frames. Video gives smooth playback.")
                 .font(.caption).foregroundStyle(.secondary).padding(8)
@@ -236,16 +236,10 @@ struct TimelineBar: View {
             }
             Slider(value: $model.time, in: 0...max(model.activeDuration, 0.01))
             Text("\(fmt(model.time)) / \(fmt(model.activeDuration)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
-            if model.level == .slide, model.project.slides.count > 1 {
-                Text("project \(clock((model.project.starts[safe: model.slideIndex] ?? 0) + model.time))")
+            if !model.trail.isEmpty {
+                Text("project \(clock(model.timelineOrigin + model.time))")
                     .font(.callout).monospacedDigit().foregroundStyle(.secondary)
                     .help("Where the playhead is in the whole project")
-            }
-            if model.level == .sequence, let ps = model.playheadSlide, let s = model.project.slides[safe: ps.index] {
-                Text("\(s.name) · \(fmt(ps.local)) s")
-                    .font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                    .lineLimit(1).frame(minWidth: 120, alignment: .leading)
-                    .help("The slide under the playhead and the time inside it")
             }
             if let r = model.previewRange {
                 HStack(spacing: 4) {
@@ -260,7 +254,14 @@ struct TimelineBar: View {
                 .help("Preview range: Video mode renders only this part, Animate loops in it")
             }
             Button { model.addMarker() } label: { Label("Marker", systemImage: "flag") }
-                .help("Add a named marker at the playhead (⇧⌘M). It stays with its slide.")
+                .help("Add a named marker at the playhead (⇧⌘M). It belongs to the open slide.")
+            HStack(spacing: 2) {
+                Button { model.zoomTimeline(model.timelineZoom / 1.6) } label: { Image(systemName: "minus.magnifyingglass") }
+                    .disabled(model.timelineZoom <= 1)
+                Button { model.zoomTimeline(model.timelineZoom * 1.6) } label: { Image(systemName: "plus.magnifyingglass") }
+            }
+            .buttonStyle(.borderless)
+            .help("Zoom the timeline. On a trackpad: pinch to zoom, two fingers sideways to move.")
             Toggle("Background", isOn: $model.showBackground).toggleStyle(.checkbox)
                 .help("Show the preview on preview_bg instead of the transparency checkerboard")
         }

@@ -28,21 +28,27 @@ and the preview shows a warning. Loose scene files still open (⌘O); More → I
 On first launch the demo scenes from `scenes/` are imported as sample projects.
 
 ## Slides
-A project is a sequence of slides. Each slide is a small scene of its own: layers, slices, animations, duration.
-- The **sequence view** shows all slides on one timeline. Slides play back to back; a slide's *Gap before* adds a
-  pause after the previous slide, a negative gap overlaps it. Click a slide to select it, double-click (or ⌘↩) to edit it.
-- Inside a slide you get the usual editor; **All Slides** in the toolbar (⌘0) goes back. **All Projects** (⇧⌘L) closes the project.
-- Add slides with + in the slide list or the Slides menu (⇧⌘N blank). Dropping several images on the sequence view
-  creates one slide per image, in file name order. Right-click a slide to duplicate, move or delete it.
-- Render always exports the whole sequence as one clip.
+A project is a slide, and a slide can hold other slides, like compound clips in a video editor. The window is the same at
+every level: layers, timeline, inspector.
+- **Open** a slide with a double-click or ⌘↩. The path at the top shows where you are; click a name in it to go back,
+  or use ⌘↑ (one level) and ⌘0 (the project). **All Projects** (⇧⌘L) closes the project.
+- **Turn into a Slide** (⌘G) puts the selected layers into a new slide where they were; **Take Apart** (⇧⌘G) undoes it. It is
+  off for a slide that was moved, trimmed or has its own animation or effects, because taking it apart would change the picture.
+- **New Blank Slide** (⇧⌘N) appears at the playhead, under the lyrics; with a song it lasts to the end of the section.
+  Several images can become one slide each (Slides menu).
+- On the timeline drag a slide to move it and its edges to trim it. It sticks to the playhead, markers, sections and other
+  slides. A slide stands either *at its own time* or *right after the slide before it* (Stands, in the inspector); slides
+  in a row push each other.
+- **Zoom** the timeline with a pinch or ⌘-scroll, move along it with a two-finger scroll.
+- Inside a slide the ruler shows its own time and where its zero stands in the project. The song is heard at the real place.
+- Lyrics that should run over the whole clip are a layer of the project above the slides.
 - **Video and timeline stay in sync**: in Video mode the red playhead follows the playing video, and clicking or
-  dragging on a timeline seeks the video. In the sequence view the bar also shows which slide is under the playhead
-  and the time inside it (e.g. “Title · 1.35 s”).
-- **Markers**: pause where something looks wrong and press Marker (⇧⌘M) to give it a name. A marker belongs to the
-  slide under the playhead (the one that started last if slides overlap) and keeps its time inside that slide, so it
-  moves when the slide moves. Markers show on the sequence timeline and on the slide's own timeline; click one to go
-  there, right-click to rename or delete. They are saved in the project (`markers:` per slide) and don't affect renders.
-- A project with one slide opens straight into that slide; older single-scene projects load as one slide.
+  dragging on a timeline seeks the video. Render in an open slide's window still exports the whole project.
+- **Markers** (⇧⌘M) belong to the slide that is open and keep their time inside it. They don't affect renders.
+- Projects made before nested slides open as they were. Nothing is written until you change something; the first save keeps
+  the old file as `scene (before nested slides).yaml`. To go back, rename it to `scene.yaml` while the project is closed.
+
+Tests: `swift test` in `app/`. `WindowTests` draw the real window off screen on a copy of a library (see the file).
 
 ## Editing modes
 The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):

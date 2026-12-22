@@ -26,15 +26,16 @@ struct WeMotionApp: App {
                 Button("Save As…") { model.saveAs() }.keyboardShortcut("s", modifiers: [.command, .shift])
             }
             CommandMenu("Slides") {
-                Button("All Slides") { model.showSequence() }.keyboardShortcut("0")
-                Button("Edit Selected Slide") { model.enterSlide(model.slideIndex) }.keyboardShortcut(.return, modifiers: .command)
+                Button("Open Slide") { model.openSelectedSlide() }.keyboardShortcut(.return, modifiers: .command)
+                Button("Back One Level") { model.closeSlides(to: model.trail.count - 1) }.keyboardShortcut(.upArrow, modifiers: .command)
+                Button("Back to the Project") { model.closeSlides(to: 0) }.keyboardShortcut("0")
                 Divider()
                 Button("New Blank Slide") { model.addBlankSlide() }.keyboardShortcut("n", modifiers: [.command, .shift])
                 Button("New Slides from Images…") { model.chooseImageSlides() }
-                Button("Add Marker…") { model.addMarker() }.keyboardShortcut("m", modifiers: [.command, .shift])
+                Button("Turn Selected Layers into a Slide") { model.makeSlide() }.keyboardShortcut("g")
+                Button("Take Slide Apart") { if let id = model.selection { model.unpackSlide(id) } }.keyboardShortcut("g", modifiers: [.command, .shift])
                 Divider()
-                Button("Duplicate Slide") { model.duplicateSlide(model.slideIndex) }
-                Button("Delete Slide") { model.deleteSlide(model.slideIndex) }.disabled(model.project.slides.count < 2)
+                Button("Add Marker…") { model.addMarker() }.keyboardShortcut("m", modifiers: [.command, .shift])
             }
             CommandMenu("Mode") {
                 Button("Edit") { model.mode = .edit }.keyboardShortcut("1")

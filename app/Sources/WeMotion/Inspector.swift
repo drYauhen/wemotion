@@ -8,6 +8,8 @@ struct Inspector: View {
             if let id = model.selection, model.scene.layers.contains(where: { $0.id == id }) {
                 LayerInspector(d: model.layerBinding(id))
                     .id(id)
+            } else if model.selected.count > 1 {
+                SelectionSection()
             } else {
                 SceneInspector()
             }
@@ -33,7 +35,13 @@ struct SceneInspector: View {
             NumField(label: "Width", value: p.num("width", 1920))
             NumField(label: "Height", value: p.num("height", 1080))
             NumField(label: "FPS", value: p.num("fps", 30))
-            NumField(label: "Slide duration, s", value: p.num("duration", 3))
+            NumField(label: model.trail.isEmpty ? "Duration, s" : "Slide duration, s",
+                     value: Binding(get: { model.scene.duration }, set: { model.scene.props["duration"] = .number($0) }))
+            if model.trail.isEmpty, model.scene.layers.contains(where: \.isSlide) {
+                Toggle("Ends with its last slide", isOn: Binding(
+                    get: { model.scene.props["duration"] == nil },
+                    set: { model.scene.props["duration"] = $0 ? nil : .number(model.scene.duration) }))
+            }
             ColorPicker("Preview background", selection: p.color("preview_bg", "#2B2F3A"), supportsOpacity: false)
         }
         Section("File") {
@@ -79,6 +87,7 @@ struct LayerInspector: View {
         case "svg": SvgSection(d: $d)
         case "shape": ShapeSection(d: $d)
         case "lyrics": LyricsSection(d: $d)
+        case "slide": SlideSection(d: $d)
         case "flight": FlightSection(d: $d)
         default: Text("Unknown layer type: \(type)")
         }
@@ -91,13 +100,14 @@ struct LayerInspector: View {
         if type == "image", d["pieces"] == nil { SlicesSection(d: $d) }
         if type == "image" || type == "video" { PaperMotionSection(d: $d) }
         EffectsSection(d: $d)
-        if !["image", "svg", "video"].contains(type) { FillSection(d: $d) }
+        if !["image", "svg", "video", "slide"].contains(type) { FillSection(d: $d) }
         if type == "text" { StrokeShadowSection(d: $d) }
         Section("Position") {
             let c = [(model.scene.width / 2).rounded(), (model.scene.height / 2).rounded()]
             NumField(label: "Center X", value: $d.item("position", 0, c))
             NumField(label: "Center Y", value: $d.item("position", 1, c))
-            NumField(label: "Layer start, s", value: $d.num("start", 0))
+            if type == "slide" { NumField(label: "Scale", value: $d.num("scale", 1)) }
+            else { NumField(label: "Layer start, s", value: $d.num("start", 0)) }
             Button("Center") { d["position"] = .array(c.map { .number($0) }) }
         }
         let sliced = type == "image" && d["pieces"] == nil && $d.regionCount > 0
@@ -362,6 +372,8 @@ struct AnimEditor: View {
         guard let a = d[key] else { return "" }
         return a.object?["preset"]?.string ?? (inheritable ? Self.off : "")
     }
+    /// A slide leaves at its own end, so its exit needs no time.
+    private var isSlide: Bool { d["type"]?.string == "slide" }
     private var info: PresetInfo? { presets.first { $0.name == current } }
 
     var body: some View {
@@ -378,7 +390,7 @@ struct AnimEditor: View {
             if let info {
                 if !info.doc.isEmpty { Text(info.doc).font(.caption).foregroundStyle(.secondary) }
                 let a = $d.obj(key)
-                if kind == .out {
+                if kind == .out && !isSlide {
                     NumField(label: "Starts at, s", value: a.num("at", max(model.scene.duration - 0.5, 0)))
                 }
                 if kind != .idle {
@@ -418,7 +430,7 @@ struct AnimEditor: View {
             a["params"] = ps.isEmpty ? nil : .object(ps)
         }
         if kind != .idle { a["easing"] = nil }
-        if kind == .out && a["at"] == nil { a["at"] = .number(max((model.scene.duration - 0.5) * 100, 0).rounded() / 100) }
+        if kind == .out && !isSlide && a["at"] == nil { a["at"] = .number(max((model.scene.duration - 0.5) * 100, 0).rounded() / 100) }
         d[key] = .object(a)
     }
 }

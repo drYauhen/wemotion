@@ -54,6 +54,7 @@ struct Layer: Identifiable, Equatable {
         case "shape":
             return d["shape"]?.string == "ellipse" ? "Ellipse" : "Rectangle"
         case "lyrics": return "Lyrics"
+        case "slide": return d["name"]?.string ?? "Slide"
         case "flight": return "Flight: " + (d["src"]?.string ?? "hawk") + ", " + (d["path"]?.string ?? "circle")
         default: return type
         }
@@ -67,12 +68,15 @@ struct Layer: Identifiable, Equatable {
         case "svg": return "scribble.variable"
         case "shape": return d["shape"]?.string == "ellipse" ? "circle" : "rectangle"
         case "lyrics": return "music.note.list"
+        case "slide": return "rectangle.stack"
         case "flight": return "bird"
         default: return "questionmark"
         }
     }
 }
 
+/// One slide open in the editor: its settings and its layers. The project is the root slide; a slide inside it is
+/// a layer of type "slide" that holds the same things (motion/slides.py).
 struct SceneDoc: Equatable {
     var props: Dict
     var layers: [Layer]
@@ -92,11 +96,72 @@ struct SceneDoc: Equatable {
     var width: Double { props["width"]?.double ?? 1920 }
     var height: Double { props["height"]?.double ?? 1080 }
     var fps: Double { props["fps"]?.double ?? 30 }
-    var duration: Double { props["duration"]?.double ?? 3 }
+    /// Without a set duration the slide ends with the last slide inside it.
+    var duration: Double {
+        if let d = props["duration"]?.double { return d }
+        let st = starts
+        return st.isEmpty ? 3 : st.map { $1 + layers[$0].slideDuration }.max()!
+    }
 
-    static func blank() -> SceneDoc {
-        SceneDoc(json: ["width": .number(1920), "height": .number(1080), "fps": .number(30),
-                        "duration": .number(3), "preview_bg": .string("#2B2F3A")])
+    /// Start of every slide among the layers: {layer index: time}. Mirrors `place` in motion/slides.py.
+    var starts: [Int: Double] {
+        var t = 0.0, out: [Int: Double] = [:]
+        for (i, l) in layers.enumerated() where l.isSlide {
+            out[i] = l.d["gap"]?.double.map { max(0, t + $0) } ?? (l.d["start"]?.double ?? 0)
+            t = out[i]! + l.slideDuration
+        }
+        return out
+    }
+
+    /// Named marks at moments of this slide. They are not drawn in the clip.
+    var markers: [Marker] {
+        get {
+            (props["markers"]?.array ?? []).enumerated().compactMap { i, v in
+                v.object.flatMap { o in o["t"]?.double.map { Marker(id: i, t: $0, name: o["name"]?.string ?? "") } }
+            }
+        }
+        set {
+            props["markers"] = newValue.isEmpty ? nil : .array(newValue.map {
+                .object(["t": .number(($0.t * 100).rounded() / 100), "name": .string($0.name)])
+            })
+        }
+    }
+
+    static func blank(width: Double = 1920, height: Double = 1080) -> SceneDoc {
+        SceneDoc(json: ["width": .number(width), "height": .number(height), "fps": .number(30),
+                        "duration": .number(4), "preview_bg": .string("#2B2F3A")])
+    }
+
+    // MARK: slides inside
+
+    /// Settings that are the same for every slide of a project.
+    static let shared = ["width", "height", "fps", "preview_bg", "styles", "music"]
+
+    /// The slide layer `l` of this scene, opened.
+    func opened(_ l: Layer) -> SceneDoc {
+        var o = l.d
+        for k in ["type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow"] { o[k] = nil }
+        for k in Self.shared { o[k] = props[k] }
+        o["duration"] = .number(l.slideFrom + l.slideDuration)
+        return SceneDoc(json: o)
+    }
+
+    /// Writes an opened slide back into its layer.
+    mutating func put(_ s: SceneDoc, into id: Layer.ID) {
+        guard let i = layers.firstIndex(where: { $0.id == id }) else { return }
+        for k in Self.shared { props[k] = s.props[k] }
+        layers[i].d["duration"] = .number(max(s.duration - layers[i].slideFrom, 0.1))
+        layers[i].d["markers"] = s.props["markers"]
+        layers[i].d["layers"] = .array(s.layers.map { .object($0.d) })
+    }
+
+    /// Changes the list of layers but leaves every remaining slide where it stands in time.
+    mutating func rearrange(_ change: (inout [Layer]) -> Void) {
+        let old = Dictionary(uniqueKeysWithValues: starts.map { (layers[$0].id, $1) })
+        change(&layers)
+        for i in layers.indices where layers[i].isSlide {
+            if let a = old[layers[i].id], let b = starts[i], abs(a - b) > 0.0005 { layers[i].setStart(a) }
+        }
     }
 }
 
@@ -219,133 +284,29 @@ extension SceneDoc {
     init(props: Dict, layers: [Layer]) { self.init(json: props); self.layers = layers }
 }
 
-// MARK: - Project: a sequence of slides
+// MARK: - Slides and markers
 
-/// A named note at a moment inside a slide (seconds from the slide's start), so it moves with the slide.
 struct Marker: Identifiable, Equatable {
-    var id = UUID()
+    var id: Int      // its place in the slide's list
     var t: Double
     var name: String
 }
 
-/// One slide of a project: its own little scene (layers, duration), placed on the project timeline.
-struct Slide: Identifiable, Equatable {
-    var id = UUID()
-    var name: String
-    /// Pause before this slide after the previous one ends; negative overlaps the previous slide.
-    var gap: Double = 0
-    var duration: Double = 3
-    var layers: [Layer] = []
-    var markers: [Marker] = []
-    var extra: Dict = [:]   // keys the editor doesn't know, kept as-is
+extension Layer {
+    var isSlide: Bool { type == "slide" }
+    var slideDuration: Double { d["duration"]?.double ?? 3 }
+    /// The slide's own time when it comes on screen (more than 0 = its beginning is trimmed off).
+    var slideFrom: Double { d["from"]?.double ?? 0 }
+    /// It stands right after the slide before it instead of at a time of its own.
+    var inRow: Bool { d["gap"] != nil }
 
-    init(name: String, gap: Double = 0, duration: Double = 3, layers: [Layer] = []) {
-        self.name = name; self.gap = gap; self.duration = duration; self.layers = layers
+    mutating func setStart(_ t: Double) {
+        d["gap"] = nil
+        d["start"] = .number((max(t, 0) * 1000).rounded() / 1000)
     }
 
-    init(json o: Dict, index: Int) {
-        var d = o
-        name = d.removeValue(forKey: "name")?.string ?? "Slide \(index + 1)"
-        gap = d.removeValue(forKey: "gap")?.double ?? 0
-        duration = d.removeValue(forKey: "duration")?.double ?? 3
-        layers = (d.removeValue(forKey: "layers")?.array ?? []).compactMap { $0.object.map { Layer(d: $0) } }
-        markers = (d.removeValue(forKey: "markers")?.array ?? []).compactMap { v in
-            v.object.flatMap { o in o["t"]?.double.map { Marker(t: $0, name: o["name"]?.string ?? "") } }
-        }
-        extra = d
-    }
-
-    var json: Dict {
-        var o = extra
-        o["name"] = .string(name)
-        if gap != 0 { o["gap"] = .number(gap) }
-        o["duration"] = .number(duration)
-        if !markers.isEmpty {
-            o["markers"] = .array(markers.sorted { $0.t < $1.t }.map {
-                .object(["t": .number(($0.t * 100).rounded() / 100), "name": .string($0.name)])
-            })
-        }
-        o["layers"] = .array(layers.map { .object($0.d) })
-        return o
-    }
-}
-
-/// The whole project file. Old single-scene files load as one slide.
-struct ProjectDoc: Equatable {
-    var props: Dict          // width, height, fps, preview_bg, styles, ...
-    var slides: [Slide]
-
-    static let slideKeys: Set<String> = ["layers", "duration", "slides"]
-
-    init(json: Dict) {
-        var p = json
-        if let arr = p.removeValue(forKey: "slides")?.array {
-            slides = arr.enumerated().compactMap { i, v in v.object.map { Slide(json: $0, index: i) } }
-        } else {
-            let layers = (p.removeValue(forKey: "layers")?.array ?? []).compactMap { $0.object.map { Layer(d: $0) } }
-            slides = [Slide(name: "Slide 1", duration: p.removeValue(forKey: "duration")?.double ?? 3, layers: layers)]
-        }
-        p.removeValue(forKey: "duration"); p.removeValue(forKey: "layers")
-        if slides.isEmpty { slides = [Slide(name: "Slide 1")] }
-        props = p
-    }
-
-    static func blank(width: Double = 1920, height: Double = 1080) -> ProjectDoc {
-        ProjectDoc(json: ["width": .number(width), "height": .number(height), "fps": .number(30),
-                          "preview_bg": .string("#2B2F3A"), "duration": .number(4)])
-    }
-
-    /// Full project for the engine and for saving.
-    var json: Dict {
-        var o = props
-        o["slides"] = .array(slides.map { .object($0.json) })
-        return o
-    }
-
-    /// Single-scene form (for loose scene files that had no slides).
-    var flatJSON: Dict? {
-        guard slides.count == 1, slides[0].gap == 0, slides[0].extra.isEmpty, slides[0].markers.isEmpty,
-              slides[0].name == "Slide 1" else { return nil }
-        var o = props
-        o["duration"] = .number(slides[0].duration)
-        o["layers"] = .array(slides[0].layers.map { .object($0.d) })
-        return o
-    }
-
-    /// Slide i as an editable scene (keeps layer identities).
-    func scene(_ i: Int) -> SceneDoc {
-        let s = slides[i.clamped(0, slides.count - 1)]
-        var p = props
-        p["duration"] = .number(s.duration)
-        return SceneDoc(props: p, layers: s.layers)
-    }
-
-    /// Writes an edited slide scene back.
-    mutating func apply(_ s: SceneDoc, to i: Int) {
-        guard slides.indices.contains(i) else { return }
-        var p = s.props
-        slides[i].duration = p.removeValue(forKey: "duration")?.double ?? slides[i].duration
-        slides[i].layers = s.layers
-        props = p
-    }
-
-    /// Start time of every slide on the project timeline (mirrors motion/scene.py).
-    var starts: [Double] {
-        var t = 0.0, out: [Double] = []
-        for s in slides { let a = max(0, t + s.gap); out.append(a); t = a + s.duration }
-        return out
-    }
-
-    var duration: Double { zip(starts, slides).map { $0 + $1.duration }.max() ?? 0 }
-
-    /// The slide on screen at project time t (when slides overlap, the one that started last) and the time inside it.
-    func slide(at t: Double) -> (index: Int, local: Double)? {
-        let st = starts
-        var best: Int?
-        for i in slides.indices where st[i] <= t + 1e-6 && t < st[i] + slides[i].duration + 1e-6 {
-            if best == nil || st[i] >= st[best!] { best = i }
-        }
-        if best == nil, let last = slides.indices.last, t >= st[last] { best = last }
-        return best.map { ($0, min(max(t - st[$0], 0), slides[$0].duration)) }
+    static func slide(_ name: String, duration: Double, layers: [Layer] = []) -> Layer {
+        Layer(d: ["type": .string("slide"), "name": .string(name), "duration": .number((duration * 1000).rounded() / 1000),
+                  "layers": .array(layers.map { .object($0.d) })])
     }
 }

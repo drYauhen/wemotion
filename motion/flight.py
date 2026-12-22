@@ -43,6 +43,18 @@ def windows(s, scene):
     return [x for i, x in enumerate(out, 1) if i in pick] if pick else out
 
 
+def on_screen(scene):
+    """[(start, end)] on the scene's timeline when something flies, in the slides inside it too."""
+    from . import slides
+    layers = scene.get("layers") or []; starts = slides.place(layers); out = []
+    for i, f in enumerate(layers):
+        if f.get("type") == "flight": out += [(a + f.get("start", 0.0), b + f.get("start", 0.0)) for a, b in windows(f, scene)]
+        elif i in starts:
+            f = {**f, "start": starts[i]}; by = f["start"] - f.get("from", 0.0); end = f["start"] + f.get("duration", 3.0)
+            out += [(max(a + by, f["start"]), min(b + by, end)) for a, b in on_screen(slides.inner(f, scene)) if a + by < end and b + by > f["start"]]
+    return out
+
+
 def _motion(kind, a, b, i, n, s, H, W, r):
     period, radius = s.get("period", 9.0), s.get("radius", 420)
     phase = 360 * i / max(n, 1) + r.uniform(-14, 14)

@@ -1,5 +1,5 @@
 """Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
-import ast, glob, inspect, json, os, re, sys, traceback
+import ast, glob, inspect, json, os, re, shutil, sys, traceback
 from . import easing, presets
 from .graphics import FONT_DIRS
 
@@ -63,12 +63,11 @@ def _svg_behaviors():
 
 
 # key order in saved YAML, so the file reads naturally
-_ORDER = ["type", "text", "src", "shape", "font", "size", "width", "scale", "radius", "line_height", "tracking",
+_ORDER = ["type", "name", "text", "src", "shape", "font", "size", "width", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "jitter", "split", "seed", "start",
-          "in", "idle", "out", "move", "animate", "guides", "regions"]
-_SCENE_ORDER = ["width", "height", "fps", "duration", "preview_bg", "music", "styles", "layers", "slides"]
-_SLIDE_ORDER = ["name", "gap", "duration", "markers", "layers"]
+          "gap", "duration", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "markers", "layers"]
+_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "music", "styles", "markers", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 
@@ -79,17 +78,24 @@ def _ordered(d, order):
 
 
 def save_yaml(spec, path):
-    spec = _ordered(spec, _SCENE_ORDER)
-    def order_layers(src):
-        return [_order_layer(l) for l in src]
-    if "layers" in spec: spec["layers"] = order_layers(spec["layers"])
-    if "slides" in spec:
-        spec["slides"] = [{**_ordered(sl, _SLIDE_ORDER), "layers": order_layers(sl.get("layers", []))} for sl in spec["slides"]]
+    from .slides import upgrade
+    spec = _ordered(upgrade(spec), _SCENE_ORDER)
+    if "layers" in spec: spec["layers"] = [_order_layer(l) for l in spec["layers"]]
+    _keep_old_format(path)
     _dump_yaml(spec, path)
+
+
+def _keep_old_format(path):
+    """Before a file with the old `slides:` list is saved in the nested form for the first time, keep a copy beside it."""
+    if not os.path.exists(path): return
+    with open(path, encoding="utf-8") as f: old = f.read()
+    keep = os.path.splitext(path)[0] + " (before nested slides).yaml"
+    if re.search(r"^slides:", old, re.M) and not os.path.exists(keep): shutil.copy2(path, keep)
 
 
 def _order_layer(l):
     l = _ordered(l, _ORDER)
+    if isinstance(l.get("layers"), list): l["layers"] = [_order_layer(x) for x in l["layers"]]
     for k in ("in", "idle", "out"):
         if isinstance(l.get(k), dict): l[k] = _ordered(l[k], _ANIM_ORDER)
     for k in ("stroke", "shadow"):
@@ -187,7 +193,8 @@ def serve():
                 save_yaml(req["scene"], req["path"]); resp = {"ok": True, "path": req["path"]}
             elif cmd == "load":
                 from .scene import load
-                resp = {"ok": True, "scene": load(req["path"])}
+                from .slides import upgrade
+                resp = {"ok": True, "scene": upgrade(load(req["path"]))}
             else:
                 resp = {"ok": False, "error": f"unknown command {cmd}"}
         except Exception as e:

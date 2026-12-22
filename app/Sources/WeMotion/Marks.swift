@@ -6,7 +6,7 @@ import AppKit
 // Three lanes of marks above the layer rows:
 //   song   — sections of the song (music/song.json), read-only
 //   wesuno — animation anchors from WeSuno, read-only (none yet: WeSuno doesn't send them so far)
-//   app    — the slide's own markers, editable (add, drag, rename, delete)
+//   app    — the open slide's own markers, editable (add, drag, rename, delete)
 // Expanded: one lane each, with names. Collapsed: small colored triangles on the time ruler.
 
 enum MarkLayer: String, CaseIterable, Identifiable {
@@ -87,12 +87,9 @@ extension AppModel {
         }
     }
 
-    /// Where the timeline in front starts on the project timeline.
-    var timelineOrigin: Double { level == .slide ? (project.starts[safe: slideIndex] ?? 0) : 0 }
-
-    func moveMarker(slide i: Int, _ id: Marker.ID, to t: Double) {
-        guard let k = project.slides[safe: i]?.markers.firstIndex(where: { $0.id == id }) else { return }
-        project.slides[i].markers[k].t = t.clamped(0, project.slides[i].duration)
+    func moveMarker(_ id: Marker.ID, to t: Double) {
+        guard scene.markers.indices.contains(id) else { return }
+        scene.markers[id].t = t.clamped(0, scene.duration)
     }
 }
 
@@ -105,9 +102,11 @@ private enum SongCache {
 struct MarkLanes: View {
     @EnvironmentObject var model: AppModel
     static let laneHeight: CGFloat = 18
-    let width: CGFloat
+    let width: CGFloat       // of the whole duration
     let duration: Double
     let labelWidth: CGFloat
+    let view: CGFloat        // of the part on screen
+    let shift: CGFloat
 
     var body: some View {
         VStack(spacing: 1) {
@@ -117,7 +116,7 @@ struct MarkLanes: View {
                     lane(layer)
                         .frame(width: width, height: Self.laneHeight, alignment: .topLeading)
                         .background(Color.secondary.opacity(0.06))
-                        .clipped()
+                        .modifier(TimeWindow(width: view, shift: shift))
                     Spacer(minLength: 0)
                 }
                 .frame(height: Self.laneHeight)
@@ -179,11 +178,7 @@ struct MarkLanes: View {
             Text("no anchors yet").font(.system(size: 9)).foregroundStyle(.tertiary).offset(x: 4, y: 3)
         case .app:
             ZStack(alignment: .topLeading) {
-                if let s = model.currentSlide, model.level == .slide {
-                    ForEach(s.markers) { m in
-                        MarkFlag(slide: model.slideIndex, marker: m, width: width, duration: duration)
-                    }
-                }
+                ForEach(model.scene.markers) { m in MarkFlag(marker: m, width: width, duration: duration) }
             }
         }
     }
@@ -192,7 +187,6 @@ struct MarkLanes: View {
 /// An editable marker in the Marks lane: click to go there, drag to move, right-click for more.
 struct MarkFlag: View {
     @EnvironmentObject var model: AppModel
-    let slide: Int
     let marker: Marker
     let width: CGFloat
     let duration: Double
@@ -212,16 +206,16 @@ struct MarkFlag: View {
                 let from = dragStart ?? marker.t
                 dragStart = from
                 let t = from + Double(v.translation.width / width) * duration
-                model.moveMarker(slide: slide, marker.id, to: t)
+                model.moveMarker(marker.id, to: t)
                 model.time = min(max(t, 0), duration)
             }
             .onEnded { _ in dragStart = nil })
-        .onTapGesture { model.jumpToMarker(slide: slide, marker) }
+        .onTapGesture { model.time = min(marker.t, duration) }
         .contextMenu {
-            Button("Go to Marker") { model.jumpToMarker(slide: slide, marker) }
-            Button("Move to Playhead") { model.moveMarker(slide: slide, marker.id, to: model.time) }
-            Button("Rename…") { model.renameMarker(slide: slide, marker.id) }
-            Button("Delete", role: .destructive) { model.deleteMarker(slide: slide, marker.id) }
+            Button("Go to Marker") { model.time = min(marker.t, duration) }
+            Button("Move to Playhead") { model.moveMarker(marker.id, to: model.time) }
+            Button("Rename…") { model.renameMarker(marker.id) }
+            Button("Delete", role: .destructive) { model.deleteMarker(marker.id) }
         }
         .help("\(marker.name) · \(clock(marker.t)). Drag to move, click to go there.")
     }
@@ -243,8 +237,8 @@ struct MarkTicks: View {
                     if t >= 0 && t <= duration { tick(t, MarkLayer.song.color, "\(s.name) · \(clock(s.start))") }
                 }
             }
-            if !model.hiddenMarkLayers.contains(.app), model.level == .slide, let sl = model.currentSlide {
-                ForEach(sl.markers) { m in tick(m.t, MarkLayer.app.color, "\(m.name) · \(clock(m.t))") }
+            if !model.hiddenMarkLayers.contains(.app) {
+                ForEach(model.scene.markers) { m in tick(m.t, MarkLayer.app.color, "\(m.name) · \(clock(m.t))") }
             }
         }
         .frame(width: width, height: height, alignment: .topLeading)
