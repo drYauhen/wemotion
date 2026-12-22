@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, collage, frames, paper, cache, slides, transitions, poses, figures
+from . import arrange, around, collage, frames, music, paper, cache, slides, transitions, poses, figures
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -128,6 +128,7 @@ class Layer:
         self.spec = spec; self.start = spec.get("start", 0.0)
         self.end = self.start + spec.get("duration", 3.0) if spec["type"] == "slide" else None   # a slide has its own window
         self.tail, self.next = 0.0, []   # a slide plays on under the transitions of the next ones (Scene._hand_over)
+        self.rise, self.heirs = 0.0, []  # its sound takes over for so long, from the slides that have it as an heir (motion/sound.py)
         st = scene.get("styles") or {}
         self.anim_in = apply_style(spec.get("in"), st)
         self.anim_out = apply_style(spec.get("out"), st)
@@ -514,10 +515,7 @@ class Scene:
         spec = dict(slides.upgrade(spec)); spec["_base"] = base; spec["_warnings"] = []
         self.spec = spec; self.w, self.h = spec["width"], spec["height"]
         self.audio = self._audio(spec)
-        if "_clock" not in spec and spec.get("music"):
-            from .music import load_music
-            clock, song, warns = load_music(spec, resolve)
-            spec["_clock"], spec["_song"] = clock, song; spec["_warnings"] += warns
+        music.tune(spec); spec["_warnings"] += spec.pop("_heard", [])
         self.clock = spec.get("_clock")
         self.fps = spec.get("fps", 30)
         layers = spec.get("layers") or []
@@ -553,6 +551,7 @@ class Scene:
         """Gives the screens their places in the carousel; in a ring the last one is also seen before the first, and the
         first after the last, as they look at their end."""
         c, n = self.carousel, len(ls)
+        for j, (a, b) in enumerate(zip(ls, ls[1:])): a.heirs, b.rise = [b], max(0.0, c.arrives(j) - b.start)
         for j, l in enumerate(ls):
             l.stage = c.stage(j)
             l.units[0].sprite.play_on(max(0.0, (c.changes[j + 1][1] if j + 1 < n - 1 else self.duration) - l.end))
@@ -569,15 +568,16 @@ class Scene:
             if isinstance(tr, dict) and tr.get("preset") and tr["preset"] not in transitions.TRANSITIONS:
                 Layer._warn(self.spec, f"Unknown transition: {tr['preset']}")
             if d <= 0: continue
+            b.rise = d
             for j, a in enumerate(ls):
                 if a is b or not (a.start < b.start and b.start - 0.05 <= a.end < b.start + d): continue
                 if j > i: Layer._warn(self.spec, f"{b.spec.get('name', 'Slide')}: the slide before it lies above it and hides its transition"); continue
                 a.tail = max(a.tail, b.start + d - a.end); a.units[0].sprite.play_on(a.tail)
-                a.next.append(b)
+                a.next.append(b); a.heirs.append(b)
 
     @staticmethod
     def _audio(spec):
-        """(path, offset) of the project's song, or None. `music: {audio: path, offset: s}`: the audio is referenced,
+        """(path, offset) of the scene's own song, or None. `music: {audio: path, offset: s}`: the audio is referenced,
         never copied; offset = scene time where the audio starts. A missing file is a warning, not an error."""
         m = spec.get("music") or {}
         if not m.get("audio"): return None

@@ -74,7 +74,7 @@ def _svg_behaviors():
 _ORDER = ["type", "name", "place", "text", "src", "shape", "font", "size", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
-          "gap", "duration", "pin", "transition", "frame", "panels", "carousel", "in_panels", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "markers", "use", "layers"]
+          "gap", "duration", "pin", "transition", "frame", "panels", "carousel", "in_panels", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "use", "layers"]
 _SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "music", "styles", "panels", "carousel", "markers", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
@@ -276,6 +276,12 @@ def serve():
                 from . import lyrics
                 with open(req["song"]) as f: song = json.load(f)
                 resp = {"ok": True, "roles": lyrics.role_samples(req.get("layer") or {}, song, req["dir"])}
+            elif cmd == "songs":   # the songs of all projects in the library
+                from . import music
+                resp = {"ok": True, "songs": music.library(req["dir"])}
+            elif cmd == "bring_song":   # a song for a slide or a project, its words and beats copied into the project
+                from . import music
+                resp = {"ok": True, "music": music.bring(req["music"], req.get("dir"))}
             elif cmd == "catalog":
                 resp = {"ok": True, "catalog": catalog()}
             elif cmd == "save_yaml":

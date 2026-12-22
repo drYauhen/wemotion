@@ -148,6 +148,8 @@ final class AppModel: ObservableObject {
     @Published var findingPoses = false
     /// The engine is measuring what a slide draws.
     @Published var fittingSlide = false
+    /// A song is being copied into the project and its beats are being found.
+    @Published var fetchingSong = false
 
     // timeline zoom: 1 = the whole slide fits; scroll = the time at its left edge
     @Published var timelineZoom = 1.0
@@ -241,7 +243,7 @@ final class AppModel: ObservableObject {
         if project != s { project = s }
     }
 
-    /// Where time 0 of the open slide is on the project's timeline (and so in the song).
+    /// Where time 0 of the open slide is on the project's timeline.
     var timelineOrigin: Double {
         trail.reduce(0) { sum, o in
             guard let i = o.doc.layers.firstIndex(where: { $0.id == o.id }) else { return sum }
@@ -249,22 +251,25 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// A slide as a scene of its own for the engine: it hears the song from where it stands.
-    func engineJSON(_ s: SceneDoc, origin: Double) -> Dict {
+    /// A slide as a scene of its own for the engine. `t`: where its time 0 is on the open timeline. What it takes from the slides
+    /// around it comes along: the styles, and the nearest song from the moment where it stands.
+    func engineJSON(_ s: SceneDoc, at t: Double = 0) -> Dict {
         var o = s.json
+        let st = styles.merging(s.props["styles"]?.object ?? [:]) { $1 }
+        if !st.isEmpty { o["styles"] = .object(st) }
         if !s.sharedSlides.isEmpty {   // only what is seen here
             let seen = s.uses(in: s.layers.map { .object($0.d) }), some = s.sharedSlides.filter { seen[$0.key] != nil }
             o["shared"] = some.isEmpty ? nil : .object(some)
         }
-        if origin != 0, var m = o["music"]?.object {
-            m["offset"] = .number((m["offset"]?.double ?? 0) - origin)
+        if s.song == nil, var m = musicBlock {
+            if songOrigin + t != 0 { m["offset"] = .number((m["offset"]?.double ?? 0) - songOrigin - t) }
             o["music"] = .object(m)
         }
         return o
     }
 
     /// What the engine draws right now: the open slide with everything in it.
-    var activeJSON: Dict { engineJSON(scene, origin: timelineOrigin) }
+    var activeJSON: Dict { engineJSON(scene) }
     /// What a preview video depends on: the open slide without markers (they don't change the picture).
     var videoKey: Dict {
         func clean(_ d: Dict) -> Dict {

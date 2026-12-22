@@ -1,4 +1,5 @@
-"""The project's music track: audio reference, song data snapshot (words, lines, sections) and beats.
+"""The song of a slide or of the whole project: audio reference, song data snapshot (words, lines, sections) and beats.
+Everything inside listens to the nearest song above it (motion/slides.py).
 
 scene.yaml:
     music:
@@ -92,6 +93,13 @@ def load_music(spec, resolve):
     offset = float(m.get("offset", 0.0))
     from .slides import shift_song   # the words follow the offset like the beats do
     return Clock(beats, (song or {}).get("sections"), offset, audio), shift_song(song, -offset), warnings
+
+
+def tune(spec):
+    """Reads the song of a scene that has one of its own, once."""
+    if "_clock" in spec or not spec.get("music"): return
+    from .scene import resolve
+    spec["_clock"], spec["_song"], warns = load_music(spec, resolve); spec["_heard"] = warns
 
 
 def gaps(song, duration=None, hold=3.0, min_gap=6.0):
@@ -196,17 +204,59 @@ def write_beats(audio, out_path):
     return data
 
 
-def import_song(project_dir, word_timing, scene_path=None):
-    """Store a WeSuno get_word_timing answer as the project's song snapshot, detect beats, wire up `music:`.
-    Returns the music block."""
-    md = os.path.join(project_dir, "music"); os.makedirs(md, exist_ok=True)
+def import_song(project_dir, word_timing, scene_path=None, name=None):
+    """Store a WeSuno get_word_timing answer as a song snapshot, detect beats. Returns the `music:` block for the project
+    or for a slide. `name`: a folder of its own in music/, for a project with several songs."""
+    rel = "music/" + name if name else "music"
+    md = os.path.join(project_dir, rel); os.makedirs(md, exist_ok=True)
     with open(os.path.join(md, "song.json"), "w", encoding="utf-8") as f:
         json.dump(word_timing, f, ensure_ascii=False, indent=1)
     audio = (word_timing.get("audio") or {}).get("path")
-    block = {"audio": audio, "song": "music/song.json", "offset": 0,
+    block = {"audio": audio, "song": rel + "/song.json", "offset": 0,
              "source": {"app": "wesuno", "clip_id": word_timing.get("clip_id"),
                         "lyrics_hash": word_timing.get("lyrics_hash"),
                         "audio_sha256": (word_timing.get("audio") or {}).get("sha256")}}
     if audio and os.path.exists(audio):
-        write_beats(audio, os.path.join(md, "beats.json")); block["beats"] = "music/beats.json"
+        write_beats(audio, os.path.join(md, "beats.json")); block["beats"] = rel + "/beats.json"
     return block
+
+
+def library(folder):
+    """The songs of all projects in a library folder: music blocks with absolute paths, one for each sound file."""
+    import glob
+    from .scene import load
+    found = {}
+    def look(d, base):
+        m = d.get("music")
+        if isinstance(m, dict) and m.get("audio") and os.path.exists(p := os.path.join(base, m["audio"])):
+            b = {"audio": p, **{k: q for k in ("song", "beats") if m.get(k) and os.path.exists(q := os.path.join(base, m[k]))}}
+            if "source" in m: b["source"] = m["source"]
+            if p not in found or len(b) > len(found[p]): found[p] = b
+        for x in [*(d.get("layers") or []), *(d.get("slides") or []), *(d.get("shared") or {}).values()]:
+            if isinstance(x, dict): look(x, base)
+    for p in sorted(glob.glob(os.path.join(glob.escape(folder), "*", "scene.yaml"))):
+        try: look(load(p), os.path.dirname(p))
+        except Exception: continue   # a broken project does not hide the songs of the others
+    return sorted(found.values(), key=lambda b: os.path.basename(b["audio"]).lower())
+
+
+def bring(m, project_dir=None):
+    """A music block for a project from one with absolute paths: words and beats are copied into music/<name>/, the sound
+    is only referenced. Missing beats are found in the sound."""
+    import re, shutil
+    out = {k: v for k, v in m.items() if k in ("audio", "song", "beats", "source")}; out["offset"] = 0
+    if not project_dir: return out
+    stem = os.path.splitext(os.path.basename(m["audio"]))[0].split(" [")[0]
+    name = re.sub(r"[^\w-]+", "-", stem.lower()).strip("-") or "song"; rel, n = f"music/{name}", 2
+    while os.path.exists(mark := os.path.join(project_dir, rel, "audio.txt")) and open(mark, encoding="utf-8").read() != m["audio"]:
+        rel = f"music/{name}-{n}"; n += 1   # another song with the same name
+    d = os.path.join(project_dir, rel); os.makedirs(d, exist_ok=True)
+    with open(mark, "w", encoding="utf-8") as f: f.write(m["audio"])
+    for k in ("song", "beats"):
+        to = os.path.join(d, k + ".json")
+        if m.get(k) and not (os.path.exists(to) and os.path.samefile(m[k], to)): shutil.copyfile(m[k], to)
+        if m.get(k): out[k] = f"{rel}/{k}.json"
+    if "beats" not in out:
+        with open(os.path.join(d, "beats.json"), "w", encoding="utf-8") as f: json.dump(_beats_of(m["audio"]), f)
+        out["beats"] = f"{rel}/beats.json"
+    return out

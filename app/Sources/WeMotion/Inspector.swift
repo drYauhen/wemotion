@@ -44,6 +44,7 @@ struct SceneInspector: View {
             }
             ColorPicker("Preview background", selection: p.color("preview_bg", "#2B2F3A"), supportsOpacity: false)
         }
+        SongInspector()
         BehaviorSection()
         Section("File") {
             Text(model.fileURL?.path ?? "not saved").font(.caption).textSelection(.enabled)
@@ -103,7 +104,7 @@ struct LayerInspector: View {
         if model.scene.props["panels"] != nil { InPanelsSection(id: model.selection, d: $d) }
         if model.scene.behavior == "carousel", type == "slide" { InCarouselSection(d: $d) }
         if model.insideCollage { ElementSection(d: $d) }
-        if type == "slide", let i = model.selectedIndex { BehaviorSection(layer: model.scene.layers[i]) }
+        if type == "slide", let i = model.selectedIndex { SongInspector(layer: model.scene.layers[i]); BehaviorSection(layer: model.scene.layers[i]) }
         if type == "slide" { FrameSection(none: panel && model.scene.props["panels"]?.object?["frame"] != nil ? "as the others" : "none", d: $d) }
         if type == "image" { FiguresSection(d: $d) }
         if type == "image" || type == "video" { CutoutSection(d: $d) }

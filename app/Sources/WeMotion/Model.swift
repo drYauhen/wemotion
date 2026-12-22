@@ -137,13 +137,16 @@ struct SceneDoc: Equatable {
     // MARK: slides inside
 
     /// Settings that are the same for every slide of a project.
-    static let shared = ["width", "height", "fps", "preview_bg", "styles", "music", "shared"]
+    static let shared = ["width", "height", "fps", "preview_bg", "shared"]
+    /// Settings that belong to the place where a slide stands, not to what is in it.
+    static let ofThePlace = ["use", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow",
+                             "pin", "transition", "collage", "in_collage", "seed", "frame", "focus", "in_panels", "in_carousel", "place"]
 
     /// The slide layer `l` of this scene, opened.
     func opened(_ l: Layer) -> SceneDoc {
         var o = content(l).d
         let size = o["size"]?.array?.compactMap(\.double) ?? []
-        for k in ["use", "size", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow", "pin", "transition", "collage", "in_collage", "seed", "frame", "focus", "in_panels", "in_carousel", "place"] { o[k] = nil }
+        for k in Self.ofThePlace + ["size"] { o[k] = nil }
         for k in Self.shared { o[k] = props[k] }
         if size.count == 2 { o["width"] = .number(size[0]); o["height"] = .number(size[1]) }
         o["duration"] = .number(l.slideFrom + l.slideDuration)
@@ -158,10 +161,9 @@ struct SceneDoc: Equatable {
         let d = max(s.duration - layers[i].slideFrom, 0.1)
         if abs(d - layers[i].slideDuration) > 0.0005 { layers[i].setPin("end", nil) }   // a new length wins over the mark
         layers[i].d["duration"] = .number(d)
-        var c: Dict = ["markers": s.props["markers"] ?? .null, "layers": .array(s.layers.map { .object($0.d) })]
-        if s.props["markers"] == nil { c["markers"] = nil }
-        for k in ["panels", "carousel"] { c[k] = s.props[k] }
-        if sized { c["size"] = .array([.number(s.width), .number(s.height)]) }
+        var c = s.props.filter { Self.contentKeys.contains($0.key) }
+        c["layers"] = .array(s.layers.map { .object($0.d) })
+        c["size"] = sized ? .array([.number(s.width), .number(s.height)]) : nil
         setContent(c, of: i)
     }
 

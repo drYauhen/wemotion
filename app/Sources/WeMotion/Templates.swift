@@ -115,10 +115,10 @@ extension SceneDoc {
         }
     }
 
-    /// The slide alone, ready to be used elsewhere: without its time, its row and its role in the slide around it.
+    /// The slide alone, ready to be used elsewhere: without its time, its row, its song and its role in the slide around it.
     func alone(_ l: Layer) -> SceneDoc {
         var l = content(l); l.d["use"] = nil
-        for k in ["gap", "row", "pin", "in_panels", "in_carousel", "in_collage", "focus"] { l.d[k] = nil }
+        for k in ["gap", "row", "pin", "in_panels", "in_carousel", "in_collage", "focus", "music"] { l.d[k] = nil }
         l.setStart(0)
         var s = SceneDoc(props: [:], layers: [l])
         for k in ["width", "height", "fps", "preview_bg", "styles"] { s.props[k] = props[k] }
@@ -136,7 +136,7 @@ extension SceneDoc {
                 if l.isSlide {
                     let c = doc.content(l); l.d["use"] = nil
                     l.d["size"] = c.d["size"]; l.d["layers"] = .array([])
-                    for k in ["markers", "panels", "carousel", "collage"] { l.d[k] = nil }   // they moved what was inside
+                    for k in ["markers", "panels", "carousel", "music", "collage"] { l.d[k] = nil }   // they moved what was inside
                 } else if l.isMedia {
                     if o["size"] == nil, let s = size(l) { o["size"] = .array(s.map { .number($0.rounded()) }) }
                     PlaceFit.clear(&l.d); l.d["scale"] = nil
@@ -215,7 +215,8 @@ extension AppModel {
     @discardableResult
     func saveTemplate(_ id: Layer.ID, name: String) async -> URL? {
         guard let l = scene.layers.first(where: { $0.id == id }), l.isSlide else { return nil }
-        let full = scene.alone(l), base = assetBase ?? root, dir = freeTemplateURL(name)
+        var full = scene.alone(l); if !styles.isEmpty { full.props["styles"] = .object(styles) }
+        let base = assetBase ?? root, dir = freeTemplateURL(name)
         var s = full
         s.emptyPlaces(shownSize)
         do {

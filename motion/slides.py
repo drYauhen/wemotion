@@ -14,6 +14,7 @@
       frame: {kind: torn}                             # torn paper, a line or film around it (motion/frames.py)
       panels: {gap: 26} / carousel: {time: 3.4}       # how it places the slides in it (motion/arrange.py)
       strip: {gap: 40, speed: 150}                    # repeated in an endless running row, see StripSprite
+      music: {audio: ..., offset: -30}                # a song of its own (motion/music.py), else the one heard around it
       layers: [...]
 
 One slide in several places: its content lies once in the project and every place names it with `use`.
@@ -24,19 +25,23 @@ One slide in several places: its content lies once in the project and every plac
       - {type: slide, use: dancer, start: 44.1, duration: 7}
       - {type: slide, use: dancer, start: 107.7, duration: 7, position: [400, 540], scale: 0.5}
 
-`size`, `layers`, `markers`, `panels` and `carousel` are shared; everything else belongs to the place. Each place hears the song where it stands.
+`size`, `layers`, `markers` and what is in CONTENT are shared; everything else belongs to the place. Each place hears the song where it stands.
 
 A slide draws like any other layer, so `position`, `scale`, `in`, `idle`, `out`, `move` and `effects` work on it.
 It has two clocks: its own time starts at `from`, but the song is heard where the slide really stands, at any depth.
 
+Every slide listens to the nearest song above it: its own `music`, else the one of the slide it lies in, and so on up to the
+project. A song of its own runs on the slide's own time, so it moves with the slide. `styles` are found the same way.
+What is really heard when several songs meet is in motion/sound.py.
+
 Files written before nesting had a top-level `slides:` list; `upgrade` turns them into this form."""
 import copy, math
 from PIL import Image
-from . import frames
+from . import frames, music
 from .graphics import Sprite, place
 
-CONTENT = ("panels", "carousel")   # how the slide places the slides in it (motion/arrange.py); part of its content
-SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared")   # the same for every slide of a project
+CONTENT = ("panels", "carousel", "music", "styles")   # part of a slide's content, like its layers
+SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "_base")   # a slide has them from the one around it
 
 
 def upgrade(spec):
@@ -157,6 +162,9 @@ def inner(layer, scene):
     sub.update(duration=layer.get("from", 0.0) + layer.get("duration", 3.0), layers=layer.get("layers") or [],
                markers=layer.get("markers") or [], _inside=(*scene.get("_inside", ()), layer.get("use")))
     sub.update({k: layer[k] for k in CONTENT if layer.get(k) is not None})
+    if layer.get("styles"): sub["styles"] = {**(scene.get("styles") or {}), **layer["styles"]}
+    if layer.get("music"):   # a song of its own, on its own time
+        del sub["_clock"], sub["_song"]; music.tune(sub)
     if layer.get("size"): sub["width"], sub["height"] = (max(1, round(v)) for v in layer["size"])
     if not layer.get("use") and layer["type"] == "slide" and is_empty_place(layer):
         sub["layers"] = [{"type": "image", "place": {"name": layer["place"].get("name") or layer.get("name"), "size": [sub["width"], sub["height"]]}}]

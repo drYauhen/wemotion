@@ -1,6 +1,7 @@
 """Export via FFmpeg: RGBA frames are piped into one ffmpeg process that writes several formats at once."""
 import os, subprocess, sys
 import multiprocessing as mp
+from . import sound
 
 FORMATS = {
     # ProRes 4444 with alpha: best for macOS, CapCut Desktop, Final Cut, Premiere, DaVinci
@@ -13,7 +14,7 @@ FORMATS = {
 
 def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t1=None, scale=1.0, fps=None):
     """Render [t0, t1) of the scene (default: all of it). scale < 1 and a lower fps make quick drafts.
-    The preview mp4 gets the project's audio (scene.audio), cut to the same range."""
+    The preview mp4 gets the sound of the same range (motion/sound.py)."""
     os.makedirs(out_dir, exist_ok=True)
     fps = fps or scene.fps
     t1 = scene.duration if t1 is None else min(t1, scene.duration)
@@ -23,11 +24,8 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
     n = max(1, round((t1 - t0) * fps))
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba",
            "-s", f"{w}x{h}", "-r", str(fps), "-i", "-"]
-    audio = getattr(scene, "audio", None) if "preview" in formats else None
-    if audio:
-        path, offset = audio
-        d = t0 - offset   # where in the audio file the range starts
-        cmd += (["-ss", f"{d:.3f}"] if d >= 0 else ["-itsoffset", f"{-d:.3f}"]) + ["-t", f"{t1 - t0:.3f}", "-i", path]
+    audio, mixed = sound.source(scene, t0, t1) if "preview" in formats else (None, None)
+    if audio: cmd += audio
     outputs = []
     for f in formats:
         if f in FORMATS:
@@ -59,10 +57,11 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
         for i, data in enumerate(frames):
             proc.stdin.write(data)
             if progress and (i % 5 == 0 or i == n - 1): progress(i + 1, n)
+        proc.stdin.close()
+        if proc.wait() != 0: raise RuntimeError("ffmpeg failed")
     finally:
         if pool: pool.terminate()
-    proc.stdin.close()
-    if proc.wait() != 0: raise RuntimeError("ffmpeg failed")
+        if mixed: os.remove(mixed)
     return outputs
 
 

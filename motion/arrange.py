@@ -129,6 +129,11 @@ class Carousel:
         k += (1 - k) * z; light += (1 - light) * z
         return None if abs(x) - k * L / 2 >= L / 2 else (x, k, light)
 
+    def arrives(self, i):
+        """When change i has brought the next screen to the middle."""
+        a, b = self.changes[i]
+        return a + (b - a) * (self.ALONG[1] if self.fill else 1.0)
+
     def seen_from(self, i):
         """The first moment the screen at place i can be seen."""
         if i <= 0 or (i == 1 and not self.fill): return min(0.0, self.spans[0][0])

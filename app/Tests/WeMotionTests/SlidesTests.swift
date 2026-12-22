@@ -47,6 +47,51 @@ final class SlidesTests: XCTestCase {
         XCTAssertNil(m.project.props["music"]?.object?["offset"])
     }
 
+    private func written(_ sections: [(String, Double, Double)]) -> Dict {
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("wemotion-song-\(UUID()).json")
+        let list: [[String: Any]] = sections.map { ["name": $0.0, "kind": "verse", "start_s": $0.1, "end_s": $0.2] }
+        try! JSONSerialization.data(withJSONObject: ["sections": list]).write(to: u)
+        return ["song": .string(u.path), "audio": .string("/songs/High [Audio].wav")]
+    }
+
+    func testNearestSongAbove() {
+        let outer = written([("Verse", 0, 10), ("Chorus", 10, 30)]), inner = written([("Intro", 0, 4), ("Hook", 4.5, 9)])
+        var deep = Layer.slide("Deep", duration: 2); deep.setPin("start", ["section": .string("Hook"), "n": .number(1)])
+        var b = Layer.slide("B", duration: 8, layers: [deep]); b.setStart(12)
+        b.d["music"] = .object(inner.merging(["offset": .number(-1)]) { $1 })
+        var a = Layer.slide("A", duration: 8, layers: [.slide("Plain", duration: 1)]); a.setStart(3)
+        let m = model([a, b], duration: 30); m.setSong(outer, on: nil)
+        XCTAssertEqual(m.scene.opened(m.scene.layers[1]).starts[0], 3.5)       // the pin inside stands on the slide's own song
+        m.openSlide(m.scene.layers[0].id)
+        XCTAssertNil(m.scene.song); XCTAssertEqual(m.songOrigin, 3); XCTAssertEqual(m.songOwner, "the project")
+        XCTAssertEqual(m.activeJSON["music"]?.object?["offset"]?.double, -3)
+        XCTAssertEqual(m.marks(in: m.scene).first { $0.title == "Chorus" }?.time, 7)
+        m.closeSlides(to: 0); m.openSlide(m.scene.layers[1].id)
+        XCTAssertEqual(m.songOrigin, 0); XCTAssertEqual(m.timelineOrigin, 12); XCTAssertNil(m.songOwner)
+        XCTAssertEqual(m.activeJSON["music"]?.object?["offset"]?.double, -1)
+        XCTAssertEqual(m.songSections.map(\.name), ["Intro", "Hook"]); XCTAssertEqual(m.songSections[1].start, 3.5)
+        m.openSlide(m.scene.layers[0].id)
+        XCTAssertEqual(m.songOrigin, 3.5); XCTAssertEqual(m.songOwner, "“B”")
+        m.scene.layers.append(shape(1)); m.closeSlides(to: 0)                  // an edit deep inside leaves both songs where they were
+        XCTAssertEqual(m.project.song, outer); XCTAssertEqual(m.project.ownSong(m.project.layers[1])?["offset"]?.double, -1)
+        XCTAssertNil(m.project.ownSong(m.project.layers[0]))
+        XCTAssertFalse(m.canUnpack(m.scene.layers[1])); XCTAssertNil(m.scene.alone(m.scene.layers[1]).layers[0].d["music"])
+        m.setSong(nil, on: m.scene.layers[1].id); XCTAssertNil(m.scene.ownSong(m.scene.layers[1]))
+        XCTAssertEqual(SongFile.name(outer), "High")
+    }
+
+    func testLinkedCopiesShareTheirSongAndStylesComeFromAbove() {
+        var a = Layer.slide("A", duration: 4, layers: [shape(1)]); a.d["music"] = .object(["audio": .string("x.wav")]); a.d["styles"] = .object(["in": .string("own")])
+        let m = model([a]); m.scene.props["styles"] = .object(["in": .string("project"), "more": .string("project")])
+        m.linkedCopy(a.id)
+        XCTAssertNil(m.scene.layers[0].d["music"]); XCTAssertEqual(m.scene.layers.compactMap { m.scene.ownSong($0)?["audio"]?.string }, ["x.wav", "x.wav"])
+        m.openSlide(m.scene.layers[1].id); m.scene.layers.append(shape(2))
+        XCTAssertEqual(m.activeJSON["styles"], .object(["in": .string("own"), "more": .string("project")]))
+        m.closeSlides(to: 0)
+        XCTAssertEqual(m.scene.props["styles"]?.object?["in"], .string("project"))
+        XCTAssertEqual(m.scene.content(m.scene.layers[0]).d["styles"], .object(["in": .string("own")]))
+    }
+
     func testMakeSlideKeepsTimesAndCanBeUndone() {
         let m = model([row("A", 5), row("B", 3), row("C", 4), shape(1)], duration: nil)
         m.selected = [m.scene.layers[1].id, m.scene.layers[3].id]

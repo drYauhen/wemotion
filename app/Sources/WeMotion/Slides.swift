@@ -76,8 +76,8 @@ extension AppModel {
         var length = 3.0
         // on a song: until the end of the section under the playhead
         let anchored = selectedIndex.map { scene.layers[$0].isSlide } ?? false
-        if !anchored, let s = songSections.first(where: { $0.start <= time + timelineOrigin && time + timelineOrigin < $0.end - 1 }) {
-            length = s.end - time - timelineOrigin
+        if !anchored, let s = songSections.first(where: { $0.start <= time + songOrigin && time + songOrigin < $0.end - 1 }) {
+            length = s.end - time - songOrigin
         }
         insertSlides([.slide("Slide \(slideCount + 1)", duration: length)])
     }
@@ -142,7 +142,7 @@ extension AppModel {
         guard l.isSlide, let i = scene.layers.firstIndex(where: { $0.id == l.id }) else { return false }
         return abs((scene.starts[i] ?? 0) - l.slideFrom) < 0.0005 && scene.content(l).d["size"] == nil
             && ["in", "idle", "out", "move", "effects", "position", "scale", "ground_shadow", "transition", "strip", "collage", "frame", "in_panels", "in_carousel", "place"].allSatisfy { l.d[$0] == nil }
-            && scene.opened(l).behavior.isEmpty && !scene.isPanel(l)
+            && scene.opened(l).behavior.isEmpty && !scene.isPanel(l) && scene.ownSong(l) == nil && scene.content(l).d["styles"] == nil
     }
 
     func unpackSlide(_ id: Layer.ID) {
@@ -220,7 +220,7 @@ extension AppModel {
             for l in scene.layers where l.isSlide {
                 guard !Task.isCancelled, let i = scene.layers.firstIndex(where: { $0.id == l.id }) else { return }
                 let s = scene.opened(l)
-                let key = engineJSON(s, origin: timelineOrigin + (scene.starts[i] ?? 0) - l.slideFrom)
+                let key = engineJSON(s, at: (scene.starts[i] ?? 0) - l.slideFrom)
                 guard slideThumbKeys[l.id] != key else { thumbsPending.remove(l.id); continue }
                 let url = dir.appendingPathComponent("\(l.id).png")
                 await writeStill(key, t: max(thumbTime(s), l.slideFrom), to: url, width: 320, base: assetBase ?? root,
@@ -326,16 +326,17 @@ struct SlideBlock: View {
     var body: some View {
         let selected = model.selected.contains(layer.id)
         let places = model.places(of: layer), inside = model.scene.opened(layer).behavior
-        let w = max(CGFloat(layer.slideDuration * pps) - 1, 4)
+        let w = max(CGFloat(layer.slideDuration * pps) - 1, 4), song = model.scene.ownSong(layer).map(SongFile.name)
         HStack(spacing: 6) {
             if w > 70 { SlideThumb(id: layer.id).frame(width: 58, height: height - 8) }
             if w > 24 {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 3) {
                         if places > 1 { Image(systemName: "link").font(.system(size: 8)).help("The same slide stands in \(places) places: a change inside is seen in all of them") }
+                        if let song { Image(systemName: "music.note").font(.system(size: 8)).help("It has a song of its own: \(song)") }
                         Text(layer.title).font(.caption).fontWeight(.medium).lineLimit(1)
                     }
-                    Text("\(fmt(layer.slideDuration)) s" + (inside.isEmpty ? "" : " · " + SceneDoc.title(inside))).font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                    Text("\(fmt(layer.slideDuration)) s" + (inside.isEmpty ? "" : " · " + SceneDoc.title(inside)) + (song.map { " · " + $0 } ?? "")).font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
                 }
             }
             Spacer(minLength: 0)

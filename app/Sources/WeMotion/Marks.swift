@@ -58,44 +58,10 @@ extension SongSection {
 }
 
 extension AppModel {
-    /// The music block of the project, if any.
-    var musicBlock: [String: JSONValue]? { project.props["music"]?.object }
-
-    /// Sections of the project's song, on the project timeline. Cached by file path and date.
-    var songSections: [SongSection] {
-        guard let m = musicBlock, let rel = m["song"]?.string else { return [] }
-        let base = assetBase ?? root
-        let url = rel.hasPrefix("/") ? URL(fileURLWithPath: rel) : base.appendingPathComponent(rel)
-        let date = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? nil
-        let key = "\(url.path)|\(date?.timeIntervalSince1970 ?? 0)"
-        let offset = m["offset"]?.double ?? 0
-        if SongCache.key != key {
-            SongCache.key = key
-            SongCache.sections = []
-            if let data = try? Data(contentsOf: url),
-               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let secs = obj["sections"] as? [[String: Any]] {
-                SongCache.sections = secs.compactMap { s in
-                    guard let a = s["start_s"] as? Double, let b = s["end_s"] as? Double else { return nil }
-                    return SongSection(name: s["name"] as? String ?? "?", kind: s["kind"] as? String ?? "other",
-                                       occurrence: s["occurrence"] as? Int ?? 1, start: a, end: b)
-                }
-            }
-        }
-        return SongCache.sections.map {
-            SongSection(name: $0.name, kind: $0.kind, occurrence: $0.occurrence, start: $0.start + offset, end: $0.end + offset)
-        }
-    }
-
     func moveMarker(_ id: Marker.ID, to t: Double) {
         guard scene.markers.indices.contains(id) else { return }
         scene.markers[id].t = t.clamped(0, scene.duration)
     }
-}
-
-private enum SongCache {
-    static var key = ""
-    static var sections: [SongSection] = []
 }
 
 /// Expanded mark lanes, between the ruler and the layer rows.
@@ -151,7 +117,7 @@ struct MarkLanes: View {
     private func lane(_ layer: MarkLayer) -> some View {
         switch layer {
         case .song:
-            let o = model.timelineOrigin
+            let o = model.songOrigin
             ZStack(alignment: .topLeading) {
                 ForEach(model.songSections) { s in
                     let a = s.start - o, b = s.end - o
@@ -171,7 +137,7 @@ struct MarkLanes: View {
                     }
                 }
                 if model.songSections.isEmpty {
-                    Text("no song").font(.system(size: 9)).foregroundStyle(.tertiary).offset(x: 4, y: 3)
+                    Text(model.scene.layers.contains { model.scene.ownSong($0) != nil } ? "each slide has its own song" : "no song").font(.system(size: 9)).foregroundStyle(.tertiary).offset(x: 4, y: 3)
                 }
             }
         case .wesuno:
@@ -229,7 +195,7 @@ struct MarkTicks: View {
     let height: CGFloat
 
     var body: some View {
-        let o = model.timelineOrigin
+        let o = model.songOrigin
         ZStack(alignment: .topLeading) {
             if !model.hiddenMarkLayers.contains(.song) {
                 ForEach(model.songSections) { s in

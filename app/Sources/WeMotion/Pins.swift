@@ -55,8 +55,9 @@ extension Layer {
 }
 
 extension SceneDoc {
-    /// The slides with their pins worked out, at every depth. `origin`: where time 0 of this slide is in the project.
-    func settled(sections: [SongSection], origin: Double) -> SceneDoc {
+    /// The slides with their pins worked out, at every depth. `origin`: where time 0 of this slide is on the timeline of the
+    /// song it hears; `own` reads the sections of a slide's own song.
+    func settled(sections: [SongSection], origin: Double, own: (Dict) -> [SongSection] = { _ in [] }) -> SceneDoc {
         guard layers.contains(where: { Self.hasPins($0.d) }) else { return self }
         let marks = TimeMark.all(sections: sections, origin: origin, markers: markers)
         func time(_ pin: Dict?) -> Double? {
@@ -71,7 +72,8 @@ extension SceneDoc {
             if let b = time(out.layers[i].pin("end")) { out.layers[i].d["duration"] = r(max(b - start, 0.1)) }
             if out.layers[i].use != nil { continue }   // shared content has a different time in every place: the engine works it out
             let inside = out.opened(out.layers[i])
-            let s = inside.settled(sections: sections, origin: origin + start - out.layers[i].slideFrom)
+            let s = inside.song.map { inside.settled(sections: own($0), origin: 0, own: own) }
+                ?? inside.settled(sections: sections, origin: origin + start - out.layers[i].slideFrom, own: own)
             if s != inside { out.layers[i].d["layers"] = .array(s.layers.map { .object($0.d) }) }
         }
         return out
@@ -93,9 +95,9 @@ extension SceneDoc {
 
 extension AppModel {
     /// Marks on the open timeline a slide can be pinned to.
-    func marks(in s: SceneDoc) -> [TimeMark] { TimeMark.all(sections: songSections, origin: timelineOrigin, markers: s.markers) }
+    func marks(in s: SceneDoc) -> [TimeMark] { TimeMark.all(sections: songSections, origin: songOrigin, markers: s.markers) }
 
-    func settled(_ s: SceneDoc) -> SceneDoc { s.settled(sections: songSections, origin: timelineOrigin) }
+    func settled(_ s: SceneDoc) -> SceneDoc { s.settled(sections: songSections, origin: songOrigin, own: sections(of:)) }
 
     /// Seconds the slide's transition takes, 0 without one.
     func transitionLength(_ l: Layer) -> Double {
