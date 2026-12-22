@@ -14,23 +14,24 @@ enum CollageMotion {
     static let labels = ["pace": "Lands", "missing": "Comes later, %", "time": "Flight, s", "away": "Whole again after, s"]
     static let paces = ["auto": "faster and faster", "beat": "on every beat", "half": "twice a beat", "quarter": "four times a beat"]
 
-    /// Chooses a motion for one part of the slide; "" takes it away and leaves nothing behind.
+    /// Chooses a motion for one part of the slide; "" takes it away. A collage without motions is still a collage (`{}`).
     static func set(_ d: inout Dict, _ part: String, _ name: String) {
         var c = d["collage"]?.object ?? [:]
         c[part] = name.isEmpty ? nil : .object(["preset": .string(name)])
-        d["collage"] = c.isEmpty ? nil : .object(c)
+        d["collage"] = .object(c)
     }
 
     static func name(_ d: Dict, _ part: String) -> String { d["collage"]?.object?[part]?.object?["preset"]?.string ?? "" }
 }
 
-/// Inspector of a slide: how the collage in it comes together, bursts and leaves.
-struct CollageSection: View {
+/// The settings of the behaviour Collage: how the slide comes together, bursts and leaves. `d` is the layer of the slide.
+struct CollageFields: View {
     @Binding var d: Dict
+    let length: Double
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        Section("Collage Motion") {
+        Group {
             ForEach(CollageMotion.parts, id: \.0) { part, title in
                 let list = model.catalog.collage[part], name = CollageMotion.name(d, part)
                 Picker(title, selection: Binding(get: { name }, set: { CollageMotion.set(&d, part, $0) })) {
@@ -40,14 +41,10 @@ struct CollageSection: View {
                 }
                 if let info = list.first(where: { $0.name == name }) {
                     Text(info.doc).font(.caption).foregroundStyle(.secondary)
-                    CollageParams(part: part, info: info, motion: $d.obj("collage").obj(part))
+                    CollageParams(part: part, info: info, length: length, motion: $d.obj("collage").obj(part))
                 }
             }
-            if d["collage"] != nil {
-                NumField(label: "Seed", value: $d.num("seed", 1)).help("Another number throws the elements differently")
-            } else {
-                Text("Moves all the layers of this slide, whatever the design is. The background stays.").font(.caption).foregroundStyle(.secondary)
-            }
+            NumField(label: "Seed", value: $d.num("seed", 1)).help("Another number throws the elements differently")
         }
     }
 }
@@ -55,12 +52,12 @@ struct CollageSection: View {
 private struct CollageParams: View {
     let part: String
     let info: PresetInfo
+    let length: Double
     @Binding var motion: Dict
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         if part != "in" {
-            let length = model.selectedIndex.map { model.scene.layers[$0].slideDuration } ?? 3
             Toggle("At a time of its own", isOn: Binding(
                 get: { motion["at"] != nil },
                 set: { motion["at"] = $0 ? .number(((part == "out" ? max(length - 1, 0) : length / 2) * 100).rounded() / 100) : nil }))
@@ -87,22 +84,21 @@ private struct CollageParams: View {
 
 extension AppModel {
     /// The open slide moves as a collage.
-    var insideCollage: Bool {
-        guard let o = trail.last else { return false }
-        return o.doc.layers.first { $0.id == o.id }?.d["collage"] != nil
-    }
+    var insideCollage: Bool { openLayer?.d["collage"] != nil }
 }
 
 /// Inspector of a layer inside a collage: its part in the motion.
 struct ElementSection: View {
     @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
 
     var body: some View {
-        Section("In the Collage") {
+        Section("Role in the Collage of \(model.openName)") {
             Picker("Comes", selection: Binding(get: { d["in_collage"]?.string ?? "" }, set: { d["in_collage"] = $0.isEmpty ? nil : .string($0) })) {
                 Text("with the others").tag(""); Text("last").tag("last"); Text("does not move").tag("still")
             }
             .help("Last: after all the others, with what lies on it. Does not move: it is there from the start, like the background.")
+            ParentButton(kind: "collage")
         }
     }
 }

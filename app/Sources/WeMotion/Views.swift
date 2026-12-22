@@ -117,7 +117,7 @@ struct LayerList: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Label(model.trail.isEmpty ? "Project \(Int(model.scene.width))×\(Int(model.scene.height)), \(fmt(model.scene.duration)) s"
                                   : "This slide, \(fmt(model.scene.duration)) s", systemImage: "rectangle.dashed")
-                            if let b = model.scene.behaviorSummary { Label(b, systemImage: SceneDoc.icon(model.scene.behavior)).font(.caption) }
+                            if let b = model.openBehaviorSummary { Label(b, systemImage: SceneDoc.icon(model.openBehavior)).font(.caption) }
                         }
                         .foregroundStyle(model.selected.isEmpty ? Color.accentColor : .primary)
                         .contentShape(Rectangle())
@@ -127,11 +127,11 @@ struct LayerList: View {
                 Section("Layers — top is frontmost") {
                     // shown reversed: the top of the list draws over the rest
                     ForEach(model.scene.layers.reversed()) { layer in
-                        let own = layer.isSlide ? SceneDoc.title(model.scene.opened(layer).behavior).nonEmpty : nil
+                        let own = layer.isSlide ? SceneDoc.title(model.behavior(of: layer)).nonEmpty : nil
                         Label {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(layer.title)
-                                if let note = [model.scene.role(layer), own.map { "inside: " + $0 }].compactMap({ $0 }).joined(separator: " · ").nonEmpty {
+                                if let note = [model.role(layer), own.map { "inside: " + $0 }].compactMap({ $0 }).joined(separator: " · ").nonEmpty {
                                     Text(note).font(.caption).foregroundStyle(.secondary)
                                 }
                             }

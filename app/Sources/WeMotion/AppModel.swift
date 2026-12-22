@@ -396,6 +396,18 @@ final class AppModel: ObservableObject {
 
     var selectedIndex: Int? { scene.layers.firstIndex { $0.id == selection } }
 
+    /// The layer of the open slide, in the slide around it; nil when the project itself is open.
+    var openLayer: Layer? { trail.last.flatMap { o in o.doc.layers.first { $0.id == o.id } } }
+
+    /// The settings of its place: what is inside is in `scene`.
+    var openLayerBinding: Binding<Dict> {
+        Binding(get: { [weak self] in self?.openLayer?.d ?? [:] },
+                set: { [weak self] v in
+                    guard let self, let n = self.trail.indices.last, let i = self.trail[n].doc.layers.firstIndex(where: { $0.id == self.trail[n].id }) else { return }
+                    self.trail[n].doc.layers[i].d = v
+                })
+    }
+
     func layerBinding(_ id: Layer.ID) -> Binding<Dict> {
         Binding(get: { [weak self] in self?.scene.layers.first { $0.id == id }?.d ?? [:] },
                 set: { [weak self] v in
