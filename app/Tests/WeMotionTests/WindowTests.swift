@@ -95,4 +95,25 @@ final class WindowTests: XCTestCase {
         model.time = 44.5; model.timelineZoom = 6; model.timelineScroll = 41; try await pause(3); try shot("pinned")
         XCTAssertTrue(model.warnings.isEmpty)
     }
+
+    /// Linked small slides: one is changed inside, saved, and every place shows it.
+    func testLinkedSlides() async throws {
+        let p = try XCTUnwrap(model.projects.first { (try? String(contentsOf: $0.sceneURL, encoding: .utf8))?.contains("use:") ?? false })
+        try await open(p.name)
+        XCTAssertFalse(model.isDirty)
+        let small = try XCTUnwrap(model.scene.layers.first { model.scene.content($0).d["size"] != nil })
+        model.selected = [small.id]; model.time = 46.5; model.timelineZoom = 3; model.timelineScroll = 40
+        try await pause(3); try shot("linked")
+        XCTAssertTrue(model.warnings.isEmpty)
+        let places = model.places(of: small); XCTAssertGreaterThan(places, 1)
+        // cut out of a full slide by the engine
+        model.scene.layers.append(.slide("Dot", duration: 200, layers: [Layer(d: ["type": .string("shape"), "size": .array([.number(90), .number(60)]), "position": .array([.number(400), .number(300)])])]))
+        let dot = model.scene.layers.last!.id
+        model.fitSlide(dot); try await pause(3)
+        let l = try XCTUnwrap(model.scene.layers.last), size = l.d["size"]?.array?.compactMap(\.double) ?? []
+        XCTAssertEqual(size.first ?? 0, 104, accuracy: 24); XCTAssertEqual(l.d["position"]?.array?.first?.double ?? 0, 400, accuracy: 4)
+        model.openSlide(small.id); try await pause(3); try shot("linked-inside")
+        XCTAssertEqual(model.scene.width, model.project.content(small).d["size"]?.array?.first?.double)
+        XCTAssertTrue(model.warnings.isEmpty)
+    }
 }

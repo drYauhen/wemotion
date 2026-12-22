@@ -124,4 +124,53 @@ final class SlidesTests: XCTestCase {
         m.closeSlides(to: 0)
         XCTAssertNil(m.scene.layers[0].pin("end")); XCTAssertEqual(m.scene.layers[0].slideDuration, 3)
     }
+
+    func testLinkedCopiesShareTheirContent() {
+        var a = Layer.slide("A", duration: 5, layers: [shape(1)]); a.setStart(0)
+        let m = model([a], duration: 40)
+        m.linkedCopy(a.id); m.linkedCopy(m.scene.layers[1].id)
+        XCTAssertEqual(m.scene.starts, [0: 0, 1: 5, 2: 10]); XCTAssertEqual(m.places(of: m.scene.layers[0]), 3)
+        m.openSlide(m.scene.layers[1].id)
+        m.scene.layers.append(shape(2)); m.scene.props["duration"] = .number(8)
+        XCTAssertFalse(m.insertableShared.contains("A"))            // not inside itself
+        m.closeSlides(to: 0)
+        XCTAssertEqual(m.scene.layers.map { m.scene.content($0).d["layers"]?.array?.count }, [2, 2, 2])
+        XCTAssertEqual(m.scene.layers.map(\.slideDuration), [5, 8, 5])   // the length belongs to the place
+        m.detach(m.scene.layers[2].id)
+        m.openSlide(m.scene.layers[2].id); m.scene.layers.removeAll(); m.closeSlides(to: 0)
+        XCTAssertEqual(m.scene.layers.map { m.scene.content($0).d["layers"]?.array?.count }, [2, 2, 0])
+        m.selected = [m.scene.layers[0].id]; m.duplicateSelected()  // a plain copy lives on its own
+        XCTAssertNil(m.scene.layers[1].use); XCTAssertEqual(m.places(of: m.scene.layers[0]), 2)
+        m.time = 30; m.insertShared("A"); XCTAssertEqual(m.places(of: m.scene.layers[0]), 3)
+        XCTAssertEqual(m.project, m.scene)
+    }
+
+    func testSharedSlideDeepInside() {
+        let m = model([.slide("Out", duration: 9, layers: [.slide("In", duration: 4, layers: [shape(1)])])])
+        m.openSlide(m.scene.layers[0].id); m.linkedCopy(m.scene.layers[0].id)
+        m.openSlide(m.scene.layers[0].id); m.scene.layers.append(shape(2)); m.closeSlides(to: 0)
+        XCTAssertEqual(m.scene.insertCount("In"), 2); XCTAssertEqual(m.insertableShared, ["In"])
+        m.linkedCopy(m.scene.layers[0].id)                          // both hold "In" now
+        m.openSlide(m.scene.layers[1].id)
+        XCTAssertEqual(m.insertableShared, ["In"])
+        m.openSlide(m.scene.layers[0].id)
+        XCTAssertEqual(m.insertableShared, [])                      // neither itself nor what holds it
+    }
+
+    func testSmallSlideKeepsItsOwnCanvas() {
+        var a = Layer.slide("A", duration: 5, layers: [shape(1)]); a.d["scale"] = .number(0.5)
+        let m = model([a])
+        m.applyFit(0, layers: .array([.object(shape(1).d)]), size: .array([.number(300), .number(400)]), shift: [100, -40])
+        XCTAssertEqual(m.scene.layers[0].d["position"], .array([.number(1010), .number(520)]))
+        m.openSlide(m.scene.layers[0].id)
+        XCTAssertEqual(m.scene.width, 300); m.scene.props["height"] = .number(500)
+        m.closeSlides(to: 0)
+        XCTAssertEqual(m.scene.width, 1920); XCTAssertEqual(m.scene.height, 1080)
+        XCTAssertEqual(m.scene.layers[0].d["size"], .array([.number(300), .number(500)]))
+        XCTAssertFalse(m.canUnpack(m.scene.layers[0]))
+    }
+}
+
+private extension SceneDoc {
+    func insertCount(_ n: String) -> Int { uses(in: layers.map { .object($0.d) })[n] ?? 0 }
 }

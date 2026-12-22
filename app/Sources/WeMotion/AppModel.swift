@@ -138,6 +138,8 @@ final class AppModel: ObservableObject {
 
     /// The engine is looking for the figure of a cutout.
     @Published var findingOutline = false
+    /// The engine is measuring what a slide draws.
+    @Published var fittingSlide = false
 
     // timeline zoom: 1 = the whole slide fits; scroll = the time at its left edge
     @Published var timelineZoom = 1.0
@@ -219,6 +221,10 @@ final class AppModel: ObservableObject {
     /// A slide as a scene of its own for the engine: it hears the song from where it stands.
     func engineJSON(_ s: SceneDoc, origin: Double) -> Dict {
         var o = s.json
+        if !s.sharedSlides.isEmpty {   // only what is seen here
+            let seen = s.uses(in: s.layers.map { .object($0.d) }), some = s.sharedSlides.filter { seen[$0.key] != nil }
+            o["shared"] = some.isEmpty ? nil : .object(some)
+        }
         if origin != 0, var m = o["music"]?.object {
             m["offset"] = .number((m["offset"]?.double ?? 0) - origin)
             o["music"] = .object(m)
@@ -234,6 +240,7 @@ final class AppModel: ObservableObject {
             var d = d
             d["markers"] = nil
             if let ls = d["layers"]?.array { d["layers"] = .array(ls.map { $0.object.map { .object(clean($0)) } ?? $0 }) }
+            if let made = d["shared"]?.object { d["shared"] = .object(made.mapValues { $0.object.map { .object(clean($0)) } ?? $0 }) }
             return d
         }
         return clean(activeJSON)
@@ -423,6 +430,7 @@ final class AppModel: ObservableObject {
         guard let i = selectedIndex else { return }
         var l = scene.layers[i]; l.id = UUID()
         if l.isSlide {   // the copy stands right after it
+            l = scene.content(l); l.d["use"] = nil   // with content of its own; see linkedCopy
             l.d["name"] = .string(l.title + " copy")
             l.d["pin"] = nil
             if !l.inRow { l.setStart((scene.starts[i] ?? 0) + l.slideDuration) }

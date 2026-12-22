@@ -1,5 +1,5 @@
 """Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
-import ast, glob, inspect, json, os, re, shutil, sys, traceback
+import ast, copy, glob, inspect, json, math, os, re, shutil, sys, traceback
 from . import easing, presets, transitions
 from .graphics import FONT_DIRS
 
@@ -69,8 +69,8 @@ def _svg_behaviors():
 _ORDER = ["type", "name", "text", "src", "shape", "font", "size", "width", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "jitter", "split", "seed", "start",
-          "gap", "duration", "pin", "transition", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "markers", "layers"]
-_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "music", "styles", "markers", "layers"]
+          "gap", "duration", "pin", "transition", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "markers", "use", "layers"]
+_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "music", "styles", "markers", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 
@@ -84,6 +84,11 @@ def save_yaml(spec, path):
     from .slides import upgrade
     spec = _ordered(upgrade(spec), _SCENE_ORDER)
     if "layers" in spec: spec["layers"] = [_order_layer(l) for l in spec["layers"]]
+    if isinstance(spec.get("shared"), dict):   # shared slides that stand nowhere any more are dropped
+        from .slides import used
+        keep = used(spec)
+        spec["shared"] = {n: _order_layer(v) for n, v in spec["shared"].items() if n in keep}
+        if not spec["shared"]: del spec["shared"]
     _keep_old_format(path)
     _dump_yaml(spec, path)
 
@@ -129,6 +134,31 @@ def _outline(layer, base):
     return masks.outline(m)
 
 
+def fit_slide(layer, spec, base=None, room=0.03):
+    """A slide with a canvas just around what it draws: its size, its layers moved to fit, and the offset from the center of
+    the old canvas to the center of the new one. The picture stays where it was. It looks at moments along the whole slide, so moving figures keep their room."""
+    from .scene import Scene
+    from .slides import inner
+    for l in layer.get("layers") or []:
+        if l.get("type") in ("lyrics", "flight"): raise ValueError(f"{l['type']} needs the whole canvas")
+    sc = Scene(inner(layer, spec), base); k = min(1.0, 480 / max(sc.w, sc.h)); box = None
+    a, b = float(layer.get("from", 0)), sc.duration; n = 40
+    for i in range(n + 1):
+        got = sc.render(a + (b - a) * min(i / n, 0.9999), scale=k).getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
+        if got: box = got if box is None else (min(box[0], got[0]), min(box[1], got[1]), max(box[2], got[2]), max(box[3], got[3]))
+    if box is None: raise ValueError("the slide is empty")
+    pad = room * max(box[2] - box[0], box[3] - box[1]) / k + 2 / k
+    x0, y0, x1, y1 = (max(0, math.floor(box[0] / k - pad)), max(0, math.floor(box[1] / k - pad)),
+                      min(sc.w, math.ceil(box[2] / k + pad)), min(sc.h, math.ceil(box[3] / k + pad)))
+    made = copy.deepcopy(layer.get("layers") or [])
+    for l in made:
+        x, y = l.get("position") or [sc.w / 2, sc.h / 2]
+        l["position"] = [x - x0, y - y0]
+        if (l.get("move") or {}).get("origin"): l["move"]["origin"] = [l["move"]["origin"][0] - x0, l["move"]["origin"][1] - y0]
+        if l.get("type") == "slide" and "use" not in l: l.setdefault("size", [sc.w, sc.h])   # keeps the canvas it had
+    return {"size": [x1 - x0, y1 - y0], "layers": made, "offset": [(x0 + x1 - sc.w) / 2, (y0 + y1 - sc.h) / 2]}
+
+
 def serve():
     """Reads one JSON line from stdin, answers with one JSON line on stdout.
     {"id": 1, "cmd": "still", "scene": {...}, "t": 1.2, "path": "/tmp/f.png", "base": "/project", "bg": "#223344"}
@@ -161,6 +191,8 @@ def serve():
                         "layout": scene.layout(), "duration": scene.duration, "slides": scene.slide_times()}
             elif cmd == "outline":   # the figure's outline as points a person can drag
                 resp = {"ok": True, "points": _outline(req["layer"], req.get("base"))}
+            elif cmd == "fit_slide":
+                resp = {"ok": True, **fit_slide(req["layer"], req["scene"], req.get("base"))}
             elif cmd == "video_info":
                 from . import video
                 resp = {"ok": True, **video.probe(req["path"])}

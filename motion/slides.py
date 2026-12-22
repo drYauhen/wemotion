@@ -10,7 +10,18 @@
         start: {section: Chorus, n: 2, plus: -0.3}    # the 2nd Chorus of the song, 0.3 s earlier
         end: {section: Chorus, n: 2, edge: end}       # or {marker: Drop}, a marker of the slide around it
       transition: {preset: tear, duration: 0.6}       # how it takes over from the slide before (motion/transitions.py)
+      size: [600, 900]       # a small canvas of its own (default: the project's). What is outside of it is not seen
       layers: [...]
+
+One slide in several places: its content lies once in the project and every place names it with `use`.
+
+    shared:
+      dancer: {size: [600, 900], layers: [...], markers: [...]}
+    layers:
+      - {type: slide, use: dancer, start: 44.1, duration: 7}
+      - {type: slide, use: dancer, start: 107.7, duration: 7, position: [400, 540], scale: 0.5}
+
+`size`, `layers` and `markers` are shared; everything else belongs to the place. Each place hears the song where it stands.
 
 A slide draws like any other layer, so `position`, `scale`, `in`, `idle`, `out`, `move` and `effects` work on it.
 It has two clocks: its own time starts at `from`, but the song is heard where the slide really stands, at any depth.
@@ -20,7 +31,7 @@ import copy
 from PIL import Image
 from .graphics import Sprite
 
-SHARED = ("width", "height", "fps", "preview_bg", "styles")   # the same for every slide of a project
+SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared")   # the same for every slide of a project
 
 
 def upgrade(spec):
@@ -100,14 +111,40 @@ def shift_clock(clock, by):
     return c
 
 
+def content(layer, scene):
+    """The slide with its shared content filled in: (layer, warning or None)."""
+    name = layer.get("use")
+    if name is None: return layer, None
+    made = (scene.get("shared") or {}).get(name)
+    empty = {**layer, "layers": [], "markers": []}
+    if not isinstance(made, dict): return empty, f"the shared slide \"{name}\" is not in the project"
+    if name in scene.get("_inside", ()): return empty, f"the shared slide \"{name}\" is used inside itself"
+    return {**layer, "layers": made.get("layers") or [], "markers": made.get("markers") or [], "size": made.get("size")}, None
+
+
+def used(spec):
+    """Names of the shared slides that are really seen from the project."""
+    out, todo = set(), [spec.get("layers") or []]
+    while todo:
+        for l in todo.pop():
+            if not isinstance(l, dict): continue
+            if l.get("layers"): todo.append(l["layers"])
+            n = l.get("use")
+            if n is not None and n not in out:
+                out.add(n); todo.append(((spec.get("shared") or {}).get(n) or {}).get("layers") or [])
+    return out
+
+
 def inner(layer, scene):
     """The scene inside a slide layer, hearing the song from where the slide stands."""
+    layer, _ = content(layer, scene)
     sub = {k: scene[k] for k in SHARED if k in scene}
     by = layer.get("start", 0.0) - layer.get("from", 0.0)
     sub["_clock"], sub["_song"] = shift_clock(scene.get("_clock"), by), shift_song(scene.get("_song"), by)
     # the scene must reach the slide's end even when its beginning is trimmed off
     sub.update(duration=layer.get("from", 0.0) + layer.get("duration", 3.0), layers=layer.get("layers") or [],
-               markers=layer.get("markers") or [])
+               markers=layer.get("markers") or [], _inside=(*scene.get("_inside", ()), layer.get("use")))
+    if layer.get("size"): sub["width"], sub["height"] = (max(1, round(v)) for v in layer["size"])
     return sub
 
 

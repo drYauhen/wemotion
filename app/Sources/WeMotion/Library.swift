@@ -284,6 +284,7 @@ extension AppModel {
                 return d
             }
             for i in s.layers.indices { s.layers[i].d = try take(s.layers[i].d) }
+            s.sharedSlides = try s.sharedSlides.mapValues { .object(try take($0.object ?? [:])) }
             _ = try await server.call(["cmd": "save_yaml", "scene": JSONValue.object(s.json).any,
                                        "path": dir.appendingPathComponent("scene.yaml").path])
             await writeThumbnail(s, in: dir)

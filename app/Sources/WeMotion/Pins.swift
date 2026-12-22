@@ -69,6 +69,7 @@ extension SceneDoc {
             if let a = time(out.layers[i].pin("start")) { out.layers[i].d["start"] = r(max(a, 0)) }
             let start = out.starts[i] ?? 0
             if let b = time(out.layers[i].pin("end")) { out.layers[i].d["duration"] = r(max(b - start, 0.1)) }
+            if out.layers[i].use != nil { continue }   // shared content has a different time in every place: the engine works it out
             let inside = out.opened(out.layers[i])
             let s = inside.settled(sections: sections, origin: origin + start - out.layers[i].slideFrom)
             if s != inside { out.layers[i].d["layers"] = .array(s.layers.map { .object($0.d) }) }

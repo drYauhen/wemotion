@@ -43,6 +43,11 @@ every level: layers, timeline, inspector.
   with it; pull the edge away to free it. In the inspector: Stands / Ends → *on a mark*, with an offset in seconds.
 - **Transition from the slide before** in the inspector: fade, push, cover, zoom, flash, iris, wipe, tear. It starts at the slide's
   start, and the slide before plays on underneath. The orange corner of a block shows how long it takes.
+- **Make Linked Copy** (right-click a slide): the same slide in one more place. Open any of them, and a change inside is seen in
+  all; time, length, place, size and transition stay separate. Linked slides have a chain sign. *+ → Linked Slide* puts one at
+  the playhead, on any level; *Detach from the Others* makes it an ordinary slide again. Plain *Duplicate* is always independent.
+- **Fit to the Figure** cuts a slide's canvas down to what is drawn in it, so it becomes a small transparent figure to put anywhere.
+  Do it before making linked copies.
 - **Zoom** the timeline with a pinch or ⌘-scroll, move along it with a two-finger scroll.
 - Inside a slide the ruler shows its own time and where its zero stands in the project. The song is heard at the real place.
 - Lyrics that should run over the whole clip are a layer of the project above the slides.

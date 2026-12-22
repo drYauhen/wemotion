@@ -125,6 +125,9 @@ struct LayerList: View {
                     Divider()
                     Button("Blank Slide") { model.addBlankSlide() }
                     Button("Slides from Images…") { model.chooseImageSlides() }
+                    if !model.insertableShared.isEmpty {
+                        Menu("Linked Slide") { ForEach(model.insertableShared, id: \.self) { n in Button(n) { model.insertShared(n) } } }
+                    }
                     if !model.selected.isEmpty { Button("Slide from Selected Layers") { model.makeSlide() } }
                 } label: { Image(systemName: "plus") }
                 .menuStyle(.borderlessButton).fixedSize()

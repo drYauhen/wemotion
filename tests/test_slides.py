@@ -134,5 +134,52 @@ def test_transition_from_below_warns():
     assert any("above" in w for w in sc.warnings)
 
 
+def test_shared_content():
+    made = {"a": {"layers": [BLUE]}, "b": {"layers": [slide(None, use="a", start=1, duration=5), RED]}, "unused": {"layers": [RED]}}
+    use = lambda n, **k: {"type": "slide", "use": n, "duration": 4, **k}
+    sc = scene([use("a", start=0), use("a", start=10, **{"from": 1}), use("b", start=20, duration=9)], shared=made)
+    own = scene([slide([BLUE], start=0, duration=4), slide([BLUE], start=10, duration=4, **{"from": 1}),
+                 slide([slide([BLUE], start=1, duration=5), RED], start=20, duration=9)])
+    for t in (0.3, 5, 10.2, 13, 21.4, 25): assert same(px(sc, t), px(own, t)), t
+    assert not sc.warnings and slides.used({"layers": [use("b")], "shared": made}) == {"a", "b"}
+    # each place hears the song where it stands
+    lyr = {"type": "lyrics", "font": ["Arial Black"]}; big = dict(music=True, width=1920, height=1080)
+    two = scene([use("w", start=0, duration=9), use("w", start=16, duration=9)], shared={"w": {"layers": [lyr]}}, **big)
+    for t in (4.5, 16.5): assert same(px(two, t, scale=0.25), px(scene([lyr], **big), t, scale=0.25)), t
+
+
+def test_shared_mistakes_warn():
+    sc = scene([{"type": "slide", "use": "a", "duration": 3}, {"type": "slide", "use": "gone", "duration": 3}],
+               shared={"a": {"layers": [RED, {"type": "slide", "use": "a", "duration": 3}]}})
+    assert px(sc, 1).max() > 0 and any("inside itself" in w for w in sc.warnings) and any("not in the project" in w for w in sc.warnings)
+
+
+def test_small_slide():
+    """A slide with a canvas of its own is a small transparent picture that can stand anywhere."""
+    dot = {**RED, "size": [40, 30], "position": [30, 25]}
+    sc = scene([{**BLUE, "in": None}, slide([dot], size=[60, 50], position=[230, 100])])
+    want = scene([{**BLUE, "in": None}, {**dot, "position": [230, 100]}])
+    assert abs(px(sc, 1) - px(want, 1)).max() <= 2
+    assert sc.layout()[1]["box"] == [200, 75, 60, 50]
+    half = px(scene([slide([dot], size=[60, 50], position=[230, 100], scale=0.5)]), 1)
+    ys, xs = np.nonzero(half[..., 3] > 127); assert abs(np.ptp(xs) - 19) <= 1 and abs(np.ptp(ys) - 14) <= 1 and abs(xs.mean() - 230) < 1
+
+
+def test_fit_slide():
+    deep = slide([{**RED, "size": [20, 20], "position": [240, 100]}])
+    s = slide([{**RED, "position": [250, 60]}, {**RED, "position": [200, 60], "move": {"y": [[0, 0], [4, 50, "linear"]]}}, deep], duration=4)
+    f = tools.fit_slide(s, {**BASE, "layers": [s]}); w, h = f["size"]
+    assert w < 180 and h < 130, f["size"]
+    small = {**s, "size": f["size"], "layers": f["layers"], "position": [BASE["width"] / 2 + f["offset"][0], BASE["height"] / 2 + f["offset"][1]]}
+    for t in (0, 2, 3.9): assert abs(px(scene([small]), t) - px(scene([s]), t)).mean() < 0.3, t
+
+
+def test_unused_shared_is_not_saved():
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "scene.yaml")
+        tools.save_yaml({**BASE, "duration": 3, "shared": {"a": {"layers": [RED]}, "old": {"layers": [RED]}}, "layers": [{"type": "slide", "use": "a", "duration": 3}]}, p)
+        assert list(load(p)["shared"]) == ["a"]
+
+
 for n, f in list(globals().items()):
     if n.startswith("test_"): f(); print("ok", n)

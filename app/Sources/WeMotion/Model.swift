@@ -135,13 +135,15 @@ struct SceneDoc: Equatable {
     // MARK: slides inside
 
     /// Settings that are the same for every slide of a project.
-    static let shared = ["width", "height", "fps", "preview_bg", "styles", "music"]
+    static let shared = ["width", "height", "fps", "preview_bg", "styles", "music", "shared"]
 
     /// The slide layer `l` of this scene, opened.
     func opened(_ l: Layer) -> SceneDoc {
-        var o = l.d
-        for k in ["type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow", "pin", "transition"] { o[k] = nil }
+        var o = content(l).d
+        let size = o["size"]?.array?.compactMap(\.double) ?? []
+        for k in ["use", "size", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow", "pin", "transition"] { o[k] = nil }
         for k in Self.shared { o[k] = props[k] }
+        if size.count == 2 { o["width"] = .number(size[0]); o["height"] = .number(size[1]) }
         o["duration"] = .number(l.slideFrom + l.slideDuration)
         return SceneDoc(json: o)
     }
@@ -149,12 +151,15 @@ struct SceneDoc: Equatable {
     /// Writes an opened slide back into its layer.
     mutating func put(_ s: SceneDoc, into id: Layer.ID) {
         guard let i = layers.firstIndex(where: { $0.id == id }) else { return }
-        for k in Self.shared { props[k] = s.props[k] }
+        let sized = content(layers[i]).d["size"] != nil   // a canvas of its own does not change the one around it
+        for k in Self.shared where !(sized && (k == "width" || k == "height")) { props[k] = s.props[k] }
         let d = max(s.duration - layers[i].slideFrom, 0.1)
         if abs(d - layers[i].slideDuration) > 0.0005 { layers[i].setPin("end", nil) }   // a new length wins over the mark
         layers[i].d["duration"] = .number(d)
-        layers[i].d["markers"] = s.props["markers"]
-        layers[i].d["layers"] = .array(s.layers.map { .object($0.d) })
+        var c: Dict = ["markers": s.props["markers"] ?? .null, "layers": .array(s.layers.map { .object($0.d) })]
+        if s.props["markers"] == nil { c["markers"] = nil }
+        if sized { c["size"] = .array([.number(s.width), .number(s.height)]) }
+        setContent(c, of: i)
     }
 
     /// Changes the list of layers but leaves every remaining slide where it stands in time.

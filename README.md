@@ -163,6 +163,11 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   from the one before. Presets: fade, push, cover, zoom, flash, iris, wipe, tear (torn paper). It begins at the slide's start; the
   slide that ends there plays on underneath until it is over, so nothing has to overlap. The new slide must lie above the old
   one in the list. Layers above both (lyrics) are not touched. Add one in `motion/transitions.py`.
+- **One slide in several places.** The content lies once in `shared: {dancer: {size, layers, markers}}` of the project, and every
+  place is `{type: slide, use: dancer, start: …, duration: …}`. A change in the content is seen everywhere; time, length, position,
+  scale, motion, effects and transition belong to the place. Shared slides that stand nowhere are dropped on saving.
+- **Small slides.** `size: [w, h]` gives a slide a canvas of its own: a transparent picture that stands at `position` at any
+  `scale`; what is outside the canvas is cut off. Without `size` a slide is as big as what is around it.
 - **Older files** with a `slides:` list still load and look the same: one slide becomes the project itself, several become
   slides in a row. The first save in the new form keeps the old file beside it as `scene (before nested slides).yaml`.
 

@@ -133,7 +133,7 @@ extension AppModel {
     /// and has no motion or place of its own.
     func canUnpack(_ l: Layer) -> Bool {
         guard l.isSlide, let i = scene.layers.firstIndex(where: { $0.id == l.id }) else { return false }
-        return abs((scene.starts[i] ?? 0) - l.slideFrom) < 0.0005
+        return abs((scene.starts[i] ?? 0) - l.slideFrom) < 0.0005 && scene.content(l).d["size"] == nil
             && ["in", "idle", "out", "move", "effects", "position", "scale", "ground_shadow", "transition"].allSatisfy { l.d[$0] == nil }
     }
 
@@ -269,6 +269,9 @@ struct LayerMenu: View {
         if ids.count == 1, let l = model.scene.layers.first(where: { ids.contains($0.id) }), l.isSlide {
             Button("Open Slide") { model.openSlide(l.id) }
             Button("Take Slide Apart") { model.unpackSlide(l.id) }.disabled(!model.canUnpack(l))
+            Button("Make Linked Copy") { model.linkedCopy(l.id) }
+            if l.use != nil { Button("Detach from the Others") { model.detach(l.id) }.disabled(model.places(of: l) == 1) }
+            Button("Fit to the Figure") { model.fitSlide(l.id) }.disabled(model.places(of: l) > 1)
             Divider()
         }
         Button(ids.count > 1 ? "Turn \(ids.count) Layers into a Slide" : "Turn into a Slide") { model.selected = ids; model.makeSlide() }
@@ -306,12 +309,16 @@ struct SlideBlock: View {
 
     var body: some View {
         let selected = model.selected.contains(layer.id)
+        let places = model.places(of: layer)
         let w = max(CGFloat(layer.slideDuration * pps) - 1, 4)
         HStack(spacing: 6) {
             if w > 70 { SlideThumb(id: layer.id).frame(width: 58, height: height - 8) }
             if w > 24 {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(layer.title).font(.caption).fontWeight(.medium).lineLimit(1)
+                    HStack(spacing: 3) {
+                        if places > 1 { Image(systemName: "link").font(.system(size: 8)).help("The same slide stands in \(places) places: a change inside is seen in all of them") }
+                        Text(layer.title).font(.caption).fontWeight(.medium).lineLimit(1)
+                    }
                     Text("\(fmt(layer.slideDuration)) s").font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
                 }
             }
@@ -429,7 +436,7 @@ struct SlideSection: View {
                 NumField(label: "Duration, s", value: $d.num("duration", 3))
             }
             NumField(label: "Skip its first, s", value: $d.num("from", 0))
-            LabeledContent("Layers inside", value: "\(d["layers"]?.array?.count ?? 0)")
+            if let l = model.scene.layers[safe: i] { SlideContentRows(layer: l) }
             HStack {
                 Button("Open Slide") { model.openSelectedSlide() }
                 if let l = model.scene.layers[safe: i], model.canUnpack(l) { Button("Take Apart") { model.unpackSlide(l.id) } }
