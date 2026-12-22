@@ -151,6 +151,13 @@ def test_no_wings_while_something_flies():
     assert winged([[20, 30]]) and not winged([[13, 30]]) and winged([[13, 30]], wings="always")
 
 
+def test_dash_joined_words_are_two_plates():
+    from motion.lyrics import _clean_words
+    a, b = _clean_words([{"id": "L1.W3", "text": "high—look", "core": "highlook", "start_s": 1.0, "end_s": 1.8}])
+    assert (a["id"], a["core"], b["id"], b["core"]) == ("L1.W3", "high", "L1.W3b", "look")
+    assert a["start_s"] == 1.0 and a["end_s"] == b["start_s"] == 1.4 and b["end_s"] == 1.8
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

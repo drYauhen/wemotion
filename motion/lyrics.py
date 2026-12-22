@@ -180,7 +180,13 @@ def _clean_words(words):
         if "start_s" not in w or "end_s" not in w:
             if out: out[-1] = dict(out[-1], text=out[-1]["text"] + " " + w["text"])
             continue
-        out.append(dict(w))
+        parts = [p for p in w["text"].split("—") if _core(p)]
+        if len(parts) < 2: out.append(dict(w)); continue
+        # "high—look" is two sung words: share the time by length; the first keeps the id, then W3b, W3c…
+        t, per = w["start_s"], (w["end_s"] - w["start_s"]) / sum(len(p) for p in parts)
+        for i, p in enumerate(parts):
+            e = t + per * len(p)
+            out.append(dict(w, id=w["id"] + ("" if i == 0 else chr(97 + i)), text=p, core=_core(p), start_s=round(t, 3), end_s=round(e, 3))); t = e
     return out
 
 
@@ -384,16 +390,18 @@ def _plan(s, song, warn=None):
     t_cfg = s.get("title") or {}
     if t_cfg.get("text"):
         step = t_cfg.get("step", 0.7)
+        row = t_cfg.get("row") or {}            # {outro: 960}: this title stands in one row at that height, not as a staircase
+        spot = t_cfg.get("sticker_pos") or (1560, 900)      # one place, or {intro: [x, y], outro: [x, y]}
         for key in ("intro", "outro"):
             if key not in t_cfg: continue
             a, b = t_cfg[key]
             ws = [{"id": f"T{key}.W{i + 1}", "text": tx, "core": _core(tx), "start_s": a + i * step, "end_s": a + i * step + 0.4}
                   for i, tx in enumerate(t_cfg["text"].split())]
             lines.append({"id": f"T{key}", "kind": "lead", "words": ws, "start": a, "end": ws[-1]["end_s"], "sec": "title",
-                          "out_fixed": b, "fade": key == "outro", "stair": True, "sec_info": {"name": "Title", "kind": "title"}})
+                          "out_fixed": b, "fade": key == "outro", "stair": key not in row, "row_y": row.get(key), "sec_info": {"name": "Title", "kind": "title"}})
             if t_cfg.get("sticker"):
                 lines.append({"id": f"T{key}S", "kind": "backing", "text": t_cfg["sticker"], "words": ws[:1], "start": a + 2.2,
-                              "end": a + 2.6, "sec": "title", "out_fixed": b - 0.3, "pos": (tuple(t_cfg.get("sticker_pos") or (1560, 900)), 6), "big": True,
+                              "end": a + 2.6, "sec": "title", "out_fixed": b - 0.3, "pos": (tuple(spot.get(key, (1560, 900)) if isinstance(spot, dict) else spot), 6), "big": True,
                               "fade": key == "outro", "sec_info": {"name": "Title", "kind": "title"}})
     lines.sort(key=lambda L: L["start"])
     leads = [L for L in lines if L["kind"] == "lead"]
@@ -417,7 +425,8 @@ def _plan(s, song, warn=None):
             L["text_clean"] = text
             L["role"], L["why"] = role_of(rules, word_over, {"id": L["id"], "text": text}, L, L.get("sec_info"), "backing")
             continue
-        c = cfg(L["sec"], L["id"]) if L["sec"] != "title" else _merge(SECTION_DEFAULTS["default"], {"exit": "knock"})
+        c = cfg(L["sec"], L["id"]) if L["sec"] != "title" else _merge(
+            SECTION_DEFAULTS["default"], {"exit": "knock"}, {"y": L["row_y"], "alt": 0} if L.get("row_y") else None)
         L["cfg"] = c
         cores = [w.get("core") or _core(w["text"]) for w in L["words"]]
         L["is_stair"] = is_stair = L.get("stair") or (stair and sum(1 for x in cores if x in stair) >= 2)
