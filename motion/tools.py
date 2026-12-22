@@ -66,7 +66,7 @@ def _svg_behaviors():
 
 
 # key order in saved YAML, so the file reads naturally
-_ORDER = ["type", "name", "text", "src", "shape", "font", "size", "width", "scale", "radius", "line_height", "tracking",
+_ORDER = ["type", "name", "text", "src", "shape", "font", "size", "width", "crop", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
           "gap", "duration", "pin", "transition", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "markers", "use", "layers"]
@@ -128,7 +128,7 @@ def _outline(layer, base):
     if layer.get("type") == "video":
         from .video import VideoSource, _tidy
         src = VideoSource(p, {k: v for k, v in layer.items() if k != "cutout"})
-        m = masks.usable(_tidy(src.clip.mask(src.index(0.0))))
+        m = masks.usable(_tidy(src.mask(src.index(0.0))))
     else: m = masks.subject_mask(p)
     if m is None: raise ValueError("no clear figure found in this picture")
     return masks.outline(m)
@@ -149,6 +149,18 @@ def _poses(req):
         times = poses.propose(src, req.get("count") or poses.how_many(src, clock, o.get("every", "beat")))
     return {"times": times, "paths": poses.thumbs(src, times, req["dir"], int(req.get("height", 150))), "warnings": warns,
             "from": src.a, "to": src.b, "fps": src.clip.info["fps"]}
+
+
+def _clip_part(req):
+    """The whole frame of a clip at `t`, to draw a frame on: {path, from, to, fps}; with `find` also the figures in it."""
+    from .scene import resolve
+    from .video import VideoSource, figures
+    l = {k: v for k, v in req["layer"].items() if k not in ("crop", "cutout", "width")}
+    src = VideoSource(resolve(l["src"], {"_base": req.get("base")}), {**l, "width": 960})
+    out = {"from": src.a, "to": src.b, "fps": src.clip.info["fps"]}
+    if req.get("path"): src.still(max(src.a, min(float(req.get("t", src.a)), src.b - 0.5 / out["fps"]))).convert("RGB").save(req["path"]); out["path"] = req["path"]
+    if req.get("find"): out["figures"] = figures(src)
+    return out
 
 
 def fit_slide(layer, spec, base=None, room=0.03):
@@ -210,6 +222,8 @@ def serve():
                 resp = {"ok": True, "points": _outline(req["layer"], req.get("base"))}
             elif cmd == "poses":   # poses of a video layer: found in the clip (or the given `times`), with small pictures
                 resp = {"ok": True, **_poses(req)}
+            elif cmd == "clip_part":   # the clip's whole frame and the figures in it, to choose one of them
+                resp = {"ok": True, **_clip_part(req)}
             elif cmd == "fit_slide":
                 resp = {"ok": True, **fit_slide(req["layer"], req["scene"], req.get("base"))}
             elif cmd == "video_info":

@@ -2,7 +2,9 @@
 
     - type: video
       src: /path/to/Short.mp4        # referenced, not copied
-      width: 560                     # px on the canvas
+      width: 560                     # px on the canvas, of the whole clip also when only a part of it is shown
+      crop: [0.34, 0.05, 0.3, 0.9]   # only this part of the clip: x, y, width, height as fractions of it. The part stands at
+                                     # `position`; the cutout and the poses look only inside, so one clip can hold many figures
       from: 3.5                      # seconds into the clip where it starts
       to: 8                          # and ends (default: the clip's end)
       speed: 1                       # 0.5 = half speed
@@ -55,15 +57,16 @@ class Clip:
         self.count = max(1, int(math.floor(self.info["duration"] * self.info["fps"] + 1e-3)))
         self.per = max(1, round(CHUNK * self.info["fps"]))
 
-    def _chunk(self, c, kind="f"):
-        """Folder with the frames (f) or the subject masks (m) of chunk c. Made aside and renamed: renders run in parallel."""
-        d = os.path.join(self.dir, f"{kind}{c:05d}")
+    def _chunk(self, c, kind="f", box=None):
+        """Folder with the frames (f) or the subject masks (m) of chunk c. Made aside and renamed: renders run in parallel.
+        box: masks of this part of the frame alone (px)."""
+        d = os.path.join(self.dir, f"{kind}{'-'.join(map(str, box)) + '_' if box else ''}{c:05d}")
         if os.path.isdir(d): return d
         with open(d + ".lock", "w") as lock:   # the other render processes wait instead of doing the same work
             fcntl.flock(lock, fcntl.LOCK_EX)
-            return d if os.path.isdir(d) else self._make(d, c, kind)
+            return d if os.path.isdir(d) else self._make(d, c, kind, box)
 
-    def _make(self, d, c, kind):
+    def _make(self, d, c, kind, box):
         tmp = f"{d}.{os.getpid()}"; os.makedirs(tmp, exist_ok=True)
         if kind == "f":
             fps = self.info["fps"]
@@ -73,21 +76,30 @@ class Clip:
             if r.returncode: shutil.rmtree(tmp, ignore_errors=True); raise RuntimeError("ffmpeg: " + r.stderr.strip()[-300:])
         else:
             src = self._chunk(c)
-            try: masks.lift((os.path.join(src, f), os.path.join(tmp, f[:-4] + ".png")) for f in sorted(os.listdir(src)))
-            except RuntimeError: shutil.rmtree(tmp, ignore_errors=True); raise
+            names = sorted(f for f in os.listdir(src) if f.endswith(".jpg")); look = src
+            try:
+                if box:   # the finder sees only this part: neighbours do not confuse it and a small figure gets a finer outline
+                    look = tmp + ".part"; os.makedirs(look, exist_ok=True)
+                    for f in names: Image.open(os.path.join(src, f)).convert("RGB").crop(box).save(os.path.join(look, f), quality=95)
+                masks.lift((os.path.join(look, f), os.path.join(tmp, f[:-4] + ".png")) for f in names)
+            except (RuntimeError, OSError): shutil.rmtree(tmp, ignore_errors=True); raise
+            finally:
+                if box: shutil.rmtree(tmp + ".part", ignore_errors=True)
         try: os.rename(tmp, d)
         except OSError: shutil.rmtree(tmp, ignore_errors=True)   # another process was faster
         return d
 
-    def _file(self, i, kind, ext):
+    def _file(self, i, kind, ext, box=None):
         i = min(max(i, 0), self.count - 1)
         while True:   # the last frames a file promises may be missing: use the last one there is
-            p = os.path.join(self._chunk(i // self.per, kind), f"{i % self.per + 1:04d}.{ext}")
+            p = os.path.join(self._chunk(i // self.per, kind, box), f"{i % self.per + 1:04d}.{ext}")
             if os.path.exists(p) or i == 0: return p
             i -= 1
 
     def picture(self, i): return Image.open(self._file(i, "f", "jpg")).convert("RGB")
-    def mask(self, i): return Image.open(self._file(i, "m", "png")).convert("L")
+    def mask(self, i, box=None): return Image.open(self._file(i, "m", "png", box)).convert("L")
+
+    def height(self): return self.picture(0).height
 
 
 class _Ready:
@@ -112,7 +124,12 @@ _sources = itertools.count()
 class VideoSource:
     def __init__(self, path, spec, warn=None):
         self.clip = Clip(path, spec.get("width") or probe(path)["width"]); info = self.clip.info
-        self.w = max(2, round(spec.get("width") or info["width"])); self.h = max(2, round(self.w * info["height"] / info["width"]))
+        w = spec.get("width") or info["width"]; self.crop = part(spec.get("crop")); self.box = None
+        if self.crop:
+            x, y, cw, ch = self.crop; fw, fh = self.clip.w, self.clip.height()
+            self.box = (round(x * fw), round(y * fh), max(round((x + cw) * fw), round(x * fw) + 2), max(round((y + ch) * fh), round(y * fh) + 2))
+            self.w, self.h = max(2, round(w * cw)), max(2, round(w * info["height"] / info["width"] * ch))
+        else: self.w = max(2, round(w)); self.h = max(2, round(self.w * info["height"] / info["width"]))
         self.a = min(max(float(spec.get("from", 0.0)), 0.0), max(info["duration"] - 0.05, 0.0))
         self.b = min(float(spec.get("to") or info["duration"]), info["duration"])
         if self.b <= self.a: self.b = info["duration"]
@@ -135,6 +152,14 @@ class VideoSource:
             else: i %= n
         return int(round(self.a * fps)) + i
 
+    def picture(self, i):
+        """Clip frame i, only the part that is shown, in the clip's own pixels."""
+        im = self.clip.picture(i); return im.crop(self.box) if self.box else im
+
+    def mask(self, i):
+        """The figure in `picture(i)`."""
+        m = self.clip.mask(i, self.box); return _alone(m) if self.box else m
+
     def still(self, moment):
         """The picture at a moment of the clip itself (seconds), whatever from, to and speed say; None = nothing."""
         return self._frame(None if moment is None else min(max(int(moment * self.clip.info["fps"] + 1e-4), 0), self.clip.count - 1))
@@ -149,10 +174,10 @@ class VideoSource:
         return im
 
     def _draw(self, i):
-        pic = self.clip.picture(i).resize((self.w, self.h), Image.LANCZOS)
+        pic = self.picture(i).resize((self.w, self.h), Image.LANCZOS)
         if not self.cut: return pic.convert("RGBA")
         if self.cut["mask"] == "auto":
-            try: m = _tidy(self.clip.mask(i).resize((self.w, self.h), Image.BILINEAR))
+            try: m = _tidy(self.mask(i).resize((self.w, self.h), Image.BILINEAR))
             except RuntimeError as e: self.warn(f"Cutout: {e}"); m = Image.new("L", (self.w, self.h), 255)
             return paper.cut(pic, m, self.cut)[0]
         if self._fixed is None:
@@ -165,6 +190,64 @@ class VideoSource:
         big = paper.spread(pic, self.pad)
         out = Image.composite(big, paper_.convert("RGB"), ink); out.putalpha(paper_.getchannel("A"))
         return out
+
+
+def part(crop):
+    """[x, y, w, h] inside the clip, or None for all of it."""
+    if not isinstance(crop, (list, tuple)) or len(crop) != 4: return None
+    x, y, w, h = (float(v) for v in crop)
+    x0, y0 = min(max(x, 0.0), 0.98), min(max(y, 0.0), 0.98); x1, y1 = min(x + w, 1.0), min(y + h, 1.0)
+    x1, y1 = max(x1, x0 + 0.02), max(y1, y0 + 0.02)
+    return None if (x0, y0, x1, y1) == (0.0, 0.0, 1.0, 1.0) else (x0, y0, x1 - x0, y1 - y0)
+
+
+def _alone(mask):
+    """Without what reaches in over the frame's side from a neighbour: smaller parts that touch the edge."""
+    import cv2, numpy as np
+    m = np.asarray(mask); n, lab, st, _ = cv2.connectedComponentsWithStats((m > 127).astype(np.uint8))
+    if n < 3: return mask
+    h, w = m.shape; main = 1 + int(np.argmax(st[1:, 4])); drop = np.zeros(m.shape, np.uint8)
+    for k in range(1, n):
+        x, y, cw, ch = st[k][:4]
+        if k != main and (x <= 1 or y <= 1 or x + cw >= w - 1 or y + ch >= h - 1): drop[lab == k] = 1
+    return Image.fromarray(np.where(cv2.dilate(drop, np.ones((5, 5), np.uint8)) > 0, 0, m).astype(np.uint8)) if drop.any() else mask
+
+
+LOOKS = 20   # frames looked at to find the figures
+
+
+def figures(source):
+    """The figures of a clip as frames for `crop`, left to right. Each frame has room for the whole dance, all of them are
+    the same size and the feet are at the same height in each, so they change places without a jump."""
+    import cv2, numpy as np
+    clip = source.clip; fps = clip.info["fps"]; a = int(round(source.a * fps)); b = min(max(a + 1, int(round(source.b * fps))), clip.count)
+    ids = sorted({a + (b - 1 - a) * k // max(LOOKS - 1, 1) for k in range(LOOKS)})
+    tmp = cache.folder("tmp", f"figures-{os.getpid()}")
+    try:
+        pairs = []
+        for i in ids:
+            p = os.path.join(tmp, f"{i}.jpg"); clip.picture(i).save(p, quality=92); pairs.append((p, p[:-4] + ".png"))
+        masks.lift(pairs); seen = []
+        for _, q in pairs:
+            m = (np.asarray(Image.open(q).convert("L")) > 127).astype(np.uint8); h, w = m.shape
+            _, _, st, mid = cv2.connectedComponentsWithStats(m)
+            got = [(s[4], s[0] / w, s[1] / h, (s[0] + s[2]) / w, (s[1] + s[3]) / h, c[0] / w, c[1] / h) for s, c in zip(st[1:], mid[1:])]
+            top = max((g[0] for g in got), default=0)
+            seen.append(([g for g in got if g[0] > top * 0.3], [g for g in got if top * 0.01 < g[0] <= top * 0.3]))
+    finally: shutil.rmtree(tmp, ignore_errors=True)
+    counts = [len(big) for big, _ in seen if big]
+    if not counts: return []
+    n = max(set(counts), key=lambda c: (counts.count(c), c)); at, boxes = None, None
+    for big, small in seen:   # frames where two figures touch, or one is lost, are left out
+        if len(big) != n: continue
+        if at is None: big.sort(key=lambda g: g[5]); at = [(g[5], g[6]) for g in big]; boxes = [list(g[1:5]) for g in big]
+        for g in big + small:   # a hand that came off belongs to the nearest figure
+            k = min(range(n), key=lambda j: (at[j][0] - g[5]) ** 2 + (at[j][1] - g[6]) ** 2); o = boxes[k]
+            boxes[k] = [min(o[0], g[1]), min(o[1], g[2]), max(o[2], g[3]), max(o[3], g[4])]
+    room = 0.05 * max(o[3] - o[1] for o in boxes); ratio = clip.info["height"] / clip.info["width"]
+    w = min(max(o[2] - o[0] for o in boxes) + 2 * room * ratio, 1.0)
+    low = min(room, min(1 - o[3] for o in boxes)); h = min(max(o[3] - o[1] for o in boxes) + room + low, 1.0)
+    return [[round(float(v), 4) for v in (min(max((o[0] + o[2] - w) / 2, 0), 1 - w), min(max(o[3] + low - h, 0), 1 - h), w, h)] for o in boxes]
 
 
 def _tidy(mask):

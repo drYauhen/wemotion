@@ -256,6 +256,13 @@ params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, s
       speed: 1
       end: loop                   # loop | bounce | hold | hide
       cutout: {mask: auto}        # cuts the moving figure out of every frame; mask: points = a fixed torn or cut piece
+      crop: [0.34, 0.05, 0.3, 0.9]   # only this part of the clip: x, y, width, height as fractions of it
+
+**Several figures in one clip.** `crop` puts a frame around one of them: the cutout and the search for poses look only inside,
+a neighbour's hand that reaches in is left out. The frame's center stands at `position` and `width` stays the width of the whole
+clip, so figures from frames of one size follow each other on the same spot at the same scale. One file, any number of places.
+In the editor: Cut Out → Part of the clip → Choose. The figures are found over the whole clip and get frames of one size with
+their feet on one line (`figures` in `motion/video.py`).
 
 Frames and masks are unpacked by ffmpeg, only where needed, into `~/Library/Caches/WeMotion` (or `$WEMOTION_CACHE`;
 the oldest clips go above 8 GB). The figure finder needs macOS 14 and the Swift compiler (Xcode or its command line tools).

@@ -101,6 +101,55 @@ def test_video_in_a_torn_piece():
     box = sc.layout()[0]; assert box["frame"][2:] == [160, 120] and box["box"][2] < 190
 
 
+def group_clip():
+    """2 s, 10 fps, 320x120, light gray: a red bar left, a taller blue one right; both sway, the blue one stands lower."""
+    p = os.path.join(TMP, "group.mp4")
+    if not os.path.exists(p):
+        raw = b""
+        for i in range(20):
+            a = np.full((120, 320, 3), 200, np.uint8); s = i % 5
+            a[30:100, 60 + s:90 + s] = (220, 20, 20); a[20:110, 220 - s:250 - s] = (20, 20, 220); raw += a.tobytes()
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "320x120", "-r", "10", "-i", "-",
+                        "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv444p", p], input=raw, check=True)
+    return p
+
+
+def fake_lift(pairs):
+    """Everything that is not the gray ground is a figure."""
+    for a, b in pairs:
+        im = np.asarray(Image.open(a).convert("RGB")).astype(int)
+        Image.fromarray(((np.abs(im - 200).max(2) > 60) * 255).astype(np.uint8)).save(b)
+
+
+def test_one_figure_of_a_group():
+    from unittest import mock
+    from motion import masks, poses
+    from motion.video import VideoSource, _alone, figures, part
+    def shot(crop, **kw):
+        sc = Scene({"width": W, "height": H, "fps": 30, "duration": 2, "layers": [
+            {"type": "video", "src": group_clip(), "width": 320, "cutout": {"edge": "clean"}, "ground_shadow": False, "crop": crop, **kw}]}, TMP)
+        assert not sc.warnings, sc.warnings
+        return sc
+    with mock.patch.object(masks, "lift", fake_lift):
+        found = figures(VideoSource(group_clip(), {"width": 320})); assert len(found) == 2
+        (ax, ay, aw, ah), (bx, by, bw, bh) = found
+        assert (aw, ah) == (bw, bh) and ax * 320 < 60 and (ax + aw) * 320 > 94 and bx > 0.5
+        assert abs((ay + ah - 100 / 120) - (by + bh - 110 / 120)) < 0.02   # the same room under the feet
+        a, b = shot(found[0]), shot(found[1])
+        ia, ib = np.asarray(a.render(0.05)), np.asarray(b.render(0.05))
+        assert (ia[ia[..., 3] > 200][:, 0] > 150).all() and (ib[ib[..., 3] > 200][:, 2] > 150).all()   # only its own figure
+        assert abs(a.render(0.05).getbbox()[3] - b.render(0.05).getbbox()[3]) <= 3   # it stands where the other one stood
+        assert abs(a.layout()[0]["frame"][2] - aw * 320) <= 1
+        s = VideoSource(group_clip(), {"width": 320, "crop": found[1], "cutout": {}})
+        assert len(poses.propose(s, 3)) == 3 and poses.thumbs(s, [0.1], os.path.join(TMP, "th"))
+    whole = shot(None, cutout=None).render(0.05)
+    assert same(shot([0, 0, 1, 1], cutout=None).render(0.05), whole)
+    assert part([0.9, 0, 0.5, 1])[2] < 0.11 and part("x") is None and part([2, 2, 0, 0])
+    # a neighbour's hand that reaches into the frame is left out, the figure's own loose hand stays
+    m = np.zeros((100, 100), np.uint8); m[10:90, 30:60] = 255; m[40:50, 0:8] = 255; m[40:50, 70:78] = 255
+    k = np.asarray(_alone(Image.fromarray(m))); assert k[45, 3] == 0 and k[45, 74] == 255 and k[50, 45] == 255
+
+
 def test_missing_files_are_warnings():
     for kw in ({"type": "video", "src": "nope.mp4"}, {"type": "video", "src": picture() + ".txt"}, {"cutout": {}, "src": "nope.png"}):
         sc = scene(**kw); assert sc.warnings and sc.render(0).size == (W, H)

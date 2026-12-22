@@ -86,10 +86,10 @@ struct VideoSection: View {
                 Spacer()
                 Button("Replace…") {
                     let p = NSOpenPanel(); p.allowedContentTypes = [.movie]
-                    if p.runModal() == .OK, let u = p.url { d["src"] = .string(u.path); d["from"] = nil; d["to"] = nil }
+                    if p.runModal() == .OK, let u = p.url { d["src"] = .string(u.path); d["from"] = nil; d["to"] = nil; d["crop"] = nil }
                 }
             }
-            NumField(label: "Width, px", value: $d.num("width", 500))
+            NumField(label: d["crop"] == nil ? "Width, px" : "Whole clip width, px", value: $d.num("width", 500))
             NumField(label: "From, s", value: $d.num("from", 0)).help("Where in the clip it starts")
             LabeledContent("To, s") {
                 TextField("", text: Binding(
@@ -116,6 +116,7 @@ struct CutoutSection: View {
         let edge = d["cutout"]?.object?["edge"]?.string ?? "scissors"
         let mask = d["cutout"]?.object?["mask"]?.string ?? "auto"
         Section("Cut Out") {
+            if d["type"]?.string == "video" { ClipPartRow(d: $d) }
             Toggle("Cut out of paper", isOn: $d.has("cutout") { .object(["mask": .string("auto"), "edge": .string("scissors")]) })
             if d["cutout"] != nil {
                 Picker("Outline", selection: Binding(get: { mask }, set: { v in
@@ -150,6 +151,175 @@ struct CutoutSection: View {
                 }
             }
         }
+    }
+}
+
+/// Which part of the clip the layer shows: all of it, or a frame around one figure.
+struct ClipPartRow: View {
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+    @State private var open = false
+    @State private var before: CGRect?
+
+    var body: some View {
+        let part = ClipPart.rect(d["crop"])
+        LabeledContent("Part of the clip") {
+            HStack {
+                Text(part == nil ? "all of it" : "one figure").foregroundStyle(.secondary)
+                Button(part == nil ? "Choose…" : "Change…") { before = part; open = true }
+                    .popover(isPresented: $open, arrowEdge: .leading) { ClipPartEditor(d: $d).environmentObject(model) }
+            }
+        }
+        .help("One clip can hold several figures. Put it in several places and choose another figure in each: the cutout and the poses look only inside the frame, the file stays one.")
+        .onChange(of: open) { _, now in
+            // another figure has poses of its own; a frame that was only trimmed keeps the chosen ones
+            guard !now, !ClipPart.sameFigure(before, ClipPart.rect(d["crop"])),
+                  let n = d["pose_beats"]?.object?["frames"]?.array?.count, n > 0, let id = model.selection else { return }
+            model.findPoses(id, count: n)
+        }
+    }
+}
+
+enum ClipPart {
+    /// `crop` of a video layer as fractions of the clip; nil = the whole clip.
+    static func rect(_ v: JSONValue?) -> CGRect? {
+        guard let a = v?.array?.compactMap(\.double), a.count == 4 else { return nil }
+        return CGRect(x: a[0], y: a[1], width: a[2], height: a[3])
+    }
+    static func value(_ r: CGRect) -> JSONValue {
+        .array([r.minX, r.minY, r.width, r.height].map { .number((Double($0) * 10000).rounded() / 10000) })
+    }
+    static func sameFigure(_ a: CGRect?, _ b: CGRect?) -> Bool {
+        let whole = CGRect(x: 0, y: 0, width: 1, height: 1), a = a ?? whole, b = b ?? whole, c = a.intersection(b)
+        guard !c.isNull else { return false }
+        let both = c.width * c.height
+        return both > 0.5 * (a.width * a.height + b.width * b.height - both)
+    }
+    static let least = 0.04
+
+    /// The frame moved by (dx, dy); it stays inside the clip.
+    static func moved(_ r: CGRect, _ dx: Double, _ dy: Double) -> CGRect {
+        CGRect(x: min(max(r.minX + dx, 0), 1 - r.width), y: min(max(r.minY + dy, 0), 1 - r.height), width: r.width, height: r.height)
+    }
+    /// One corner of the frame (0 or 1 across and down) put at p; the opposite corner stays.
+    static func corner(_ r: CGRect, _ cx: Int, _ cy: Int, at p: CGPoint) -> CGRect {
+        let x = cx == 0 ? min(max(p.x, 0), r.maxX - least) : max(min(p.x, 1), r.minX + least)
+        let y = cy == 0 ? min(max(p.y, 0), r.maxY - least) : max(min(p.y, 1), r.minY + least)
+        let ax = cx == 0 ? r.maxX : r.minX, ay = cy == 0 ? r.maxY : r.minY
+        return CGRect(x: min(x, ax), y: min(y, ay), width: abs(ax - x), height: abs(ay - y))
+    }
+}
+
+/// The clip's whole frame: click a figure that was found, or draw and drag the frame by hand.
+struct ClipPartEditor: View {
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+    @State private var image: NSImage?
+    @State private var figures: [CGRect] = []
+    @State private var looking = true
+    @State private var failed = false
+    @State private var t = 0.0
+    @State private var from = 0.0
+    @State private var to = 1.0
+    @State private var frame: CGRect?          // while it is dragged; the layer changes when the mouse is let go
+    @State private var origin: CGRect?
+
+    var body: some View {
+        let s = image?.size ?? CGSize(width: 16, height: 9)
+        let k = min(640 / s.width, 460 / s.height), w = s.width * k, h = s.height * k
+        VStack(alignment: .leading, spacing: 10) {
+            ZStack(alignment: .topLeading) {
+                if let image { Image(nsImage: image).resizable() } else { Color.black.opacity(0.2) }
+                Color.clear.contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 4).onChanged { v in   // a new frame drawn on the empty place
+                        let a = v.startLocation, b = v.location
+                        let x0 = max(min(a.x, b.x) / w, 0), y0 = max(min(a.y, b.y) / h, 0), x1 = min(max(a.x, b.x) / w, 1), y1 = min(max(a.y, b.y) / h, 1)
+                        frame = CGRect(x: x0, y: y0, width: max(x1 - x0, 0), height: max(y1 - y0, 0))
+                    }.onEnded { _ in
+                        if let f = frame, f.width >= ClipPart.least, f.height >= ClipPart.least { store(f) } else { frame = nil }
+                    })
+                ForEach(figures.indices, id: \.self) { i in
+                    let r = figures[i]
+                    if !ClipPart.sameFigure(r, shown) || shown == nil {
+                        RoundedRectangle(cornerRadius: 4).stroke(.white, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                            .shadow(color: .black.opacity(0.6), radius: 1)
+                            .background(Color.white.opacity(0.001)).contentShape(Rectangle())
+                            .overlay(alignment: .top) { Text("\(i + 1)").font(.caption.bold()).padding(.horizontal, 6).background(.white, in: Capsule()).foregroundStyle(.black).padding(4) }
+                            .frame(width: r.width * w, height: r.height * h).offset(x: r.minX * w, y: r.minY * h)
+                            .onTapGesture { store(r) }
+                            .help("Take figure \(i + 1)")
+                    }
+                }
+                if let r = shown {
+                    Path { p in p.addRect(CGRect(x: 0, y: 0, width: w, height: h)); p.addRect(CGRect(x: r.minX * w, y: r.minY * h, width: r.width * w, height: r.height * h)) }
+                        .fill(.black.opacity(0.45), style: FillStyle(eoFill: true)).allowsHitTesting(false)
+                    Rectangle().stroke(Color.accentColor, lineWidth: 2).contentShape(Rectangle())
+                        .frame(width: r.width * w, height: r.height * h).offset(x: r.minX * w, y: r.minY * h)
+                        .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("clip")).onChanged { v in
+                            let o = origin ?? r; origin = o
+                            frame = ClipPart.moved(o, v.translation.width / w, v.translation.height / h)
+                        }.onEnded { _ in done() })
+                    ForEach(0..<4, id: \.self) { c in
+                        let cx = c % 2, cy = c / 2
+                        Circle().fill(.white).overlay(Circle().stroke(Color.accentColor, lineWidth: 2)).frame(width: 11, height: 11)
+                            .frame(width: 22, height: 22).contentShape(Rectangle())
+                            .offset(x: (cx == 0 ? r.minX : r.maxX) * w - 11, y: (cy == 0 ? r.minY : r.maxY) * h - 11)
+                            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("clip")).onChanged { v in
+                                let o = origin ?? r; origin = o
+                                frame = ClipPart.corner(o, cx, cy, at: CGPoint(x: v.location.x / w, y: v.location.y / h))
+                            }.onEnded { _ in done() })
+                    }
+                }
+            }
+            .frame(width: w, height: h, alignment: .topLeading).coordinateSpace(name: "clip")
+            Slider(value: $t, in: from...max(to, from + 0.1)) { Text("Moment") }
+                .labelsHidden().help("Look through the clip: a jump or a raised hand must stay inside the frame")
+            HStack {
+                if looking { ProgressView().controlSize(.small); Text("Looking for the figures…").foregroundStyle(.secondary) }
+                else { Text(hint).foregroundStyle(.secondary) }
+                Spacer()
+                Button("Whole Clip") { frame = nil; d["crop"] = nil }.disabled(shown == nil)
+            }
+            .font(.caption)
+        }
+        .padding(14)
+        .task { await look() }
+        .task(id: Int(t * 12)) {
+            try? await Task.sleep(for: .milliseconds(60))
+            if !Task.isCancelled, let r = try? await ask(find: false), !Task.isCancelled { show(r) }
+        }
+    }
+
+    private var shown: CGRect? { frame ?? ClipPart.rect(d["crop"]) }
+    private var hint: String {
+        failed ? "The clip can't be read." :
+            figures.count > 1 ? "\(figures.count) figures found. Click one, or draw a frame yourself." : "Draw a frame around the figure, with room for its moves."
+    }
+    private func store(_ r: CGRect) { d["crop"] = ClipPart.value(r); frame = nil }
+    private func done() { if let f = frame { store(f) }; origin = nil }
+
+    private func ask(find: Bool) async throws -> [String: Any] {
+        let p = FileManager.default.temporaryDirectory.appendingPathComponent("wemotion-clip-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: p) }
+        var req: [String: Any] = ["cmd": "clip_part", "layer": JSONValue.object(d).any, "base": model.assetBase?.path ?? model.root.path]
+        if find { req["find"] = true } else { req["path"] = p.path; req["t"] = t }
+        var r = try await model.server.call(req)
+        if !find, let data = try? Data(contentsOf: p) { r["image"] = NSImage(data: data) }
+        return r
+    }
+
+    private func show(_ r: [String: Any]) {
+        if let im = r["image"] as? NSImage { image = im }
+        if let a = (r["from"] as? NSNumber)?.doubleValue, let b = (r["to"] as? NSNumber)?.doubleValue { from = a; to = b; if t < a { t = a } }
+    }
+
+    private func look() async {
+        do {
+            show(try await ask(find: false))
+            let r = try await ask(find: true)
+            figures = (r["figures"] as? [Any] ?? []).compactMap { ClipPart.rect(JSONValue(any: $0)) }
+        } catch { failed = image == nil }
+        looking = false
     }
 }
 

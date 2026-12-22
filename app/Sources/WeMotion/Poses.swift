@@ -111,7 +111,7 @@ private struct PoseStrip: View {
         o["frames"] = f.isEmpty ? nil : .array(f.map { .number(($0 * 1000).rounded() / 1000) })
         d["pose_beats"] = .object(o)
     }
-    private var key: [JSONValue] { [.array(frames.map { .number($0) })] + ["src", "width", "cutout"].map { d[$0] ?? .null } }
+    private var key: [JSONValue] { [.array(frames.map { .number($0) })] + ["src", "width", "crop", "cutout"].map { d[$0] ?? .null } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

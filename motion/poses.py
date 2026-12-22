@@ -154,14 +154,14 @@ def propose(source, count):
     clip, fps = source.clip, source.clip.info["fps"]
     a = int(round(source.a * fps)); b = min(max(a + 1, int(round(source.b * fps))), clip.count)
     ids = list(range(a, b, max(1, math.ceil((b - a) / LOOKS)))); count = max(1, min(int(count), len(ids)))
-    size = (240, max(2, round(240 * clip.info["height"] / clip.info["width"])))
+    size = (240, max(2, round(240 * source.h / source.w)))
     figure = bool(source.cut) and source.cut["mask"] == "auto"
     small, masks_, sharp, crumbs, area = [], [], [], [], []
     for i in ids:
-        p = cv2.cvtColor(np.asarray(clip.picture(i)), cv2.COLOR_RGB2GRAY)
+        p = cv2.cvtColor(np.asarray(source.picture(i)), cv2.COLOR_RGB2GRAY)
         g = cv2.resize(p, size, interpolation=cv2.INTER_AREA).astype(np.float32)
         m = np.ones(g.shape, np.uint8)
-        if figure: m = (np.asarray(clip.mask(i).resize(size)) > 127).astype(np.uint8)
+        if figure: m = (np.asarray(source.mask(i).resize(size)) > 127).astype(np.uint8)
         if not m.any(): m[:] = 0
         inner = cv2.erode(m, np.ones((5, 5), np.uint8)) > 0
         sharp.append(float(np.abs(cv2.Laplacian(g, cv2.CV_32F))[inner].mean()) if inner.any() else 0.0)
