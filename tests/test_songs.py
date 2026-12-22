@@ -98,6 +98,26 @@ def test_carousel_sounds_with_the_main_screen():
         assert (at["b"][3] > 0.31) == (begin == "seen")   # it played before its turn already, unheard
 
 
+def test_every_behaviour_listens_to_the_song_of_its_slide():
+    dots = [{"type": "shape", "size": [W, H], "color": "#222222"}] + [{"type": "shape", "size": [40, 40], "color": "#FF0000", "position": [60 + 90 * i, 90]} for i in range(3)]
+    own = {**B, "offset": -10.1}   # beats at 0.15, 1.15 … of the slide, at 0.25, 1.25 … of the project
+    for start in (3, 5.4):
+        c = slide(start, 8, dots, collage={"in": {"preset": "one_by_one", "params": {"pace": "beat"}}})
+        def down(spec):   # when the pieces touch the table, on the slide's time
+            sc = inside(project([spec], music=A), 0); ts = np.arange(0, 6, 0.01)
+            return [round(float(ts[max(i for i, t in enumerate(ts) if l.carry(t)[2] > 0.05)]), 1) for l in sc.layers if l.carry]
+        mine, around = sorted(down({**c, "music": own})), sorted(down(c))
+        assert len(mine) == 3 and all(abs((t - 0.15 + 0.5) % 1 - 0.5) < 0.12 for t in mine), mine
+        assert all(abs((t + start - 0.25 + 0.5) % 1 - 0.5) < 0.12 for t in around), around
+    # a slide with its own song keeps it whatever places the slides in it, and what places the slide itself
+    for how in ({"panels": {}}, {"carousel": {"time": 1}}, {"collage": {"in": {"preset": "fly_together"}}}):
+        s = slide(2, 6, [slide(0, 3, dots[1:2]), slide(3, 3, dots[1:2])], music=own, **how)
+        for around in ({}, {"panels": {}}, {"carousel": {"time": 1}}):
+            sc = project([slide(0, 2), s, slide(8, 2)], music=A, **around)
+            assert inside(inside(sc, 1), 1).clock.offset == -13.1 and not sc.warnings, (how, around)
+            v, _ = volumes(sc, 1, 5, 9.5); assert v == {"a": [1, 0, 1], "b": [0, 1, 0]}, (how, around, v)
+
+
 def test_the_song_deep_inside_and_the_last_one_wins():
     v, _ = volumes(project([slide(2, 8, [slide(1, 2, music=B)])], music=A, duration=12), 2.5, 4, 6)
     assert v == {"a": [1, 0, 1], "b": [0, 1, 0]}

@@ -80,6 +80,21 @@ final class SlidesTests: XCTestCase {
         XCTAssertEqual(SongFile.name(outer), "High")
     }
 
+    func testASongStaysWithEveryBehavior() {
+        var a = Layer.slide("A", duration: 6, layers: [.slide("One", duration: 3), .slide("Two", duration: 3)]); a.setStart(2)
+        let m = model([a]); let song: Dict = ["audio": .string("x.wav"), "offset": .number(-4)]
+        m.setSong(["audio": .string("y.wav")], on: nil); m.setSong(song, on: a.id)
+        for k in ["collage", "panels", "carousel", ""] {
+            m.setBehavior(k, of: a.id); XCTAssertEqual(m.behavior(of: m.scene.layers[0]), k); XCTAssertEqual(m.scene.ownSong(m.scene.layers[0]), song, k)
+        }
+        m.openSlide(a.id)
+        for k in ["collage", "panels", "carousel"] {
+            m.setBehavior(k, of: nil); XCTAssertEqual(m.openBehavior, k); XCTAssertEqual(m.musicBlock, song, k)
+        }
+        m.setSong(nil, on: nil); XCTAssertEqual(m.musicBlock?["audio"], .string("y.wav")); XCTAssertEqual(m.openBehavior, "carousel")
+        m.closeSlides(to: 0); XCTAssertNil(m.scene.ownSong(m.scene.layers[0])); XCTAssertEqual(m.scene.song?["audio"], .string("y.wav"))
+    }
+
     func testLinkedCopiesShareTheirSongAndStylesComeFromAbove() {
         var a = Layer.slide("A", duration: 4, layers: [shape(1)]); a.d["music"] = .object(["audio": .string("x.wav")]); a.d["styles"] = .object(["in": .string("own")])
         let m = model([a]); m.scene.props["styles"] = .object(["in": .string("project"), "more": .string("project")])

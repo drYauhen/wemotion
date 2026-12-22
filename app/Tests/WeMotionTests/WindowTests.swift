@@ -173,8 +173,10 @@ final class WindowTests: XCTestCase {
         XCTAssertFalse(model.catalog.collage["in"].isEmpty)
         model.selected = [l.id]; model.mode = .animate; model.time = (model.scene.starts[i] ?? 0) + 1.5; try await pause(3); try shot("collage-one-by-one")
         CollageMotion.set(&model.scene.layers[i].d, "in", "jump_and_fill"); try await pause(3); try shot("collage-jump")
+        XCTAssertEqual(model.behavior(of: model.scene.layers[i]), "collage")
         XCTAssertTrue(model.warnings.isEmpty)
         model.openSlide(l.id); XCTAssertTrue(model.insideCollage)
+        model.selected = []; try await pause(1); try shot("collage-open-settings")
         model.selected = [try XCTUnwrap(model.scene.layers.last).id]; try await pause(3); try shot("collage-inside")
         model.scene.layers[model.scene.layers.count - 1].d["in_collage"] = .string("last")
         model.closeSlides(to: 0); try await until { !self.model.isDirty }
@@ -260,5 +262,23 @@ final class WindowTests: XCTestCase {
         let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 720, height: 460), styleMask: [.titled], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: TemplatePicker().environmentObject(model)); w.orderFront(nil)
         let main = window; window = w; try await pause(1); try shot("template-picker"); window = main; w.close()
+    }
+
+    /// Needs "Collage Demo": one behaviour at a time, from outside, inside the open slide and on the project.
+    func testOneBehavior() async throws {
+        try await open("Collage Demo")
+        let i = try XCTUnwrap(model.scene.layers.firstIndex { CollageMotion.name($0.d, "in") == "one_by_one" }), id = model.scene.layers[i].id
+        func l() -> Layer { model.scene.layers.first { $0.id == id }! }
+        model.setBehavior("panels", of: id); XCTAssertEqual(model.behavior(of: l()), "panels"); XCTAssertNil(l().d["collage"])
+        model.setBehavior("collage", of: id); XCTAssertEqual(model.behavior(of: l()), "collage"); XCTAssertNil(model.scene.opened(l()).props["panels"])
+        XCTAssertEqual(CollageMotion.name(l().d, "in"), "one_by_one")
+        model.openSlide(id)
+        model.setBehavior("carousel", of: nil); XCTAssertEqual(model.openBehavior, "carousel"); XCTAssertFalse(model.insideCollage)
+        model.setBehavior("collage", of: nil); XCTAssertEqual(model.openBehavior, "collage"); XCTAssertEqual(model.scene.behavior, "")
+        model.openLayerBinding.wrappedValue["seed"] = .number(5)
+        model.setBehavior("", of: nil); XCTAssertEqual(model.openBehavior, "")
+        model.closeSlides(to: 0); XCTAssertEqual(l().d["seed"], .number(5)); XCTAssertEqual(model.behavior(of: l()), "")
+        let before = model.scene; model.setBehavior("collage", of: nil); XCTAssertEqual(model.scene, before)   // not for the project
+        try await until { !self.model.isDirty }; XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)")
     }
 }

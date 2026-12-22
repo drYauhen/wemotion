@@ -325,7 +325,7 @@ struct SlideBlock: View {
 
     var body: some View {
         let selected = model.selected.contains(layer.id)
-        let places = model.places(of: layer), inside = model.scene.opened(layer).behavior
+        let places = model.places(of: layer), inside = model.behavior(of: layer)
         let w = max(CGFloat(layer.slideDuration * pps) - 1, 4), song = model.scene.ownSong(layer).map(SongFile.name)
         HStack(spacing: 6) {
             if w > 70 { SlideThumb(id: layer.id).frame(width: 58, height: height - 8) }

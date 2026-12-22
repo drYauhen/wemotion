@@ -8,7 +8,8 @@ final class CollageTests: XCTestCase {
         CollageMotion.set(&l.d, "in", "one_by_one"); CollageMotion.set(&l.d, "out", "burst")
         XCTAssertEqual(CollageMotion.name(l.d, "in"), "one_by_one"); XCTAssertEqual(CollageMotion.name(l.d, "middle"), "")
         CollageMotion.set(&l.d, "in", ""); XCTAssertEqual(l.d["collage"], .object(["out": .object(["preset": .string("burst")])]))
-        CollageMotion.set(&l.d, "out", ""); XCTAssertEqual(l.d, before)
+        CollageMotion.set(&l.d, "out", ""); XCTAssertEqual(l.d["collage"], .object([:]))   // still a collage, one without motion
+        l.d["collage"] = nil; XCTAssertEqual(l.d, before)
     }
 
     func testTheMotionStaysWithThePlace() {

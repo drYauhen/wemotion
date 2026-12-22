@@ -113,6 +113,12 @@ struct MarkLanes: View {
 
     private func x(_ t: Double) -> CGFloat { CGFloat(t / duration) * width }
 
+    /// What the song lane says when there are no sections to show.
+    private var emptySong: String {
+        if let m = model.musicBlock { return "\(SongFile.name(m)), no sections" }
+        return model.scene.layers.contains { model.scene.ownSong($0) != nil } ? "each slide has its own song" : "no song"
+    }
+
     @ViewBuilder
     private func lane(_ layer: MarkLayer) -> some View {
         switch layer {
@@ -137,7 +143,7 @@ struct MarkLanes: View {
                     }
                 }
                 if model.songSections.isEmpty {
-                    Text(model.scene.layers.contains { model.scene.ownSong($0) != nil } ? "each slide has its own song" : "no song").font(.system(size: 9)).foregroundStyle(.tertiary).offset(x: 4, y: 3)
+                    Text(emptySong).font(.system(size: 9)).foregroundStyle(.tertiary).offset(x: 4, y: 3)
                 }
             }
         case .wesuno:

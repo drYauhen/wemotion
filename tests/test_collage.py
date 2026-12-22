@@ -115,6 +115,11 @@ def test_wrong_names_and_catalog():
     assert c["in"][0]["schema"]["pace"]["choices"][0] == "auto"
 
 
+def test_a_collage_without_motions_is_a_plain_slide():
+    a, b = scene(slide({})), scene({k: v for k, v in slide({}).items() if k != "collage"}); assert not a.warnings
+    for t in (0.1, 1, 6, 11.9): assert same(px(a, t), px(b, t)), t
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"): fn(); print("ok", name)

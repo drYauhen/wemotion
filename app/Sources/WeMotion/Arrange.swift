@@ -6,8 +6,8 @@ import SwiftUI
 extension SceneDoc {
     var behavior: String { props["panels"] != nil ? "panels" : props["carousel"] != nil ? "carousel" : "" }
 
-    static func title(_ behavior: String) -> String { ["panels": "Panels", "carousel": "Carousel"][behavior] ?? "" }
-    static func icon(_ behavior: String) -> String { behavior == "panels" ? "rectangle.split.3x1" : "arrow.left.and.right.square" }
+    static func title(_ behavior: String) -> String { ["panels": "Panels", "carousel": "Carousel", "collage": "Collage"][behavior] ?? "" }
+    static func icon(_ behavior: String) -> String { ["panels": "rectangle.split.3x1", "carousel": "arrow.left.and.right.square"][behavior] ?? "square.on.square" }
 
     /// The slides the behaviour places: panels, or screens of the carousel.
     func isPlaced(_ l: Layer) -> Bool { isPanel(l) || (behavior == "carousel" && l.isSlide && l.d["in_carousel"] == nil) }
@@ -90,9 +90,34 @@ extension SceneDoc {
 
 extension AppModel {
     /// The name of what is open: the project or a slide.
-    var openName: String {
-        guard let o = trail.last, let l = o.doc.layers.first(where: { $0.id == o.id }) else { return "the Project" }
-        return "“\(l.title)”"
+    var openName: String { openLayer.map { "“\($0.title)”" } ?? "the Project" }
+
+    /// The behaviour of a slide on the open timeline. Collage belongs to the place (`collage` on the layer), the others to the content.
+    func behavior(of l: Layer) -> String { scene.opened(l).behavior.nonEmpty ?? (l.d["collage"] != nil ? "collage" : "") }
+
+    /// The behaviour of what is open.
+    var openBehavior: String { scene.behavior.nonEmpty ?? (insideCollage ? "collage" : "") }
+    var openBehaviorSummary: String? { scene.behaviorSummary ?? (insideCollage ? "Collage" : nil) }
+
+    /// What a layer of the open slide is to the behaviour around it.
+    func role(_ l: Layer) -> String? {
+        if let r = scene.role(l) { return r }
+        guard insideCollage, let c = l.d["in_collage"]?.string else { return nil }
+        return c == "last" ? "comes last" : "does not move"
+    }
+
+    /// One behaviour at a time: choosing one takes the other away. `layer`: a slide on the open timeline; nil: what is open.
+    func setBehavior(_ kind: String, of layer: Layer.ID?) {
+        let d = layer.map(layerBinding) ?? openLayerBinding
+        if kind == "collage" {
+            guard layer != nil || openLayer != nil else { return }   // the project has no moment when everything comes together
+            if d.wrappedValue["collage"] == nil { CollageMotion.set(&d.wrappedValue, "in", "one_by_one") }
+        } else if d.wrappedValue["collage"] != nil { d.wrappedValue["collage"] = nil }
+        let place = kind == "collage" ? "" : kind
+        if let layer {
+            guard let l = scene.layers.first(where: { $0.id == layer }), scene.opened(l).behavior != place else { return }
+            inside(layer) { $0.arrange(place) }
+        } else if scene.behavior != place { scene.arrange(place) }
     }
 
     /// Changes what is inside a slide layer as if it was open.
@@ -108,21 +133,33 @@ struct BehaviorSection: View {
     var layer: Layer?   // nil: what is open now
     @EnvironmentObject var model: AppModel
 
+    /// The layer of the slide the section is about; nil for the project.
+    private var holder: Layer? { layer ?? model.openLayer }
     private var doc: SceneDoc { layer.map { model.scene.opened($0) } ?? model.scene }
     private func change(_ f: (inout SceneDoc) -> Void) {
         if let layer { model.inside(layer.id, f) } else { f(&model.scene) }
     }
 
     var body: some View {
-        let doc = doc, kind = doc.behavior
+        let doc = doc, kind = doc.behavior.nonEmpty ?? (holder?.d["collage"] != nil ? "collage" : ""), project = layer == nil && holder == nil
         Section(layer == nil ? "Behavior of \(model.openName)" : "Behavior") {
-            Picker("Slides inside", selection: Binding(get: { kind }, set: { k in if k != kind { change { $0.arrange(k) } } })) {
-                Text("no behavior").tag(""); Text("Panels").tag("panels"); Text("Carousel").tag("carousel")
+            Picker("What is inside", selection: Binding(get: { kind }, set: { k in if k != kind { model.setBehavior(k, of: layer?.id) } })) {
+                Text("no behavior").tag("")
+                if !project { Text("Collage").tag("collage") }
+                Text("Panels").tag("panels"); Text("Carousel").tag("carousel")
             }
             if kind.isEmpty {
-                Text("The slides lie over each other, each at its own time and place. Panels: side by side, all at once. Carousel: whole screens in a row that scrolls from one to the next.")
+                Text("Everything inside lies as you put it, at its own time and place. " + (project ? "" : "Collage: all the layers come together and burst as one. ")
+                     + "Panels: the slides stand side by side, all at once. Carousel: whole screens in a row that scrolls from one to the next."
+                     + (project ? " Collage is only for slides: the slides of a project follow each other, there is no moment when all of them come together." : ""))
                     .font(.caption).foregroundStyle(.secondary)
+            } else if kind == "collage" {
+                CollageFields(d: layer.map { model.layerBinding($0.id) } ?? model.openLayerBinding, length: holder?.slideDuration ?? 3)
             } else {
+                if holder?.d["collage"] != nil {   // made before there was one list
+                    Text("This slide also moves as a Collage, and it is still drawn that way. A slide has one behavior now: choose Collage to keep only that, or").font(.caption).foregroundStyle(.secondary)
+                    Button("Remove the Collage Motion") { model.setBehavior(kind, of: layer?.id) }
+                }
                 let o = Binding<Dict>(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } })
                 if kind == "panels" { panels(o, doc) } else { carousel(o) }
             }
@@ -246,9 +283,10 @@ struct InPanelsSection: View {
 
 /// From a part of a behaviour to the behaviour itself: it is set on what is open, not on its parts.
 struct ParentButton: View {
+    var kind: String? = nil
     @EnvironmentObject var model: AppModel
     var body: some View {
-        Button("\(SceneDoc.title(model.scene.behavior)) Settings…") { model.selected = [] }
+        Button("\(SceneDoc.title(kind ?? model.scene.behavior)) Settings…") { model.selected = [] }
             .help("They are set once for all, on \(model.openName): the top line of the layer list")
     }
 }

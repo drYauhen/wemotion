@@ -111,7 +111,6 @@ struct LayerInspector: View {
         if type == "image", !sheet { PiecesSection(d: $d) }
         if type == "image", !sheet, d["pieces"] == nil { SlicesSection(d: $d) }
         if type == "image" || type == "video" { PaperMotionSection(d: $d) }
-        if type == "slide" { CollageSection(d: $d) }
         if type == "slide", !panel, !screen { StripSection(d: $d) }
         if type == "slide", !screen { AnimEditor(title: "Transition from the slide before", key: "transition", kind: .transition, d: $d) }
         EffectsSection(d: $d)
