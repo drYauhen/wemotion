@@ -4,6 +4,7 @@ every: 2
 strong: true
 duration: 0.25
 amount: 1.0
+reach: {x: "shift + 1.5 * split * amount", y: 0}
 params:
   split: {default: 10, min: 0, max: 60, help: RGB split in pixels}
   slices: {default: 0.5, min: 0, max: 1, help: how many horizontal slices jump}

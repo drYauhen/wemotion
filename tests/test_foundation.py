@@ -158,6 +158,78 @@ def test_dash_joined_words_are_two_plates():
     assert a["start_s"] == 1.0 and a["end_s"] == b["start_s"] == 1.4 and b["end_s"] == 1.8
 
 
+def _effect_layer(size, effects, depth=None, **layer):
+    """A picture with its own colour at every place (red grows to the right, green downwards) on a 320x180 frame."""
+    from PIL import Image
+    import numpy as np
+    w, h = size
+    a = np.zeros((h, w, 4), "uint8"); a[..., 3] = 255
+    a[..., 0] = np.linspace(0, 255, w)[None, :]; a[..., 1] = np.linspace(0, 255, h)[:, None]
+    p = os.path.join(tempfile.mkdtemp(), "p.png"); Image.fromarray(a).save(p)
+    sc = Scene({"width": 320, "height": 180, "fps": 30, "duration": 5,
+                "layers": [dict({"type": "image", "src": p, "position": [160, 90], "effects": effects}, **layer)]})
+    if depth is not None:   # a flat depth map instead of the AI model
+        from motion.graphics import Sprite
+        u = sc.layers[0].units[0]
+        u.depth = Sprite(Image.new("RGBA", u.sprite.img.size, (depth, depth, depth, 255)), u.sprite.pivot, u.sprite.pos)
+    return sc
+
+
+PUSH = {"effect": "depth", "motion": 2, "zoom": 0.3, "focus": 1.0, "speed": 0}   # speed 0 = held at the peak
+
+
+def _depth_scene(size, spec=PUSH, **layer):
+    from motion.scene import Layer
+    keep, Layer._attach_depth = Layer._attach_depth, lambda *a: None   # no model in tests
+    try: return _effect_layer(size, [spec], depth=0, **layer)
+    finally: Layer._attach_depth = keep
+
+
+def _edge_step(img):
+    """Red change over the last 20 px at the left and right edge (0 = a stretched last column)."""
+    px = img.convert("RGB").load(); w, y = img.width, img.height // 2
+    return abs(px[20, y][0] - px[1, y][0]), abs(px[w - 2, y][0] - px[w - 21, y][0])
+
+
+def test_reach_follows_the_settings():
+    from motion import effects
+    r = lambda *stack, **kw: effects.reach(list(stack), 1920, 1080, **kw)
+    assert r(PUSH) == (288, 162) and r(dict(PUSH, focus=0)) == (0, 0)
+    assert r({"effect": "glitch"})[0] == 55 and r({"effect": "grain"}, {"effect": "punch"}) == (0, 0)
+    assert r(PUSH, {"effect": "glitch"})[0] == 343 and r(dict(PUSH, off=True)) == (0, 0)
+    assert r(PUSH, {"effect": "glitch"}, fill=True) == (288, 162)
+    assert r({"effect": "glitch", "when": "at", "at": [2]}, t=1) == (0, 0)
+
+
+def test_bad_reach_is_a_warning():
+    from motion import effects
+    real, seen = effects.get, []
+    effects.get = lambda n: {"reach": "__import__('os')", "params": {}}
+    try: assert effects.reach([{"effect": "x"}], 100, 100, warn=seen.append) == (0, 0) and seen
+    finally: effects.get = real
+
+
+def test_effect_sees_the_picture_outside_the_frame():
+    for scale in (1.0, 0.5):
+        img = _depth_scene((640, 360)).render(1, scale=scale)
+        assert img.size == (round(320 * scale), round(180 * scale)) and min(_edge_step(img)) > 5
+
+
+def test_picture_that_ends_at_the_frame_is_enlarged_for_depth():
+    sc = _depth_scene((320, 180)); img = sc.render(1)
+    assert min(_edge_step(img)) > 8 and img.getextrema()[3] == (255, 255)
+    # exactly enough: at the peak of the push the far background shows the whole picture again
+    px = img.convert("RGB").load(); assert px[0, 90][0] < 8 and px[319, 90][0] > 247
+
+
+def test_effects_do_not_open_holes_at_the_picture_edge():
+    for e in ({"effect": "wave", "strength": 60}, {"effect": "glitch", "shift": 200}):
+        sc = _effect_layer((320, 180), [dict(e, when="at", at=[1], duration=1)])
+        for t in (1.05, 1.2, 1.5): assert sc.render(t).getextrema()[3] == (255, 255)
+    sc = _effect_layer((360, 220), [{"effect": "glitch", "shift": 200, "when": "always"}], move={"rot": [[0, 3]]})
+    assert sc.render(1).getextrema()[3] == (255, 255)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

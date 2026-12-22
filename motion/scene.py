@@ -1,5 +1,5 @@
 """Scene: loads YAML/JSON, splits layers into units and computes their transforms over time."""
-import json, os
+import json, math, os
 from PIL import Image, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix
@@ -340,13 +340,21 @@ class Scene:
         root = None if scale == 1.0 else scale_matrix(scale)
         for layer in self.layers:
             stack = None if rest else [e for e in (layer.spec.get("effects") or []) if isinstance(e, dict) and not e.get("off")]
-            target, dcanvas = canvas, None
-            if stack:
-                canvas = Image.new("RGBA", canvas.size)   # the layer alone, then its effects, then composited
-                if any(getattr(u, "depth", None) for u in layer.units): dcanvas = Image.new("RGBA", canvas.size)
+            target, dcanvas, pad, bounds = canvas, None, (0, 0), None
             lm, la = layer.move_matrix(t, rest)
             base = lm if root is None else (root if lm is None else mul(root, lm))
             lt = t - layer.start
+            if stack:
+                from . import effects
+                warned = self.spec.setdefault("_fx_warned", set())
+                def warn(msg):
+                    if msg not in warned: warned.add(msg); self.warnings.append(msg)
+                base, pad, bounds = self._fx_room(layer, stack, t, base, scale, warn)
+                # the layer alone (with room around the frame for effects that look past its edge), then its effects,
+                # then composited
+                size = (canvas.width + 2 * pad[0], canvas.height + 2 * pad[1])
+                canvas = Image.new("RGBA", size)
+                if any(getattr(u, "depth", None) for u in layer.units): dcanvas = Image.new("RGBA", size)
             for u in layer.units:
                 if u.cues and (lt < u.cues.get("show", -1e9) or lt > u.cues.get("gone", 1e9)): continue   # not on screen now
                 u.sprite.at(lt, rest)
@@ -358,13 +366,55 @@ class Scene:
                 place(canvas, u.sprite, st, parent, alpha)
                 if dcanvas is not None and getattr(u, "depth", None): place(dcanvas, u.depth, st, parent, alpha)
             if stack:
-                from . import effects
-                warned = self.spec.setdefault("_fx_warned", set())
-                def warn(msg):
-                    if msg not in warned: warned.add(msg); self.warnings.append(msg)
-                target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn, dcanvas))
+                target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn, dcanvas, pad, bounds))
                 canvas = target
         return canvas
+
+    def _fx_room(self, layer, stack, t, base, scale, warn):
+        """Room around the frame for the layer's effects: (matrix, pad, bounds).
+        pad: extra pixels on each side, from the settings of the effects active now (effects.reach).
+        bounds: the part of that larger frame where the layer has pixels (see effects.apply), or None = all of it.
+        A picture that ends inside the room a `fill` effect needs is enlarged around the frame center to cover it."""
+        from . import effects
+        w, h = max(1, round(self.w * scale)), max(1, round(self.h * scale))
+        need = effects.reach(stack, self.w, self.h, t, self.clock, warn=warn)
+        # not only while active: the picture must not jump when a beat-timed effect starts
+        fill = [v * scale for v in effects.reach(stack, self.w, self.h, fill=True)]
+        pad = tuple(math.ceil(v * scale) + 2 if v > 0 else 0 for v in need)
+        if not any(pad) and not any(fill): return base, pad, None
+        frame = (0, 0, w, h); bounds = None
+        if len(layer.units) == 1 and layer.units[0].group is None:
+            u = layer.units[0]; u.sprite.at(t - layer.start, False)
+            iw, ih = u.sprite.img.size
+            m = transform(layer.state(u, t), u.sprite.pivot, u.sprite.pos)
+            if base is not None: m = mul(base, m)
+            if abs(m[1]) < 1e-3 and abs(m[3]) < 1e-3:
+                xs, ys = sorted((m[2], m[0] * iw + m[2])), sorted((m[5], m[4] * ih + m[5]))
+                x0, x1, y0, y1 = *xs, *ys
+                z = 1.0   # each side where the picture covers the frame edge (else it is not a full-frame picture)
+                for dist, half, r in ((w / 2 - x0, w / 2, fill[0]), (x1 - w / 2, w / 2, fill[0]),
+                                      (h / 2 - y0, h / 2, fill[1]), (y1 - h / 2, h / 2, fill[1])):
+                    if r > 0 and dist >= half - 1: z = max(z, (half + r + 1) / dist)
+                if z > 1.0:
+                    zm = (z, 0.0, w / 2 * (1 - z), 0.0, z, h / 2 * (1 - z))
+                    base = zm if base is None else mul(zm, base)
+                    x0, x1 = (v * z + w / 2 * (1 - z) for v in (x0, x1)); y0, y1 = (v * z + h / 2 * (1 - z) for v in (y0, y1))
+                bounds = (max(-pad[0], x0 + 1) if x0 <= 1 else -pad[0], max(-pad[1], y0 + 1) if y0 <= 1 else -pad[1],
+                          min(w + pad[0], x1 - 1) if x1 >= w - 1 else w + pad[0],
+                          min(h + pad[1], y1 - 1) if y1 >= h - 1 else h + pad[1])
+            else:   # tilted: use the room only when the picture covers all of it
+                def covers(px, py):
+                    det = m[0] * m[4] - m[1] * m[3]
+                    def inside(x, y):
+                        x, y = x - m[2], y - m[5]
+                        return 0 <= (m[4] * x - m[1] * y) / det <= iw and 0 <= (m[0] * y - m[3] * x) / det <= ih
+                    return abs(det) > 1e-8 and all(inside(x, y) for x in (-px, w + px) for y in (-py, h + py))
+                if covers(0, 0) and not covers(*pad): bounds = frame
+        elif layer.spec["type"] == "image": bounds = frame   # slices: they may move apart, keep the frame's edge
+        if any(pad):
+            shift = (1.0, 0.0, float(pad[0]), 0.0, 1.0, float(pad[1]))
+            base = shift if base is None else mul(shift, base)
+        return base, pad, bounds
 
     def layout(self):
         """Rest-state boxes [x, y, w, h] in scene pixels: per layer, its bounding box and each unit's box.

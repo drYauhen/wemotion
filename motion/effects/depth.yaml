@@ -2,6 +2,10 @@ description: 2.5D depth - the picture moves in layers like a filmed scene (near 
 needs: depth
 when: always
 amount: 1.0
+fill: true
+reach:   # orbit and sway shift by strength, push in shrinks what is behind the focus depth
+  x: "amount * (strength * max(focus, 1 - focus) if motion < 1.5 else zoom * focus * w / 2)"
+  y: "amount * ((0.6 * strength * max(focus, 1 - focus) if motion < 0.5 else 0) if motion < 1.5 else zoom * focus * h / 2)"
 params:
   motion: {default: 0, choices: [orbit, sway, push in], help: "orbit = slow circle, sway = side to side, push in = near things grow (dolly)"}
   strength: {default: 22, min: 0, max: 80, help: how far near things move, in pixels}

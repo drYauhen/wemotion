@@ -3,6 +3,7 @@ when: beat
 every: 16
 duration: 1.6
 amount: 0.8
+reach: "strength * amount"
 params:
   strength: {default: 14, min: 0, max: 60, help: how far pixels bend, in pixels}
   width: {default: 0.22, min: 0.05, max: 0.8, help: thickness of the band (part of the frame)}

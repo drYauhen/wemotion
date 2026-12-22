@@ -221,6 +221,12 @@ Timing keys: `when` (always | beat | at), `every` (N-th beat, or N-th bar with `
 GLSL defining `vec4 fx(vec2 uv)` with `src(uv)`, `amount`, `progress`, `time`, `res`, `px`, `scale`, `seed`,
 the params as uniforms (numbers → float, "#RRGGBB" → vec3) and `hash12`/`hash13`/`vnoise`. See `motion/effects.py`.
 
+Effects that bend the picture look past the frame edge. `reach: {x: ..., y: ...}` in the effect file says how far, in
+scene pixels, as a formula over its params, `amount`, `w` and `h`; the layer is drawn that much larger, then cropped, so
+the margin grows with the settings. An effect without `reach` stretches the last pixels of the frame. Where the picture
+itself ends inside the margin, `fill: true` (used by `depth`) enlarges it just enough. To keep your exact framing,
+leave some picture outside the frame.
+
 `depth` (and any effect with `needs: depth`) uses a depth map of the image layer's picture, made once by
 Depth Anything V2 Small (Apache-2.0, via torch + transformers, model in the Hugging Face cache) and cached in
 `<project>/depth/`. The map is drawn with the layer's own move, so the parallax follows the camera.

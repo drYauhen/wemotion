@@ -19,8 +19,13 @@ An effect file holds: description, params {name: {default, min, max, help}}, the
 and `shader:` — GLSL that defines `vec4 fx(vec2 uv)`. It can call src(uv) (the layer's pixels), and read
 amount (0..1 envelope now), progress (0..1 inside the current event), time (s), res (px), px (1 scene px in uv),
 seed, dep(uv) (0 far .. 1 near; effects with `needs: depth`), and its params by name (numbers → float, "#RRGGBB" → vec3; a param with `choices: [a, b, c]` is the index 0, 1, 2). hash12/hash13/vnoise are provided.
+
+`reach: {x: ..., y: ...}` says how far outside the frame src() may look, in scene px: a number or a formula over the
+effect's params, amount, w and h (the frame). The layer is drawn that much larger before its effects and cropped after,
+so an effect that bends the picture finds the real picture behind the frame edge. Without `reach` the edge is stretched.
+`fill: true`: where the picture itself ends inside that margin, it is enlarged just enough to cover it (depth).
 """
-import functools, glob, os
+import ast, functools, glob, operator, os
 import numpy as np
 import yaml
 from PIL import Image
@@ -35,8 +40,11 @@ uniform float time, amount, progress, seed, scale;
 in vec2 uv;
 out vec4 outColor;
 vec2 px = 1.0 / res;
-vec4 src(vec2 p) { return texture(tex, clamp(p, 0.0, 1.0)); }
-float dep(vec2 p) { return texture(depthTex, clamp(p, 0.0, 1.0)).r; }
+// uv 0..1 is the frame; the textures hold fxPad more on each side; fxLo..fxHi is where the picture has pixels
+uniform vec2 fxPad, fxLo, fxHi;
+vec2 fxMap(vec2 p) { return (clamp(p, fxLo, fxHi) + fxPad) / (1.0 + 2.0 * fxPad); }
+vec4 src(vec2 p) { return texture(tex, fxMap(p)); }
+float dep(vec2 p) { return texture(depthTex, fxMap(p)).r; }
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float hash13(vec3 p3) { p3 = fract(p3 * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -45,7 +53,8 @@ float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 
 MAIN = "\nvoid main() { outColor = fx(uv); }\n"
 VERT = """#version 330
 in vec2 pos; out vec2 uv;
-void main() { uv = pos * 0.5 + 0.5; gl_Position = vec4(pos, 0.0, 1.0); }
+uniform vec2 fxPad;
+void main() { uv = (pos * 0.5 + 0.5) * (1.0 + 2.0 * fxPad) - fxPad; gl_Position = vec4(pos, 0.0, 1.0); }
 """
 TIMING = ("when", "every", "strong", "offset", "at", "duration", "attack", "sections", "amount", "start", "end")
 
@@ -125,6 +134,57 @@ def envelope(spec, t, clock):
     return amt * env, p
 
 
+# ---------- how far outside the frame the effects look ----------
+
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+        ast.USub: operator.neg, ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge}
+_FUNCS = {"max": max, "min": min, "abs": abs}
+
+
+def _formula(expr, names):
+    """A number, or simple arithmetic over names: + - * /, comparisons, a if b else c, max, min, abs."""
+    def ev(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return n.value
+        if isinstance(n, ast.Name): return names[n.id]
+        if isinstance(n, ast.BinOp): return _OPS[type(n.op)](ev(n.left), ev(n.right))
+        if isinstance(n, ast.UnaryOp): return _OPS[type(n.op)](ev(n.operand))
+        if isinstance(n, ast.Compare) and len(n.ops) == 1: return _OPS[type(n.ops[0])](ev(n.left), ev(n.comparators[0]))
+        if isinstance(n, ast.IfExp): return ev(n.body) if ev(n.test) else ev(n.orelse)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and not n.keywords:
+            return _FUNCS[n.func.id](*map(ev, n.args))
+        raise ValueError(f"not allowed in a formula: {ast.dump(n)[:60]}")
+    return float(ev(ast.parse(str(expr), mode="eval").body))
+
+
+def _params(fx, spec):
+    params = {k: (v.get("default") if isinstance(v, dict) else v) for k, v in (fx.get("params") or {}).items()}
+    params.update({k: v for k, v in spec.items() if k in params})
+    return params
+
+
+def reach(stack, w, h, t=None, clock=None, fill=False, warn=None):
+    """(x, y): scene px the stack needs around a w x h frame. Passes feed each other, so their reaches add up.
+    With t only the effects active at that moment count. It comes from the settings, not from the momentary
+    strength, so the margin holds still while an effect moves. fill=True: only effects with `fill: true`."""
+    out = [0.0, 0.0]
+    for spec in stack or []:
+        if not isinstance(spec, dict) or spec.get("off"): continue
+        fx = get(spec.get("effect", ""))
+        if not fx or not fx.get("reach") or (fill and not fx.get("fill")): continue
+        merged = {**{k: fx[k] for k in TIMING if k in fx}, **spec}
+        if t is not None and envelope(merged, t, clock)[0] <= 1e-4: continue
+        r = fx["reach"] if isinstance(fx["reach"], dict) else {"x": fx["reach"], "y": fx["reach"]}
+        try:
+            names = {k: float(v) for k, v in _params(fx, spec).items() if not isinstance(v, str)}
+            names.update(w=w, h=h, amount=float(merged.get("amount", 1.0)))
+            got = [_formula(r.get(k, 0), names) for k in "xy"]
+        except (KeyError, ValueError, SyntaxError, TypeError, ZeroDivisionError) as e:
+            if warn is not None: warn(f"Effect {spec['effect']}: bad reach: {e}")
+            continue
+        for i, size in enumerate((w, h)): out[i] += min(max(got[i], 0.0), size)
+    return min(out[0], w), min(out[1], h)
+
+
 # ---------- GPU ----------
 
 class _GPU:
@@ -176,9 +236,13 @@ def needs(stack):
     return out
 
 
-def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None):
+def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None, pad=(0, 0), bounds=None):
     """Run the layer's effect stack over its frame (an RGBA PIL image of the whole canvas).
-    depth: the layer drawn with its depth map instead of its pixels (same size), for effects that need it."""
+    depth: the layer drawn with its depth map instead of its pixels (same size), for effects that need it.
+    pad: img is larger than the frame by this many pixels on each side; the result is cropped to the frame.
+    bounds: (x0, y0, x1, y1) in frame pixels, where the layer has picture to show; beyond it the edge is stretched."""
+    frame = (img.width - 2 * pad[0], img.height - 2 * pad[1])
+    def crop(im): return im.crop((pad[0], pad[1], pad[0] + frame[0], pad[1] + frame[1])) if any(pad) else im
     passes = []
     for i, spec in enumerate(stack or []):
         if not isinstance(spec, dict) or spec.get("off"): continue
@@ -189,18 +253,20 @@ def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None):
         merged = {**{k: fx[k] for k in TIMING if k in fx}, **spec}
         amount, progress = envelope(merged, t, clock)
         if amount <= 1e-4: continue
-        params = {k: (v.get("default") if isinstance(v, dict) else v) for k, v in (fx.get("params") or {}).items()}
-        params.update({k: v for k, v in spec.items() if k in params})
+        params = _params(fx, spec)
         if fx.get("needs") == "depth" and depth is None:
             if warn is not None: warn(f"Effect {spec['effect']}: no depth map for this layer (image layers only)")
             continue
         passes.append((spec["effect"], fx["shader"], amount, progress, params, spec.get("seed", i + 1)))
-    if not passes: return img
+    if not passes: return crop(img)
     g = gpu()
     if g is None:
         if warn is not None: warn(f"Effects are off: no GPU context ({_gpu_error})")
-        return img
+        return crop(img)
     w, h = img.size
+    fw, fh = frame
+    x0, y0, x1, y1 = bounds or (-pad[0], -pad[1], fw + pad[0], fh + pad[1])
+    where = {"fxPad": (pad[0] / fw, pad[1] / fh), "fxLo": (x0 / fw, 1 - y1 / fh), "fxHi": (x1 / fw, 1 - y0 / fh)}
     tex, fbo = g.textures((w, h))
     # GL rows go bottom-up: flip in, flip out
     tex[0].write(img.transpose(Image.FLIP_TOP_BOTTOM).tobytes())
@@ -218,7 +284,9 @@ def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None):
             continue
         for k, v in dict(time=t, amount=amount, progress=progress, seed=float(seed), scale=float(scale)).items():
             if k in prog: prog[k].value = v
-        if "res" in prog: prog["res"].value = (float(w), float(h))
+        if "res" in prog: prog["res"].value = (float(fw), float(fh))
+        for k, v in where.items():
+            if k in prog: prog[k].value = v
         for k, v in params.items():
             if k not in prog: continue
             prog[k].value = _hex(v) if isinstance(v, str) and v.startswith("#") else float(v)
@@ -230,4 +298,4 @@ def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None):
         vao.render(mode=5)   # triangle strip
         cur = 1 - cur
     data = fbo[cur].read(components=4)
-    return Image.frombytes("RGBA", (w, h), data).transpose(Image.FLIP_TOP_BOTTOM)
+    return crop(Image.frombytes("RGBA", (w, h), data).transpose(Image.FLIP_TOP_BOTTOM))
