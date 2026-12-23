@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bounce, collage, effects, frames, music, paper, cache, slides, transitions, poses, figures, lights, points, relay
+from . import arrange, around, bounce, collage, effects, frames, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -157,12 +157,18 @@ class Layer:
         elif mode == "center": order = sorted(order, key=lambda i: abs(i - (n - 1) / 2))
         elif mode == "random": rng(spec.get("seed", 1), "order").shuffle(order)
         for rank, i in enumerate(order): self.units[i].order = rank
+        for a in [self.anim_in, self.anim_out, *(a for u in self.units for a in u.anims.values())]: self._know_shapes(a, scene)
         # paper throws a shadow unless told otherwise; any other layer can ask for one
         o = spec.get("ground_shadow", {} if spec.get("cutout") or spec.get("pieces") else None)
         self.shadow = (o if isinstance(o, dict) else {}) if o not in (None, False) else None
         if self.whole:
             self._whole_from = max([sum(self._in_time(u)) for u in self.units if self._anim(u, "in")[0]] or [-1e9])
             self._whole_to = min([self._out_time(u)[0] for u in self.units if self._anim(u, "out")[0]] or [1e9])
+
+    @staticmethod
+    def _know_shapes(a, scene):
+        if isinstance(a, dict) and a.get("preset") == "shapes":
+            for n in shapes.missing(a.get("params") or {}): Layer._warn(scene, f"No figure “{n}” in the library, a circle stands in for it")
 
     # ---------- the poses of a picture or a video ----------
     @property
@@ -248,7 +254,7 @@ class Layer:
             if a["preset"] == "appear": return lights.Moment(t0, {"in"}, cut=True)
             if id(u) not in self._touch:
                 d = presets.DEFAULTS[a["preset"]]
-                self._touch[id(u)] = lights.touches(presets.ENTER[a["preset"]], easing.get(a.get("easing", d["easing"])), a.get("params", {}),
+                self._touch[id(u)] = d.get("touch") or lights.touches(presets.ENTER[a["preset"]], easing.get(a.get("easing", d["easing"])), a.get("params", {}),
                                                     presets.Ctx(t0, t0 - self.start, u, self.clock, self.spec.get("seed", 1)))
             return lights.Moment(t0 + dur * self._touch[id(u)], {"in"})
         return lights.Moment(self.start, {"in"}, cut=True) if self._asks("in") and not self.events and not u.cues else None
@@ -659,6 +665,7 @@ class Layer:
             pin = min(1.0, max(0.0, (at - t0) / dur)); st["age"] = at - t0 - dur; st["pin"] = pin
             if name != "appear": st = combine(st, presets.ENTER[name](ease(pin), a.get("params", {}), ctx))
             elif not self.glows and at < t0 - 1e-6: st["opacity"] = 0.0      # with drawn effects its stay says so
+            if name == "shapes" and 0 < pin < 1: st["cut"] = [(a.get("params") or {}, ease(pin), False)]
         i, own = self._anim(unit, "idle")
         if i:
             st = combine(st, presets.IDLE[i["preset"]](t, unit.order, i.get("params", {}), ctx), w=pin)
@@ -669,6 +676,7 @@ class Layer:
             q = min(1.0, max(0.0, (t - t0) / dur))
             if name == "appear": st["opacity"] = 0.0 if not self.glows and (t if now is None else now) >= t0 - 1e-6 else st.get("opacity", 1.0)
             elif q > 0: st = combine(st, presets.ENTER[name](1 - ease(q), o.get("params", {}), ctx))
+            if name == "shapes" and 0 < q < 1: st["cut"] = [*st.get("cut", ()), (o.get("params") or {}, ease(q), True)]
         for rt, name, params in unit.reactions:
             dt = t - (self.start + rt)
             if dt >= 0: st = combine(st, presets.REACT[name](dt, params or {}, ctx))
@@ -759,6 +767,7 @@ class Scene:
             tr = b.spec.get("transition"); d = min(max(transitions.length(tr), collage.lead(b.spec)), b.end - b.start)
             if isinstance(tr, dict) and tr.get("preset") and tr["preset"] not in transitions.TRANSITIONS:
                 Layer._warn(self.spec, f"Unknown transition: {tr['preset']}")
+            Layer._know_shapes(tr, self.spec)
             if d <= 0: continue
             b.rise = d
             for j, a in enumerate(ls):
@@ -919,9 +928,10 @@ class Scene:
         for u, st, parent, alpha, lu, pic, looks in drawn if part != "light" else ():
             if pic is None and not ready: show(u, lu)
             if st.get("opacity", 1.0) * alpha <= 0.003: continue
-            if shadow is not None:
-                ground_shadow(canvas, pic or u.sprite, {**st, "h": st.get("h", 0.0) + lift} if lift else st, shadow, parent, alpha, scale, st.get("age", 1e9))
             sprite = pic or u.sprite
+            if st.get("cut"): sprite = shapes.cut(sprite, st["cut"])
+            if shadow is not None:
+                ground_shadow(canvas, sprite, {**st, "h": st.get("h", 0.0) + lift} if lift else st, shadow, parent, alpha, scale, st.get("age", 1e9))
             for g, l in looks: sprite = g.how.figure(lights.Look(sprite, *(getattr(l, k) for k in lights.Look.__slots__[1:])))
             place(canvas, sprite, st, parent, alpha)
             for g, l in looks: g.how.over(canvas, l)

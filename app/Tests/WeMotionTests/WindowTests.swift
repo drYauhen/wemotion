@@ -369,6 +369,28 @@ final class WindowTests: XCTestCase {
     }
 
     /// Needs "Panels Demo" and no templates yet: two of its screens become templates, one is put into a new project and filled.
+    /// Needs "Shapes Demo": slides that take over through growing figures.
+    func testShapes() async throws {
+        window.setContentSize(NSSize(width: 1440, height: 2100))
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(model).frame(width: 1440, height: 2100))
+        try await open("Shapes Demo")
+        let id = try XCTUnwrap(model.scene.layers.first { ($0.d["name"]?.string ?? "").hasPrefix("Turtle") }?.id)
+        model.selection = id; model.mode = .animate; model.time = 7.9
+        try await until { !ShapeCatalog.shared.shapes.isEmpty }; try await pause(3); try shot("shapes-inspector")
+        let d = model.layerBinding(id); var tr = try XCTUnwrap(d.wrappedValue["transition"]?.object), ps = try XCTUnwrap(tr["params"]?.object)
+        ShapeChoice.shuffle(&ps); ShapeChoice.toggle(&ps, "jellyfish"); tr["params"] = .object(ps); d.wrappedValue["transition"] = .object(tr)
+        try await pause(3); try shot("shapes-shuffled"); XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)")
+
+        // a file of the user's own gets into the library, a file without a figure does not
+        let svg = FileManager.default.temporaryDirectory.appendingPathComponent("My triangle.svg")
+        try #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M5 0L10 10L0 10Z"/></svg>"#.write(to: svg, atomically: true, encoding: .utf8)
+        let names = await ShapeCatalog.shared.add([svg], model); XCTAssertEqual(names.count, 1)
+        let own = try XCTUnwrap(ShapeCatalog.shared.shapes.first { $0.name == names.first }); XCTAssertTrue(own.own); XCTAssertTrue(own.path.hasPrefix(model.libraryDir.path))
+        ShapeChoice.add(&ps, names); tr["params"] = .object(ps); d.wrappedValue["transition"] = .object(tr)
+        try await pause(3); try shot("shapes-own"); XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)")
+        try FileManager.default.removeItem(atPath: own.path)
+    }
+
     func testTemplates() async throws {
         guard model.templates().isEmpty else { throw XCTSkip("the copy of the library has templates already") }
         try await open("Panels Demo"); model.mode = .animate

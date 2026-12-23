@@ -17,7 +17,7 @@ At p=1 the new slide must be seen exactly as it is."""
 import math
 import numpy as np
 from PIL import Image, ImageDraw, ImageChops, ImageFilter
-from . import easing
+from . import easing, shapes
 from .graphics import rgba
 from .presets import P, SCHEMA
 from .rand import rng
@@ -167,3 +167,12 @@ def _tear(p, size, k, z, seed):
     sheet = d + rim * np.clip(1 + 0.7 * wide, 0.15, 2.2)
     shade = _mask(sheet, z).filter(ImageFilter.GaussianBlur(14 * z)).point(lambda v: round(v * 0.45))
     return {"mask": _mask(d, z), "under": [("#000000", shade), (k.get("paper", "#F4EFE4"), _mask(sheet, z))]}
+
+
+@transition("shapes", easing="linear", duration=1.6, params=shapes.PARAMS)
+def _shapes(p, size, k, z, seed):
+    """The new slide opens in growing figures: one, or a whole scatter of them"""
+    s = shapes.scatter(k, size); rim = float(k.get("rim", 0))
+    out = {"mask": s.mask(p, size)}
+    if rim > 0 and 0 < p < 1: out["under"] = (k.get("paper", shapes.PARAMS["paper"].default), s.mask(p, size, rim * z))
+    return out

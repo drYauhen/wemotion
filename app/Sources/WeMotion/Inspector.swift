@@ -433,8 +433,11 @@ struct AnimEditor: View {
                         Text("from center").tag("center"); Text("random").tag("random")
                     }
                 }
-                ForEach(info.params, id: \.key) { p in
-                    ParamField(key: p.key, def: p.value, params: a.obj("params"), choices: info.choices[p.key] ?? [])
+                if current == "shapes" { ShapesParams(info: info, params: a.obj("params")) }
+                else {
+                    ForEach(info.params, id: \.key) { p in
+                        ParamField(key: p.key, def: p.value, params: a.obj("params"), choices: info.choices[p.key] ?? [])
+                    }
                 }
             }
         }
@@ -452,7 +455,10 @@ struct AnimEditor: View {
             a["params"] = ps.isEmpty ? nil : .object(ps)
         }
         if kind != .idle { a["easing"] = nil }
-        if kind == .out && !isSlide && a["at"] == nil { a["at"] = .number(max((model.scene.duration - 0.5) * 100, 0).rounded() / 100) }
+        if kind == .out && !isSlide && a["at"] == nil {   // early enough to be over at the end
+            let long = max(presets.first { $0.name == name }?.duration ?? 0, 0.5)
+            a["at"] = .number(max((model.scene.duration - long) * 100, 0).rounded() / 100)
+        }
         d[key] = .object(a)
     }
 }

@@ -268,6 +268,11 @@ def serve():
             elif cmd == "save_effect_preset":
                 from . import effects
                 resp = {"ok": True, "path": effects.save_set(req["name"], req["effects"], req.get("behavior")), "presets": effects.sets()}
+            elif cmd in ("shapes", "add_shapes"):   # the figures that masks grow from; adding copies files into the library
+                from . import shapes
+                names = shapes.add(req["paths"]) if cmd == "add_shapes" else []
+                if names: scenes.clear()    # a figure that was missing may be there now
+                resp = {"ok": True, "shapes": shapes.listing(), "dir": shapes.user_dir(), "added": names}
             elif cmd == "looks":
                 from . import looks
                 resp = {"ok": True, "looks": looks.listing(), "dir": looks.user_dir(), "schema": looks.SCHEMA}

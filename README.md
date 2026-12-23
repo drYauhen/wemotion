@@ -43,11 +43,23 @@ See [app/README.md](app/README.md).
     out:  {preset: pop, at: 2.9, duration: 0.35, easing: inBack}
 
 Enter presets: appear, fade, slide, pop, blur_in, spin, typewriter, wipe, drop ("plop"), rise,
-zoom_in, zoom_out, stamp, flip, bounce_in, back_in, spring_in, spring_pop, fly, reveal_up.
+zoom_in, zoom_out, stamp, flip, bounce_in, back_in, spring_in, spring_pop, fly, reveal_up, shapes.
 Idle: wave, float, pulse, shake, heartbeat, breathe, wobble, jelly, flicker.
 An exit (`out`) plays any enter preset backwards.
 `appear` moves nothing: the layer is simply there at `delay`, or gone at `at`. Light, sparks and the like around it are effects, see
 [Effects](#effects).
+
+`shapes` is a mask: the picture comes in through growing figures, and as an `out` it goes away through holes of that shape. One
+figure or a scatter of them, until nothing is left between them:
+
+    out: {preset: shapes, at: 4, duration: 1.6, params: {figures: [turtle, shark, starfish, jellyfish], count: 30, begin: from_left, rim: 8}}
+
+Only the figures and their `count` are given, the map is made by the program: even but not in line, every figure equally often, the
+same ones not side by side, each turned by up to `turn` degrees. It is the same in every render; another `seed` gives another map.
+`count: 1` is one figure at `x`, `y` (parts of the picture). `begin`: at_random, from_center, from_left / right / top / bottom, `spread` =
+how much later the last one begins. `size` = how large they pop up, `rim` + `paper` = a paper edge around the holes. The same preset is
+a transition between slides. Figures are files: `motion/shapes/*.svg` and your own SVG or PNG in `<library>/Shapes/` (what is not
+transparent is the figure; without transparency, what is dark). See `motion/shapes.py`.
 
 Easings: the full Penner set (`in/out/inOut` × Sine, Quad, Cubic, Quart, Quint, Expo, Circ, Back, Elastic, Bounce),
 `linear` and `spring`. See `motion/easing.py`.
@@ -210,7 +222,7 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   marker (`markers: [{t: 51.2, name: Drop}]`) of the slide around it. `n` counts sections of the same name. Song sections work
   at any depth. `start` / `duration` in the file are then the last known values, used when the mark is gone (with a warning).
 - **Transitions.** `transition: {preset: tear, duration: 0.7, easing: inOutCubic, params: {from: left}}` on a slide: how it takes over
-  from the one before. Presets: fade, push, cover, zoom, flash, iris, wipe, tear (torn paper). It begins at the slide's start; the
+  from the one before. Presets: fade, push, cover, zoom, flash, iris, wipe, tear (torn paper), shapes (growing figures, see Layer animation). It begins at the slide's start; the
   slide that ends there plays on underneath until it is over, so nothing has to overlap. The new slide must lie above the old
   one in the list. Layers above both (lyrics) are not touched. Add one in `motion/transitions.py`.
 - **One slide in several places.** The content lies once in `shared: {dancer: {size, layers, markers}}` of the project, and every

@@ -41,8 +41,11 @@ every level: layers, timeline, inspector.
   in a row push each other.
 - **On a mark:** an edge let go on a section of the song or on a marker is pinned to it (a small pin on the block) and moves
   with it; pull the edge away to free it. In the inspector: Stands / Ends → *on a mark*, with an offset in seconds.
-- **Transition from the slide before** in the inspector: fade, push, cover, zoom, flash, iris, wipe, tear. It starts at the slide's
+- **Transition from the slide before** in the inspector: fade, push, cover, zoom, flash, iris, wipe, tear, shapes. It starts at the slide's
   start, and the slide before plays on underneath. The orange corner of a block shows how long it takes.
+- **Shapes**, a preset of In, Out and Transition: the picture comes or goes through growing figures. Click the figures in the grid (several
+  at once), set how many; *Shuffle* arranges them anew. *Add…* takes your own SVG or PNG into the library (`Shapes/`); a right click on
+  your own figure shows it in the Finder or moves it to the Trash.
 - **Collage**, one of the behaviors of a slide: how all its layers come together, burst and leave: *Comes in* (one by one; jump, then fill; fly
   together), *In the middle* (burst and back), *Leaves* (burst). It works on any design. Inside such a slide a layer has a *Role in the Collage*:
   with the others, last, or does not move.
