@@ -11,7 +11,7 @@ struct WeMotionApp: App {
             ContentView()
                 .environmentObject(model)
                 .frame(minWidth: 1000, minHeight: 640)
-                .onAppear { delegate.model = model }
+                .onAppear { delegate.model = model; model.watchMouse() }
         }
         .commands {
             CommandGroup(replacing: .newItem) {
@@ -24,6 +24,10 @@ struct WeMotionApp: App {
             CommandGroup(replacing: .saveItem) {
                 Button("Save") { model.save() }.keyboardShortcut("s")
                 Button("Save As…") { model.saveAs() }.keyboardShortcut("s", modifiers: [.command, .shift])
+            }
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo") { model.undoCommand() }.keyboardShortcut("z")
+                Button("Redo") { model.undoCommand(redo: true) }.keyboardShortcut("z", modifiers: [.command, .shift])
             }
             CommandMenu("Slides") {
                 Button("Open Slide") { model.openSelectedSlide() }.keyboardShortcut(.return, modifiers: .command)

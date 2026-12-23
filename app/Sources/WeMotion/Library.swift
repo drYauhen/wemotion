@@ -176,6 +176,7 @@ extension AppModel {
             _ = try await server.call(["cmd": "save_yaml", "scene": JSONValue.object(snapshot.json).any,
                                        "path": dir.appendingPathComponent("scene.yaml").path])
             setSaved(snapshot)
+            sceneChanged()      // changed while it was being written, an undo back to the last saved state too
             if waitForThumbnail { await writeThumbnail(snapshot, in: dir) }
             else { Task { await writeThumbnail(snapshot, in: dir); if screen == .library { refreshProjects() } } }
         } catch {

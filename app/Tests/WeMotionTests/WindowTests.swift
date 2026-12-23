@@ -464,4 +464,19 @@ final class WindowTests: XCTestCase {
         let before = model.scene; model.setBehavior("collage", of: nil); XCTAssertEqual(model.scene, before)   // not for the project
         try await until { !self.model.isDirty }; XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)")
     }
+
+    /// Needs "Slides Demo". The slide is saved away and comes back, in the file too.
+    func testUndoInTheWindow() async throws {
+        try await open("Slides Demo"); model.watchMouse()
+        try await until(90) { self.model.waiting == nil }
+        let m = model!, start = m.project, i = try XCTUnwrap(m.scene.layers.firstIndex(where: \.isSlide)), id = m.scene.layers[i].id
+        for wait in [0.3, 0.85, 1.0, 1.5] {      // before, while and after the change is written
+            m.selection = id; m.deleteSelected(); XCTAssertEqual(m.scene.layers.count, start.layers.count - 1)
+            try await pause(wait); if wait == 1.5 { try shot("undo-slide-gone") }
+            m.undoCommand(); try await pause(0.1); XCTAssertTrue(m.project == start); XCTAssertEqual(m.selection, id)
+            try await pause(2.5); XCTAssertFalse(m.isDirty, "\(wait)")
+        }
+        try shot("undo-slide-back")
+        let saved = m.project.json; try await open("Slides Demo"); XCTAssertTrue(saved == m.project.json); XCTAssertFalse(m.canUndo)
+    }
 }

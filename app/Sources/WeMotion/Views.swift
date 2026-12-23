@@ -89,6 +89,8 @@ struct EditorView: View {
                 .help("Edit: composition at rest · Animate: live preview · Video: smooth preview render")
             }
             ToolbarItemGroup {
+                Button { model.undoCommand() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }.disabled(!model.canUndo).help("Undo (⌘Z)")
+                Button { model.undoCommand(redo: true) } label: { Label("Redo", systemImage: "arrow.uturn.forward") }.disabled(!model.canRedo).help("Redo (⇧⌘Z)")
                 if model.projectDir == nil {
                     Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
                 }
