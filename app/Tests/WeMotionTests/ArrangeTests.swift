@@ -30,13 +30,13 @@ final class ArrangeTests: XCTestCase {
         s.layers[3].d["in_panels"] = .string("over"); XCTAssertEqual(s.layers.filter(s.isPanel).count, 2)
     }
 
-    /// The behaviour is part of the content, the frame belongs to the place.
+    /// The behaviour is part of the content, the edge belongs to the place.
     func testOpeningPuttingBackAndLinks() {
         var s = SceneDoc.blank(), l = Layer.slide("P", duration: 8, layers: doc().layers)
-        l.d["frame"] = .object(["kind": .string("torn")]); l.d["in_panels"] = .string("over"); s.layers = [l]
-        var inside = s.opened(l); XCTAssertNil(inside.props["frame"]); XCTAssertNil(inside.props["in_panels"])
+        l.d["edge"] = .object(["kind": .string("torn")]); l.d["in_panels"] = .string("over"); s.layers = [l]
+        var inside = s.opened(l); XCTAssertNil(inside.props["edge"]); XCTAssertNil(inside.props["in_panels"])
         inside.arrange("panels"); s.put(inside, into: l.id)
-        XCTAssertEqual(s.opened(s.layers[0]).behavior, "panels"); XCTAssertNotNil(s.layers[0].d["frame"])
+        XCTAssertEqual(s.opened(s.layers[0]).behavior, "panels"); XCTAssertNotNil(s.layers[0].d["edge"])
         let c = s.layers[0].d
         for k in SceneDoc.contentKeys { s.layers[0].d[k] = nil }
         s.layers[0].d["use"] = .string("P"); s.setContent(c, of: 0)

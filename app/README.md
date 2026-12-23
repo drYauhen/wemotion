@@ -62,7 +62,7 @@ every level: layers, timeline, inspector.
 - **Song** in the inspector of a slide, of the open slide and of the project: which song is heard there and whose it is. A slide can get *a
   song of its own*, from another project of the library (with words, sections and beats) or any sound file (beats only), and
   begin at any second or section of it. Everything inside follows that song. Such a slide has a note sign on the timeline.
-- **Frame** in the inspector of any slide: torn paper, a line or a film strip.
+- **Edge** in the inspector of any layer but text: one list for pictures, clips, slides, all panels and the pieces of a torn picture. **Shadow** is apart from it.
 - **Make Linked Copy** (right-click a slide): the same slide in one more place. Open any of them, and a change inside is seen in
   all; time, length, place, size and transition stay separate. Linked slides have a chain sign. *+ → Linked Slide* puts one at
   the playhead, on any level; *Detach from the Others* makes it an ordinary slide again. Plain *Duplicate* is always independent.
@@ -137,7 +137,7 @@ Dropping images on the Projects grid starts a new Image project with them.
 - A clip with several figures: Cut Out → Part of the clip → Choose… shows its whole frame with the figures found in it. Click one,
   or draw a frame by hand; the cutout and the poses look only inside it. Copies of the layer can each show another figure.
 - Cut Out (image and video layers): the main figure is found automatically, or drag your own outline points in Edit mode;
-  scissors, torn or partly torn edge. Shadow & Poses: the shadow below and the 12-poses-a-second look. For a video, Poses change can
+  the edge around it is chosen below, in Edge. Poses: the 12-poses-a-second look. For a video, Poses change can
   be set to "on the beat": the figure's poses are found in the clip, shown as small pictures (click one to change it), and
   follow the music wherever the layer stands.
 - Pieces (image layers): Ready-made sets up a burst, pieces flying together, or a torn photo put back by hand.

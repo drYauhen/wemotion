@@ -121,7 +121,7 @@ private struct FigureStrip: View {
             Text("Click a pose to change the order, repeat it or leave it out. The picture itself is not changed.")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .task(id: [.array(f)] + ["src", "width", "cutout"].map { d[$0] ?? .null }) {
+        .task(id: [.array(f)] + ["src", "width", "edge"].map { d[$0] ?? .null }) {
             try? await Task.sleep(for: .milliseconds(150))
             if Task.isCancelled { return }
             if let r = try? await model.figures(of: d, find: false, height: 300), !Task.isCancelled {

@@ -66,7 +66,7 @@ struct Layer: Identifiable, Equatable {
     var icon: String {
         switch type {
         case "text": return "textformat"
-        case "image": return d["cutout"] != nil ? "scissors" : "photo"
+        case "image": return d["outline"] != nil || d["edge"] != nil ? "scissors" : "photo"
         case "video": return "film"
         case "svg": return "scribble.variable"
         case "shape": return d["shape"]?.string == "ellipse" ? "circle" : "rectangle"
@@ -148,7 +148,7 @@ struct SceneDoc: Equatable {
     static let shared = ["width", "height", "fps", "preview_bg", "shared", "effect_sets"]
     /// Settings that belong to the place where a slide stands, not to what is in it.
     static let ofThePlace = ["use", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow",
-                             "pin", "transition", "collage", "in_collage", "seed", "frame", "focus", "in_panels", "in_carousel", "in_relay", "place"]
+                             "pin", "transition", "collage", "in_collage", "seed", "edge", "focus", "in_panels", "in_carousel", "in_relay", "place"]
 
     /// The slide layer `l` of this scene, opened.
     func opened(_ l: Layer) -> SceneDoc {
@@ -203,7 +203,7 @@ struct Catalog {
     var transitions: [PresetInfo] = []
     var idle: [PresetInfo] = []
     var collage = CollageCatalog()
-    var frames: [PresetInfo] = []
+    var edges: [EdgeInfo] = []
     var easings: [String] = []
     var formats: [String] = ["mov", "webm", "png", "preview"]
     var fonts: [String] = []
@@ -221,7 +221,8 @@ struct Catalog {
                            choices: (o["schema"]?.object ?? [:]).compactMapValues { $0.object?["choices"]?.array?.compactMap { $0.string } })
             }
         }
-        enter = presets("enter"); transitions = presets("transitions"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors"); frames = presets("frames")
+        enter = presets("enter"); transitions = presets("transitions"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors")
+        edges = (json["edges"]?.array ?? []).compactMap { $0.object.flatMap(EdgeInfo.init) }
         let c = json["collage"]?.object ?? [:]
         collage = CollageCatalog(enter: presets("in", in: c), middle: presets("middle", in: c), out: presets("out", in: c))
         easings = (json["easings"]?.array ?? []).compactMap { $0.string }

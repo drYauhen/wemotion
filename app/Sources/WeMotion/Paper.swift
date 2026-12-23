@@ -3,7 +3,7 @@ import AppKit
 import AVFoundation
 import UniformTypeIdentifiers
 
-// Paper cutouts, video layers and pictures in pieces: the settings of motion/paper.py and motion/video.py.
+// Cut-out shapes, video layers and pictures in pieces: the settings of motion/video.py and motion/paper.py. Edges: Edge.swift.
 
 enum VideoFile {
     static func isVideo(_ u: URL) -> Bool { UTType(filenameExtension: u.pathExtension)?.conforms(to: .movie) == true }
@@ -34,7 +34,7 @@ extension AppModel {
         addImages(p.urls)
     }
 
-    /// Asks the engine for the figure's outline and switches the cutout to points that can be dragged.
+    /// Asks the engine for the figure's outline and switches the shape to points that can be dragged.
     func editOutline(_ id: Layer.ID) {
         guard let layer = scene.layers.first(where: { $0.id == id }) else { return }
         findingOutline = true
@@ -47,9 +47,9 @@ extension AppModel {
                 if let p = JSONValue(any: r["points"]).array, p.count >= 3 { points = .array(p) }
             } catch { alert("No figure found", "Drag the four points and add more to draw the outline yourself.") }
             guard let i = scene.layers.firstIndex(where: { $0.id == id }) else { return }
-            var c = scene.layers[i].d["cutout"]?.object ?? [:]
+            var c = scene.layers[i].d["outline"]?.object ?? [:]
             c["mask"] = .string("points"); c["points"] = points
-            scene.layers[i].d["cutout"] = .object(c)
+            scene.layers[i].d["outline"] = .object(c)
             if mode != .edit { mode = .edit }
         }
     }
@@ -110,47 +110,30 @@ struct VideoSection: View {
     }
 }
 
+/// Which shape a picture or a clip has: all of it, the figure in it or an outline of your own. The edge around it is chosen apart.
 struct CutoutSection: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        let c = $d.obj("cutout")
-        let edge = d["cutout"]?.object?["edge"]?.string ?? "scissors"
-        let mask = d["cutout"]?.object?["mask"]?.string ?? "auto"
-        Section("Cut Out") {
-            if d["type"]?.string == "video" { ClipPartRow(d: $d) }
-            Toggle("Cut out of paper", isOn: $d.has("cutout") { .object(["mask": .string("auto"), "edge": .string("scissors")]) })
-            if d["cutout"] != nil {
-                if FigureSheet.windows(d).isEmpty { Picker("Outline", selection: Binding(get: { mask }, set: { v in
-                    if v == "points", (d["cutout"]?.object?["points"]?.array ?? []).count < 3, let id = model.selection {
-                        model.editOutline(id)
-                    } else { c.wrappedValue["mask"] = .string(v) }
+        let o = d["outline"]?.object, points = o?["points"]?.array ?? [], mask = o.map { $0["mask"]?.string ?? "auto" } ?? "full"
+        let sheet = !FigureSheet.windows(d).isEmpty   // its poses are cut out already
+        if !sheet || d["type"]?.string == "video" {
+            Section("Cut Out") {
+                if d["type"]?.string == "video" { ClipPartRow(d: $d) }
+                Picker("Shape", selection: Binding(get: { mask }, set: { v in
+                    if v == "points", points.count < 3 { if let id = model.selection { model.editOutline(id) } }
+                    else if v == "full", points.isEmpty { d["outline"] = nil }
+                    else { $d.obj("outline").wrappedValue["mask"] = .string(v) }
                 })) {
-                    Text("main figure").tag("auto"); Text("my points").tag("points"); Text("whole picture").tag("full")
+                    Text("whole picture").tag("full"); Text("main figure").tag("auto"); Text("my points").tag("points")
                 }
-                .help("Main figure: found automatically, in a video in every frame. My points: an outline you drag in Edit mode.") }
+                .help("Main figure: found automatically, in a video in every frame. My points: an outline you drag in Edit mode.")
                 if model.findingOutline { ProgressView("Finding the figure…").controlSize(.small) }
-                if mask == "points", FigureSheet.windows(d).isEmpty {
+                if mask == "points" {
                     Text("Drag the points in Edit mode. Click a small dot to add a point, right-click a point to remove it.")
                         .font(.caption).foregroundStyle(.secondary)
                     Button("Start Again from the Main Figure") { if let id = model.selection { model.editOutline(id) } }
-                }
-                Picker("Edge", selection: c.str("edge", "scissors")) {
-                    Text("scissors").tag("scissors"); Text("torn").tag("torn"); Text("partly torn").tag("mixed"); Text("clean, no paper").tag("clean")
-                }
-                if edge != "clean" {
-                    SliderField(label: "White rim, px", value: c.num("rim", 12), range: 0...40)
-                    if edge != "torn" { SliderField(label: "Snip length", value: c.num("snip", 9), range: 1...40, help: "Longer straight snips look rougher") }
-                    if edge != "scissors" { SliderField(label: "Raggedness", value: c.num("rough", 1), range: 0...3) }
-                    if edge == "mixed" {
-                        Picker("Torn side", selection: c.str("torn_side", "bottom")) {
-                            ForEach(["top", "bottom", "left", "right"], id: \.self) { Text($0).tag($0) }
-                        }
-                        SliderField(label: "Torn part", value: c.num("torn_part", 0.5), range: 0...1)
-                    }
-                    ColorPicker("Paper", selection: c.color("paper", "#F7F1E2"), supportsOpacity: false)
-                    NumField(label: "Seed", value: c.num("seed", 1)).help("Another number cuts it a little differently")
                 }
             }
         }
@@ -355,7 +338,8 @@ struct PiecesSection: View {
             if d["pieces"] != nil {
                 SliderField(label: "How many", value: Binding(get: { p.num("count", 26).wrappedValue }, set: { p.num("count", 26).wrappedValue = $0.rounded() }), range: 2...80)
                 Picker("Cut", selection: p.str("style", "torn")) { Text("torn by hand").tag("torn"); Text("mosaic, straight").tag("mosaic") }
-                SliderField(label: "White rim, px", value: p.num("rim", 7), range: 0...30)
+                EdgeFields(label: "Edge of a piece", none: "a white rim", d: p)
+                if p.wrappedValue["edge"] == nil { SliderField(label: "White rim, px", value: p.num("rim", 7), range: 0...30) }
                 SliderField(label: "Badly fitted", value: p.num("loose", 0), range: 0...3, help: "How far off the pieces lie from their exact place")
                 NumField(label: "Photo border, px", value: p.num("border", 0))
                 Toggle("Tears stay visible at rest", isOn: Binding(get: { p.wrappedValue["seams"] == .bool(true) },
@@ -369,42 +353,6 @@ struct PiecesSection: View {
     private func pieces(_ v: [String: Any]) -> JSONValue { .object(v.mapValues { JSONValue(any: $0) }) }
 }
 
-/// The shadow a piece of paper throws, and the cutout-film look (12 poses a second).
-struct PaperMotionSection: View {
-    @Binding var d: Dict
-
-    private var isPaper: Bool { d["cutout"] != nil || d["pieces"] != nil }
-    private var kind: Binding<String> {
-        Binding(
-            get: {
-                if let o = d["ground_shadow"]?.object { return o["after"]?.string ?? "keep" }
-                return d["ground_shadow"] == nil && isPaper ? "keep" : "none"
-            },
-            set: { v in
-                if v == "none" { d["ground_shadow"] = isPaper ? .bool(false) : nil; return }
-                var o = d["ground_shadow"]?.object ?? [:]
-                o["after"] = .string(v); d["ground_shadow"] = .object(o)
-            })
-    }
-
-    var body: some View {
-        Section("Shadow & Poses") {
-            Picker("Shadow below", selection: kind) {
-                Text("none").tag("none"); Text("stays, thin").tag("keep"); Text("fades out after landing").tag("fade")
-            }
-            .help("Soft and far away while the piece is in the air, thin when it lies on the picture. The paper_fall animation sets the height.")
-            if kind.wrappedValue != "none" {
-                let o = $d.obj("ground_shadow")
-                SliderField(label: "Darkness", value: o.num("rest", 0.4), range: 0...1)
-                SliderField(label: "In the air", value: o.num("air", 0.46), range: 0...1)
-                SliderField(label: "Distance", value: o.num("distance", 1), range: 0...3)
-                SliderField(label: "Softness", value: o.num("softness", 1), range: 0.2...3)
-            }
-            if FigureSheet.windows(d).isEmpty { PoseRhythm(d: $d) }   // else it stands with the poses
-        }
-    }
-}
-
 // MARK: - Outline editing on the canvas
 
 /// Points of a hand-made outline over the preview: drag a point, click a dot between two points to add one.
@@ -414,7 +362,7 @@ struct OutlineOverlay: View {
 
     var body: some View {
         if let i = model.selectedIndex, i < model.layout.count, let f = model.layout[i].frame,
-           let c = model.scene.layers[i].d["cutout"]?.object, c["mask"]?.string == "points", FigureSheet.windows(model.scene.layers[i].d).isEmpty,
+           let c = model.scene.layers[i].d["outline"]?.object, c["mask"]?.string == "points", FigureSheet.windows(model.scene.layers[i].d).isEmpty,
            let pts = c["points"]?.array?.compactMap({ p -> CGPoint? in
                guard let a = p.array, let x = a[safe: 0]?.double, let y = a[safe: 1]?.double else { return nil }
                return CGPoint(x: x, y: y)
@@ -455,8 +403,8 @@ struct OutlineOverlay: View {
     }
 
     private func store(_ p: [CGPoint], _ i: Int) {
-        guard var c = model.scene.layers[safe: i]?.d["cutout"]?.object else { return }
+        guard var c = model.scene.layers[safe: i]?.d["outline"]?.object else { return }
         c["points"] = .array(p.map { .array([.number((Double($0.x) * 10000).rounded() / 10000), .number((Double($0.y) * 10000).rounded() / 10000)]) })
-        model.scene.layers[i].d["cutout"] = .object(c)
+        model.scene.layers[i].d["outline"] = .object(c)
     }
 }

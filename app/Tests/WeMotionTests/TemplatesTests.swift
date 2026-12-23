@@ -38,9 +38,9 @@ final class TemplatesTests: XCTestCase {
         XCTAssertNil(d["from"]); XCTAssertEqual(d["poses"], .number(12))
         PlaceFit.fill(&d, type: "image", src: "x.png", size: CGSize(width: 500, height: 1000), box: [200, 200])
         XCTAssertEqual(d["width"], .number(200)); XCTAssertEqual(d["crop"], .array([.number(0), .number(0.25), .number(1), .number(0.5)]))
-        d["cutout"] = .object(["mask": .string("points"), "points": .array([])])   // a figure is never cropped
+        d["outline"] = .object(["mask": .string("points"), "points": .array([])])   // a figure is never cropped
         PlaceFit.fill(&d, type: "image", src: "x.png", size: CGSize(width: 500, height: 1000), box: [200, 200])
-        XCTAssertEqual(d["width"], .number(100)); XCTAssertNil(d["crop"]); XCTAssertEqual(d["cutout"]?.object?["mask"], .string("auto"))
+        XCTAssertEqual(d["width"], .number(100)); XCTAssertNil(d["crop"]); XCTAssertEqual(d["outline"]?.object?["mask"], .string("auto"))
         XCTAssertEqual(PlaceFit.box([200, 200], shown: [100, 200])!, [200, 200]); XCTAssertEqual(PlaceFit.box([200, 200], shown: [200, 400])!, [400, 400])
         XCTAssertEqual(PlaceFit.box([], shown: [1, 2])!, [1, 2])
     }

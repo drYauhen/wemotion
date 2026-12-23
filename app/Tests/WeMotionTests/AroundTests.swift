@@ -18,7 +18,7 @@ final class AroundTests: XCTestCase {
 
     func testFigureNames() {
         var s = SceneDoc.blank()
-        let img: Dict = ["type": .string("image"), "src": .string("assets/Gold.png"), "cutout": .object([:])]
+        let img: Dict = ["type": .string("image"), "src": .string("assets/Gold.png"), "outline": .object([:])]
         s.layers = [Layer(d: ["type": .string("image"), "src": .string("assets/paper.jpg")]), Layer(d: img), Layer(d: img), Layer(d: ["type": .string("lyrics")])]
         XCTAssertEqual(s.likelyFigure, s.layers[2].id); XCTAssertEqual(s.figureLayers.count, 3)
         XCTAssertEqual(s.figureName(s.layers[1].id), "Gold"); XCTAssertEqual(s.figureName(s.layers[1].id), "Gold")

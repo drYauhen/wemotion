@@ -1,7 +1,7 @@
 import SwiftUI
 
-// MARK: - Behaviours that place the slides inside a slide (motion/arrange.py) and the frame of a slide (motion/frames.py)
-// `panels` and `carousel` are part of a slide's content, like its layers; `frame` belongs to the place.
+// MARK: - Behaviours that place the slides inside a slide (motion/arrange.py)
+// `panels` and `carousel` are part of a slide's content, like its layers.
 
 extension SceneDoc {
     var behavior: String { props["panels"] != nil ? "panels" : props["carousel"] != nil ? "carousel" : props["relay"] != nil ? "relay" : "" }
@@ -185,7 +185,7 @@ struct BehaviorSection: View {
             }
         }
         if kind == "panels" {
-            FrameSection(title: "Frame of the Panels", none: "none",
+            EdgeSection(title: "Edge of the Panels",
                          d: Binding(get: { self.doc.props["panels"]?.object ?? [:] }, set: { v in change { $0.props["panels"] = .object(v) } }))
         }
         EffectsSection(inside: true, of: layer?.id, d: props)
@@ -256,36 +256,6 @@ struct BehaviorSection: View {
     private func percent(_ label: String, _ o: Binding<Dict>, _ k: String, _ def: Double) -> some View {
         NumField(label: label, value: Binding(get: { ((o.wrappedValue[k]?.double ?? def) * 100).rounded() },
                                               set: { o.wrappedValue[k] = .number($0.clamped(0, 100) / 100) }))
-    }
-}
-
-/// The edge of a slide, in `d.frame`: torn paper, a line, a film strip.
-struct FrameSection: View {
-    var title = "Frame"
-    var none = "none"
-    @Binding var d: Dict
-    @EnvironmentObject var model: AppModel
-
-    static let titles = ["torn": "Torn paper", "line": "Line", "film": "Film strip"]
-    static let labels = ["rim": "Paper rim, px", "rough": "Rough edge", "paper": "Paper", "width": "Width, px", "radius": "Round corners, px", "color": "Color"]
-
-    var body: some View {
-        let kind = d["frame"]?.object?["kind"]?.string ?? "", list = model.catalog.frames
-        Section(title) {
-            Picker("Edge", selection: Binding(get: { kind }, set: { d["frame"] = $0.isEmpty ? nil : .object(["kind": .string($0)]) })) {
-                Text(none).tag("")
-                if !kind.isEmpty, !list.contains(where: { $0.name == kind }) { Text("missing: \(kind)").tag(kind) }
-                ForEach(list) { Text(Self.titles[$0.name] ?? $0.name).tag($0.name) }
-            }
-            if let info = list.first(where: { $0.name == kind }) {
-                let params = $d.obj("frame").obj("params")
-                ForEach(info.params, id: \.key) { p in
-                    if let c = p.value.string { ColorPicker(Self.labels[p.key] ?? p.key, selection: params.color(p.key, c), supportsOpacity: false) }
-                    else { NumField(label: Self.labels[p.key] ?? p.key, value: params.num(p.key, p.value.double ?? 0)) }
-                }
-                if kind == "torn" { NumField(label: "Seed", value: $d.obj("frame").num("seed", 1)).help("Another number tears the paper differently") }
-            }
-        }
     }
 }
 
@@ -370,7 +340,7 @@ struct InRelaySection: View {
                 Text("is just there").tag("still")
             }
             if d["type"]?.string == "video", !clip {
-                Text("A video comes pose by pose once it has poses: Shadow & Poses → Poses change → on the beat.").font(.caption).foregroundStyle(.secondary)
+                Text("A video comes pose by pose once it has poses: Poses → Poses change → on the beat.").font(.caption).foregroundStyle(.secondary)
             }
             ParentButton()
         }

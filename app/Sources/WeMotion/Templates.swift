@@ -38,8 +38,8 @@ enum PlaceFit {
 
     static func clear(_ d: inout Dict) {
         for k in ofTheFile { d[k] = nil }
-        if var c = d["cutout"]?.object, c["points"] != nil || c["mask"]?.string == "points" {   // an outline drawn for that file
-            c["points"] = nil; c["mask"] = .string("auto"); d["cutout"] = .object(c)
+        if var c = d["outline"]?.object, c["points"] != nil || c["mask"]?.string == "points" {   // an outline drawn for that file
+            c["points"] = nil; c["mask"] = .string("auto"); d["outline"] = .object(c)
         }
         if var b = d["pose_beats"]?.object { b["frames"] = nil; d["pose_beats"] = .object(b) }
     }
@@ -59,7 +59,7 @@ enum PlaceFit {
         d["type"] = .string(type); d["src"] = .string(src); d["scale"] = nil
         if type == "svg" { d["animate"] = .array([]) }
         let have = Double(s.width / s.height), want = box[0] / box[1]
-        if d["cutout"] != nil || type == "svg" { d["width"] = n(min(box[0], box[1] * have)); return }
+        if d["outline"] != nil || type == "svg" { d["width"] = n(min(box[0], box[1] * have)); return }
         if have > want * 1.005 {
             let part = want / have; d["width"] = n(box[0] / part); d["crop"] = ClipPart.value(CGRect(x: (1 - part) / 2, y: 0, width: part, height: 1))
         } else {

@@ -258,15 +258,14 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
 - **Running strip.** `strip: {direction: left, speed: 150, gap: 40, rows: 2, row_gap: 60, counter: true, stagger: true, offset: 0.4}`
   on a slide repeats it in an endless row across the canvas; made for small slides (`size`). Only figures in view are drawn, and the
   slide is rendered at most 8 times a frame however many there are (once without `offset`, the head start of each figure in seconds).
-- **Frame.** `frame: {kind: torn, params: {rim: 10, rough: 0.7}, seed: 1}` is the edge of any slide (`motion/frames.py`): `torn` paper,
-  a `line` (width, radius, color) or a `film` strip with perforations. It belongs to the place, like effects.
+- **Edge.** `edge: {kind: torn, params: {rim: 10, rough: 0.7}, seed: 1}` goes around any slide, see Edges. It belongs to the place, like effects.
 - **Panels.** `panels:` in a slide (or in the project) puts the slides in it side by side, all at once (`motion/arrange.py`):
 
-      panels: {gap: 26, margin: 26, direction: across, widths: [1.15, 0.9, 1], color: "#FFFFFF", shadow: true, frame: {kind: torn}}
+      panels: {gap: 26, margin: 26, direction: across, widths: [1.15, 0.9, 1], color: "#FFFFFF", shadow: true, edge: {kind: torn}}
 
-  `frame` is one frame for all, a slide's own wins. A panel shows its slide as large as it takes to fill it; `focus: [0.5, 0.5]` is the
+  `edge` is one edge for all, a slide's own wins. A panel shows its slide as large as it takes to fill it; `focus: [0.5, 0.5]` is the
   part that is seen, `scale` above 1 comes closer. `in_panels: over` on a slide: it is no panel and lies over them.
-  `in_panels: behind` on any layer: it is seen only through the panels, so it passes from one to the next under the frames.
+  `in_panels: behind` on any layer: it is seen only through the panels, so it passes from one to the next under the edges.
 - **Carousel.** `carousel:` makes the slides whole screens in a row that scrolls from one to the next, the neighbours smaller and darker:
 
       carousel: {time: 3.4, front: 0.66, side: 0.46, shade: 0.38, gap: 70, direction: across, fill: true, ring: true, begin: front}
@@ -320,22 +319,37 @@ an empty `{}` (or a missing entry) uses the layer's animation, `{in: {}}` turns 
 
 Try `scenes/slices.yaml`. In the editor, select an image layer, add guides under Slices and drag them in the preview.
 
-## Paper cutouts
-An image or video layer can be cut out like a figure from a magazine (`motion/paper.py`). The recipe is kept, never a
-finished PNG. Sizes are scene pixels.
+## Shapes and edges
+What shape a thing has and what its edge is made of are two settings that do not know of each other. Any edge goes around any
+shape: a picture, a clip, the poses of a sheet, an svg, a shape, a slide, all panels (`panels: {edge: ...}`), the pieces of a torn
+picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes are scene pixels.
 
-    - type: image
+    - type: image           # or video
       src: assets/band.jpg
       width: 1500
-      cutout:
-        mask: auto          # auto = the main figure (macOS Vision, offline) | points | full
+      outline:              # its shape; without it all of the picture, or what is not transparent in it
+        mask: auto          # auto = the main figure (macOS Vision, offline) | points | full (all of it, the points are kept)
         points: [[0.2, 0.1], [0.8, 0.1], [0.5, 0.9]]   # for mask: points, fractions of the picture
-        edge: scissors      # scissors | torn | mixed (torn_side, torn_part) | clean
-        rim: 12             # white paper around the figure; snip = scissors roughness, rough = raggedness of a tear
+      edge: {kind: scissors, params: {rim: 12, snip: 9}, seed: 1}
       in: {preset: paper_fall, params: {from: top_left}}
-      ground_shadow: {after: fade}   # keep (default for paper) | fade after the landing; `false` = none
+      ground_shadow: {after: fade}   # keep | fade after the landing; `false` = none
 
-The shadow is drawn from the piece's height (state key `h`, set by `paper_fall`, `shatter`, `put_back`): pale, soft
+| kind | settings | |
+|---|---|---|
+| `scissors` | rim, snip, paper | straight snips, white paper left around |
+| `torn` | rim, rough, paper | ripped by hand |
+| `mixed` | rim, snip, rough, side, part, paper | cut, one side torn |
+| `line` | width, radius, color | inside a full picture or a slide, outside around a figure, like on a sticker |
+| `film` | width, color | perforations along the long sides; around a figure the strip follows its outline |
+| `flowers` | size, count, color, second, middle, leaf | small flowers all along the outline |
+
+**A new edge** is one file in `motion/edges/` with one function that gets the shape and returns the edge and how much of the picture is
+seen over it (`motion/edges/__init__.py`). It is found by itself, the editor takes its title and settings from it, and
+`tests/test_edges.py` tries it on every kind of layer. Files with the older `cutout` and `frame` are read as before and written in
+this form when they are saved; a copy of the old file stays beside it.
+
+The shadow is a setting of its own: what has an `outline`, an `edge` or `pieces` throws one unless told otherwise, a slide only when
+asked. It is drawn from the piece's height (state key `h`, set by `paper_fall`, `shatter`, `put_back`): pale, soft
 and far away in the air, thin on the table. Any layer can have a `ground_shadow`. `poses: 12` with `jitter: 3` makes an
 image or video layer move like a cutout film shot by hand.
 
@@ -366,7 +380,7 @@ A still picture with the same figure in several poses side by side can dance: th
 
 In the editor: Poses in the Picture → Find Poses. The windows are placed by the middle of the body (head and feet) with the feet on
 one line, so a raised knee does not push the figure aside; faint haze in the transparent background is dropped. The figures must
-not touch each other. `cutout` adds a paper edge. Code: `motion/figures.py`; checks: `tests/test_figures.py`.
+not touch each other. An `edge` goes around every pose. Code: `motion/figures.py`; checks: `tests/test_figures.py`.
 
 `pieces: {count: 26, style: torn | mosaic, rim, loose, seams, border, seed}` tears an image into pieces and every piece
 follows the layer's in / out: `out: {preset: shatter, at: 1}` bursts it, `in: {preset: paper_fall, stagger: 0.09,
@@ -380,7 +394,7 @@ params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, s
       to: 8
       speed: 1
       end: loop                   # loop | bounce | hold | hide
-      cutout: {mask: auto}        # cuts the moving figure out of every frame; mask: points = a fixed torn or cut piece
+      outline: {mask: auto}       # cuts the moving figure out of every frame; mask: points = a fixed torn or cut piece
       crop: [0.34, 0.05, 0.3, 0.9]   # only this part of the clip: x, y, width, height as fractions of it
 
 **Several figures in one clip.** `crop` puts a frame around one of them: the cutout and the search for poses look only inside,

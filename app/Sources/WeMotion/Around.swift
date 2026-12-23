@@ -28,7 +28,7 @@ extension SceneDoc {
     }
 
     /// The layer that looks most like a figure: a cutout or a set of poses, not a background.
-    var likelyFigure: Layer.ID? { layers.last { $0.d["cutout"]?.object != nil || $0.d["figures"]?.array?.isEmpty == false }?.id }
+    var likelyFigure: Layer.ID? { layers.last { $0.d["outline"]?.object != nil || $0.d["figures"]?.array?.isEmpty == false }?.id }
 }
 
 extension AppModel {

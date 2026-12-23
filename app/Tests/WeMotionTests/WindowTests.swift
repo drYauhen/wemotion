@@ -121,7 +121,7 @@ final class WindowTests: XCTestCase {
         let d = try XCTUnwrap(model.scene.layers.first).d
         XCTAssertEqual(FigureSheet.windows(d).count, 5); XCTAssertNotNil(d["pose_beats"])
         try await pause(3); try shot("poses-found")
-        model.scene.layers[0].d["cutout"] = .object(["edge": .string("scissors")]); model.scene.layers[0].d["width"] = .number(3200)
+        model.scene.layers[0].d["edge"] = .object(["kind": .string("scissors")]); model.scene.layers[0].d["width"] = .number(3200)
         try await pause(3); try shot("poses-paper"); XCTAssertTrue(model.warnings.isEmpty)
         model.scene.layers[0].d["figures"] = .array([FigureSheet.windows(d)[3], FigureSheet.windows(d)[0]]); try await pause(3)
         try shot("poses-order")
@@ -239,13 +239,31 @@ final class WindowTests: XCTestCase {
         model.openSlide(l.id); XCTAssertEqual(model.scene.behavior, "panels")
         let i = try XCTUnwrap(model.scene.layers.firstIndex(where: model.scene.isPanel))
         model.selected = [model.scene.layers[i].id]; model.time = 8; try await pause(3); try shot("panel-inside")
-        model.scene.setShare(0, 2); model.scene.layers[i].d["frame"] = .object(["kind": .string("film")]); try await pause(3); try shot("panel-changed")
+        model.scene.setShare(0, 2); model.scene.layers[i].d["edge"] = .object(["kind": .string("film")]); try await pause(3); try shot("panel-changed")
         let n = model.scene.layers.filter(model.scene.isPanel).count
         model.addBlankSlide(); XCTAssertEqual(model.scene.layers.filter(model.scene.isPanel).count, n + 1); try await pause(3); try shot("panel-added")
         XCTAssertTrue(model.warnings.isEmpty)
         model.closeSlides(to: 0); try await until { !self.model.isDirty }
         let saved = model.project.json
         try await open("Panels Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json)); XCTAssertTrue(model.warnings.isEmpty)
+    }
+
+    /// Needs "Edges Demo": one list of edges on a figure, a clip, the panels and the pieces of a photo; the shadow apart from it.
+    func testEdges() async throws {
+        try await open("Edges Demo"); XCTAssertTrue(model.warnings.isEmpty); XCTAssertFalse(model.isDirty)
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(model).frame(width: 1440, height: 1500))
+        window.setContentSize(NSSize(width: 1440, height: 1500)); model.mode = .animate
+        let ids = model.scene.layers.map(\.id); XCTAssertTrue(model.catalog.edges.contains { $0.name == "flowers" })
+        model.openSlide(ids[0]); model.selected = [model.scene.layers[6].id]; model.time = 3; try await pause(3); try shot("edges-figure")
+        let line = try XCTUnwrap(model.catalog.edges.first { $0.name == "line" })
+        model.scene.layers[6].d["edge"] = line.put(on: model.scene.layers[6].d["edge"]); try await pause(2); try shot("edges-changed"); model.closeSlides(to: 0)
+        model.openSlide(ids[1]); model.selected = [model.scene.layers[3].id]; model.time = 3; try await pause(4); try shot("edges-clip"); model.closeSlides(to: 0)
+        model.openSlide(ids[2]); model.selected = []; model.time = 2; try await pause(4); try shot("edges-panels")
+        model.selected = [model.scene.layers[1].id]; model.scene.layers[1].d["edge"] = .object(["kind": .string("film")]); try await pause(3); try shot("edges-one-panel"); model.closeSlides(to: 0)
+        model.openSlide(ids[4]); model.selected = [model.scene.layers[1].id]; model.time = 2; try await pause(3); try shot("edges-pieces"); model.closeSlides(to: 0)
+        XCTAssertTrue(model.warnings.isEmpty); XCTAssertNil(model.previewError)
+        try await until { !self.model.isDirty }; let saved = model.project.json
+        try await open("Edges Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
     }
 
     /// Needs "Three Songs Demo": three slides with songs of their own, no song in the project.
