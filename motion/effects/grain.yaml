@@ -1,5 +1,6 @@
 description: Living film grain, stronger in the mid tones, a new pattern every frame.
 when: always
+fits: [always]
 amount: 0.5
 params:
   size: {default: 1.6, min: 0.5, max: 5, help: grain size in pixels}

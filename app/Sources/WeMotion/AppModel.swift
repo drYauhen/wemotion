@@ -85,6 +85,7 @@ final class AppModel: ObservableObject {
     /// Rest-state boxes of layers and their units/regions, from the engine's last frame.
     @Published var layout: [LayerBox] = []
     @Published var insideMoments: Set<String>?   // of all layers in what is open, see LayerBox
+    @Published var insideRoles: [String] = []    // and what they can be there
 
     // video mode
     @Published var videoURL: URL?
@@ -241,7 +242,7 @@ final class AppModel: ObservableObject {
     /// Opens a slide of the project without counting it as an edit.
     func show(_ s: SceneDoc, trail t: [Opened]) {
         previewRange = nil   // a range belongs to the timeline it was made on
-        opened += 1; layout = []; insideMoments = nil
+        opened += 1; layout = []; insideMoments = nil; insideRoles = []
         if s.width != scene.width || s.height != scene.height { previewImage = nil }
         syncing = true
         trail = t; scene = settled(s)
@@ -608,6 +609,7 @@ final class AppModel: ObservableObject {
                     layout = LayerBox.parse(r["layout"])
                     let inside = (r["inside_moments"] as? [String]).map(Set.init)
                     if inside != insideMoments { insideMoments = inside }
+                    let roles = r["inside_roles"] as? [String] ?? []; if roles != insideRoles { insideRoles = roles }
                     if let data = try? Data(contentsOf: previewPath) { previewImage = NSImage(data: data) }
                     previewError = nil; drawn = f
                 }

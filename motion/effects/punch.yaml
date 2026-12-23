@@ -1,5 +1,6 @@
 description: A quick zoom kick on the beat that eases back - the picture breathes with the music.
 when: beat
+fits: [beat, grown, in]
 every: 1
 strong: true
 duration: 0.45

@@ -54,7 +54,8 @@ def at(o, hits, t):
         if m.leaving: a, *light = leave(u, o, m.k)
         else: a, *light = arrive(u, {**o, "cool": o["cool"] * m.k}, m.k)
         if m.cut: s["soft_off" if m.leaving else "soft_on"] = a
-        for k, v in zip(("hot", "ring", "halo"), light): s[k] += v
+        w = m.weight if "always" in m.kinds else 1.0
+        for k, v in zip(("hot", "ring", "halo"), light): s[k] += v * w
     return s
 
 

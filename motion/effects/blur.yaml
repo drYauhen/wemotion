@@ -1,0 +1,39 @@
+description: The picture is out of focus, or smeared along its way or towards the middle. As long as it moves, or on what stands aside.
+when: moves
+fits: [moves, always, grows, shrinks, change]
+duration: 0.4
+amount: 1.0
+reach: {x: "width * amount", y: "width * amount"}
+params:
+  width: {default: 60, min: 0, max: 300, label: "Width, px", help: How far it is smeared at its strongest}
+  way: {default: 1, choices: [all around, along a line, from the middle], label: Way, help: "All around: out of focus. Along a line: as things that move fast. From the middle: as when the camera runs in"}
+  angle: {default: 0, min: 0, max: 180, label: "Angle, °", help: "Of the line. 0: sideways, 90: up and down"}
+looks:
+  Rush: {}
+  Rush Up or Down: {angle: 90}
+  Out of Focus: {width: 24, way: 0}
+  Run In: {width: 90, way: 2}
+shader: |
+  uniform float width, way, angle;
+  vec4 take(vec2 p) { vec4 c = src(p); return vec4(c.rgb * c.a, c.a); }
+  vec4 fx(vec2 p) {
+    float w = width * scale * amount;
+    if (w < 0.3) return src(p);
+    vec4 sum = vec4(0.0); float all = 0.0;
+    float shake = hash12(p * res) - 0.5;
+    if (way < 0.5) {
+      for (int i = 0; i < 64; i++) {
+        float r = sqrt((float(i) + 0.5) / 64.0), a = float(i) * 2.39996 + shake * 0.6, k = exp(-2.5 * r * r);
+        sum += take(p + vec2(cos(a), sin(a)) * r * w * px) * k; all += k;
+      }
+    } else {
+      float a = radians(angle);
+      vec2 dir = way < 1.5 ? vec2(cos(a), sin(a)) * px : (p - 0.5) * 2.0 / max(res.x, res.y);
+      for (int i = 0; i < 40; i++) {
+        float x = (float(i) + 0.5 + shake) / 20.0 - 1.0, k = 1.0 - 0.7 * x * x;
+        sum += take(p + dir * x * w) * k; all += k;
+      }
+    }
+    sum /= all;
+    return vec4(sum.rgb / max(sum.a, 1e-4), sum.a);
+  }

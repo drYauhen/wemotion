@@ -1,6 +1,7 @@
 description: Sparks fly off the outline and fall, a new burst every time.
 draw: sparks
 when: change
+fits: [change, in, pose, stops, moves, land]
 params:
   color: {default: "#FFA02E", list: true, help: Several colors are mixed, label: Color}
   count: {default: 130, min: 1, max: 400, label: Sparks in a burst, help: How many fly off at once}

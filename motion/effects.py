@@ -4,7 +4,7 @@ A layer gets a stack in scene.yaml:
     effects:
       - effect: grain            # a file in the effects library: motion/effects/<name>.yaml or <library>/Effects
         amount: 0.6              # 0..1, how strong (the effect's own params may be given too)
-        when: always             # always | beat | at | change | in | out | pose (the moments, see motion/lights.py)
+        when: always             # always | beat | at | change | in | out | moves ... (motion/events.py, motion/lights.py)
       - effect: wave
         when: beat
         every: 8                 # every 8th beat (beat mode); strong: true = only downbeats
@@ -25,6 +25,10 @@ effect's params, amount, w and h (the frame). The layer is drawn that much large
 so an effect that bends the picture finds the real picture behind the frame edge. Without `reach` the edge is stretched.
 `fill: true`: where the picture itself ends inside that margin, it is enlarged just enough to cover it (depth).
 
+`fits: [moves, always]`: the moments the effect is best for, the best one first. The app lists effects that fit what happens to a layer
+before the others, and gives a new one its first moment there is when its own `when` does not exist. Without `fits` it is `when`, then
+that something comes, goes or changes. `needs: depth` fits only where there is a picture to take it from.
+
 `draw: flash` instead of a shader: the effect is drawn around the figure from its outline (motion/lights.py); with
 `moves: true` it pushes the figure itself. `looks` {name: values}
 are ready settings of an effect; a param may have a `label`, and `list: true` for several colors.
@@ -33,6 +37,7 @@ import ast, bisect, functools, glob, operator, os, re
 import numpy as np
 import yaml
 from PIL import Image
+from . import events
 
 BUILTIN = os.path.join(os.path.dirname(__file__), "effects")
 
@@ -89,12 +94,18 @@ def get(name):
     return _load(p, os.path.getmtime(p)) if p else None
 
 
+def fits(fx):
+    """The moments an effect is best for, the best one first."""
+    got = [w for w in fx.get("fits") or [] if w in events.ALL or w in ("always", "beat", "at", "change")]
+    return got or list(dict.fromkeys([fx.get("when", "always"), "change", "in", "out", "pose"]))
+
+
 def listing():
     out = []
     for name, p in _files().items():
         e = _load(p, os.path.getmtime(p))
         out.append({"name": name, "description": e.get("description", ""), "params": e.get("params", {}),
-                    "timing": {k: e[k] for k in TIMING if k in e}, "order": list(e.get("params") or {}), "draw": bool(e.get("draw")), "moves": bool(e.get("moves")),
+                    "timing": {k: e[k] for k in TIMING if k in e}, "order": list(e.get("params") or {}), "draw": bool(e.get("draw")), "moves": bool(e.get("moves")), "fits": fits(e), "needs": e.get("needs"),
                     "looks": [{"name": n, "values": v or {}} for n, v in (e.get("looks") or {}).items()], "builtin": p.startswith(BUILTIN), "path": p})
     return out
 
@@ -179,6 +190,12 @@ def allowed(spec, t, clock):
     return True
 
 
+def share(spec, cast, t):
+    """How much an entry is for a layer at t, by its `roles`; cast: {role: fn(t) -> 0..1}. Roles that are not from here say nothing."""
+    mine = [cast[r] for r in spec.get("roles") or () if r in cast] if cast else ()
+    return min(sum(f(t) for f in mine), 1.0) if mine else 1.0
+
+
 def times(spec, a, b, clock):
     """The times in (a, b] of an entry with `when: beat` or `at`, scene time."""
     if spec.get("when") == "at": return [x for x in sorted(spec.get("at") or []) if a < x <= b and allowed(spec, x, clock)]
@@ -192,15 +209,21 @@ def times(spec, a, b, clock):
 
 def envelope(spec, t, clock, moments=None):
     """(amount, progress) of one stack entry at scene time t. amount 0 = the pass is skipped.
-    moments(when, a, b): the times in (a, b] when something of that kind happens to the layer."""
+    moments(when, a, b): the times in (a, b] when something of that kind happens to the layer. It may also have
+    `during(when, t)` -> (how strong, how far 0..1) or None, for what lasts, and `cast`, the roles of the layer."""
     amt = float(spec.get("amount", 1.0))
     if not allowed(spec, t, clock): return 0.0, 0.0
     when = spec.get("when", "always")
-    if when == "always": return amt, (t % 1.0)
+    cast = getattr(moments, "cast", None)
+    if when == "always": return amt * share(spec, cast, t), (t % 1.0)
+    if events.lasts(when):
+        now = moments.during(when, t) if hasattr(moments, "during") else None
+        return (amt * now[0] * share(spec, cast, t), now[1]) if now else (0.0, 0.0)
     dur = max(float(spec.get("duration", 0.5)), 1e-3)
     attack = float(spec.get("attack", 0.0))
     if when in ("beat", "at"): past = times({k: v for k, v in spec.items() if k not in ("sections", "start", "end")}, t - dur - 1e-6, t, clock)
     else: past = moments(when, t - dur - 1e-6, t) if moments else []
+    if cast and spec.get("roles"): past = [x for x in past if share(spec, cast, x) >= 0.5]
     if not past: return 0.0, 0.0
     p = (t - max(past)) / dur
     if p < 0 or p > 1: return 0.0, 0.0

@@ -26,7 +26,8 @@ final class PointsTests: XCTestCase {
         FigurePoints.rename(&d, "palm", to: nil) { _ in [] }; XCTAssertNil(d["points"])
     }
 
-    func testLanding() {
+    @MainActor func testLanding() {
+        MomentsTests.vocabulary()
         XCTAssertEqual(Moments.list(["in", "out", "land", "beat"], chosen: "land"), ["change", "in", "out", "land", "beat", "at", "always"])
         XCTAssertFalse(Moments.list(["in"], chosen: "in").contains("land"))
         XCTAssertNotNil(Moments.missing(["when": .string("land")], usual: "change", ["in"])); XCTAssertNil(Moments.missing(["when": .string("land")], usual: "change", ["in", "land"]))

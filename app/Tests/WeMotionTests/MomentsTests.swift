@@ -1,7 +1,19 @@
 import XCTest
 @testable import WeMotion
 
+@MainActor
 final class MomentsTests: XCTestCase {
+    override func setUp() async throws { Self.vocabulary() }
+
+    /// What the engine says there is, in short.
+    static func vocabulary() {
+        func m(_ n: String, _ l: String, _ why: String, _ w: String? = nil, lasts: Bool = false) -> [String: Any] { ["name": n, "label": l, "words": w ?? l, "why": why, "lasts": lasts] }
+        Moments.known = MomentInfo.parse([m("in", "It comes", "nothing comes here", "A word is sung"), m("out", "It goes", "it stays to the end", "A word goes"), m("pose", "A new pose", "no poses here"),
+                                          m("line", "A line begins", "no lines of a song here"), m("line_out", "A line goes", "no lines of a song here"), m("land", "It lands after a jump", "no jump here, add a Bounce"),
+                                          m("moves", "While it moves", "nothing moves here", lasts: true), m("stops", "It stops", "nothing moves here")])
+        Moments.roles = ["side": "Neighbors"]
+    }
+
     private func fx(_ when: String? = nil, _ more: Dict = [:]) -> Dict { (when.map { ["when": .string($0)] } ?? [:]).merging(more) { $1 } }
 
     func testOnlyWhatHappensIsOffered() {
@@ -13,6 +25,23 @@ final class MomentsTests: XCTestCase {
         XCTAssertEqual(Moments.list(nil, chosen: "change").count, 7)
         XCTAssertEqual(Moments.name("change", ["in", "out"]), "It comes or goes"); XCTAssertEqual(Moments.name("change", ["in"]), "It comes")
         XCTAssertEqual(Moments.name("change", nil), "It comes, goes or changes its pose")
+    }
+
+    /// What a behavior says is offered by the name the engine gives it; nothing in the app knows it.
+    func testWhatTheEngineKnows() {
+        let row: Set = ["in", "out", "moves", "stops"]
+        XCTAssertEqual(Moments.list(row, chosen: "moves"), ["change", "in", "out", "moves", "stops", "at", "always"]); XCTAssertEqual(Moments.name("moves", row), "While it moves")
+        XCTAssertTrue(Moments.lasts("moves")); XCTAssertFalse(Moments.lasts("stops")); XCTAssertEqual(Moments.missing(fx("moves"), usual: "change", ["in"]), "nothing moves here")
+        XCTAssertEqual(Moments.role("side"), "Neighbors"); XCTAssertEqual(Moments.role("hero"), "Hero")
+    }
+
+    func testFittingEffectsFirst() {
+        func e(_ n: String, _ when: String, _ fits: [String], needs: String? = nil) -> EffectInfo { .init(name: n, description: "", params: [], timing: ["when": .string(when)], path: "", draw: false, fits: fits, needs: needs, looks: []) }
+        let all = [e("grain", "always", ["always"]), e("kick", "beat", ["beat", "stops"]), e("smear", "moves", ["moves", "always"]), e("depth", "always", ["always"], needs: "depth"), e("words", "line", ["line"])]
+        let row = Moments.sorted(all, ["in", "moves", "stops"]); XCTAssertEqual(row.fit.map(\.name), ["grain", "smear", "kick"]); XCTAssertEqual(row.other.map(\.name), ["depth", "words"])
+        XCTAssertEqual(Moments.sorted(all, ["in", "depth"]).other.map(\.name), ["kick", "words"]); XCTAssertEqual(Moments.sorted(all, nil).fit.count, 5)
+        XCTAssertEqual(Moments.fresh(all[1], ["stops"]), ["effect": .string("kick"), "when": .string("stops")]); XCTAssertEqual(Moments.fresh(all[1], ["beat", "stops"]), ["effect": .string("kick")])
+        XCTAssertEqual(Moments.fresh(all[4], ["in"]), ["effect": .string("words")])      // added all the same, its row says why nothing is seen
     }
 
     func testWords() {

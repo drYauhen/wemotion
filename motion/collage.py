@@ -18,6 +18,7 @@ import bisect, math
 import numpy as np
 from PIL import Image
 from .graphics import mul, place, scale_matrix, transform
+from . import events
 from .presets import P, SCHEMA
 from .rand import rng
 from .lights import Moment
@@ -26,6 +27,9 @@ IN, MIDDLE, OUT = {}, {}, {}
 APART = ("lyrics", "flight", "zone")   # layers that are no elements of a collage
 FALL, LANDS = 0.62, 0.8        # a fall takes so long, and touches down after this part of it
 JUMP, JUMP_UP = 0.9, 0.45      # the sheet jumps in; after JUMP_UP it covers what was there before
+
+
+events.behaviour("collage", says=["in", "out", "moves", "starts", "stops"])
 
 
 def motion(where, name, params=None):
@@ -191,6 +195,7 @@ def _falls(c, seq, times):
         r = rng(c.seed, e.layer.spec.get("name") or e.i, "fall")
         k = {"side": r.uniform(-0.083, 0.083) * c.w, "up": e.box[3] * 1.05 + 0.24 * c.h, "swing": r.uniform(-24, 24)}
         e.carry.append(lambda now, t0=t - LANDS * FALL, k=k: fall(now - t0, k)); e.layer.events.append(Moment(t, {"in"}))
+        e.layer.during("moves", t - LANDS * FALL, t, lambda p: p)      # faster and faster
 
 
 def _throw(c, e):
@@ -224,6 +229,7 @@ def _fly_together(c, k, at):
     for e in c.els:
         m, lag = _throw(c, e)
         e.carry.append(lambda t, m=m, end=land + lag: thrown((end - t) / d, m)); e.layer.events.append(Moment(land + lag, {"in"}))
+        e.layer.during("moves", land + lag - d, land + lag, lambda p: math.exp(1.2 * (p - 1)))
 
 
 @motion(MIDDLE, "burst_and_back", {"away": P(1.6, 0.4, 20, "from the burst until the collage is whole again", "s"), "time": P(1.5, 0.3, 5, "how long the pieces fly out", "s")})
@@ -236,6 +242,8 @@ def _burst_and_back(c, k, at):
         def fly(t, m=m, a=a + lag, b=a + away + lag):
             return thrown(min((t - a) / d, (b - t) / (0.87 * d)), m) if a < t < b else {}
         e.carry.append(fly); e.layer.events += [Moment(a + lag, {"out"}, True), Moment(a + away + lag, {"in"})]
+        e.layer.during("moves", a + lag, a + lag + min(d, away / 2), lambda p: math.exp(-1.2 * p), gone=True)
+        e.layer.during("moves", a + away + lag - min(0.87 * d, away / 2), a + away + lag, lambda p: math.exp(1.2 * (p - 1)))
 
 
 @motion(OUT, "burst", {"time": P(1.5, 0.3, 5, "how long the pieces fly", "s")})
@@ -247,6 +255,7 @@ def _burst(c, k, at):
     for e in c.els:
         m, lag = _throw(c, e)
         e.carry.append(lambda t, m=m, a=at + lag: thrown((t - a) / d, m)); e.layer.events.append(Moment(at + lag, {"out"}, True))
+        e.layer.during("moves", at + lag, at + lag + d, lambda p: math.exp(-1.2 * p), gone=True)
 
 
 # ---------- a slide with a motion ----------

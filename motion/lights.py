@@ -16,10 +16,16 @@ lies on but its outline. In the stack of a layer (motion/effects.py):
   line     a line of the song begins: its first word is there (lyrics)
   line_out a line goes, all its words at once (lyrics)
   land     it is on the ground again after a jump of a Bounce that the layer has, too
+  starts, stops, grown   the edges of what lasts: it starts to move, it stops, it has reached its full size
+  moves, grows, shrinks  as long as that lasts, as strong as it goes on (the speed of a move)
+All names are declared in motion/events.py or by the behaviour they belong to; an effect needs no word about any of them.
   beat, at, always   as for every effect
 
 On lyrics every word is a figure of its own: `in` is the word that is sung, `out` the word that goes. `roles: [hero, name]` keeps an
 effect to words of these roles, `sections` asks for the section of the word's line.
+
+In a behaviour with roles (a carousel: front, side) `roles: [side]` keeps an effect to the layers that are this at the time; what is seen
+all the time fades over as a layer turns from one into the other.
 
 Without a way in an effect on `in` or `change` lets the layer appear at its start. `in: {preset: appear}` has a time of its own.
 
@@ -29,14 +35,16 @@ An effect of this kind is a file of the library with `draw: <name>` instead of a
                                 the figure appears or goes where that is a plain cut
   under / over(canvas, look)    draws it below all figures of the layer / right on top of the figure
   figure(look)                  the picture of the figure under this effect
+  steady(o, t)                  the times of its moments when it goes on all the time (`always`, `moves`); such a Moment is of the kind
+                                "always" and its weight says how strong it is now. takes(o), if there is one: how long one of them
+                                lasts, none begins that could not end in time
 In place of under / over / figure a state may have `move`: the figure is moved by it (bounce.moved) and nothing is drawn.
 WHOLE: beats and times count for the figure as a whole, not for the pose they fall on.
 Everything that sets an effect up is in its one entry of the stack."""
 import bisect, math
-from . import bounce, effects, flash, sparks
+from . import bounce, effects, events, flash, sparks
 
 DRAWN = {"flash": flash, "sparks": sparks, "bounce": bounce}
-KINDS = {"change": {"in", "out", "pose"}, "in": {"in"}, "out": {"out"}, "pose": {"pose"}, "line": {"line"}, "line_out": {"line_out"}, "land": {"land"}}
 EARLY = 0.17     # s: a figure that melts begins to go before the next pose is there
 
 
@@ -51,10 +59,10 @@ class Moment:
 class Stay:
     """One figure from its coming to its going: a unit of a layer, one pose of it, one turn in a relay. pic: its picture, None
     = the unit's own. on, off: where it appears and goes by a plain cut. there: (from, to), when it can be seen although nothing is cut;
-    word: the unit of a sung word (role, section, bob). pose: the number in the list of the layer's poses, None = it has none."""
-    __slots__ = ("n", "pic", "extra", "on", "off", "moments", "there", "word", "pose")
+    word: the unit of a sung word (role, section, bob). spans: what lasts (events.Span); cast: {role: fn(t) -> 0..1} or None. pose: the number in the list of the layer's poses, None = it has none."""
+    __slots__ = ("n", "pic", "extra", "on", "off", "moments", "there", "word", "pose", "spans", "cast")
     def __init__(self, n, pic=None, extra=None, on=None, off=None, moments=(), pose=None):
-        self.pose = pose
+        self.pose, self.spans, self.cast = pose, [], None
         self.n, self.pic, self.extra, self.on, self.off, self.moments = n, pic, extra or {}, on, off, list(moments); self.there, self.word = (None, None), None
 
     def has(self, t): return (self.on is None or t >= self.on - 1e-6) and (self.off is None or t < self.off - 1e-6)
@@ -86,7 +94,23 @@ class Glow:
         if self.spec.get("roles") and word.role not in self.spec["roles"]: return False
         return not self.spec.get("sections") or bool(set(word.section) & set(self.spec["sections"]))
 
-    def hears(self, m, spec): return bool(m.kinds & KINDS.get(self.when, {self.when})) and effects.allowed(spec, m.time, self.clock)
+    def hears(self, m, spec): return bool(m.kinds & events.kinds(self.when)) and effects.allowed(spec, m.time, self.clock)
+
+    def _steady(self, stay, t):
+        """The moments of an effect that goes on all the time, or as long as something lasts."""
+        takes = getattr(self.how, "takes", None); need = takes(self.o) if takes else 0.0; out = []
+        def add(x, force):
+            share = effects.share(self.spec, stay.cast, x); w = (1.0 if share >= 0.5 else 0.0) if takes else force * share
+            if w > 0.004: out.append(Moment(x, {"always"}, weight=w))
+        if self.when == "always":
+            for x in self.how.steady(self.o, t):
+                if (stay.there[0] is None or x >= stay.there[0]) and (stay.there[1] is None or x < stay.there[1]): add(x, 1.0)
+            return out
+        for s in stay.spans if effects.allowed(self.spec, t, self.clock) else ():
+            if s.name != self.when: continue
+            for x in (s.start + v for v in self.how.steady(self.o, t - s.start)):
+                if (now := s.at(x)) and (stay.on is None or x >= stay.on) and (stay.off is None or x < stay.off) and (x <= s.start + 1e-6 or x + need <= s.end): add(x, now[0])
+        return out
 
     def _tick(self, x):
         if self.when == "at": return Moment(x, {"at"}, n=bisect.bisect_left(sorted(self.spec["at"]), x))
@@ -108,8 +132,8 @@ class Glow:
         if self.when in ("beat", "at"):
             hits += [self._tick(x) for x in effects.times(spec, t - back, t + ahead, self.clock)
                      if whole or (a is None or x >= a - 0.02) and (b is None or x < b)]
-        elif self.when == "always": hits += [Moment(x, {"always"}) for x in self.how.steady(self.o, t) if (stay.there[0] is None or x >= a) and (stay.there[1] is None or x < b)]
-        return hits
+        if self.when == "always" or events.lasts(self.when): return hits + self._steady(stay, t)
+        return [m for m in hits if effects.share(self.spec, stay.cast, m.time) >= 0.5]
 
     def at(self, stay, t):
         """The state of this effect on a stay at t, or None."""
@@ -153,6 +177,29 @@ def seen(stay, glows, t):
 
 
 def hurried(gap): return min(1.0, max(gap / 0.65, 0.3))
+
+
+def travel(way, ease, params, ctx, out=False):
+    """What lasts in a way in or out: [(name, from, to, force)] in parts of its time. Moves: until it is nearly in its place."""
+    n = 60; sts = [way(1 - ease(i / n) if out else ease(i / n), params, ctx) for i in range(n + 1)]
+    if out: sts.reverse()       # looked at from far to near, as a way in
+    at = [(s.get("x", 0.0), s.get("y", 0.0)) for s in sts]; size = [(s.get("sx", 1.0), s.get("sy", 1.0)) for s in sts]; found = []
+    def last(far):
+        return next((i for i in range(n, 0, -1) if far(i - 1)), 0)
+    dist = [math.hypot(*p) for p in at]; far = max(dist)
+    if far > 8 and (i := last(lambda i: dist[i] > 0.06 * far)): found.append(("moves", i, [math.dist(a, b) for a, b in zip(at, at[1:])]))
+    k = 1 if min(size[0]) < 0.9 else -1 if max(size[0]) > 1.1 else 0
+    if k:
+        first = min(size[0]) if k > 0 else max(size[0]); near = lambda i: abs((min if k > 0 else max)(size[i]) - 1)
+        i = next((i for i in range(n + 1) if near(i) <= 0.06 * abs(first - 1)), n)
+        if i: found.append(("grows" if (k > 0) != out else "shrinks", i, [math.dist(a, b) for a, b in zip(size, size[1:])]))
+    res = []
+    for name, i, speed in found:
+        speed = speed[:i]; top = max(speed) or 1.0; speed = [v / top for v in speed]
+        j = next((j for j, v in enumerate(speed) if v > 0.01), 0); speed = speed[j:]      # it may wait before it begins
+        if out: speed.reverse()
+        res.append((name, (n - i) / n if out else j / n, (n - j) / n if out else i / n, lambda p, v=speed: v[min(int(p * len(v)), len(v) - 1)]))
+    return res
 
 
 def touches(way, ease, params, ctx):

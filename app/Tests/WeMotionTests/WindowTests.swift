@@ -320,6 +320,27 @@ final class WindowTests: XCTestCase {
         try await open("Effects Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
     }
 
+    /// Needs "Carousel Effects Demo": what a carousel says and the roles in it come from the engine, effects that fit are first.
+    func testEffectsInACarousel() async throws {
+        try await open("Carousel Effects Demo"); XCTAssertTrue(model.warnings.isEmpty)
+        let catalog = EffectCatalog.shared; catalog.load(model, force: true); try await until { !catalog.effects.isEmpty && !Moments.known.isEmpty }
+        model.openSlide(model.scene.layers[6].id); let id = model.scene.layers[0].id; model.selected = [id]; model.mode = .animate; model.time = 2.6; try await until { self.model.layout.first?.insideMoments != nil }; try await pause(2); try shot("carousel-effects")
+        let box = try XCTUnwrap(model.layout.first), has = try XCTUnwrap(box.insideMoments); XCTAssertEqual(box.insideRoles, ["front", "side"])
+        XCTAssertTrue(has.isSuperset(of: ["in", "out", "moves", "starts", "stops", "grows", "grown", "shrinks"]))
+        let (fit, other) = Moments.sorted(catalog.effects, has); print("FIT", fit.map(\.name), "OTHER", other.map(\.name))
+        XCTAssertTrue(fit.contains { $0.name == "blur" }); XCTAssertTrue(other.contains { $0.name == "depth" }); XCTAssertEqual(fit.count + other.count, catalog.effects.count)
+        print("WHEN", Moments.list(has, chosen: "moves").map { Moments.name($0, has) })
+        struct Rows: View {
+            let stack: [Dict], has: Set<String>
+            var body: some View { Form { ForEach(stack.indices, id: \.self) { i in
+                EffectRow(e: .constant(stack[i]), info: EffectCatalog.shared.info(stack[i]["effect"]?.string ?? ""), has: has, inside: true, roles: ["front", "side"], expanded: .constant(true), up: nil, down: nil, remove: {})
+            } }.formStyle(.grouped).frame(width: 400, height: 1200) }
+        }
+        let stack = (model.scene.layers[0].d["inside_effects"]?.array ?? []).compactMap(\.object)
+        window.contentView = NSHostingView(rootView: Rows(stack: Array(stack.prefix(2)), has: has).environmentObject(model)); try await pause(1); try shot("carousel-rows")
+        model.closeSlides(to: 0); XCTAssertFalse(model.isDirty)
+    }
+
     /// Needs "Bounce and Words Demo": the effects of words, and presets saved from one layer and put onto another.
     func testEffectsOnWordsAndPresets() async throws {
         try await open("Bounce and Words Demo"); XCTAssertTrue(model.warnings.isEmpty)

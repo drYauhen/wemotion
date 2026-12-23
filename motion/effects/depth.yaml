@@ -1,6 +1,7 @@
 description: 2.5D depth - the picture moves in layers like a filmed scene (near things move more). Uses a depth map made once by a small AI model.
 needs: depth
 when: always
+fits: [always]
 amount: 1.0
 fill: true
 reach:   # orbit and sway shift by strength, push in shrinks what is behind the focus depth

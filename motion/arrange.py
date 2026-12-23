@@ -26,7 +26,7 @@ takes to fill the panel; `focus: [0.5, 0.5]` is the part that is seen, `scale` m
 
 Both are part of the slide's content, like its layers, and work in the project itself as well."""
 import math
-from . import easing, frames
+from . import easing, events, frames
 from .graphics import transform
 from .presets import P, SCHEMA
 
@@ -37,6 +37,11 @@ SCHEMA["carousel"] = {"time": P(3.4, 0.4, 20, "how long a change takes", "s"), "
                       "side": P(0.46, 0.05, 1, "size of its neighbours"), "shade": P(0.38, 0, 1, "how bright the neighbours are"),
                       "gap": P(70, 0, 600, "between the screens", "px"), "direction": P("across", choices=WAYS),
                       "begin": P("front", doc="when a screen starts to play", choices=["front", "seen"])}
+
+
+events.role("front", "Center"); events.role("side", "Neighbors")
+events.behaviour("panels")
+events.behaviour("carousel", says=["in", "out", "moves", "starts", "stops", "grows", "grown", "shrinks"], roles=["front", "side"])
 
 
 def _get(kind, o, key):
@@ -128,6 +133,20 @@ class Carousel:
         x = math.copysign(row, d) * (1 - z) + d * (L + self.gap) * z
         k += (1 - k) * z; light += (1 - light) * z
         return None if abs(x) - k * L / 2 >= L / 2 else (x, k, light)
+
+    def cast(self, i):
+        """What the screen at place i is at a time: the one in front or a neighbor of it, in between a part of both."""
+        def front(t): near = max(0.0, 1 - abs(i - self.where(t)[0])); return near * near * (3 - 2 * near)
+        return {"front": front, "side": lambda t: 1 - front(t)}
+
+    def tell(self, layer, i):
+        """Says what lasts for the screen at place i: the row moves for all that are seen, one gets smaller, the next one grows."""
+        speed = lambda p: 4 * min(p, 1 - p) ** 2
+        for j, (a, b) in enumerate(self.changes):
+            part = lambda ab: (a + (b - a) * ab[0], a + (b - a) * ab[1]); x, y = part(self.ALONG) if self.fill else (a, b)
+            if any(self.place(i, x + (y - x) * q / 8) for q in range(9)): layer.during("moves", x, y, speed)
+            if self.fill and i == j: layer.during("shrinks", *part(self.OUT), speed)
+            if self.fill and i == j + 1: layer.during("grows", *part(self.INTO), speed)
 
     def arrives(self, i):
         """When change i has brought the next screen to the middle."""

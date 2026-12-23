@@ -24,7 +24,7 @@ def steady(o, t):
 
 
 def at(o, hits, t):
-    live = [(m.time, u, 0.12 if "always" in m.kinds else m.weight if "land" in m.kinds else 1.0, "land" in m.kinds) for m, u in hits if 0 <= u < o["life"] + 0.06]
+    live = [(m.time, u, 0.12 * m.weight if "always" in m.kinds else m.weight if "land" in m.kinds else 1.0, "land" in m.kinds) for m, u in hits if 0 <= u < o["life"] + 0.06]
     return {"bursts": live} if live else None
 
 

@@ -14,8 +14,12 @@ struct EffectInfo: Identifiable {
     let path: String
     let draw: Bool
     var moves = false
+    var fits: [String] = []   // the moments it is best for, the best one first
+    var needs: String? = nil
     let looks: [(name: String, values: Dict)]
     var id: String { name }
+    /// What it cannot do without and does not find here, or nil.
+    func misses(_ has: Set<String>?) -> String? { needs.flatMap { n in has?.contains(n) ?? true ? nil : n == "depth" ? "pictures only" : "needs \(n)" } }
     var title: String { name.replacingOccurrences(of: "_", with: " ").capitalized }
 }
 
@@ -59,6 +63,7 @@ final class EffectCatalog: ObservableObject {
             defer { loading = false }
             guard let r = try? await model.server.call(["cmd": "effects"]) else { return }
             dir = r["dir"] as? String; presets = EffectPreset.parse(r["presets"])
+            Moments.known = MomentInfo.parse(r["events"]); Moments.roles = r["roles"] as? [String: String] ?? [:]
             effects = (r["effects"] as? [[String: Any]] ?? []).map { e in
                 let order = e["order"] as? [String] ?? []
                 let ps = (e["params"] as? [String: Any] ?? [:]).map { k, v -> EffectInfo.Param in
@@ -71,7 +76,8 @@ final class EffectCatalog: ObservableObject {
                 let looks = (JSONValue(any: e["looks"]).array ?? []).compactMap(\.object).map { (name: $0["name"]?.string ?? "?", values: $0["values"]?.object ?? [:]) }
                 return EffectInfo(name: e["name"] as? String ?? "?", description: e["description"] as? String ?? "",
                                   params: ps, timing: (JSONValue(any: e["timing"]).object ?? [:]),
-                                  path: e["path"] as? String ?? "", draw: e["draw"] as? Bool ?? false, moves: e["moves"] as? Bool ?? false, looks: looks)
+                                  path: e["path"] as? String ?? "", draw: e["draw"] as? Bool ?? false, moves: e["moves"] as? Bool ?? false,
+                                  fits: e["fits"] as? [String] ?? [], needs: e["needs"] as? String, looks: looks)
             }
         }
     }
@@ -132,6 +138,11 @@ struct EffectsSection: View {
         let layers = of == nil ? model.scene.layers.map(\.d) : (d["layers"]?.array ?? []).compactMap(\.object)
         return Set(layers.flatMap(FigurePoints.names)).sorted()
     }
+    /// What an effect can be kept to: the roles of words, or what the layers are in a behavior.
+    private var roles: [String]? {
+        let r = !inside ? box?.roles : of == nil ? model.insideRoles : model.scene.layers.firstIndex { $0.id == of }.flatMap { model.layout[safe: $0]?.insideRoles }
+        return words ? r ?? [] : r.flatMap { $0.isEmpty ? nil : $0 }
+    }
     private var words: Bool { !inside && d["type"] == .string("lyrics") }
 
     private func entry(_ i: Int) -> Binding<Dict> {
@@ -167,11 +178,11 @@ struct EffectsSection: View {
                 if let n = stack[i].object?["set"]?.string {
                     EffectSetRow(name: n, places: places[n] ?? 1, known: sets[n] != nil, detach: { open = []; list.takeOff(i, keep: true) },
                                  save: { save(EffectSets.effects(of: stack[i].object ?? [:], sets).map { .object($0) }, name: n, kind.flatMap { k in EffectSets.behavior(k, of: stack[i].object ?? [:], sets).map { [k: .object($0)] } } ?? [:]) },
-                                 remove: { open = []; list.takeOff(i, keep: false) }) { choose { fx in change(n) { $0.append(["effect": .string(fx.name)]) } } }
+                                 remove: { open = []; list.takeOff(i, keep: false) }) { choose { fx in change(n) { $0.append(Moments.fresh(fx, has)) } } }
                     let rows = EffectSets.effects(of: stack[i].object ?? [:], sets)
                     ForEach(Array(rows.indices), id: \.self) { j in
                         let at = 1000 * (i + 1) + j, here = list.onlyHere(i, j)
-                        EffectRow(e: list.entry(i, j), info: catalog.info(rows[j]["effect"]?.string ?? ""), has: has, inside: inside, roles: words ? box?.roles ?? [] : nil, points: points, only: here,
+                        EffectRow(e: list.entry(i, j), info: catalog.info(rows[j]["effect"]?.string ?? ""), has: has, inside: inside, roles: roles, words: words, points: points, only: here,
                                   expanded: Binding(get: { open.contains(at) }, set: { if $0 { open.insert(at) } else { open.remove(at) } }),
                                   up: j > 0 && !here.wrappedValue ? { change(n) { $0.swapAt(j, j - 1) } } : nil,
                                   down: j < rows.count - 1 && !here.wrappedValue ? { change(n) { $0.swapAt(j, j + 1) } } : nil,
@@ -179,7 +190,7 @@ struct EffectsSection: View {
                             .padding(.leading, 14)
                     }
                 } else {
-                EffectRow(e: entry(i), info: catalog.info(stack[i].object?["effect"]?.string ?? ""), has: has, inside: inside, roles: words ? box?.roles ?? [] : nil, points: points,
+                EffectRow(e: entry(i), info: catalog.info(stack[i].object?["effect"]?.string ?? ""), has: has, inside: inside, roles: roles, words: words, points: points,
                           expanded: Binding(get: { open.contains(i) }, set: { if $0 { open.insert(i) } else { open.remove(i) } }),
                           up: i > 0 ? { move(i, -1) } : nil, down: i < stack.count - 1 ? { move(i, 1) } : nil,
                           remove: { remove(i) })
@@ -233,14 +244,17 @@ struct EffectsSection: View {
     }
 
     @ViewBuilder private func choose(_ add: @escaping (EffectInfo) -> Void) -> some View {
-        Section("Around the figure") { choices(add) { $0.draw && !$0.moves } }
-        Section("Moves the figure and brings it back") { choices(add, \.moves) }
-        Section(inside ? "Over each layer" : "Over the whole layer") { choices(add) { !$0.draw } }
+        let (fit, other) = Moments.sorted(catalog.effects, has)
+        Section("Around the figure") { choices(add, fit.filter { $0.draw && !$0.moves }) }
+        Section("Moves the figure and brings it back") { choices(add, fit.filter(\.moves)) }
+        Section(inside ? "Over each layer" : "Over the whole layer") { choices(add, fit.filter { !$0.draw }) }
+        if !other.isEmpty { Section("Nothing for them here yet") { choices(add, other) } }
     }
 
-    private func choices(_ add: @escaping (EffectInfo) -> Void, _ kind: (EffectInfo) -> Bool) -> some View {
-        ForEach(catalog.effects.filter(kind)) { fx in
-            Button { add(fx) } label: { Text(fx.title) + Text("  " + fx.description).foregroundColor(.secondary) }
+    /// The best ones for what happens here come first.
+    private func choices(_ add: @escaping (EffectInfo) -> Void, _ list: [EffectInfo]) -> some View {
+        ForEach(list) { fx in
+            Button { add(fx) } label: { Text(fx.title) + Text("  " + (fx.misses(has).map { $0 + " · " } ?? "") + fx.description).foregroundColor(.secondary) }
         }
     }
 
@@ -250,7 +264,7 @@ struct EffectsSection: View {
     }
 
     private func put(_ e: Dict) { d[key] = .array(stack + [.object(e)]) }
-    private func add(_ fx: EffectInfo) { put(["effect": .string(fx.name)]); open.insert(stack.count - 1) }
+    private func add(_ fx: EffectInfo) { put(Moments.fresh(fx, has)); open.insert(stack.count - 1) }
 
     private func remove(_ i: Int) {
         var a = stack; a.remove(at: i)
@@ -263,47 +277,85 @@ struct EffectsSection: View {
     }
 }
 
+/// Something an effect can answer to. The engine has the list (motion/events.py), with the names it goes by in the app.
+struct MomentInfo: Equatable {
+    let name: String, label: String, words: String, why: String   // words: on the words of a song; why: what to say where there is none
+    let lasts: Bool                                               // it goes on for a while, and an effect as long as it does
+
+    static func parse(_ any: Any?) -> [MomentInfo] {
+        (any as? [[String: Any]] ?? []).map {
+            let label = $0["label"] as? String ?? "?"
+            return .init(name: $0["name"] as? String ?? "?", label: label, words: $0["words"] as? String ?? label, why: $0["why"] as? String ?? "", lasts: $0["lasts"] as? Bool ?? false)
+        }
+    }
+}
+
 /// The moments effects answer to, and which of them there are for a layer (the engine says so: Layer.has in motion/scene.py).
 enum Moments {
-    static let own = ["in", "out", "pose", "line", "line_out"]
-    private static let ofWords = ["in": "A word is sung", "out": "A word goes", "line": "A line begins", "line_out": "A line goes", "change": "A word is sung or goes"]
+    @MainActor static var known: [MomentInfo] = []       // comes with the effects of the library
+    @MainActor static var roles: [String: String] = [:]
+    static let changes = ["in", "out", "pose"]           // "change" is any of these
+    private static let names = ["beat": "On the beat", "at": "At times", "always": "Always"]
     private static func areWords(_ has: Set<String>?) -> Bool { has?.contains("line") ?? false }
-    private static let names = ["in": "It comes", "out": "It goes", "pose": "A new pose", "land": "It lands after a jump", "beat": "On the beat", "at": "At times", "always": "Always"]
 
-    static func name(_ when: String, _ has: Set<String>?) -> String {
-        if areWords(has), let n = ofWords[when] { return n }
-        guard when == "change" else { return names[when] ?? ofWords[when] ?? when }
-        let parts = own.filter { has?.contains($0) ?? true }.compactMap { ["in": "comes", "out": "goes", "pose": "changes its pose"][$0] }
-        return "It " + (parts.count < 2 ? parts.first ?? "comes, goes or changes its pose" : parts.dropLast().joined(separator: ", ") + " or " + parts.last!)
+    @MainActor static func info(_ when: String) -> MomentInfo? { known.first { $0.name == when } }
+    @MainActor static func lasts(_ when: String) -> Bool { info(when)?.lasts ?? false }
+    @MainActor static func role(_ r: String) -> String { roles[r] ?? r.capitalized }
+
+    @MainActor static func name(_ when: String, _ has: Set<String>?) -> String {
+        if when == "change" {
+            if areWords(has) { return "A word is sung or goes" }
+            let parts = changes.filter { has?.contains($0) ?? true }.compactMap { ["in": "comes", "out": "goes", "pose": "changes its pose"][$0] }
+            return "It " + (parts.count < 2 ? parts.first ?? "comes, goes or changes its pose" : parts.dropLast().joined(separator: ", ") + " or " + parts.last!)
+        }
+        return info(when).map { areWords(has) ? $0.words : $0.label } ?? names[when] ?? when
     }
 
     /// What to choose from. The chosen one stays in the list even when there is no such moment. nil: not known yet, all of them.
-    static func list(_ has: Set<String>?, chosen: String) -> [String] {
-        let some = own.filter { has?.contains($0) ?? !$0.hasPrefix("line") }
-        var l = some.count > 1 ? ["change"] + some : chosen == "change" && !some.isEmpty ? ["change"] : some   // one thing is not said twice
-        if has?.contains("land") ?? false { l.append("land") }
+    @MainActor static func list(_ has: Set<String>?, chosen: String) -> [String] {
+        let some = known.map(\.name).filter { has?.contains($0) ?? changes.contains($0) }, some3 = some.filter(changes.contains)
+        let many = areWords(has) ? some.count > 1 : some3.count > 1      // one thing is not said twice
+        var l = many ? ["change"] + some : chosen == "change" && !some3.isEmpty ? ["change"] + some.filter { !changes.contains($0) } : some
         if has?.contains("beat") ?? true { l.append("beat") }
         l += ["at", "always"]
         if !l.contains(chosen) { l.insert(chosen, at: 0) }
         return l
     }
 
+    /// Whether there is such a moment. nil: not known yet.
+    static func there(_ when: String, _ has: Set<String>?) -> Bool {
+        guard let has, when != "always", when != "at" else { return true }
+        return when == "change" ? !has.isDisjoint(with: changes) : has.contains(when)
+    }
+
     /// Why an effect draws nothing, or nil.
-    static func missing(_ e: Dict, usual: String, _ has: Set<String>?, inside: Bool = false) -> String? {
+    @MainActor static func missing(_ e: Dict, usual: String, _ has: Set<String>?, inside: Bool = false) -> String? {
         guard let has, e["off"] != .bool(true) else { return nil }
         let when = e["when"]?.string ?? usual
         if let s = e["sections"]?.array, !s.isEmpty, !has.contains("section") { return has.contains("beat") ? "the song has no sections" : "no song here" }
+        if when == "at" { return (e["at"]?.array ?? []).isEmpty ? "no times yet" : nil }
+        if there(when, has) { return nil }
         switch when {
-        case "pose": return has.contains("pose") ? nil : "no poses here"
-        case "in": return has.contains("in") ? nil : "nothing comes here"
-        case "out": return has.contains("out") ? nil : inside ? "nothing goes away here" : "it stays to the end"
-        case "land": return has.contains("land") ? nil : "no jump here, add a Bounce"
-        case "line", "line_out": return has.contains(when) ? nil : "no lines of a song here"
-        case "change": return has.isDisjoint(with: own) ? "nothing changes here" : nil
-        case "beat": return has.contains("beat") ? nil : "no song here"
-        case "at": return (e["at"]?.array ?? []).isEmpty ? "no times yet" : nil
-        default: return nil
+        case "out": return inside ? "nothing goes away here" : info(when)?.why
+        case "change": return "nothing changes here"
+        case "beat": return "no song here"
+        default: return info(when)?.why
         }
+    }
+
+    /// The effects that fit what happens to a layer, the best ones first, and the others.
+    static func sorted(_ all: [EffectInfo], _ has: Set<String>?) -> (fit: [EffectInfo], other: [EffectInfo]) {
+        guard has != nil else { return (all, []) }
+        func place(_ e: EffectInfo) -> Int? { e.misses(has) == nil ? e.fits.firstIndex { there($0, has) } : nil }
+        let fit = all.enumerated().compactMap { i, e in place(e).map { (p: $0, i: i, e: e) } }.sorted { ($0.p, $0.i) < ($1.p, $1.i) }.map(\.e)
+        return (fit, all.filter { e in !fit.contains { $0.name == e.name } })
+    }
+
+    /// A new effect: when its usual moment is not here, the best one of those that are.
+    static func fresh(_ fx: EffectInfo, _ has: Set<String>?) -> Dict {
+        var e: Dict = ["effect": .string(fx.name)]
+        if !there(fx.timing["when"]?.string ?? "always", has), let w = fx.fits.first(where: { there($0, has) }) { e["when"] = .string(w) }
+        return e
     }
 }
 
@@ -312,7 +364,8 @@ struct EffectRow: View {
     let info: EffectInfo?
     var has: Set<String>? = nil   // the moments there are
     var inside = false
-    var roles: [String]? = nil    // lyrics: the roles there are
+    var roles: [String]? = nil    // the roles there are: of words, or in a behavior
+    var words = false
     var points: [String] = []     // the named points of the figure
     var only: Binding<Bool>? = nil   // in a linked set: changes stay in this place
     @Binding var expanded: Bool
@@ -342,7 +395,9 @@ struct EffectRow: View {
             }
             if info?.draw != true { slider("Amount", key: "amount", def: def("amount")?.double ?? 1, range: 0...1) }
             Picker("When", selection: when) {
-                ForEach(Moments.list(info?.moves == true ? has?.subtracting(["land"]) : has, chosen: when.wrappedValue), id: \.self) { Text(Moments.name($0, has)).tag($0) }
+                let l = Moments.list(info?.moves == true ? has?.subtracting(["land"]) : has, chosen: when.wrappedValue), long = l.filter(Moments.lasts)
+                ForEach(l.filter { !long.contains($0) }, id: \.self) { Text(Moments.name($0, has)).tag($0) }
+                if !long.isEmpty { Section("As long as it lasts") { ForEach(long, id: \.self) { Text(Moments.name($0, has)).tag($0) } } }
             }
             .help("Only what happens here is in the list. It comes: where it lands or stops, if something moves it in.")
             if let missing {
@@ -371,18 +426,18 @@ struct EffectRow: View {
                     e["at"] = .array(a.sorted().map { .number($0) })
                 }
             }
-            if when.wrappedValue != "always", info?.draw != true {
+            if when.wrappedValue != "always", !Moments.lasts(when.wrappedValue), info?.draw != true {
                 NumField(label: "Duration, s", value: $e.num("duration", def("duration")?.double ?? 0.5))
             }
-            if let roles, info?.draw == true {
-                LabeledContent("Words") {
+            if let roles, !words || info?.draw == true {
+                LabeledContent(words ? "Words" : "Which") {
                     HStack(spacing: 4) {
                         ForEach(roles + chosen("roles").filter { !roles.contains($0) }, id: \.self) { r in
-                            Button(r.capitalized) { toggle("roles", r) }.buttonStyle(.bordered).controlSize(.mini).tint(chosen("roles").contains(r) ? .accentColor : .gray)
+                            Button(Moments.role(r)) { toggle("roles", r) }.buttonStyle(.bordered).controlSize(.mini).tint(chosen("roles").contains(r) ? .accentColor : .gray)
                         }
                     }
                 }
-                .help("Only words of these roles (Words & Roles). None selected = every word.")
+                .help(words ? "Only words of these roles (Words & Roles). None selected = every word." : "Only while it is this. None selected = all the time.")
             }
             LabeledContent("Sections") {
                 HStack(spacing: 4) {
@@ -428,7 +483,7 @@ struct EffectRow: View {
         }
     }
 
-    private var missing: String? { Moments.missing(e, usual: def("when")?.string ?? "always", has, inside: inside) }
+    private var missing: String? { info?.misses(has) ?? Moments.missing(e, usual: def("when")?.string ?? "always", has, inside: inside) }
 
     private var summary: String {
         var s: String
@@ -437,12 +492,12 @@ struct EffectRow: View {
             let n = Int(e["every"]?.double ?? def("every")?.double ?? 1)
             s = (n == 1 ? "every " : "every \(n) ") + (strong ? "bar" : "beat") + (n == 1 ? "" : "s")
         case "at": s = "\((e["at"]?.array ?? []).count) times"
-        case "change", "in", "out", "pose", "land", "line", "line_out":
-            s = Moments.name(when.wrappedValue, has).replacingOccurrences(of: "It ", with: "").replacingOccurrences(of: "A new", with: "new").replacingOccurrences(of: "A ", with: "a ")
-        default: s = "always"
+        case "always": s = "always"
+        default:
+            s = Moments.name(when.wrappedValue, has).replacingOccurrences(of: "It ", with: "").replacingOccurrences(of: "A new", with: "new").replacingOccurrences(of: "A ", with: "a ").replacingOccurrences(of: "While", with: "while")
         }
         if let secs = e["sections"]?.array, !secs.isEmpty { s += " · " + secs.compactMap { $0.string }.joined(separator: ", ") }
-        if roles != nil, !chosen("roles").isEmpty { s += " · " + chosen("roles").joined(separator: ", ") }
+        if roles != nil, !chosen("roles").isEmpty { s += " · " + chosen("roles").map { words ? $0 : Moments.role($0) }.joined(separator: ", ") }
         return s
     }
 

@@ -446,10 +446,20 @@ effects:
 
 `when`: always, beat, at, or a moment of the layer: `in` (it is there: a drop has landed, a collage put it down, a relay or a carousel has
 its turn), `out`, `pose`, `change` (all three), `land` (it is on the ground again after a jump of a `bounce` that lies on it, too). Without a way in, an effect on `in` or `change` lets the layer appear at its start.
+Some things last, and an effect can go on just as long: `moves`, `grows`, `shrinks` (as strong as it goes on: the speed of a move). Where they
+begin and end there are moments, too: `starts`, `stops`, `grown`. A carousel, a collage and the ways in and out say these.
+`roles: [side]` keeps an effect to what the layer is at the time in its behaviour: in a carousel `front` (the center) or `side` (a neighbor).
 An effect whose moment does not exist on its layer draws nothing; `Scene.layout()` tells which moments a layer has (`moments`, `inside_moments`).
 
 `inside_effects:` of a slide or of the project has the same form and goes to every layer inside but the base, lyrics and flights (in a relay:
 to all that take part). An own effect of the same name wins; `{effect: flash, off: true}` on a layer switches it off there.
+
+**Animations and effects meet in names only.** `motion/events.py` holds the common names of what can happen (`moment`, `lasting`, `role`), and
+each behaviour declares there what it says (`behaviour`). An effect knows no behaviour and a behaviour no effect, so a new one of either kind
+works with all the others, and the app takes its lists from the engine. A behaviour declares a name of its own, in its own module, only
+when no common one fits ("it stops", not "the carousel has arrived"). An effect's file may say `fits: [moves, always]`, the moments it is best
+for: the app puts effects that fit a layer first and the others below them. `tests/test_together.py` tries every effect on every behaviour and
+way in at every moment there is; it takes them from the engine's lists, so a new one is tried by itself.
 
 Three kinds, in one library:
 - **around the figure**, drawn from its outline: `flash` (the outline lights up 0.19 s before, the figure comes in over-bright and cools down
@@ -460,7 +470,7 @@ Three kinds, in one library:
   Shake). `in` and `out` change whether the figure is there, an effect only pushes it for a moment. On the beat by default, weaker on weak
   beats (`weak`); its halo and shadow go along, sparks that flew off do not. Code: `motion/bounce.py`. The older `idle: {preset: beat_bob}`
   still works.
-- **over the whole layer**, GPU shader passes (ModernGL): `grain`, `vignette_leak`, `wave`, `glitch`, `punch`, `depth` (2.5D parallax).
+- **over the whole layer**, GPU shader passes (ModernGL): `grain`, `vignette_leak`, `wave`, `glitch`, `punch`, `blur` (out of focus, or smeared along a line or towards the middle), `depth` (2.5D parallax).
 
 **Points.** A layer of type image, video or svg can have named places on its figure: `points: {mouth: [0.42, 0.31]}`, or one for every pose,
 `hand: [{pose: 1.26, at: [0.52, 0.20]}, ...]` (`pose`: the moment in the clip or the window from `figures`; places are fractions of the whole

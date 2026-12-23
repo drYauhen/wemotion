@@ -12,6 +12,7 @@ WHOLE = True           # it goes on over a change of pose
 
 def span(o): return o["time"], 2 * o["time"]
 def lit(s): return False
+def takes(o): return o["time"]
 def _step(o): return 1.6 * o["time"]
 
 

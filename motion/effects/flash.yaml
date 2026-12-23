@@ -1,6 +1,7 @@
 description: The blurred outline lights up, the figure comes in over-bright and cools down; the halo dies after it.
 draw: flash
 when: change
+fits: [change, in, pose, out, stops, grown]
 params:
   color: {default: "#FFA83D", list: true, help: Several colors are taken in turn, label: Color}
   width: {default: 60, min: 8, max: 240, label: "Halo width, px", help: How far the light of the outline reaches}

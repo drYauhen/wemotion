@@ -250,7 +250,7 @@ def serve():
                     img = img.resize((round(img.width * k), round(img.height * k)))
                 img.save(req["path"])
                 resp = {"ok": True, "path": req["path"], "frames": scene.frames, "warnings": scene.warnings,
-                        "layout": scene.layout(), "inside_moments": None if (m := scene.inside_has()) is None else sorted(m), "duration": scene.duration, "slides": scene.slide_times()}
+                        "layout": scene.layout(), "inside_moments": None if (m := scene.inside_has()) is None else sorted(m), "inside_roles": scene.inside_roles(), "duration": scene.duration, "slides": scene.slide_times()}
             elif cmd == "outline":   # the figure's outline as points a person can drag
                 resp = {"ok": True, "points": _outline(req["layer"], req.get("base"))}
             elif cmd == "poses":   # poses of a video layer: found in the clip (or the given `times`), with small pictures
@@ -267,8 +267,8 @@ def serve():
                 from . import video
                 resp = {"ok": True, **video.probe(req["path"])}
             elif cmd == "effects":
-                from . import effects
-                resp = {"ok": True, "effects": effects.listing(), "dir": effects.user_dir(), "presets": effects.sets()}
+                from . import effects, events
+                resp = {"ok": True, "effects": effects.listing(), "dir": effects.user_dir(), "presets": effects.sets(), **events.listing()}
             elif cmd == "save_effect_preset":
                 from . import effects
                 resp = {"ok": True, "path": effects.save_set(req["name"], req["effects"], req.get("behavior")), "presets": effects.sets()}

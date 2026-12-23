@@ -2,6 +2,7 @@ description: The figure hops, bobs, rocks or shakes for a moment and is back in 
 draw: bounce
 moves: true
 when: beat
+fits: [beat, stops, in, pose, grown]
 every: 1
 params:
   height: {default: 70, min: 0, max: 600, label: "Jumps up, px", help: "0: it stays on the ground"}

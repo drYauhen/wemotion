@@ -1,5 +1,6 @@
 description: A short digital glitch - shifted slices, RGB split and a little noise. Best as a flash on a beat.
 when: beat
+fits: [beat, change, in, starts]
 every: 2
 strong: true
 duration: 0.25

@@ -1,5 +1,6 @@
 description: A soft ripple band that runs across the frame, as if the picture were water for a moment.
 when: beat
+fits: [beat, moves, in]
 every: 16
 duration: 1.6
 amount: 0.8

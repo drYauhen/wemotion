@@ -14,7 +14,7 @@ there. A layer with poses, of a picture or of a video, takes part as many times 
 by hand: the poses of a picture are spread evenly over the frame (`in_relay: spread`), those of a video stand where the figure
 was in the clip (`in_relay: place`). Either can be asked of both. In, idle and out of the layers are not used, the relay brings them."""
 import math
-from . import collage, lights
+from . import collage, events, lights
 from .presets import P, SCHEMA
 
 SCHEMA["relay"] = {
@@ -22,6 +22,7 @@ SCHEMA["relay"] = {
     "every": P("beat", choices=["half", "beat", "two", "bar"]),
     "stay": P(1.1, 0.2, 8, "how many steps each one stays"),
     "end": P("again", doc="after the last one", choices=["again", "together", "stay"])}
+events.behaviour("relay", says=["in", "out", "pose"])
 STEP = {"half": 0.25, "beat": 0.5, "two": 1.0, "bar": 2.0}
 SPREAD_FIT = 1.15              # a figure takes at most so much of its share of the frame
 

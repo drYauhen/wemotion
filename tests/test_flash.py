@@ -164,7 +164,8 @@ def test_effects_for_everything_inside():
     ls = [box(position=[140 + 120 * i, 180], size=[60, 60]) for i in range(4)]
     fall = scene({"type": "slide", "start": 0, "duration": 8, "collage": {"in": {"preset": "one_by_one"}}, "inside_effects": [sp()], "layers": [BASE, *ls]})
     inside = fall.layers[1].units[0].sprite.scene.layers[1:]
-    assert all(len(l.events) == 1 and l.glows for l in inside) and len({l.events[0].time for l in inside}) == 4      # every landing is a moment
+    came = [[m.time for m in l.events if "in" in m.kinds] for l in inside]
+    assert all(len(c) == 1 and l.glows for c, l in zip(came, inside)) and len({c[0] for c in came}) == 4      # every landing is a moment
 
 
 def bn(**k): return {"effect": "bounce", **k}
@@ -237,7 +238,7 @@ def test_moments_a_layer_has():
     song = {"beat", "section"}
     assert has(box()) - song == {"in"} and "beat" in has(box()) and has(box(), music=None) == {"in"}
     assert has(box(**show(1, 4))) - song == {"in", "out"} == has(box(**show(1, 4)), music=None)
-    assert has(sheet()) - song == {"in", "pose"} and has(sheet(), relay={}) - song == {"in", "out", "pose"}
+    assert has(sheet()) - song == {"in", "pose", "depth"} and has(sheet(), relay={}) - song == {"in", "out", "pose"}
     s = {"type": "slide", "start": 0, "duration": 3, "layers": [BASE, box(**show(0, 1))]}
     assert has(s) - song == {"in", "out"} and has(s, duration=3) - song == {"in"}          # the last one stays to the end
     sc = scene(s, music=None); lay = sc.layout()
