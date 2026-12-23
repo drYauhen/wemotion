@@ -1,4 +1,5 @@
-"""Moments, and the effects that are drawn from them around a figure (flash, sparks).
+"""Moments, and the effects that are drawn from them around a figure (flash, sparks),
+or push the figure itself for a moment and bring it back (bounce).
 
 Behaviours, ways in and out, poses and the song make moments. An effect answers to them and knows nothing about what it
 lies on but its outline. In the stack of a layer (motion/effects.py):
@@ -22,21 +23,23 @@ An effect of this kind is a file of the library with `draw: <name>` instead of a
                                 the figure appears or goes where that is a plain cut
   under / over(canvas, look)    draws it below all figures of the layer / right on top of the figure
   figure(look)                  the picture of the figure under this effect
+In place of under / over / figure a state may have `move`: the figure is moved by it (bounce.moved) and nothing is drawn.
+WHOLE: beats and times count for the figure as a whole, not for the pose they fall on.
 Everything that sets an effect up is in its one entry of the stack."""
-import math
-from . import effects, flash, sparks
+import bisect, math
+from . import bounce, effects, flash, sparks
 
-DRAWN = {"flash": flash, "sparks": sparks}
+DRAWN = {"flash": flash, "sparks": sparks, "bounce": bounce}
 KINDS = {"change": {"in", "out", "pose"}, "in": {"in"}, "out": {"out"}, "pose": {"pose"}}
 EARLY = 0.17     # s: a figure that melts begins to go before the next pose is there
 
 
 class Moment:
     """leaving: it ends something; cut: the figure is simply there or gone, no way in or out moves it; handed: something
-    takes its place at once; k < 1: hurried, there is little time."""
-    __slots__ = ("time", "kinds", "leaving", "cut", "handed", "k")
-    def __init__(self, time, kinds, leaving=False, cut=False, handed=False, k=1.0):
-        self.time, self.kinds, self.leaving, self.cut, self.handed, self.k = time, set(kinds), leaving, cut, handed, k
+    takes its place at once; k < 1: hurried, there is little time. n: its number, for what goes to and fro; weight < 1: a weak beat."""
+    __slots__ = ("time", "kinds", "leaving", "cut", "handed", "k", "n", "weight")
+    def __init__(self, time, kinds, leaving=False, cut=False, handed=False, k=1.0, n=0, weight=1.0):
+        self.time, self.kinds, self.leaving, self.cut, self.handed, self.k, self.n, self.weight = time, set(kinds), leaving, cut, handed, k, n, weight
 
 
 class Stay:
@@ -65,12 +68,20 @@ class Glow:
 
     def hears(self, m): return bool(m.kinds & KINDS.get(self.when, {self.when})) and effects.allowed(self.spec, m.time, self.clock)
 
+    def _tick(self, x):
+        if self.when == "at": return Moment(x, {"at"}, n=bisect.bisect_left(sorted(self.spec["at"]), x))
+        i, _, strong = self.clock.beat(x + 1e-4)
+        if self.spec.get("strong"): i = bisect.bisect_right(self.clock.strong_beats(), x + 1e-4 - self.clock.offset)
+        return Moment(x, {"beat"}, n=i // max(1, int(self.spec.get("every", 1))), weight=1.0 if strong else 0.5)
+
     def at(self, stay, t):
         """The state of this effect on a stay at t, or None."""
-        hits = [m for m in stay.moments if self.hears(m) and (self.when != "change" or not self.how.ONCE or not (m.leaving and m.handed))]
+        hits = [m for m in stay.moments if self.hears(m) and (self.when not in ("change", "pose") or not self.how.ONCE or not (m.leaving and m.handed))]
+        for m in hits: m.n = stay.n
         if self.when in ("beat", "at"):
-            hits += [Moment(x, {self.when}) for x in effects.times(self.spec, t - self.tail, t + self.lead, self.clock)
-                     if (stay.on is None or x >= stay.on - 0.02) and (stay.off is None or x < stay.off)]
+            whole = getattr(self.how, "WHOLE", False)
+            hits += [self._tick(x) for x in effects.times(self.spec, t - self.tail, t + self.lead, self.clock)
+                     if whole or (stay.on is None or x >= stay.on - 0.02) and (stay.off is None or x < stay.off)]
         elif self.when == "always": hits += [Moment(x, {"always"}) for x in self.how.steady(self.o, t)]
         hits = [(m, t - (m.time - (EARLY * m.k if m.leaving and m.handed and m.kinds == {"pose"} and not self.how.ONCE else 0.0))) for m in hits]
         return self.how.at(self.o, hits, t) if hits else None
@@ -88,7 +99,7 @@ def ready(stack, clock, seed, warn):
 
 
 def seen(stay, glows, t):
-    """(opacity of the figure, [(glow, state)]) of a stay at t."""
+    """(opacity of the figure, [(glow, state)] to draw, [state] that move the figure) of a stay at t."""
     got = [(g, s) for g in glows if (s := g.at(stay, t))]
     a = 1.0
     on = [s["soft_on"] for _, s in got if "soft_on" in s]; off = [s["soft_off"] for _, s in got if "soft_off" in s]
@@ -96,7 +107,7 @@ def seen(stay, glows, t):
     elif stay.on is not None and t < stay.on - 1e-6: a = 0.0
     if off: a *= min(off)
     elif stay.off is not None and t >= stay.off - 1e-6: a = 0.0
-    return a, [(g, s) for g, s in got if g.how.lit(s)]
+    return a, [(g, s) for g, s in got if g.how.lit(s)], [s for _, s in got if "move" in s]
 
 
 def hurried(gap): return min(1.0, max(gap / 0.65, 0.3))

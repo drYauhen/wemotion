@@ -1,0 +1,58 @@
+"""Bounce, an effect of the library (motion/effects/bounce.yaml, motion/lights.py): it pushes the figure for a moment and brings it
+back. A way in or out changes whether the figure is there, this one never does. Nothing is drawn, the figure itself moves and takes
+its halo and shadow along. A sum of closed curves that start and end at rest, so it never jumps, whatever comes after what."""
+import math
+from .graphics import transform
+
+ONCE = True            # one push where one pose hands over to the next
+WHOLE = True           # it goes on over a change of pose
+RISE = 0.04            # s until a kick in size is there
+
+
+def span(o): return o["time"], 2 * o["time"]
+def lit(s): return False
+def _step(o): return 1.6 * o["time"]
+
+
+def steady(o, t):
+    """always: one push after another."""
+    p = _step(o); n = math.floor(t / p); return [k * p for k in range(n - 1, n + 1)]
+
+
+def at(o, hits, t):
+    x = y = rot = 0.0; sx = sy = 1.0; some = False
+    for m, u in hits:
+        T = o["time"] * m.k; w = m.weight if m.weight == 1 else o["weak"]
+        if m.leaving:
+            if not m.cut: continue
+            u += T         # it is gone at once: the push ends as it goes
+        if not 0 < u < 2 * T: continue
+        some = True; q = min(u / T, 1.0); calm = 1 - u / (2 * T)
+        side = -1 if (round(m.time / _step(o)) if "always" in m.kinds else m.n) % 2 else 1
+        y -= o["height"] * w * 4 * q * (1 - q); rot += o["tilt"] * w * side * math.sin(math.pi * q)
+        x += o["shake"] * w * math.sin(2 * math.pi * 9.5 * u) * math.exp(-2.4 * u / T) * calm
+        s = 1 + o["swell"] * w * min(u / RISE, 1.0) * math.exp(-max(u - RISE, 0.0) / (0.3 * T)) * calm; sx *= s; sy *= s
+        sq = o["squash"] * w; p = math.sin(math.pi * min(max((u - T if o["height"] else u) / (0.6 * T), 0.0), 1.0))
+        if o["height"]: p -= 0.35 * math.sin(2 * math.pi * q) ** 2      # long in the air, flat on the ground
+        sx *= 1 + 0.6 * sq * p; sy *= 1 - sq * p
+    return {"move": {"x": x, "y": y, "rot": rot, "sx": sx, "sy": sy}, "middle": o["anchor"] >= 0.5} if some else None
+
+
+def _box(sprite):
+    """What is seen of a picture, in its pixels."""
+    img = sprite.img; kept = sprite.__dict__.get("_seen")
+    if not kept or kept[0] is not img: kept = sprite.__dict__["_seen"] = (img, img.getchannel("A").getbbox() or (0, 0, *img.size))
+    return kept[1]
+
+
+def moved(st, state, sprite, frame=None):
+    """The transform `st` with the push on top, around the feet or the middle of the figure. frame: its box on the canvas where the
+    picture changes all the time (a video, a slide)."""
+    if frame: ox, oy = sprite.pos[0] - sprite.pivot[0], sprite.pos[1] - sprite.pivot[1]; x0, y0, x1, y1 = frame[0] - ox, frame[1] - oy, frame[0] + frame[2] - ox, frame[1] + frame[3] - oy
+    else: x0, y0, x1, y1 = _box(sprite)
+    p = (x0 + x1) / 2, (y0 + y1) / 2 if state["middle"] else y1; mv = state["move"]
+    out = {**st, "rot": st.get("rot", 0.0) + mv["rot"], "sx": st.get("sx", 1.0) * mv["sx"], "sy": st.get("sy", 1.0) * mv["sy"]}
+    a, b = transform(st, sprite.pivot, sprite.pos), transform(out, sprite.pivot, sprite.pos)
+    at = lambda m: (m[0] * p[0] + m[1] * p[1] + m[2], m[3] * p[0] + m[4] * p[1] + m[5])
+    (ax, ay), (bx, by) = at(a), at(b)
+    return {**out, "x": st.get("x", 0.0) + ax - bx + mv["x"], "y": st.get("y", 0.0) + ay - by + mv["y"]}

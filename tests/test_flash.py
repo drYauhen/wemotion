@@ -167,6 +167,41 @@ def test_effects_for_everything_inside():
     assert all(len(l.events) == 1 and l.glows for l in inside) and len({l.events[0].time for l in inside}) == 4      # every landing is a moment
 
 
+def bn(**k): return {"effect": "bounce", **k}
+def feet(sc, t):
+    """(left, top, right, bottom) of the figure."""
+    a = np.asarray(sc.render(t).convert("L")) > 30; ys, xs = np.nonzero(a); return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+
+
+def test_bounce():
+    sc, plain = scene(box(effects=[bn(squash=0)])), scene(box()); up = lambda t, s=sc: 240 - feet(s, t)[3]
+    assert sorted({round(up(k * BEAT + 0.2)) for k in range(4)}) == [42, 70] and up(0.45) == up(0.5) == 0      # on every beat, less on the weak ones
+    assert np.array_equal(np.asarray(sc.render(0.0)), np.asarray(plain.render(0.0)))
+    for name, l in {x["name"]: x["values"] for x in next(e for e in effects.listing() if e["name"] == "bounce")["looks"]}.items():
+        s = scene(box(effects=[bn(**l)])); a, b = s.layers[1], None; g = a.glows[0]; stay = a.stays(a.units[0], 1)[0]; last = None
+        for t in np.arange(0.4, 2.6, 0.004):                                               # it never jumps
+            m = (g.at(stay, t) or {"move": {"x": 0, "y": 0, "rot": 0, "sx": 1, "sy": 1}})["move"]
+            if last: assert abs(m["y"] - last["y"]) < 10 and abs(m["x"] - last["x"]) < 5 and abs(m["rot"] - last["rot"]) < 0.4 and abs(m["sy"] - last["sy"]) < 0.02, (name, t)
+            last = m
+    flat = scene(box(effects=[bn(height=0, squash=0.4)])); x0, y0, x1, y1 = feet(flat, 0.12); assert y1 == 240 and y0 > 130 and x1 - x0 > 85     # the feet stay
+    grow = scene(box(effects=[bn(height=0, squash=0, swell=0.3, anchor=1)])); x0, y0, x1, y1 = feet(grow, 0.05); assert abs(y0 + y1 - 360) <= 2 and y1 > 250
+    assert feet(scene(box(effects=[bn(when="in", squash=0)], **show(1))), 1.2)[3] == 170
+    out = scene(box(effects=[bn(when="out", squash=0)], **show(1, 4))); assert feet(out, 3.8)[3] == 170 and same(px(out, 4.0), 0)      # the last jump ends as it goes
+
+
+def test_bounce_with_others():
+    turned = scene(box(idle={"preset": "wobble", "params": {"angle": 0}}, effects=[bn(height=0, squash=0, tilt=20)])); assert feet(turned, 0.2)[3] >= 240
+    sc = scene(sheet(effects=[bn(squash=0, weak=1)])); a, b = feet(sc, 0.2), feet(sc, 0.7); assert abs(a[3] - feet(scene(sheet()), 0.2)[3] + 70) <= 2 and abs(a[3] - b[3]) <= 2     # poses hop, too
+    s = {"type": "slide", "start": 0, "duration": 8, "size": [200, 200], "position": [320, 180], "effects": [bn(squash=0, weak=1)], "layers": [{"type": "shape", "size": [80, 120], "color": "#804020", "position": [100, 100]}]}
+    assert feet(scene(s), 0.2)[3] == 170
+    both, none = scene(box(effects=[bn(weak=1), sp(when="beat")])), scene(box(effects=[bn(weak=1)])); assert light(both.render(0.2)) > light(none.render(0.2)) + 3000
+    l = both.layers[1]; assert len([d for d in lights.seen(l.stays(l.units[0], 0.2)[0], l.glows, 0.2)[1]]) == 1       # nothing is drawn for a bounce
+    rel = scene(sheet(), relay={}, inside_effects=[bn(squash=0, weak=1)]); assert feet(rel, 0.2)[3] == feet(scene(sheet(), relay={}), 0.2)[3] - 70
+    r = both.render(0, rest=True); assert np.array_equal(np.asarray(r), np.asarray(scene(box()).render(0, rest=True)))
+    once = scene(sheet(effects=[sp(when="pose")])).layers[1]; g = once.glows[0]
+    assert sum(len((g.at(x, 0.6) or {"bursts": []})["bursts"]) for x in once.stays(once.units[0], 0.6)) == 1      # one burst for a new pose, not two
+
+
 def test_moments_a_layer_has():
     def has(*ls, k=1, **scene_keys): sc = scene(*ls, **scene_keys); return sc.has(sc.layers[k])
     song = {"beat", "section"}

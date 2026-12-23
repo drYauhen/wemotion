@@ -414,17 +414,21 @@ An effect whose moment does not exist on its layer draws nothing; `Scene.layout(
 `inside_effects:` of a slide or of the project has the same form and goes to every layer inside but the base, lyrics and flights (in a relay:
 to all that take part). An own effect of the same name wins; `{effect: flash, off: true}` on a layer switches it off there.
 
-Two kinds, in one library:
+Three kinds, in one library:
 - **around the figure**, drawn from its outline: `flash` (the outline lights up 0.19 s before, the figure comes in over-bright and cools down
   to exactly the picture, melts when it goes, the halo dies after it) and `sparks`. `color` may be a list. On a light ground light works as
   paint, darker colors are seen better there. Code: `motion/lights.py` (moments), `motion/flash.py`, `motion/sparks.py`; checks:
   `tests/test_flash.py`.
+- **moves the figure and brings it back**: `bounce` (jumps, squashes, grows, rocks, shakes; ready kinds Hop, Big Jump, Bob, Squash, Sway,
+  Shake). `in` and `out` change whether the figure is there, an effect only pushes it for a moment. On the beat by default, weaker on weak
+  beats (`weak`); its halo and shadow go along, sparks that flew off do not. Code: `motion/bounce.py`. The older `idle: {preset: beat_bob}`
+  still works.
 - **over the whole layer**, GPU shader passes (ModernGL): `grain`, `vignette_leak`, `wave`, `glitch`, `punch`, `depth` (2.5D parallax).
 
 Timing keys: `when`, `every` (N-th beat, or N-th bar with `strong: true`), `strong`, `offset`, `at`, `duration`, `attack`, `sections`
 (kinds or names), `start`/`end`, `amount`, `off`. Each effect is one YAML file (`motion/effects/`, or the user's
 `<library>/Effects`): `description`, `params` {name: {default, min, max, help, label}}, default timing, `looks` (ready
-kinds: {name: values}), and either `draw: flash | sparks` (your own variant of a drawn effect) or `shader:`
+kinds: {name: values}), and either `draw: flash | sparks` | bounce` (your own variant of it; `moves: true` for bounce) or `shader:`
 GLSL defining `vec4 fx(vec2 uv)` with `src(uv)`, `amount`, `progress`, `time`, `res`, `px`, `scale`, `seed`,
 the params as uniforms (numbers → float, "#RRGGBB" → vec3) and `hash12`/`hash13`/`vnoise`. See `motion/effects.py`.
 

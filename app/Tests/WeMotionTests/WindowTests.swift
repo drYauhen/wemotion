@@ -235,6 +235,7 @@ final class WindowTests: XCTestCase {
         try await until { !EffectCatalog.shared.effects.isEmpty }
         let flash = try XCTUnwrap(EffectCatalog.shared.info("flash")), sparks = try XCTUnwrap(EffectCatalog.shared.info("sparks"))
         XCTAssertTrue(flash.draw && sparks.draw); XCTAssertEqual(flash.params.first?.key, "color"); XCTAssertEqual(sparks.looks.count, 5)
+        let bounce = try XCTUnwrap(EffectCatalog.shared.info("bounce")); XCTAssertTrue(bounce.moves && bounce.draw); XCTAssertEqual(bounce.looks.first?.name, "Hop")
         let ids = model.scene.layers.map(\.id)
         model.openSlide(ids[2]); model.selected = [model.scene.layers[1].id]; model.time = 1.4; try await pause(2); try shot("effects-two")
         model.closeSlides(to: 0)
@@ -255,7 +256,7 @@ final class WindowTests: XCTestCase {
         struct Rows: View {   // the settings of three effects, opened
             @EnvironmentObject var model: AppModel
             var body: some View {
-                Form { ForEach(["flash", "sparks", "glitch"], id: \.self) { n in
+                Form { ForEach(["bounce", "sparks", "glitch"], id: \.self) { n in
                     EffectRow(e: .constant(["effect": .string(n)]), info: EffectCatalog.shared.info(n), expanded: .constant(true), up: nil, down: nil, remove: {})
                 } }.formStyle(.grouped).frame(width: 400, height: 1500)
             }

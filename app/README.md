@@ -104,7 +104,7 @@ Dropping images on the Projects grid starts a new Image project with them.
 - Layer inspector: text, font, size, animate by characters/words/lines, color or gradient, stroke, shadow.
 - Animation: In, Idle and Out — a preset from the list, timing, easing and preset parameters
   (the list comes from `motion/presets.py`; a new preset shows up after Restart Engine).
-- **Effects** of a layer: Add Effect opens the library. Around the figure: Flash, Sparks. Over the whole layer: Grain, Glitch, Wave, Depth
+- **Effects** of a layer: Add Effect opens the library. Around the figure: Flash, Sparks. Moves the figure and brings it back: Bounce. Over the whole layer: Grain, Glitch, Wave, Depth
   and others. Each row has its own moment (it comes, goes, a new pose, on the beat, at times, always), ready kinds and its own settings;
   several add up. The list of moments shows only what happens to this layer; an effect whose moment is gone (its poses were taken away,
   no song is heard) keeps its settings and says so in its row. A slide and the project also have **Effects on Everything Inside**: one list for all layers in it, a layer can switch

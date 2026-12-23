@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 /// One effect of the library (motion/effects/*.yaml or <library>/Effects): its params, ready kinds and default timing.
-/// `draw`: drawn around the figure from its outline (flash, sparks); the others are filters over the whole layer.
+/// `draw`: drawn around the figure from its outline (flash, sparks) or, with `moves`, a push of the figure itself (bounce); the others are filters over the whole layer.
 struct EffectInfo: Identifiable {
     struct Param { let key: String; let def: JSONValue; let min: Double?; let max: Double?; let help: String; let choices: [String]
         let label: String; let list: Bool }
@@ -12,6 +12,7 @@ struct EffectInfo: Identifiable {
     let timing: Dict
     let path: String
     let draw: Bool
+    var moves = false
     let looks: [(name: String, values: Dict)]
     var id: String { name }
     var title: String { name.replacingOccurrences(of: "_", with: " ").capitalized }
@@ -43,7 +44,7 @@ final class EffectCatalog: ObservableObject {
                 let looks = (JSONValue(any: e["looks"]).array ?? []).compactMap(\.object).map { (name: $0["name"]?.string ?? "?", values: $0["values"]?.object ?? [:]) }
                 return EffectInfo(name: e["name"] as? String ?? "?", description: e["description"] as? String ?? "",
                                   params: ps, timing: (JSONValue(any: e["timing"]).object ?? [:]),
-                                  path: e["path"] as? String ?? "", draw: e["draw"] as? Bool ?? false, looks: looks)
+                                  path: e["path"] as? String ?? "", draw: e["draw"] as? Bool ?? false, moves: e["moves"] as? Bool ?? false, looks: looks)
             }
         }
     }
@@ -101,8 +102,9 @@ struct EffectsSection: View {
                           remove: { remove(i) })
             }
             Menu("Add Effect") {
-                Section("Around the figure") { choices(true) }
-                Section(inside ? "Over each layer" : "Over the whole layer") { choices(false) }
+                Section("Around the figure") { choices { $0.draw && !$0.moves } }
+                Section("Moves the figure and brings it back") { choices(\.moves) }
+                Section(inside ? "Over each layer" : "Over the whole layer") { choices { !$0.draw } }
                 Divider()
                 Button("Reload Library") { catalog.load(model, force: true) }
                 if let dir = catalog.dir {
@@ -121,8 +123,8 @@ struct EffectsSection: View {
         .onAppear { catalog.load(model) }
     }
 
-    private func choices(_ drawn: Bool) -> some View {
-        ForEach(catalog.effects.filter { $0.draw == drawn }) { fx in
+    private func choices(_ kind: (EffectInfo) -> Bool) -> some View {
+        ForEach(catalog.effects.filter(kind)) { fx in
             Button { add(fx) } label: { Text(fx.title) + Text("  " + fx.description).foregroundColor(.secondary) }
         }
     }

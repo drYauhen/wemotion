@@ -25,7 +25,8 @@ effect's params, amount, w and h (the frame). The layer is drawn that much large
 so an effect that bends the picture finds the real picture behind the frame edge. Without `reach` the edge is stretched.
 `fill: true`: where the picture itself ends inside that margin, it is enlarged just enough to cover it (depth).
 
-`draw: flash` instead of a shader: the effect is drawn around the figure from its outline (motion/lights.py). `looks` {name: values}
+`draw: flash` instead of a shader: the effect is drawn around the figure from its outline (motion/lights.py); with
+`moves: true` it pushes the figure itself. `looks` {name: values}
 are ready settings of an effect; a param may have a `label`, and `list: true` for several colors.
 """
 import ast, bisect, functools, glob, operator, os
@@ -93,7 +94,7 @@ def listing():
     for name, p in _files().items():
         e = _load(p, os.path.getmtime(p))
         out.append({"name": name, "description": e.get("description", ""), "params": e.get("params", {}),
-                    "timing": {k: e[k] for k in TIMING if k in e}, "order": list(e.get("params") or {}), "draw": bool(e.get("draw")),
+                    "timing": {k: e[k] for k in TIMING if k in e}, "order": list(e.get("params") or {}), "draw": bool(e.get("draw")), "moves": bool(e.get("moves")),
                     "looks": [{"name": n, "values": v or {}} for n, v in (e.get("looks") or {}).items()], "builtin": p.startswith(BUILTIN), "path": p})
     return out
 

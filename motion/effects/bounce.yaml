@@ -1,0 +1,21 @@
+description: The figure hops, bobs, rocks or shakes for a moment and is back in its place.
+draw: bounce
+moves: true
+when: beat
+every: 1
+params:
+  height: {default: 70, min: 0, max: 600, label: "Jumps up, px", help: "0: it stays on the ground"}
+  squash: {default: 0.12, min: 0, max: 0.6, label: Squashes, help: "As it lands; without a jump, right at the moment"}
+  swell: {default: 0, min: 0, max: 1, label: Grows, help: "A quick kick in size. 0.07: 7% larger"}
+  tilt: {default: 0, min: 0, max: 45, label: "Rocks, °", help: To one side and to the other in turn}
+  shake: {default: 0, min: 0, max: 120, label: "Shakes, px", help: Rattles sideways and calms down}
+  time: {default: 0.4, min: 0.1, max: 2, label: "Takes, s", help: The length of one jump or rock}
+  weak: {default: 0.6, min: 0, max: 1, label: On weak beats, help: "How strong it is on the beats between the strong ones. 1: all the same"}
+  anchor: {default: 0, choices: [the feet, the middle], label: Moves around, help: The point that stays in place when it squashes, grows or rocks}
+looks:
+  Hop: {}
+  Big Jump: {height: 200, squash: 0.2, time: 0.5}
+  Bob: {height: 0, squash: 0, swell: 0.07, time: 0.3, anchor: 1}
+  Squash: {height: 0, squash: 0.14, time: 0.4}
+  Sway: {height: 0, squash: 0, tilt: 7, time: 0.6, weak: 1}
+  Shake: {height: 0, squash: 0, shake: 18, time: 0.4, weak: 1}

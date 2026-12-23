@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, collage, effects, frames, music, paper, cache, slides, transitions, poses, figures, lights, relay
+from . import arrange, around, bounce, collage, effects, frames, music, paper, cache, slides, transitions, poses, figures, lights, relay
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -847,10 +847,13 @@ class Scene:
                 if layer.pose_time is not None: shift = None
             for stay in many:
                 if stay is None: drawn.append((u, combine(st, shift or {}), parent, alpha, tu - layer.start, None, [])); continue
-                seen, got = (1.0, []) if rest else lights.seen(stay, glows, t)
+                seen, got, moves = (1.0, [], []) if rest else lights.seen(stay, glows, t)
                 more = stay.extra if part or rest or stay.pic is None else layer._by_hand(u, stay.n) or {}
-                s1 = combine(combine(combine(st, more), shift or {}), {"opacity": seen})
-                drawn.append((u, s1, parent, alpha, tu - layer.start, stay.pic, [(g, lights.Look(stay.pic or u.sprite, s1, parent, alpha, v, g.o, stay.n, g.seed, scale)) for g, v in got]))
+                s1 = combine(combine(combine(st, more), shift or {}), {"opacity": seen}); still = s1
+                for m in moves:
+                    sp = stay.pic or u.sprite; live = stay.pic is None and layer.spec["type"] in ("video", "slide", "svg")
+                    s1 = bounce.moved(s1, m, sp, (layer.frame or [sp.pos[0] - sp.pivot[0], sp.pos[1] - sp.pivot[1], *sp.img.size]) if live else None)
+                drawn.append((u, s1, parent, alpha, tu - layer.start, stay.pic, [(g, lights.Look(stay.pic or u.sprite, still if getattr(g.how, "LOOSE", False) else s1, parent, alpha, v, g.o, stay.n, g.seed, scale)) for g, v in got]))
         drawn = [d for d in drawn if d[6] or d[1].get("opacity", 1.0) * d[3] > 0.003]
         if layer.spec.get("pieces"): drawn.sort(key=lambda d: d[1].get("h", 0.0))   # the higher piece covers the lower
         def show(u, lu):

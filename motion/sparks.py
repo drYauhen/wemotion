@@ -7,6 +7,7 @@ from . import flash
 from .graphics import mul, rgba, transform
 from .rand import rng
 
+LOOSE = True           # once off, they do not move with the figure
 ONCE = True            # where one pose hands over to the next there is one burst, not two
 DRAG = 3.6             # 1/s, the air
 STREAK = 0.055         # s of its way that a spark is seen as
