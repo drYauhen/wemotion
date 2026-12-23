@@ -3,6 +3,7 @@
          python -m motion scenes/plop.yaml --check       # what is wrong in the file: misspelled keys, missing files (--json for programs)
 
          python -m motion --reviews ["Project"]          # stars and notes of finished projects: the list, or one project
+         python -m motion --projects --without Tests     # the library by workspaces; --put "Project" Tests moves one
 
 Helper modes for the GUI shell (app/):
          python -m motion --catalog                # JSON: presets, their params, easings, fonts
@@ -29,6 +30,9 @@ def main():
     ap.add_argument("--check", action="store_true", help="say what is wrong in the scene and stop; exit code 1 when there are errors")
     ap.add_argument("--json", action="store_true", help="with --check: the findings as JSON")
     ap.add_argument("--reviews", nargs="?", const="", metavar="PROJECT", help="stars and notes of the projects in the library, one line each, or all notes of one")
+    ap.add_argument("--projects", action="store_true", help="the projects of the library by workspaces")
+    ap.add_argument("--without", action="append", default=[], metavar="WORKSPACE", help="with --projects and --reviews: leave a workspace out")
+    ap.add_argument("--put", nargs=2, metavar=("PROJECT", "WORKSPACE"), help='put a project into a workspace; "" takes it out')
     ap.add_argument("--to-json", action="store_true")
     ap.add_argument("--save-yaml", metavar="PATH")
     ap.add_argument("--serve", action="store_true")
@@ -40,7 +44,12 @@ def main():
     os.environ.setdefault("WEMOTION_LOOKS", looks.user_dir())   # the user's own effects and shapes lie beside the looks
     if a.reviews is not None:
         from . import reviews
-        print(reviews.one(a.reviews) if a.reviews else reviews.listing()); return
+        print(reviews.one(a.reviews) if a.reviews else reviews.listing(without=a.without)); return
+    if a.projects or a.put:
+        from . import reviews, workspaces
+        root = reviews.library()
+        try: print(workspaces.put(root, *a.put) if a.put else workspaces.listing(root, a.without)); return
+        except ValueError as e: sys.exit(str(e))
     if not a.scene: ap.error("a scene file is required")
     spec = load(a.scene); name = os.path.splitext(os.path.basename(a.scene))[0]
     if a.to_json: print(json.dumps(spec, ensure_ascii=False)); return

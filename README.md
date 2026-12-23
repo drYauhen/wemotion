@@ -22,8 +22,8 @@ See [app/README.md](app/README.md).
 
 ### The inspector: what a thing is, and what was added to it
 On top is what a thing cannot be without: its file or text, size, place, time. Everything else is an add-on: it is on the panel only
-where it was added, and always found under **+ Add**, in groups and by search. The eye switches one off and keeps its settings, the cross
-takes it away; both are undone with ⌘Z. The rule is the same for pictures, videos, texts, slides and the project.
+where it was added, and always found under **+ Add**, in groups and by search. The eye switches one off and keeps its settings, **Delete
+Section** behind the three dots takes it away; both are undone with ⌘Z. The rule is the same for pictures, videos, texts, slides and the project.
 
 All add-ons are one list, `AddOn.all` in `app/Sources/WeMotion/AddOns.swift`. **A new feature is one more entry there**: its name and
 group, what it fits, its keys in the file, what it begins with, and its rows. `AddOnTests` tries every entry on everything it fits.
@@ -49,6 +49,10 @@ taken from their own lists; a new fixed key of a layer is added in `motion/check
 
 `--reviews` prints the stars and notes of finished projects (`review.json` beside a scene, written in the app), one line each; `--reviews "Name"`
 the notes of one. Code: `motion/reviews.py`; checks: `tests/test_reviews.py`.
+
+`--projects` lists the library by workspaces, the folders of the project list in the app; `--without Tests` leaves a workspace out, of this list and of
+`--reviews`. `--put "Name" Tests` puts a project into a workspace (made when it is not there), `--put "Name" ""` takes it out. They are only names in
+`workspaces.json` of the library, no folder is moved. Code: `motion/workspaces.py`; checks: `tests/test_workspaces.py`.
 
 ## Formats
 - `mov` — ProRes 4444 with alpha. The main format for CapCut (Mac), Final Cut, DaVinci, Premiere.

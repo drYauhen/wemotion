@@ -11,6 +11,7 @@ import UniformTypeIdentifiers
 //     assets/        images dropped into the project are copied here, so nothing breaks if originals move
 //     renders/       default render output
 //     review.json    stars and notes (Review.swift), only when there are any
+// workspaces.json beside them says which project is in which workspace (Workspaces.swift).
 // A missing asset renders as a red placeholder instead of failing the scene.
 
 struct ProjectInfo: Identifiable, Equatable {
@@ -91,6 +92,8 @@ extension AppModel {
                                review: Review.load(d) ?? Review())
         }
         .sorted { $0.modified > $1.modified }
+        workspaces = Workspaces.load(libraryDir) ?? Workspaces()
+        if let w = openWorkspace, !workspaces.workspaces.contains(where: { $0.name == w }) { openWorkspace = nil }
     }
 
     func refreshStars(of dir: URL) {
@@ -231,12 +234,13 @@ extension AppModel {
         return "Untitled \(n)"
     }
 
-    func createProject(name: String, kind: ProjectKind, width: Double, height: Double, images: [URL] = []) {
+    func createProject(name: String, kind: ProjectKind, width: Double, height: Double, images: [URL] = [], workspace: String? = nil) {
         Task {
             await leaveProject()
             let dir = uniqueProjectURL(name)
             do {
                 try fm.createDirectory(at: dir.appendingPathComponent("assets"), withIntermediateDirectories: true)
+                if let workspace { move(dir.lastPathComponent, to: workspace) }
                 loadDoc(.blank(width: width, height: height), dir: dir, file: dir.appendingPathComponent("scene.yaml"))
                 time = 0; lastOutputs = []; renderMessage = nil
                 screen = .editor
@@ -305,6 +309,7 @@ extension AppModel {
             _ = try await server.call(["cmd": "save_yaml", "scene": JSONValue.object(s.json).any,
                                        "path": dir.appendingPathComponent("scene.yaml").path])
             await writeThumbnail(s, in: dir)
+            if let w = inWorkspace { move(dir.lastPathComponent, to: w) }
             refreshProjects()
             let info = projects.first { $0.url.standardizedFileURL == dir.standardizedFileURL }
             if open, let info { openProject(info) }
@@ -335,17 +340,27 @@ extension AppModel {
 
     // MARK: manage
 
-    func renameProject(_ p: ProjectInfo) {
+    /// A small window with one field; nil when cancelled or left empty.
+    func askName(_ title: String, _ button: String, _ now: String = "") -> String? {
         let a = NSAlert()
-        a.messageText = "Rename Project"
-        let field = NSTextField(string: p.name)
+        a.messageText = title
+        let field = NSTextField(string: now)
         field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
         a.accessoryView = field
-        a.addButton(withTitle: "Rename"); a.addButton(withTitle: "Cancel")
+        a.addButton(withTitle: button); a.addButton(withTitle: "Cancel")
         a.window.initialFirstResponder = field
-        guard a.runModal() == .alertFirstButtonReturn else { return }
-        let dest = uniqueProjectURL(field.stringValue)
-        do { try fm.moveItem(at: p.url, to: dest) } catch { alert("Couldn't rename", error.localizedDescription) }
+        guard a.runModal() == .alertFirstButtonReturn else { return nil }
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
+    func renameProject(_ p: ProjectInfo) {
+        guard let name = askName("Rename Project", "Rename", p.name), name != p.name else { return }
+        let dest = uniqueProjectURL(name)
+        do {
+            try fm.moveItem(at: p.url, to: dest)
+            if workspaces.holding(p.name) != nil { changeWorkspaces { $0.rename(project: p.name, to: dest.lastPathComponent) } }
+        } catch { alert("Couldn't rename", error.localizedDescription) }
         refreshProjects()
     }
 
@@ -354,12 +369,16 @@ extension AppModel {
         do {
             try fm.copyItem(at: p.url, to: dest)
             try? fm.removeItem(at: Review.file(dest))   // stars and notes belong to the finished work, a copy begins without them
+            if let w = workspaces.holding(p.name) { move(dest.lastPathComponent, to: w) }
         } catch { alert("Couldn't duplicate", error.localizedDescription) }
         refreshProjects()
     }
 
     func trashProject(_ p: ProjectInfo) {
-        do { try fm.trashItem(at: p.url, resultingItemURL: nil) } catch { alert("Couldn't move to Trash", error.localizedDescription) }
+        do {
+            try fm.trashItem(at: p.url, resultingItemURL: nil)
+            if workspaces.holding(p.name) != nil { move(p.name, to: nil) }
+        } catch { alert("Couldn't move to Trash", error.localizedDescription) }
         refreshProjects()
     }
 
@@ -374,14 +393,20 @@ struct LibraryView: View {
     @State private var dropping = false
 
     private var filtered: [ProjectInfo] {
-        search.isEmpty ? model.projects : model.projects.filter { $0.name.localizedCaseInsensitiveContains(search) }
+        if !search.isEmpty { return model.projects.filter { $0.name.localizedCaseInsensitiveContains(search) } }     // in every workspace
+        return model.showWorkspaces ? model.projects.filter { model.workspaces.holding($0.name) == model.openWorkspace } : model.projects
     }
+    private var folders: [Workspaces.One] { model.showWorkspaces && model.openWorkspace == nil && search.isEmpty ? model.workspaces.workspaces : [] }
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: 20)], alignment: .leading, spacing: 24) {
-                NewProjectTile()
-                ForEach(filtered) { p in ProjectCard(project: p) }
+            VStack(alignment: .leading, spacing: 18) {
+                if let w = model.inWorkspace, search.isEmpty { WorkspaceBar(name: w) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: 20)], alignment: .leading, spacing: 24) {
+                    NewProjectTile()
+                    ForEach(folders) { w in WorkspaceTile(name: w.name, projects: model.projects.filter { w.projects.contains($0.name) }) }
+                    ForEach(filtered) { p in ProjectCard(project: p, workspace: model.showWorkspaces && !search.isEmpty ? model.workspaces.holding(p.name) : nil) }
+                }
             }
             .padding(24)
         }
@@ -391,7 +416,7 @@ struct LibraryView: View {
             // dropping images on the grid starts an Image project with them
             guard let first = imgs.first else { return }
             model.createProject(name: first.deletingPathExtension().lastPathComponent, kind: .image,
-                                width: 1920, height: 1080, images: imgs)
+                                width: 1920, height: 1080, images: imgs, workspace: model.inWorkspace)
         }
         .overlay {
             if dropping {
@@ -403,7 +428,11 @@ struct LibraryView: View {
         .toolbar {
             ToolbarItemGroup {
                 Button { model.showNewProject = true } label: { Label("New Project", systemImage: "plus") }
+                Toggle(isOn: $model.showWorkspaces) { Label("Workspaces", systemImage: "folder") }
+                    .help(model.showWorkspaces ? "Show all projects in one list, without workspaces" : "Show the projects in their workspaces")
                 Menu {
+                    Button("New Workspace…") { model.newWorkspace() }
+                    Divider()
                     Button("Import Scene File…") { model.importSceneFile() }
                     Button("Open Scene File Without Importing…") { model.open() }
                     Divider()
@@ -414,6 +443,7 @@ struct LibraryView: View {
             }
         }
         .onAppear { model.refreshProjects() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.refreshProjects() }  // an agent may have made some
     }
 }
 
@@ -445,6 +475,7 @@ struct NewProjectTile: View {
 
 struct ProjectCard: View {
     let project: ProjectInfo
+    var workspace: String?      // said on the card when it was found by a search
     @EnvironmentObject var model: AppModel
     @State private var hover = false
     @State private var reviewing = false
@@ -465,6 +496,7 @@ struct ProjectCard: View {
             Text(project.name).font(.headline).lineLimit(1)
             HStack(spacing: 6) {
                 Text(project.modified.formatted(.relative(presentation: .named)))
+                if let workspace { Label(workspace, systemImage: "folder").labelStyle(.titleAndIcon).lineLimit(1) }
                 Spacer()
                 if !project.review.notes.isEmpty { Label("\(project.review.notes.count)", systemImage: "note.text").labelStyle(.titleAndIcon) }
                 if project.review.stars != nil { StarRow(stars: project.review.stars) }
@@ -474,12 +506,14 @@ struct ProjectCard: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { model.openProject(project) }
+        .draggable(ProjectDrag.text(project.name))
         .help(project.review.summary)
         .sheet(isPresented: $reviewing) { ReviewView(dir: project.url) { reviewing = false } }
         .contextMenu {
             Button("Open") { model.openProject(project) }
             Button("Stars and Notes…") { reviewing = true }
             Button("Rename…") { model.renameProject(project) }
+            MoveToWorkspace(project: project.name)
             Button("Duplicate") { model.duplicateProject(project) }
             Button("Show in Finder") { model.revealProject(project) }
             Divider()
@@ -494,6 +528,7 @@ struct NewProjectSheet: View {
     @State private var name = ""
     @State private var kind: ProjectKind = .image
     @State private var sizeIndex = 0
+    @State private var workspace: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -508,13 +543,19 @@ struct NewProjectSheet: View {
             Picker("Canvas", selection: $sizeIndex) {
                 ForEach(canvasSizes.indices, id: \.self) { i in Text(canvasSizes[i].name).tag(i) }
             }
+            if model.showWorkspaces, !model.workspaces.workspaces.isEmpty {
+                Picker("Workspace", selection: $workspace) {
+                    Text("None").tag(String?.none)
+                    ForEach(model.workspaces.workspaces) { w in Text(w.name).tag(String?.some(w.name)) }
+                }
+            }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Create") {
                     let s = canvasSizes[sizeIndex]
                     dismiss()
-                    model.createProject(name: name, kind: kind, width: s.w, height: s.h)
+                    model.createProject(name: name, kind: kind, width: s.w, height: s.h, workspace: workspace)
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
@@ -522,7 +563,7 @@ struct NewProjectSheet: View {
         }
         .padding(24)
         .frame(width: 620)
-        .onAppear { name = model.nextUntitledName() }
+        .onAppear { name = model.nextUntitledName(); workspace = model.inWorkspace }
     }
 }
 

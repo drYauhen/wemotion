@@ -23,6 +23,7 @@ the program: tell Eugene, do not work around it in secret.
 1. **Look at the assets** and ask what is missing: song, format (16:9, 9:16), mood. Look into clips too: `ffmpeg -i clip.mp4 -vf fps=2,scale=320:-1,tile=6x2 sheet.png`.
 2. **Make a project folder** in the library, `~/Documents/WeMotion Projects/<Name>/`: `scene.yaml` and `assets/` with **copies** of the pictures.
    Clips and songs may stay where they are, with a full path. Never work in somebody's finished project, copy it first.
+   A project made to try something out or to test the program goes into the workspace Tests: `.venv/bin/python -m motion --put "<Name>" Tests`.
 3. **Song**: words and timings come from the WeSuno app (its MCP). `motion.music.import_song(project_dir, word_timing)` writes them into the
    project, finds the beats and returns the `music:` block. Without WeSuno, `audio` alone gives only the sound.
 4. **Write the scene.** Rough first: slides and their times, then what lies in them, then motion, effects last.
@@ -100,8 +101,11 @@ Positions are pixels of the canvas, the middle of the thing. Times are seconds o
 or when a design move names it as its example. When he asks what worked before, begin with the list of stars and notes, one line a project,
 then the notes of one project, and only then its scene:
 
-    .venv/bin/python -m motion --reviews
+    .venv/bin/python -m motion --reviews --without Tests
     .venv/bin/python -m motion --reviews "Zones Demo"
+
+The library has **workspaces**, folders of the project list. `--projects` lists them. Tests holds experiments: leave it out (`--without Tests`) when you
+study what he made or liked, unless he asks for it.
 
 ## When the work is done
 - Tell Eugene what was made, which file it is, and what you are not happy with.

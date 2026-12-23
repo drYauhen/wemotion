@@ -6,7 +6,7 @@ import SwiftUI
 // A new feature is one more entry here. It is then found under + Add and seen on the panel only where it was added.
 //
 // A section is on the panel when its keys are in the file. The eye moves them to `switched_off` (of what is in a slide: `inside_off`),
-// where the engine does not look, and back; the cross removes them.
+// where the engine does not look, and back; Delete Section, behind the three dots, removes them.
 
 /// What the inspector shows: a layer, or with `layer == nil` what is open, a slide or the project.
 @MainActor
@@ -95,7 +95,7 @@ struct AddOn: Identifiable {
         }
     }
 
-    /// The cross.
+    /// Delete Section.
     func remove(_ s: Subject) {
         change(s) { d, k, off in
             var kept = d[off]?.object ?? [:]; kept[k] = nil; d[off] = kept.isEmpty ? nil : .object(kept)
@@ -229,8 +229,7 @@ struct AddOnSections: View {
                         Button { a.turn(state == .off, s) } label: { Image(systemName: state == .off ? "eye.slash" : "eye") }
                             .help(state == .off ? "Switch it on again" : "Switch it off for a while. Its settings are kept.")
                             .accessibilityLabel("\(state == .off ? "Switch On" : "Switch Off") \(title)")
-                        Button { a.remove(s) } label: { Image(systemName: "xmark") }
-                            .help("Take it away. It is always found again under + Add.").accessibilityLabel("Remove \(title)")
+                        DotsMenu(of: title) { Button("Delete Section", role: .destructive) { a.remove(s) } }
                     }
                 }
                 .buttonStyle(.borderless).foregroundStyle(.secondary)
