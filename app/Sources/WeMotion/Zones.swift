@@ -299,8 +299,8 @@ extension AppModel {
             let a = max(a, from), b = min(b, to)
             if b > a { out.append(.init(id: id, name: name, start: a, end: b, all: all)) }
         }
-        for (i, l) in doc.layers.enumerated() where l.isSlide && l.d["strip"] == nil {
-            let a = clock + (starts[i] ?? 0), b = a + l.slideDuration
+        for (i, l) in doc.layers.enumerated() where l.isSlide && l.d["strip"] == nil && l.shown.isEmpty {
+            let a = clock + (starts[i] ?? 0), b = a + doc.length(l)
             guard min(b, to) > max(a, from) else { continue }
             let on = depth.flatMap { $0 < trail.count && trail[$0].id == l.id ? $0 + 1 : nil }
             let inner = on.map { $0 == trail.count ? scene : trail[$0].doc } ?? doc.opened(l)

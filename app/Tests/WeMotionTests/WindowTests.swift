@@ -664,6 +664,18 @@ final class WindowTests: XCTestCase {
         try m.agentShow([0, 0], time: 3, select: nil); try await until(60) { m.waiting == nil }; XCTAssertTrue(m.inLivingFrame); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
     }
 
+    /// Needs "Insets Demo" (out/comic/insets.py): a circle, a thought and a magnifying glass over a page.
+    func testInset() async throws {
+        try await open("Insets Demo"); try await until(60) { self.model.waiting == nil }; let m = model!
+        try m.agentShow([0], time: 11.5, select: nil); try await until(60) { m.waiting == nil }; m.mode = .animate
+        let i = try XCTUnwrap(m.scene.layers.firstIndex { $0.title == "Thought" }); m.selection = m.scene.layers[i].id; try await pause(2); try shot("inset-page")
+        XCTAssertEqual(try XCTUnwrap(m.scene.starts[i]), 9); XCTAssertEqual(m.scene.length(m.scene.layers[i]), 5.5); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
+        let id = m.scene.layers[i].id, form = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 380, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
+        form.isReleasedWhenClosed = false; form.contentView = NSHostingView(rootView: Form { InsetFields(id: id, d: m.layerBinding(id)) }.formStyle(.grouped).environmentObject(m)); form.orderFront(nil)
+        let whole = window; window = form; try await pause(1); try shot("inset-settings"); window = whole; form.close()
+        m.openSlide(id); try await until(60) { m.waiting == nil }; XCTAssertEqual(m.openName, "“Disco”")      // what is seen in it lies in the panel
+    }
+
     /// Needs "Living Frame Demo" (out/comic/living.py): a route that comes back to a panel.
     func testRoute() async throws {
         try await open("Living Frame Demo"); try await until(60) { self.model.waiting == nil }; let m = model!, page = m.scene.layers[0].id

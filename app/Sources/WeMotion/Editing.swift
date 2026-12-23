@@ -60,7 +60,7 @@ extension AppModel {
         for i in scene.layers.indices.reversed() where i < layout.count {
             let lb = layout[i], l = scene.layers[i]
             // a slide is on the canvas only in its own time
-            if l.isSlide, let a = scene.starts[i], !(a..<(a + l.slideDuration)).contains(time) { continue }
+            if l.isSlide, let a = scene.starts[i], !(a..<(a + scene.length(l))).contains(time) { continue }
             guard lb.box.contains(p) else { continue }
             if lb.sliced, let r = lb.units.firstIndex(where: { $0.contains(p) }) { return (scene.layers[i].id, r) }
             if !lb.sliced { return (scene.layers[i].id, nil) }

@@ -15,6 +15,7 @@
       panels: {gap: 26} / carousel: {time: 3.4}       # how it places the slides in it (motion/arrange.py)
       relay: {every: beat}                            # or lets them appear one after another (motion/relay.py)
       inside_effects: [{effect: flash}]               # effects for everything in it but the base (motion/lights.py)
+      inset: {of: Office, shape: circle}              # a window over the page (motion/inset.py)
       strip: {gap: 40, speed: 150}                    # repeated in an endless running row, see StripSprite
       music: {audio: ..., offset: -30}                # a song of its own (motion/music.py), else the one heard around it
       layers: [...]
@@ -122,7 +123,7 @@ def settle(layers, scene):
         if at.get("end") is not None:
             dur = at["end"] - a
             if dur < 0.1: warns.append(f"{l.get('name', 'Slide')}: it ends before it starts, check its pins"); dur = 0.1
-        out.append({**{k: v for k, v in l.items() if k != "gap"}, "start": a, "duration": dur}); t = a + dur
+        out.append({**{k: v for k, v in l.items() if k != "gap"}, "start": a, "duration": dur, **({"_open": True} if "inset" in l and "duration" not in l else {})}); t = a + dur
     return out, warns
 
 

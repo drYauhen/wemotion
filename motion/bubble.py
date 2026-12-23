@@ -71,10 +71,27 @@ def _walk(pts, count):
     loop = np.vstack([pts, pts[:1]]); return np.stack([np.interp(at, s, loop[:, 0]), np.interp(at, s, loop[:, 1])], 1), s[-1]
 
 
+def outline(kind, rx, ry, seed):
+    """The form of a bubble around its middle."""
+    if kind == "caption": return np.array([[-rx, -ry], [rx, -ry], [rx, ry], [-rx, ry]])
+    if kind == "shout":
+        r = rng(seed, "shout"); base, long = _walk(_oval(rx, ry), 2 * max(8, round((rx + ry) / 26)))
+        spike = min(rx, ry) * 0.34; k = np.array([1 + spike * r.uniform(0.7, 1.25) / math.hypot(*p) if i % 2 else 1.0 for i, p in enumerate(base)]); return base * k[:, None]
+    if kind == "thought":
+        r = rng(seed, "thought"); base, long = _walk(_oval(rx, ry, 2.2), max(9, round((rx + ry) / 34))); out = []
+        for a, b in zip(base, np.roll(base, -1, 0)):      # a bow outwards from each place to the next
+            m, d = (a + b) / 2, b - a; high = np.array([d[1], -d[0]]) * r.uniform(0.34, 0.46)
+            if high @ m < 0: high = -high
+            q = np.linspace(0, np.pi, 14, endpoint=False); out.append(m - d / 2 * np.cos(q)[:, None] + high * np.sin(q)[:, None])
+        return np.vstack(out)
+    return _oval(rx, ry)
+
+
 class BubbleSprite(MovingSprite):
-    """body: [x, y, w, h] of the bubble itself on the canvas, without its tail."""
-    def __init__(self, layer, s, scene):
-        o = s["bubble"]; ps = SCHEMA["bubble"]; self.layer, self.scene, self.o = layer, None, o
+    """body: [x, y, w, h] of the bubble itself on the canvas, without its tail. around: (width, height) of something else that stands
+    where the bubble would (motion/inset.py); then only the tail is drawn."""
+    def __init__(self, layer, s, scene, around=None):
+        o = s["bubble"]; self.only_tail = around is not None; ps = SCHEMA["bubble"]; self.layer, self.scene, self.o = layer, None, o
         def get(k):
             d = ps[k]; v = o.get(k, d.default)
             if d.choices: return v if v in d.choices else d.default
@@ -88,27 +105,12 @@ class BubbleSprite(MovingSprite):
         self.words = (rs, fine, lh, s.get("color", "#1B1714"), s.get("align", "center"), tw)
         w, h = tw + 2 * self.pad, th + 2 * self.pad * (0.72 if self.kind != "caption" else 0.8)
         # the words lie inside the oval, so it is larger than their box
-        grow = {"caption": 1.0, "shout": 1.24, "thought": 1.2}.get(self.kind, 2 ** (1 / 2.5)); self.rx, self.ry = w / 2 * grow, h / 2 * grow
+        grow = {"caption": 1.0, "shout": 1.24, "thought": 1.2}.get(self.kind, 2 ** (1 / 2.5)); self.rx, self.ry = (v / 2 for v in around) if around else (w / 2 * grow, h / 2 * grow)
         self.mid = tuple(float(v) for v in s.get("position", [scene["width"] / 2, scene["height"] / 2]))
-        self.shape = self._shape(); m = np.abs(self.shape).max(0) + self.line; self.out = (float(m[0]), float(m[1]))
+        self.shape = outline(self.kind, self.rx, self.ry, self.seed); m = np.abs(self.shape).max(0) + self.line; self.out = (float(m[0]), float(m[1]))
         self.body = [self.mid[0] - self.out[0], self.mid[1] - self.out[1], 2 * self.out[0], 2 * self.out[1]]
         self.home = self.mid; self.own = s.get("pivot"); self.way = None; self.tip, self._drawn = None, {}
         super().__init__((1, 1), (0, 0), (0, 0)); self._put(None)
-
-    def _shape(self):
-        rx, ry = self.rx, self.ry
-        if self.kind == "caption": return np.array([[-rx, -ry], [rx, -ry], [rx, ry], [-rx, ry]])
-        if self.kind == "shout":
-            r = rng(self.seed, "shout"); base, long = _walk(_oval(rx, ry), 2 * max(8, round((rx + ry) / 26)))
-            spike = min(rx, ry) * 0.34; k = np.array([1 + spike * r.uniform(0.7, 1.25) / math.hypot(*p) if i % 2 else 1.0 for i, p in enumerate(base)]); return base * k[:, None]
-        if self.kind == "thought":
-            r = rng(self.seed, "thought"); base, long = _walk(_oval(rx, ry, 2.2), max(9, round((rx + ry) / 34))); out = []
-            for a, b in zip(base, np.roll(base, -1, 0)):      # a bow outwards from each place to the next
-                m, d = (a + b) / 2, b - a; high = np.array([d[1], -d[0]]) * r.uniform(0.34, 0.46)
-                if high @ m < 0: high = -high
-                q = np.linspace(0, np.pi, 14, endpoint=False); out.append(m - d / 2 * np.cos(q)[:, None] + high * np.sin(q)[:, None])
-            return np.vstack(out)
-        return _oval(rx, ry)
 
     def meet(self, scene, warn):
         """Told by the finished slide: who is in it."""
@@ -178,7 +180,7 @@ class BubbleSprite(MovingSprite):
     def _draw(self, zero, end):
         q = FINE; img = Image.new("RGBA", (self.size[0] * q, self.size[1] * q), self.ink[:3] + (0,)); d = ImageDraw.Draw(img); w = self.line
         to = lambda pts: [((x - zero[0]) * q, (y - zero[1]) * q) for x, y in pts]
-        parts = [self.shape]; dots = []
+        parts = [] if self.only_tail else [self.shape]; dots = []
         if end is not None:
             dirn = end / np.hypot(*end); side = np.array([-dirn[1], dirn[0]]); half = min(max(min(self.rx, self.ry) * 0.24, 13), 34)
             if self.kind == "thought":      # small clouds on the way
@@ -203,6 +205,7 @@ class BubbleSprite(MovingSprite):
             for c, r in dots: x, y = to([c])[0]; r = (r + w) * q; d.ellipse((x - r, y - r, x + r, y + r), fill=self.ink)
         for pts in parts: d.polygon(to(pts), fill=self.fill)
         for c, r in dots: x, y = to([c])[0]; r *= q; d.ellipse((x - r, y - r, x + r, y + r), fill=self.fill)
+        if self.only_tail: return img
         rs, font, lh, color, align, tw = self.words; asc, desc = font.getmetrics(); high = lh * (len(rs) - 1) * q + asc + desc
         cx, y = -zero[0] * q, -zero[1] * q - high / 2 + 0.04 * asc
         for r in rs:

@@ -116,7 +116,8 @@ Tests: `swift test` in `app/`. `WindowTests` draw the real window off screen on 
 - **Living Frame**, a behavior of a slide: panels on paper with ink frames (thickness, shadow inside, decoration) and a route, a list of visits. A visit says which panels
   are active (one, several, all, nobody), how long it stays and what the camera shows. The others stand still and are darker; each of these things is a switch, and
   *Set Everything Like…* sets them all for a comic or a living collage. The active frame can open over
-  its neighbors, on the page or for one panel (*Role in the Panels*), as far as the pixels of its picture allow. A bubble over the panels belongs to a visit and moves along with it.
+  its neighbors, on the page or for one panel (*Role in the Panels*), as far as the pixels of its picture allow. *Add an Inset* lays a window over the page that shows
+  another panel in a circle, a cloud or another form, with the time of that panel or its own. A bubble over the panels belongs to a visit and moves along with it.
 
 Code: `Script.swift`, `Comic.swift`, `Route.swift`; tests: `ComicTests`, `RouteTests`, `WindowTests.testComic`. The format: main README, "Comics".
 

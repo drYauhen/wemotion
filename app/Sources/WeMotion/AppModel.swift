@@ -562,7 +562,7 @@ final class AppModel: ObservableObject {
             l = scene.content(l); l.d["use"] = nil   // with content of its own; see linkedCopy
             l.d["name"] = .string(l.title + " copy")
             l.d["pin"] = nil
-            if !l.inRow { l.setStart((scene.starts[i] ?? 0) + l.slideDuration) }
+            if !l.inRow, l.d["visit"] == nil { l.setStart((scene.starts[i] ?? 0) + l.slideDuration) }
         }
         else if l.isZone {   // later in time when there is room, else on top of it
             let s = l.zoneSpan(scene.duration)

@@ -109,7 +109,7 @@ extension SceneDoc {
 extension Layer {
     /// Moves when it comes and goes. The delay of its `in` takes it, so a layer has one number for it.
     mutating func shift(_ by: Double) {
-        if var a = d["in"]?.object { a["delay"] = Route.round((a["delay"]?.double ?? 0) + by); d["in"] = .object(a) } else { d["start"] = Route.round((d["start"]?.double ?? 0) + by) }
+        if !isSlide, var a = d["in"]?.object { a["delay"] = Route.round((a["delay"]?.double ?? 0) + by); d["in"] = .object(a) } else { d["start"] = Route.round(max((d["start"]?.double ?? 0) + by, 0)) }
         if var o = d["out"]?.object, let at = o["at"]?.double { o["at"] = Route.round(at + by); d["out"] = .object(o) }
     }
     mutating func leaveVisit(_ zero: Double) { d["visit"] = nil; shift(zero) }
@@ -146,6 +146,8 @@ struct RouteFields: View {
             change { $0.addVisit(at: now, k.map { names[safe: $0 + 1].map { [[$0]] } ?? [] } ?? names.first.map { [[$0]] } ?? []) }
         }
         .help("From this moment on another panel is active. The same panel can be visited again")
+        Button("Add an Inset at the Playhead") { change { $0.addInset(at: now) } }
+            .help("A window over the page that shows another panel, or a slide of its own: a face in a circle, a thought, a magnifying glass")
         Toggle("Clips stand still while not active", isOn: Binding(get: { idle.wrappedValue["plays"] != .bool(true) }, set: { idle.wrappedValue["plays"] = $0 ? nil : .bool(true) }))
             .help("Everything in a panel stands still until it is active, and goes on from there")
         SliderField(label: "Brightness while not active", value: idle.num("bright", 0.55), range: 0...1, help: "1: as it is")

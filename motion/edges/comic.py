@@ -35,3 +35,6 @@ def comic(shape, k, seed):
     sheet = np.zeros((H, W, 4), np.uint8); sheet[..., :3] = np.round(np.asarray(rgba(k("color"))[:3], np.float32) * np.clip(ink / rest, 0, 1)[..., None])
     sheet[..., 3] = np.round(np.clip(rest / np.maximum(1 - share, 1e-4), 0, 1) * 255)
     return share, Image.fromarray(sheet)
+
+
+comic.open = True     # the page is seen between its lines

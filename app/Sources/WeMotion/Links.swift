@@ -74,7 +74,7 @@ extension AppModel {
             s.setContent(c, of: i)
         }
         var l = s.layers[i]; l.id = UUID(); l.d["pin"] = nil
-        if !l.inRow { l.setStart((s.starts[i] ?? 0) + l.slideDuration) }
+        if !l.inRow, l.d["visit"] == nil { l.setStart((s.starts[i] ?? 0) + l.slideDuration) }
         s.layers.insert(l, at: i + 1)
         scene = s; selected = [l.id]
     }

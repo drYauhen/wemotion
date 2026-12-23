@@ -19,7 +19,8 @@ looks, nor of what is in it; the camera (motion/arrange.py) asks it where to loo
 
 A visit begins at `at` (own time of the page), else when the one before it is over, so a longer visit moves the ones after it along.
 A panel may have `states` of its own, and a visit too, for as long as it lasts: page, panel, visit, the later one wins.
-`plays` is the clock of a panel: while it is off the panel stands still, all of it, and goes on from there. Its beats are those of the
+`plays` is the clock of a panel: while it is off the panel stands still, all of it, and goes on from there. It plays, too, while an inset shows it
+with the time of the scene (motion/inset.py). Its beats are those of the
 song at the time when it plays. While nobody is active all panels are equally bright.
 Without a route all panels are bright and play, as in `panels`."""
 from . import easing
@@ -71,9 +72,10 @@ class Times:
 
 
 class Route:
-    """leaves: [(way of numbers, way of names, the panel's spec)] of the page, those of its rows too."""
+    """leaves: [(way of numbers, way of names, the panel's spec)] of the page, those of its rows too. looks: {way of numbers: [(from, to)]},
+    when a panel is seen somewhere else as well and plays for that (motion/inset.py)."""
     def __init__(self, o, leaves, warn):
-        self.o, self.leaves, self.visits, self.warn = o, leaves, [], warn; t = 0.0
+        self.o, self.leaves, self.visits, self.warn, self.looks = o, leaves, [], warn, {}; t = 0.0
         for s in (s for s in o.get("route") or [] if isinstance(s, dict)):
             at = _num(s.get("at"), t); v = Visit(s, at); self.visits.append(v); t = at + max(_num(s.get("stay"), _num(o.get("stay"), STAY)), 0.0)
         self.visits.sort(key=lambda v: v.at)
@@ -113,15 +115,17 @@ class Route:
 
     def times(self, n, start, first, markers):
         """The clock of the panel at `n`, that comes onto the page at `start` with its own time `first`."""
-        steps = [(start, first, bool(self.settings(n, -1)["plays"]))]
-        for k, v in enumerate(self.visits):
-            now = Times(steps); own, at = now.own(max(v.at, start)), max(v.at, start); s = self.settings(n, k)
-            if self.state(n, k) == "active" and not (k and self.state(n, k - 1) == "active" and "begin" not in v.spec):
+        looks = self.looks.get(n, ()); seen = lambda t: any(a - 1e-9 <= t < b - 1e-9 for a, b in looks)
+        steps = [(start, first, bool(self.settings(n, -1)["plays"]) or seen(start))]; k = -1
+        for at, j in sorted([*((v.at, j) for j, v in enumerate(self.visits)), *((t, -1) for ab in looks for t in ab)]):
+            at = max(at, start); own = Times(steps).own(at); k = max(k, j); s = self.settings(n, k)
+            if j >= 0: v = self.visits[j]
+            if j >= 0 and self.state(n, k) == "active" and not (k and self.state(n, k - 1) == "active" and "begin" not in v.spec):
                 b = v.spec.get("begin", self.o.get("begin", "continue"))
                 marks = {m.get("name"): _num(m.get("t"), own) for m in markers or [] if isinstance(m, dict)}
                 if isinstance(b, str) and b not in ("start", "continue") and b not in marks: self.warn(f"Route: the panel has no marker “{b}” to begin with")
                 own = first if b == "start" else _num(b, marks.get(b, own))
-            step = (at, own, bool(s["plays"])); steps = [*(x for x in steps if x[0] < at - 1e-9), step]
+            step = (at, own, bool(s["plays"]) or seen(at)); steps = [*(x for x in steps if x[0] < at - 1e-9), step]
         return Times(steps)
 
     def moves(self, t):

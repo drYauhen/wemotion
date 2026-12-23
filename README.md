@@ -444,6 +444,31 @@ pixels than their layer is wide are drawn from them when they are seen from near
 A panel that stood still has a clock of its own. Its beats are those of the song at the time when it plays; lyrics, a Relay or a Collage in it hear the song of its first visit.
 Without a route all panels play. A row of the page is a slide with `panels: {direction: down}`: it takes the gap and the frames of the page.
 
+**Insets.** A slide with `inset` is a window that lies over the page (`motion/inset.py`): the boss in a circle while the others talk, a thought with a clip in it, a magnifying glass.
+
+```yaml
+- type: slide
+  name: Call
+  position: [745, 205]                 # the middle of the window, on the page
+  scale: 1.9                           # closer; `focus` = the part that is seen, both as in a panel
+  focus: [0.95, 0.12]
+  visit: Terrace                       # it goes with the visit; `start` counts from it. Without a `duration` it stays until the visit is over
+  in: {preset: pop, delay: 1}
+  inset: {of: Office, size: [270, 270], shape: circle}
+```
+
+| Setting | Values, the usual one first |
+|---|---|
+| `of` | a panel, `[Row, Office]` in a row; without it the slide shows its own `layers` |
+| `shape` | circle / box / cloud / burst, or a figure of the library (Growing figures). `size` is the box it fills |
+| `clock` | scene: the time of the panel. Both show the same moment, and the panel goes on while the inset is there / own: the panel stands still |
+| `begin`, `plays` | only with a clock of its own: where it begins (start, seconds, a marker) and false = one still moment |
+| `clip_end` | as on the page / hold / loop / bounce |
+| `tail: {to, point}` | small clouds that lead to the one who thinks it; also `color`, `line`, `line_color`, `reach` |
+
+It has the edge of the page, if it says nothing else. A bubble finds the one in it by its name: `bubble: {to: [Call, Office clip], point: mouth}`. The same panel as the active one
+with a larger `scale` is a magnifying glass. An inset is no panel: the route does not lead to it, and its place is on the page, so the camera moves over it. It works on slides without a page, too.
+
 The edge `comic` is in the library of edges, so any picture can have it: `width`, `color`, `radius`, `shadow` inside (`deep`: how far it reaches) and `style`:
 double (the usual one), plain, corners, hand. Every other edge works on a page, too.
 
@@ -452,7 +477,7 @@ frame and lie on a darker neighbour, away from the figure. Its positions and siz
 its time from the beginning of that visit, moves along with it and goes when it is over; any layer over the panels can have `visit`. Without it, it goes when its panel is
 not active any more, if it has no `out` of its own. A bubble inside a panel is cut off by it, and pushed along when its frame moves in.
 
-Code: `motion/route.py`, `motion/window.py`, `motion/arrange.py`, `motion/script.py`, `motion/bubble.py`; checks: `tests/test_route.py`, `tests/test_window.py`, `tests/test_comic.py`.
+Code: `motion/route.py`, `motion/window.py`, `motion/inset.py`, `motion/arrange.py`, `motion/script.py`, `motion/bubble.py`; checks: `tests/test_route.py`, `tests/test_window.py`, `tests/test_inset.py`, `tests/test_comic.py`.
 
 ## Slicing an image
 Guides cut a static image into a grid of regions; each region can have its own in/idle/out.

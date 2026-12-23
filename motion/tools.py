@@ -54,7 +54,7 @@ def catalog():
         "collage": {k: [{"name": n, "params": _params(fn, "collage:" + n), "schema": _schema(fn, "collage:" + n), "doc": _doc(fn)} for n, fn in w.items()]
                     for k, w in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT))},
         "edges": edges.listing(),
-        **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "living_frame", "state", "camera", "carousel", "relay", "bubble")},
+        **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "living_frame", "state", "camera", "carousel", "relay", "bubble", "inset")},
         "easings": list(easing.EASINGS),
         "formats": ["mov", "webm", "png", "preview"],
         "fonts": fonts(),
@@ -74,7 +74,7 @@ def _svg_behaviors():
 _ORDER = ["type", "name", "place", "line", "text", "bubble", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "outline", "edge", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
-          "gap", "duration", "pin", "transition", "panels", "living_frame", "states", "visit", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "switched_off", "inside_off", "use", "layers"]
+          "gap", "duration", "pin", "transition", "panels", "living_frame", "states", "visit", "inset", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "switched_off", "inside_off", "use", "layers"]
 _SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "script", "music", "styles", "panels", "living_frame", "carousel", "relay", "inside_effects", "markers", "inside_off", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]

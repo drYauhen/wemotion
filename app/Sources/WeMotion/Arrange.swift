@@ -14,7 +14,7 @@ extension SceneDoc {
     private var panelSettings: Dict { panelsKey.flatMap { props[$0]?.object } ?? [:] }
 
     /// The slides the behaviour places: panels, or screens of the carousel.
-    func isPlaced(_ l: Layer) -> Bool { isPanel(l) || (behavior == "carousel" && l.isSlide && l.d["in_carousel"] == nil) }
+    func isPlaced(_ l: Layer) -> Bool { isPanel(l) || (behavior == "carousel" && l.isSlide && l.d["in_carousel"] == nil && !l.isInset) }
 
     /// "Carousel, 4 screens"; nil without a behaviour.
     var behaviorSummary: String? {
@@ -26,6 +26,7 @@ extension SceneDoc {
 
     /// What a layer is to the behaviour around it, in a word or two; nil when there is nothing to tell.
     func role(_ l: Layer) -> String? {
+        if l.isInset { return "inset" + (l.shown.isEmpty ? "" : " of " + l.shown.joined(separator: " > ")) }
         switch behavior {
         case "panels", "living_frame": return isPanel(l) ? "panel" : l.d["in_panels"]?.string == "behind" ? "behind the frames" : l.isSlide ? "over the panels" : nil
         case "carousel": return !l.isSlide ? nil : isPlaced(l) ? "screen" : "over the row"
@@ -34,7 +35,7 @@ extension SceneDoc {
         }
     }
 
-    func isPanel(_ l: Layer) -> Bool { panelsKey != nil && l.isSlide && l.d["in_panels"] == nil }
+    func isPanel(_ l: Layer) -> Bool { panelsKey != nil && l.isSlide && l.d["in_panels"] == nil && !l.isInset }
 
     /// Chooses how the slides in this one are placed, and gives them times that fit: panels are there all at once,
     /// screens of a carousel follow each other.
@@ -49,7 +50,7 @@ extension SceneDoc {
         } else if panelsKey != nil {
             for i in layers.indices where isPanel(layers[i]) { stand(&layers[i], length) }
         } else if kind == "carousel" {
-            let mine = layers.indices.filter { layers[$0].isSlide && layers[$0].d["in_carousel"] == nil }
+            let mine = layers.indices.filter { layers[$0].isSlide && layers[$0].d["in_carousel"] == nil && !layers[$0].isInset }
             let spans = mine.compactMap { i in starts[i].map { ($0, $0 + layers[i].slideDuration) } }.sorted { $0.0 < $1.0 }
             guard zip(spans, spans.dropFirst()).contains(where: { $1.0 < $0.1 - 0.01 }) else { return }
             for (k, i) in mine.enumerated() {

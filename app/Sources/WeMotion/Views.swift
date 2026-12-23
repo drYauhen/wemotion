@@ -179,7 +179,7 @@ struct LayerList: View {
                             }
                         } icon: { Image(systemName: layer.icon) }
                             .lineLimit(1)
-                            .badge(layer.isSlide ? Text(fmt(layer.slideDuration) + " s").font(.caption).monospacedDigit() : nil)
+                            .badge(layer.isSlide ? Text(fmt(model.scene.length(layer)) + " s").font(.caption).monospacedDigit() : nil)
                             .tag(layer.id)
                     }
                     .onInsert(of: ImageDrop.types) { _, providers in

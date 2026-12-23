@@ -163,6 +163,11 @@ extension AddOn {
               unused: { $0.isSheet ? "Not used while the picture is a row of poses." : $0.d["pieces"] != nil ? "Not used while the picture is in pieces." : nil },
               start: { $0.place.addGuide(.h) }, rows: { AnyView(SlicesFields(d: $0.place)) }),
 
+        AddOn(id: "inset", group: .shape, title: "Inset", help: "Seen through a window that lies over the others: a circle, a cloud, a magnifying glass. It can show another panel", keys: ["inset"], fits: { $0.isOne(of: "slide") },
+              unused: { $0.d["strip"] != nil ? "Not used in a running strip." : nil },
+              start: { s in var d = s.place.wrappedValue; for k in ["in_panels", "in_carousel", "gap", "scale"] { d[k] = nil }; d["inset"] = .object([:]); s.place.wrappedValue = d },
+              rows: { AnyView(InsetFields(id: $0.layer?.id, d: $0.place)) }),
+
         // how it looks
         AddOn(id: "edge", group: .look, title: "Edge", help: "Torn paper, scissors, a line, film, flowers", keys: ["edge"], fits: { $0.isPlaced && $0.type != "text" },
               start: put("edge", .object(["kind": .string("torn")])), rows: { AnyView(EdgeFields(none: nil, d: $0.place)) }),

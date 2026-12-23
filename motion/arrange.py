@@ -10,7 +10,7 @@
       edge: {kind: torn}       # one edge for all (motion/edges); a slide's own `edge` wins
 
 A page with rows of different panels is panels in panels: `direction: down` outside, a slide with `panels` of its own for every row.
-A slide in it can say `in_panels: over` (it is no panel but lies over them) or `in_panels: behind`: seen only through the
+A slide with `inset` is a window that lies over them (motion/inset.py). A slide in it can say `in_panels: over` (it is no panel but lies over them) or `in_panels: behind`: seen only through the
 panels, under their frames. Other layers are never panels, and can be `behind` too. A panel shows its slide as large as it
 takes to fill the panel; `focus: [0.5, 0.5]` is the part that is seen, `scale` more than 1 comes closer.
 
@@ -58,7 +58,7 @@ always as large as its place.
 Both are part of the slide's content, like its layers, and work in the project itself as well."""
 import math
 from PIL import ImageDraw
-from . import easing, events
+from . import easing, events, inset
 from .route import STAY, Route, covers
 from .window import ENLARGE, Window
 from .graphics import rgba, transform
@@ -101,7 +101,7 @@ def laid(spec):
     return {**PAGE, **o} if isinstance(o, dict) else spec.get("panels")
 
 
-def is_panel(layer): return layer.get("type") == "slide" and layer.get("in_panels") not in ("over", "behind")
+def is_panel(layer): return layer.get("type") == "slide" and layer.get("in_panels") not in ("over", "behind") and not inset.is_inset(layer)
 
 
 def boxes(o, n, size):
@@ -140,7 +140,8 @@ def panels(layers, scene, warn=lambda m: None):
     """The layers with every panel told its box and its clock, or the same list when the slide has no panels."""
     from .slides import content
     o = laid(scene)
-    if not isinstance(o, dict): return layers
+    mine = [l for l in layers if inset.is_inset(l)]; find = Route({}, list(leaves(layers, scene)), warn) if mine else None
+    if not isinstance(o, dict): return inset.fill(layers, scene, find, {}, warn) if mine else layers
     living = isinstance(scene.get("living_frame"), dict)
     if living and o.get("route"): scene["_route"] = Route(o, list(leaves(layers, scene)), warn), (), 0.0
     route, way, zero = scene.get("_route") or (None, (), 0.0)      # zero: when the time 0 of this slide is on the page
@@ -154,6 +155,8 @@ def panels(layers, scene, warn=lambda m: None):
         if v is None: warn(f"Route: there is no visit “{l['visit']}”"); continue
         out[i] = {**out[i], "start": float(l.get("start", 0.0)) + v.at, "_leaves": v.end}
         if "at" in (l.get("out") or {}): out[i]["out"] = {**l["out"], "at": l["out"]["at"] + v.at}
+        if inset.is_inset(l): out[i] = inset.lasts(out[i], v.end, scene["duration"])
+    if living and route and find: route.looks = inset.looks(out, find)
     for k, (i, (x, y, w, h)) in enumerate(zip(mine, boxes(o, len(mine), (aw, ah)))):
         x += ax; y += ay
         l = {k_: v for k_, v in out[i].items() if k_ != "strip"}
@@ -172,7 +175,7 @@ def panels(layers, scene, warn=lambda m: None):
         if isinstance(o.get("edge"), dict) and "edge" not in l:
                 l["edge"] = {**o["edge"], "seed": int(o["edge"].get("seed", 1)) + 7 * k}
         out[i] = l
-    return out
+    return inset.fill(out, scene, find, o, warn, route, way, zero) if find else out
 
 
 def order(layers):
@@ -397,6 +400,6 @@ def row(layers, scene):
     """The carousel of a scene and the indexes of its screens in the order they come, or (None, [])."""
     o = scene.get("carousel")
     if not isinstance(o, dict): return None, []
-    mine = sorted((i for i, l in enumerate(layers) if l.get("type") == "slide" and l.get("in_carousel") != "over"), key=lambda i: layers[i]["start"])
+    mine = sorted((i for i, l in enumerate(layers) if l.get("type") == "slide" and l.get("in_carousel") != "over" and not inset.is_inset(l)), key=lambda i: layers[i]["start"])
     if not mine: return None, []
     return Carousel(o, [(layers[i]["start"], layers[i]["start"] + layers[i]["duration"]) for i in mine], (scene["width"], scene["height"])), mine

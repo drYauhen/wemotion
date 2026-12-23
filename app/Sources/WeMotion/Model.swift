@@ -118,7 +118,7 @@ struct SceneDoc: Equatable {
     var starts: [Int: Double] {
         var t = 0.0, out: [Int: Double] = [:]
         for (i, l) in layers.enumerated() where l.isSlide {
-            out[i] = l.d["gap"]?.double.map { max(0, t + $0) } ?? (l.d["start"]?.double ?? 0)
+            out[i] = l.d["gap"]?.double.map { max(0, t + $0) } ?? (l.d["start"]?.double ?? 0) + visitStart(l)
             t = out[i]! + l.slideDuration
         }
         return out
@@ -149,7 +149,7 @@ struct SceneDoc: Equatable {
     static let shared = ["width", "height", "fps", "preview_bg", "shared", "effect_sets", "script"]
     /// Settings that belong to the place where a slide stands, not to what is in it.
     static let ofThePlace = ["use", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow",
-                             "pin", "transition", "collage", "in_collage", "seed", "edge", "focus", "states", "visit", "in_panels", "in_carousel", "in_relay", "place", AddOn.off]
+                             "pin", "transition", "collage", "in_collage", "seed", "edge", "focus", "states", "visit", "inset", "in_panels", "in_carousel", "in_relay", "place", AddOn.off]
 
     /// The slide layer `l` of this scene, opened.
     func opened(_ l: Layer) -> SceneDoc {
@@ -169,7 +169,7 @@ struct SceneDoc: Equatable {
         for k in Self.shared where !(sized && (k == "width" || k == "height")) { props[k] = s.props[k] }
         let d = max(s.duration - layers[i].slideFrom, 0.1)
         if abs(d - layers[i].slideDuration) > 0.0005 { layers[i].setPin("end", nil) }   // a new length wins over the mark
-        layers[i].d["duration"] = .number(d)
+        if layers[i].d["duration"] != nil || abs(d - layers[i].slideDuration) > 0.0005 { layers[i].d["duration"] = .number(d) }      // an inset can go with its visit
         var c = s.props.filter { Self.contentKeys.contains($0.key) }
         c["layers"] = .array(s.layers.map { .object($0.d) })
         c["size"] = sized ? .array([.number(s.width), .number(s.height)]) : nil
@@ -181,7 +181,7 @@ struct SceneDoc: Equatable {
         let old = Dictionary(uniqueKeysWithValues: starts.map { (layers[$0].id, $1) })
         change(&layers)
         for i in layers.indices where layers[i].isSlide {
-            if let a = old[layers[i].id], let b = starts[i], abs(a - b) > 0.0005 { layers[i].setStart(a) }
+            if let a = old[layers[i].id], let b = starts[i], abs(a - b) > 0.0005 { layers[i].setStart(a - visitStart(layers[i])) }
         }
     }
 }

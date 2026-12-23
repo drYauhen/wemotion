@@ -13,7 +13,7 @@ Presets, effects, edges, looks and their settings come from the engine's own lis
 fixed keys of a scene are written down below; `tests/test_check.py` holds them against the scenes there are."""
 import difflib, os
 from . import script as scripts
-from . import arrange, collage, easing, edges, effects, events, flight, graphics, looks, presets, route, shapes, slides, transitions
+from . import arrange, collage, easing, edges, effects, events, flight, graphics, inset, looks, presets, route, shapes, slides, transitions
 from .scene import resolve
 
 # ---------- kinds of values: each is (what it is called, a test) ----------
@@ -54,7 +54,7 @@ KINDS = {
     "svg": {**FILE, "animate": LIST},
     "shape": {"shape": one("rect", "ellipse"), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": DICT},
     "slide": {**CONTENT, "duration": NUM, "gap": NUM, "from": NUM, "pin": DICT, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": DICT,
-              "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT},
+              "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT},
     "zone": {"box": BOX, "duration": NUM, "size": NUM, "only": YES},
     "flight": {"src": TEXT, "colors": COLORS, "path": one(*flight.PATHS), "when": ANY, "pick": LIST, "min_gap": NUM, "hold": NUM, "count": NUM, "size": NUM,
                "spread": NUM, "radius": NUM, "period": NUM, "tilt": NUM},
@@ -314,9 +314,26 @@ class Reader:
         self.states(l.get("states"), [*at, "states"])
         if kind == "slide": self.slide(l, at, here, sets, shared, markers)
 
+    def inset(self, o, l, where):
+        """A window over the page (motion/inset.py)."""
+        schema = {n: p.to_json() for n, p in presets.SCHEMA["inset"].items()}; tail = {n: presets.SCHEMA["bubble"][n].to_json() for n in inset.TAIL}
+        more = {"of": PATH, "size": XY, "begin": ("`start`, seconds or a marker of what is seen", lambda v: _n(v) or isinstance(v, str)), "plays": YES, "tail": DICT}
+        point = {"to": PATH, "point": ("a point of the layer `to`, or [x, y] on the canvas", lambda v: isinstance(v, str) or XY[1](v))}
+        for d, known, extra, w in ((o, schema, more, where), (o.get("tail"), tail, point, [*where, "tail"])):
+            if not isinstance(d, dict): continue
+            for k in d:
+                if k not in known and k not in extra: self.error(w, f"unknown setting `{k}`{nearest(k, [*known, *extra])}")
+            self.keys({k: v for k, v in d.items() if k in extra}, extra, w); self.params({k: v for k, v in d.items() if k in known}, known, w)
+        if isinstance(o.get("shape"), str): self.named(o["shape"], [*inset.FORMS, *shapes.files()], where, "shape")
+        if o.get("of") is not None and l.get("layers"): self.note(where, "it shows the panel in `of`, its own layers are not seen")
+        if o.get("clock", "scene") == "scene" and o.get("of") is not None:
+            for k in ("begin", "plays"):
+                if k in o: self.note(where, f"`{k}` needs `clock: own`, now it has the time of the panel it shows")
+
     def slide(self, l, at, styles, sets, shared, markers):
+        if l.get("inset") is not None and self.keys(l["inset"], dict.fromkeys(l["inset"], ANY) if isinstance(l["inset"], dict) else {}, [*at, "inset"]): self.inset(l["inset"], l, [*at, "inset"])
         if l.get("use") is not None: self.named(l["use"], shared, at, "shared slide")
-        elif not l.get("layers") and not isinstance(l.get("place"), dict): self.note(at, "is empty: no `layers`")
+        elif not l.get("layers") and not isinstance(l.get("place"), dict) and not (inset.is_inset(l) and l["inset"].get("of") is not None): self.note(at, "is empty: no `layers`")
         if isinstance(l.get("pin"), dict) and self.keys(l["pin"], {"start": DICT, "end": DICT}, [*at, "pin"]):
             for e, m in l["pin"].items():
                 if isinstance(m, dict) and self.keys(m, PIN, [*at, "pin", str(e)]) and "marker" in m: self.named(m["marker"], markers, [*at, "pin", str(e)], "marker")

@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, graphics, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bounce, bubble, script, collage, edges, effects, events, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
+from . import arrange, around, bounce, bubble, script, collage, edges, effects, events, inset, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -610,7 +610,10 @@ class Layer:
         sprite = slides.SlideSprite(sc, float(s.get("from", 0.0)), k, self._pv(size), self._pos(s, scene, size)); sprite.ahead = lead
         if s.get("_times"): sprite.lives(*s["_times"])
         if window:   # the edge goes around the panel, not around the slide it shows
-            return [Unit(slides.ViewSprite(sprite, edges.around(edge, s["_box"]), window, edge=edge), 0)]
+            if not s.get("_shape"): return [Unit(slides.ViewSprite(sprite, edges.around(edge, s["_box"]), window, edge=edge), 0)]
+            out = [Unit(slides.ViewSprite(sprite, inset.frame(edge, s["_box"], *s["_shape"]), window), 0)]; o = s["inset"].get("tail")
+            if isinstance(o, dict): out.append(Unit(bubble.BubbleSprite(self, {"text": "", "position": s.get("position", self._center), "seed": s.get("seed", 1), "bubble": {**o, "kind": "thought"}}, scene, s["_box"]), 0))
+            return out
         if edge or s.get("_row"): sprite = slides.ViewSprite(sprite, edges.around(edge, (sc.w, sc.h), k))
         return [Unit(sprite, 0)]
 
@@ -768,7 +771,8 @@ class Scene:
                 if id(l) in self.relay.layers: l.whole = None   # the pieces of a torn picture light up themselves
             if not self.relay.spots: Layer._warn(spec, "Relay: there is nothing in this slide to light up, only a base")
         for l in self.layers:
-            if l.units and isinstance(l.units[0].sprite, bubble.BubbleSprite): l.units[0].sprite.meet(self, lambda m: Layer._warn(spec, m))
+            for u in l.units:
+                if isinstance(u.sprite, bubble.BubbleSprite): u.sprite.meet(self, lambda m: Layer._warn(spec, m))
         self.camera = arrange.camera(self, lambda m: Layer._warn(spec, m))
         for l in self.layers if self.camera and arrange.bubbles_go(self) else ():
             if l.anim_out or not l.units or not isinstance(l.units[0].sprite, bubble.BubbleSprite): continue      # a bubble goes with its visit, or when its panel is not active any more
