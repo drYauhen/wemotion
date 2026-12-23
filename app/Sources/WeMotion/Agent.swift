@@ -11,6 +11,7 @@ import Foundation
 //        refused when the project has changed since that revision: the server reads it again and repeats its change
 //   {"cmd": "undo"}                                      takes back the last step, only when an agent made it
 //   {"cmd": "show", "slide": [2], "time": 2, "select": 0, "revision": 12}   {"cmd": "open", "name": "..."}   {"cmd": "create", "name", "width", "height"}
+//   {"cmd": "engine", "do": "look", "args": {...}}       work on files, done by the app's engine: macOS lets the app into the folders, not every agent
 // Places are numbers of layers, from the project down; the server finds them by name.
 
 struct AgentError: LocalizedError { let text: String; init(_ t: String) { text = t }; var errorDescription: String? { text } }
@@ -112,6 +113,10 @@ extension AppModel {
             let who = r["agent"] as? String ?? "Agent", what = r["summary"] as? String ?? "Changed the project"
             agentApply(SceneDoc(json: p), by: who, summary: what, place: r["place"] as? [Int] ?? [])
             return agentState
+        case "engine":
+            let does = ["scene", "check", "projects", "put", "reviews", "look", "add_files", "add_song", "catalog", "guide"]
+            guard let what = r["do"] as? String, does.contains(what) else { throw AgentError("unknown work") }
+            return try await agentEngine.call(["cmd": "agent", "do": what, "args": r["args"] ?? [:]])
         case "undo":
             try await agentMayEdit()
             guard let last = history.done.last else { throw AgentError("There is nothing to undo") }
@@ -191,7 +196,7 @@ extension AppModel {
         recordAgent(before, who)
         let c = AgentChange(agent: who, summary: summary, project: sceneName, at: Date(), place: place)
         agentChanges.append(c); if agentChanges.count > 100 { agentChanges.removeFirst() }
-        agentNews = c
+        agentNews = c; agentUnseen += 1
         schedulePreview(); refreshSlideThumbs()
     }
 
@@ -232,7 +237,8 @@ extension SceneDoc {
 
 // MARK: - what is seen of it
 
-/// Says what an agent has just changed, for a few seconds.
+/// Says what an agent has just changed. It goes after a few seconds in front of a person: while they are in another app (in the chat with
+/// the agent, most likely) it waits for them.
 struct AgentBanner: View {
     @EnvironmentObject var model: AppModel
     let change: AgentChange
@@ -240,14 +246,17 @@ struct AgentBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "ellipsis.bubble.fill").foregroundStyle(.purple)
-            Text("\(Text(change.agent).bold()): \(change.summary)").lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(Text(change.agent).bold()): \(change.summary)").lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                if model.agentUnseen > 1 { Text("and \(model.agentUnseen - 1) more before it, in the bubble menu above").font(.caption).foregroundStyle(.secondary) }
+            }
             if model.history.done.last?.agent != nil {
                 if !change.place.isEmpty, model.agentChanges.last == change {
                     Button("Show") { try? model.agentShow(Array(change.place.dropLast()), time: nil, select: change.place.last) }
                 }
-                Button("Undo") { model.undo(); model.agentNews = nil }
+                Button("Undo") { model.undo(); gone() }
             }
-            Button { model.agentNews = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
+            Button { gone() } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
         }
         .padding(.horizontal, 14).padding(.vertical, 9)
         .frame(maxWidth: 560)
@@ -255,8 +264,13 @@ struct AgentBanner: View {
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.purple.opacity(0.6), lineWidth: 1.5))
         .shadow(color: .purple.opacity(0.25), radius: 8)
         .padding(.top, 10)
-        .task(id: change.id) { try? await Task.sleep(nanoseconds: 9_000_000_000); if !Task.isCancelled, model.agentNews == change { model.agentNews = nil } }
+        .task(id: change.id) {
+            var left = 24       // half seconds
+            while left > 0 { try? await Task.sleep(nanoseconds: 500_000_000); if Task.isCancelled { return }; if NSApp.isActive { left -= 1 } }
+            if model.agentNews == change { gone() }
+        }
     }
+    private func gone() { model.agentNews = nil; model.agentUnseen = 0 }
 }
 
 /// The latest changes agents made since the app was started, the newest first.

@@ -16,9 +16,10 @@ def scene():
 
 class App:
     """Does what the app does: keeps a project and a revision."""
-    def __init__(self): self.p, self.rev, self.dir, self.log, self.quick = scene(), 1, tempfile.mkdtemp(), [], 0
+    def __init__(self): self.p, self.rev, self.dir, self.log, self.quick, self.work = scene(), 1, tempfile.mkdtemp(), [], 0, agent.Work()
     def state(self): return {"ok": True, "open": True, "name": "T", "dir": self.dir, "library": os.path.dirname(self.dir), "revision": self.rev, "slide": [], "selected": [], "time": 2, "duration": 6}
     def __call__(self, cmd, **r):
+        if cmd == "engine": return {"ok": True, "result": json.loads(json.dumps(getattr(self.work, r["do"])(**json.loads(json.dumps(r["args"])))))}
         if cmd == "project": return {**self.state(), "project": copy.deepcopy(self.p)}
         if cmd == "apply":
             if self.quick: self.quick -= 1; self.p["layers"][0]["color"] = "#FF0000"; self.rev += 1     # the person moves first

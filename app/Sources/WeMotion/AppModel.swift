@@ -13,6 +13,9 @@ final class AppModel: ObservableObject {
     var agentDoor: AgentDoor?
     @Published var agentChanges: [AgentChange] = []
     @Published var agentNews: AgentChange?
+    var agentUnseen = 0
+    /// Works for agents, so that their frames do not hold up the previews.
+    lazy var agentEngine = EngineServer(root: root)
     @Published private(set) var savedProject = SceneDoc.blank()
     /// The slides around the open one, from the root down. Empty = the root itself is open.
     @Published private(set) var trail: [Opened] = []
@@ -382,12 +385,12 @@ final class AppModel: ObservableObject {
         p.directoryURL = root
         guard p.runModal() == .OK, let u = p.url else { return }
         root = u; defaults.set(u.path, forKey: "engineRoot")
-        for e in [server, helper] { e.stop(); e.root = u }
+        for e in [server, helper, agentEngine] { e.stop(); e.root = u }
         Task { await loadCatalog(); schedulePreview() }
     }
 
     func restartEngine() {
-        server.restart(); helper.restart()
+        server.restart(); helper.restart(); agentEngine.restart()
         Task { await loadCatalog(); schedulePreview() }
     }
 

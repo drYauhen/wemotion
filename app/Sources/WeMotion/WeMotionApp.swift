@@ -92,6 +92,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { model?.agentDoor?.close(); model?.server.stop(); model?.helper.stop() }
+        MainActor.assumeIsolated { model?.agentDoor?.close(); model?.agentEngine.stop(); model?.server.stop(); model?.helper.stop() }
     }
 }

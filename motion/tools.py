@@ -228,7 +228,7 @@ def serve():
     from . import cache, graphics, video
     cache.prune(); video.keep(1024)   # a changed setting builds the scene again: its clips are ready then
     scenes = OrderedDict()   # the last two: going into a slide and back does not build the project again
-    out = sys.stdout
+    out = sys.stdout; helper = None
     for line in sys.stdin:
         line = line.strip()
         if not line: continue
@@ -258,6 +258,9 @@ def serve():
                     img.save(req["path"])
                 resp = {"ok": True, "path": req["path"], "size": img.size, "frames": scene.frames, "warnings": scene.warnings,
                         "layout": boxes, "inside_moments": None if m is None else sorted(m), "inside_roles": roles, "duration": scene.duration, "slides": scene.slide_times()}
+            elif cmd == "agent":     # the part of the MCP server that needs the files (motion/agent.py)
+                from . import agent
+                helper = helper or agent.Work(); resp = {"ok": True, "result": getattr(helper, req["do"])(**req["args"])}
             elif cmd == "outline":   # the figure's outline as points a person can drag
                 resp = {"ok": True, "points": _outline(req["layer"], req.get("base"))}
             elif cmd == "poses":   # poses of a video layer: found in the clip (or the given `times`), with small pictures

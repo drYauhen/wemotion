@@ -114,7 +114,8 @@ Nothing is taken out of your hand: an agent waits while the mouse is down or som
 **Let Agents Work Here** in the menu closes the door.
 
 The door (`Agent.swift`) is a socket file, `~/Library/Application Support/WeMotion/agent.sock`, that only this user can open; nothing listens on the
-network. One JSON line in, one out. To try things on another library: `WEMOTION_SOCKET=/tmp/x.sock .build/debug/WeMotion -libraryDir <copy>`.
+network. One JSON line in, one out. Everything that reads or writes files of projects is done by the app's engine for the agent
+(`Work` in `motion/agent.py`): macOS lets the app into Documents, but not every program an agent runs in. To try things on another library: `WEMOTION_SOCKET=/tmp/x.sock .build/debug/WeMotion -libraryDir <copy>`.
 Tests: `AgentTests`, `WindowTests.testAgent`.
 
 ## Editing modes

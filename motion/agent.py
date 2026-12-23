@@ -27,8 +27,8 @@ class Say(Exception): """Something the agent is told instead of an answer."""
 
 # --- the app
 
-def ask(**req):
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(45)
+def ask(wait=45, **req):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(wait)
     try:
         s.connect(SOCKET); s.sendall(json.dumps(req).encode() + b"\n")
         with s.makefile("rb") as f: line = f.readline()
@@ -37,7 +37,7 @@ def ask(**req):
     finally: s.close()
     if not line: raise Say("WeMotion closed the connection")
     r = json.loads(line)
-    if not r.get("ok"): raise Say(r.get("error") or "WeMotion refused")
+    if not r.get("ok"): raise Say((r.get("error") or "WeMotion refused").removeprefix("Say: "))
     return r
 
 
@@ -233,8 +233,138 @@ def text(d):
     return yaml.safe_dump(d, sort_keys=False, allow_unicode=True, default_flow_style=None, width=170).strip()
 
 
+class Work:
+    """What reads and writes the files of projects. It runs in the engine of the app (motion/tools.py, `serve`): macOS lets the app into Documents, but not
+    every program an agent lives in. Only with the app closed it runs here."""
+    def __init__(self): self.built = None
+
+    def scene(self, root, project):
+        f = os.path.join(root, project)
+        if project != os.path.basename(project) or not os.path.exists(os.path.join(f, "scene.yaml")): raise Say(f"There is no project “{project}”. `list_projects` has the names")
+        return [load(os.path.join(f, "scene.yaml")), f]
+
+    def check(self, spec, folder): return check.check(spec, folder)
+    def projects(self, root, without): return workspaces.listing(root, without)
+    def put(self, root, project, workspace): return workspaces.put(root, project, workspace)
+    def reviews(self, root, project, without): return reviews.one(project, root) if project else reviews.listing(root, without)
+
+    def look(self, spec, folder, times=None, start=None, end=None, count=None, slide=None, here=None):
+        """`here`: what is open in the app, for the moment under the playhead."""
+        from PIL import Image, ImageDraw, ImageFont
+        from motion.scene import Scene
+        from motion import slides
+        key = (folder, json.dumps(spec, sort_keys=True))
+        if not self.built or self.built[0] != key: self.built = (key, Scene(json.loads(key[1]), folder))
+        sc, inner, zero, length = self.built[1], None, 0.0, self.built[1].duration; inner = sc.spec
+        for i in find(spec, slide or [])[2]:      # the slide's own time, as a time of the project
+            l = inner["layers"][i]
+            if l.get("type") != "slide": raise Say("`slide` leads to a layer that is not a slide")
+            first = float(l.get("from") or 0.0); zero += float(l["start"]) - first; length = first + float(l["duration"])
+            inner = Scene(slides.inner(l, inner), folder).spec
+        if times is None:
+            if start is None and end is None and count is None and here and not slide: times = [here["time"] + self._origin(sc, here)]
+            else:
+                a, b, n = start or 0.0, length if end is None else end, max(2, min(int(count or 6), 12)); times = [a + (b - a) * (i + 0.5) / n for i in range(n)]
+        if not isinstance(times, list): times = [times]
+        if not 1 <= len(times) <= 12: raise Say("1 to 12 moments at once")
+        w = 1280 if len(times) == 1 else 640 if len(times) < 5 else 480; k = min(1.0, w / sc.w, (1100 if len(times) == 1 else 640) / sc.h)
+        pics = []
+        for t in times:
+            f = sc.render(max(0.0, float(t) + zero), scale=k); bg = Image.new("RGBA", f.size, spec.get("preview_bg") or "#2B2F3A"); bg.alpha_composite(f); pics.append(bg.convert("RGB"))
+        if len(pics) == 1: sheet = pics[0]
+        else:
+            cols = min(len(pics), 3 if sc.w >= sc.h else 4); pw, ph = pics[0].size; font = ImageFont.load_default(16)
+            sheet = Image.new("RGB", (cols * (pw + 6) - 6, -(-len(pics) // cols) * (ph + 26)), "#111")
+            for i, (p, t) in enumerate(zip(pics, times)):
+                x, y = i % cols * (pw + 6), i // cols * (ph + 26); sheet.paste(p, (x, y + 22)); ImageDraw.Draw(sheet).text((x + 4, y + 1), f"{t:.2f} s", "white", font)
+        b = io.BytesIO(); sheet.save(b, "JPEG", quality=88)
+        note = "Frames at " + ", ".join(f"{t:.2f}" for t in times) + " s of " + ("the slide" if slide else "the project") + (", in the whole picture" if slide else "")
+        return [{"type": "text", "text": note + "".join(f"\nnote: {x}" for x in sc.warnings[:8])}, {"type": "image", "data": base64.b64encode(b.getvalue()).decode(), "mimeType": "image/jpeg"}]
+
+    @staticmethod
+    def _origin(sc, s):
+        """Where time 0 of the slide that is open in the app is on the project's timeline."""
+        from motion import slides
+        from motion.scene import Scene
+        inner, zero = sc.spec, 0.0
+        for o in s["slide"]:
+            l = inner["layers"][o["index"]]; zero += float(l["start"]) - float(l.get("from") or 0.0)
+            if o is not s["slide"][-1]: inner = Scene(slides.inner(l, inner), sc.args[1]).spec
+        return zero
+
+    def add_files(self, files, folder):
+        paths = [os.path.abspath(os.path.expanduser(f)) for f in files]
+        for f in paths:
+            if not os.path.isfile(f): raise Say(f"There is no file {f}")
+        os.makedirs(os.path.join(folder, "assets"), exist_ok=True); return "\n".join(f"src: {self._copy(f, folder)}" for f in paths)
+
+    @staticmethod
+    def _copy(f, d):
+        import filecmp
+        if os.path.realpath(f).startswith(os.path.realpath(d) + os.sep): return os.path.relpath(os.path.realpath(f), os.path.realpath(d))
+        stem, ext = os.path.splitext(os.path.basename(f)); n = 1
+        while os.path.exists(to := os.path.join(d, "assets", stem + (f" {n}" if n > 1 else "") + ext)):
+            if filecmp.cmp(f, to, shallow=False): break
+            n += 1
+        else: shutil.copyfile(f, to)
+        return os.path.relpath(to, d)
+
+    def add_song(self, d, word_timing_file=None, audio=None, name=None):
+        from motion import music
+        if name and (name != os.path.basename(name) or name.startswith(".")): raise Say("`name` is a plain folder name")
+        if word_timing_file:
+            with open(os.path.expanduser(word_timing_file), encoding="utf-8") as f: w = json.load(f)
+            if not name and os.path.exists(os.path.join(d, "music", "song.json")): raise Say("The project has a song already. Give this one a `name`, a folder of its own")
+            block = music.import_song(d, w, name=name)
+        elif audio:
+            p = os.path.abspath(os.path.expanduser(audio))
+            if not os.path.isfile(p): raise Say(f"There is no file {p}")
+            block = music.bring({"audio": p}, d)
+        else: raise Say("Give `word_timing_file` or `audio`")
+        return "The files are in the project. Now set this as `music` of the project or of a slide with edit_scene:\n" + json.dumps({k: v for k, v in block.items() if v is not None}, ensure_ascii=False)
+
+    def catalog(self, search=None):
+        from motion import effects, shapes, tools
+        c = tools.catalog(); every = []
+        def put(kind, l): every.extend((kind, x["name"], x.get("doc") or x.get("description") or "", x) for x in l)
+        for k, kind in (("enter", "preset of in / out"), ("idle", "preset of idle"), ("react", "react"), ("transitions", "transition"), ("edges", "edge"), ("svg_behaviors", "svg behaviour")): put(kind, c[k])
+        for k, l in c["collage"].items(): put(f"collage {k}", l)
+        put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())
+        for k in ("panels", "carousel", "relay"): every.append((f"settings of", k, "", c[k]))
+        if not search:
+            by = {}
+            for kind, n, *_ in every: by.setdefault(kind, []).append(n)
+            return "\n".join([*(f"{k}: {', '.join(v)}" for k, v in by.items()), f"easings: {', '.join(c['easings'])}", f"fonts: {len(c['fonts'])}, search for a name",
+                              "`search` with a name gives its settings"])
+        q = search.lower().strip(); hits = [e for e in every if q == e[1].lower()] or [e for e in every if q in f"{e[0]} {e[1]} {e[2]}".lower()]
+        fonts = [f for f in c["fonts"] if q in f.lower()]
+        if not hits and not fonts: raise Say(f"Nothing is called “{search}”. Without `search` you get all names")
+        out = [f"{kind} {n}: {doc}\n{json.dumps({k: v for k, v in x.items() if k not in ('name', 'doc', 'description', 'path', 'builtin', 'label')}, ensure_ascii=False)}" if len(hits) <= 8 else f"{kind} {n}: {doc}" for kind, n, doc, x in hits[:60]]
+        return "\n".join(out + (["fonts: " + ", ".join(fonts[:60])] if fonts else []))
+
+    def guide(self, topic=None):
+        def read(p):
+            with open(p, encoding="utf-8") as f: return f.read()
+        moves = next(iter(glob.glob(os.path.expanduser("~/Library/CloudStorage/GoogleDrive-*/My Drive/WeVault/Tools/WeMotion/Design Moves"))), None)
+        notes = {os.path.splitext(os.path.basename(p))[0]: p for p in glob.glob(os.path.join(glob.escape(moves), "*.md"))} if moves else {}
+        parts, at = {}, None
+        for line in read(os.path.join(ROOT, "README.md")).split("\n"):
+            if line.startswith(("## ", "### ")): at = line.lstrip("# "); parts[at] = []
+            if at: parts[at].append(line)
+        if not topic: return read(os.path.join(ROOT, "AGENTS.md")) + "\n\n## More, by `topic`\nManual: " + "; ".join(parts) + "\nDesign moves (ideas that worked): " + ("; ".join(sorted(notes)) or "the knowledge base is not on this computer")
+        q = topic.lower().strip()
+        for pool in (notes, parts):
+            hit = next((k for k in pool if k.lower() == q), None) or next((k for k in pool if q in k.lower()), None)
+            if hit: return read(pool[hit]) if pool is notes else "\n".join(pool[hit])
+        raise Say(f"There is no topic “{topic}”. Without `topic` you get the page with the list")
+
+
 class Agent:
-    def __init__(self): self.name, self.seen, self.checked, self.built = "Agent", None, {}, None
+    def __init__(self): self.name, self.seen, self.checked, self.here = "Agent", None, {}, Work()
+
+    def work(self, do, **args):
+        try: return ask(cmd="engine", wait=110, do=do, args=args)["result"]
+        except Closed: return getattr(self.here, do)(**args)
 
     # the live project, or a file when a project is named and not open
     def live(self):
@@ -248,9 +378,7 @@ class Agent:
             s = {}
         if project is None or s.get("open") and s.get("name") == project:
             spec, s = self.live(); return spec, s.get("dir"), s
-        f = os.path.join(self.library(s), project)
-        if project != os.path.basename(project) or not os.path.exists(os.path.join(f, "scene.yaml")): raise Say(f"There is no project “{project}”. `list_projects` has the names")
-        return load(os.path.join(f, "scene.yaml")), f, None
+        return [*self.work("scene", root=self.library(s), project=project), None]
 
     @staticmethod
     def library(s=None): return (s or {}).get("library") or reviews.library()
@@ -261,7 +389,7 @@ class Agent:
         """What check says, kept for the version it was asked about."""
         k = (folder, revision)
         if revision is None or k not in self.checked:
-            r = check.check(json.loads(json.dumps(spec)), folder)
+            r = self.work("check", spec=json.loads(json.dumps(spec)), folder=folder)
             if revision is None: return r
             self.checked = {k: r}
         return self.checked[k]
@@ -282,14 +410,14 @@ class Agent:
     def list_projects(self, without=()):
         try: root = self.library(ask(cmd="state"))
         except Closed: root = self.library()
-        return f"Library: {root} (a name with / is a workspace, its projects follow)\n{workspaces.listing(root, without)}"
+        return f"Library: {root} (a name with / is a workspace, its projects follow)\n{self.work('projects', root=root, without=list(without))}"
 
     def open_project(self, name):
         ensure_app(); s = ask(cmd="open", name=name); return f"Open: {s['name']}. " + self.read_scene()
 
     def create_project(self, name, width=1920, height=1080, workspace=None):
         ensure_app(); s = ask(cmd="create", name=name, width=width, height=height); self.know(s)
-        put = "\n" + workspaces.put(self.library(s), os.path.basename(s["dir"]), workspace) if workspace else ""
+        put = "\n" + self.work("put", root=self.library(s), project=os.path.basename(s["dir"]), workspace=workspace) if workspace else ""
         return f"Made and opened: {s['name']} ({s['dir']}), {_num(width)}x{_num(height)}, empty" + put
 
     def read_scene(self, at=None, key=None, deep=False, project=None):
@@ -344,125 +472,26 @@ class Agent:
         raise Say("The person is changing the project right now. Try again in a moment")
 
     def look(self, times=None, start=None, end=None, count=None, slide=None, project=None):
-        from PIL import Image, ImageDraw, ImageFont
-        from motion.scene import Scene
-        from motion import slides
-        spec, folder, s = self.scene(project); key = (folder, json.dumps(spec, sort_keys=True))
-        if not self.built or self.built[0] != key: self.built = (key, Scene(json.loads(key[1]), folder))
-        sc, inner, zero, length = self.built[1], None, 0.0, self.built[1].duration; inner = sc.spec
-        for i in find(spec, slide or [])[2]:      # the slide's own time, as a time of the project
-            l = inner["layers"][i]
-            if l.get("type") != "slide": raise Say("`slide` leads to a layer that is not a slide")
-            first = float(l.get("from") or 0.0); zero += float(l["start"]) - first; length = first + float(l["duration"])
-            inner = Scene(slides.inner(l, inner), folder).spec
-        if times is None:
-            if start is None and end is None and count is None and s and not slide: times = [s["time"] + self._origin(sc, s)]
-            else:
-                a, b, n = start or 0.0, length if end is None else end, max(2, min(int(count or 6), 12)); times = [a + (b - a) * (i + 0.5) / n for i in range(n)]
-        if not isinstance(times, list): times = [times]
-        if not 1 <= len(times) <= 12: raise Say("1 to 12 moments at once")
-        w = 1280 if len(times) == 1 else 640 if len(times) < 5 else 480; k = min(1.0, w / sc.w, (1100 if len(times) == 1 else 640) / sc.h)
-        pics = []
-        for t in times:
-            f = sc.render(max(0.0, float(t) + zero), scale=k); bg = Image.new("RGBA", f.size, spec.get("preview_bg") or "#2B2F3A"); bg.alpha_composite(f); pics.append(bg.convert("RGB"))
-        if len(pics) == 1: sheet = pics[0]
-        else:
-            cols = min(len(pics), 3 if sc.w >= sc.h else 4); pw, ph = pics[0].size; font = ImageFont.load_default(16)
-            sheet = Image.new("RGB", (cols * (pw + 6) - 6, -(-len(pics) // cols) * (ph + 26)), "#111")
-            for i, (p, t) in enumerate(zip(pics, times)):
-                x, y = i % cols * (pw + 6), i // cols * (ph + 26); sheet.paste(p, (x, y + 22)); ImageDraw.Draw(sheet).text((x + 4, y + 1), f"{t:.2f} s", "white", font)
-        b = io.BytesIO(); sheet.save(b, "JPEG", quality=88)
-        note = "Frames at " + ", ".join(f"{t:.2f}" for t in times) + " s of " + ("the slide" if slide else "the project") + (", in the whole picture" if slide else "")
-        return [{"type": "text", "text": note + "".join(f"\nnote: {x}" for x in sc.warnings[:8])}, {"type": "image", "data": base64.b64encode(b.getvalue()).decode(), "mimeType": "image/jpeg"}]
+        spec, folder, s = self.scene(project)
+        return self.work("look", spec=spec, folder=folder, times=times, start=start, end=end, count=count, slide=slide, here=s and {"time": s["time"], "slide": s["slide"]})
 
-    @staticmethod
-    def _origin(sc, s):
-        """Where time 0 of the slide that is open in the app is on the project's timeline."""
-        from motion import slides
-        from motion.scene import Scene
-        inner, zero = sc.spec, 0.0
-        for o in s["slide"]:
-            l = inner["layers"][o["index"]]; zero += float(l["start"]) - float(l.get("from") or 0.0)
-            if o is not s["slide"][-1]: inner = Scene(slides.inner(l, inner), sc.args[1]).spec
-        return zero
+    def _folder(self):
+        s = ask(cmd="state")
+        if not s["open"] or not s.get("dir"): raise Say("No project is open in WeMotion")
+        return s["dir"]
+
+    def add_files(self, files): return self.work("add_files", files=files, folder=self._folder())
+    def add_song(self, word_timing_file=None, audio=None, name=None): return self.work("add_song", d=self._folder(), word_timing_file=word_timing_file, audio=audio, name=name)
+    def catalog(self, search=None): return self.work("catalog", search=search)
+    def guide(self, topic=None): return self.work("guide", topic=topic)
 
     def check(self, project=None):
         spec, folder, s = self.scene(project); return check.report(self.found(spec, folder, s and s["revision"]))
 
-    def add_files(self, files):
-        s = ask(cmd="state"); d = s.get("dir")
-        if not s["open"] or not d: raise Say("No project is open in WeMotion")
-        paths = [os.path.abspath(os.path.expanduser(f)) for f in files]
-        for f in paths:
-            if not os.path.isfile(f): raise Say(f"There is no file {f}")
-        os.makedirs(os.path.join(d, "assets"), exist_ok=True); return "\n".join(f"src: {self._copy(f, d)}" for f in paths)
-
-    @staticmethod
-    def _copy(f, d):
-        import filecmp
-        if os.path.realpath(f).startswith(os.path.realpath(d) + os.sep): return os.path.relpath(os.path.realpath(f), os.path.realpath(d))
-        stem, ext = os.path.splitext(os.path.basename(f)); n = 1
-        while os.path.exists(to := os.path.join(d, "assets", stem + (f" {n}" if n > 1 else "") + ext)):
-            if filecmp.cmp(f, to, shallow=False): break
-            n += 1
-        else: shutil.copyfile(f, to)
-        return os.path.relpath(to, d)
-
-    def add_song(self, word_timing_file=None, audio=None, name=None):
-        from motion import music
-        s = ask(cmd="state"); d = s.get("dir")
-        if not s["open"] or not d: raise Say("No project is open in WeMotion")
-        if name and (name != os.path.basename(name) or name.startswith(".")): raise Say("`name` is a plain folder name")
-        if word_timing_file:
-            with open(os.path.expanduser(word_timing_file), encoding="utf-8") as f: w = json.load(f)
-            if not name and os.path.exists(os.path.join(d, "music", "song.json")): raise Say("The project has a song already. Give this one a `name`, a folder of its own")
-            block = music.import_song(d, w, name=name)
-        elif audio:
-            p = os.path.abspath(os.path.expanduser(audio))
-            if not os.path.isfile(p): raise Say(f"There is no file {p}")
-            block = music.bring({"audio": p}, d)
-        else: raise Say("Give `word_timing_file` or `audio`")
-        return "The files are in the project. Now set this as `music` of the project or of a slide with edit_scene:\n" + json.dumps({k: v for k, v in block.items() if v is not None}, ensure_ascii=False)
-
-    def catalog(self, search=None):
-        from motion import effects, shapes, tools
-        c = tools.catalog(); every = []
-        def put(kind, l): every.extend((kind, x["name"], x.get("doc") or x.get("description") or "", x) for x in l)
-        for k, kind in (("enter", "preset of in / out"), ("idle", "preset of idle"), ("react", "react"), ("transitions", "transition"), ("edges", "edge"), ("svg_behaviors", "svg behaviour")): put(kind, c[k])
-        for k, l in c["collage"].items(): put(f"collage {k}", l)
-        put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())
-        for k in ("panels", "carousel", "relay"): every.append((f"settings of", k, "", c[k]))
-        if not search:
-            by = {}
-            for kind, n, *_ in every: by.setdefault(kind, []).append(n)
-            return "\n".join([*(f"{k}: {', '.join(v)}" for k, v in by.items()), f"easings: {', '.join(c['easings'])}", f"fonts: {len(c['fonts'])}, search for a name",
-                              "`search` with a name gives its settings"])
-        q = search.lower().strip(); hits = [e for e in every if q == e[1].lower()] or [e for e in every if q in f"{e[0]} {e[1]} {e[2]}".lower()]
-        fonts = [f for f in c["fonts"] if q in f.lower()]
-        if not hits and not fonts: raise Say(f"Nothing is called “{search}”. Without `search` you get all names")
-        out = [f"{kind} {n}: {doc}\n{json.dumps({k: v for k, v in x.items() if k not in ('name', 'doc', 'description', 'path', 'builtin', 'label')}, ensure_ascii=False)}" if len(hits) <= 8 else f"{kind} {n}: {doc}" for kind, n, doc, x in hits[:60]]
-        return "\n".join(out + (["fonts: " + ", ".join(fonts[:60])] if fonts else []))
-
-    def guide(self, topic=None):
-        def read(p):
-            with open(p, encoding="utf-8") as f: return f.read()
-        moves = next(iter(glob.glob(os.path.expanduser("~/Library/CloudStorage/GoogleDrive-*/My Drive/WeVault/Tools/WeMotion/Design Moves"))), None)
-        notes = {os.path.splitext(os.path.basename(p))[0]: p for p in glob.glob(os.path.join(glob.escape(moves), "*.md"))} if moves else {}
-        parts, at = {}, None
-        for line in read(os.path.join(ROOT, "README.md")).split("\n"):
-            if line.startswith(("## ", "### ")): at = line.lstrip("# "); parts[at] = []
-            if at: parts[at].append(line)
-        if not topic: return read(os.path.join(ROOT, "AGENTS.md")) + "\n\n## More, by `topic`\nManual: " + "; ".join(parts) + "\nDesign moves (ideas that worked): " + ("; ".join(sorted(notes)) or "the knowledge base is not on this computer")
-        q = topic.lower().strip()
-        for pool in (notes, parts):
-            hit = next((k for k in pool if k.lower() == q), None) or next((k for k in pool if q in k.lower()), None)
-            if hit: return read(pool[hit]) if pool is notes else "\n".join(pool[hit])
-        raise Say(f"There is no topic “{topic}”. Without `topic` you get the page with the list")
-
     def reviews(self, project=None, without=()):
         try: root = self.library(ask(cmd="state"))
         except Closed: root = self.library()
-        return reviews.one(project, root) if project else reviews.listing(root, without)
+        return self.work("reviews", root=root, project=project, without=list(without))
 
 
 # --- what the agent is offered
