@@ -97,7 +97,11 @@ class Clip:
             if os.path.exists(p) or i == 0: return p
             i -= 1
 
-    def picture(self, i): return Image.open(self._file(i, "f", "jpg")).convert("RGB")
+    def picture(self, i, width=None):
+        """Frame i. With `width` it may come smaller, down to that: a JPEG can be read at 1/2, 1/4 or 1/8 at once."""
+        im = Image.open(self._file(i, "f", "jpg"))
+        if width: im.draft("RGB", (width, 1))
+        return im.convert("RGB")
     def mask(self, i, box=None): return Image.open(self._file(i, "m", "png", box)).convert("L")
 
     def height(self): return self.picture(0).height
@@ -182,8 +186,15 @@ class VideoSource:
         if not self._failed: _ready.put((self._id, i, part), im)   # a failed one is tried, and warned about, again
         return im
 
+    def _rough(self, i, w, h):
+        """The picture for a rough preview (never a cut-out one), read from the file no larger than it has to be."""
+        if not self.box: return self.clip.picture(i, w).resize((w, h), Image.LANCZOS).convert("RGBA")
+        im = self.clip.picture(i, math.ceil(w * self.clip.w / (self.box[2] - self.box[0]))); k = im.width / self.clip.w
+        return im.resize((w, h), Image.LANCZOS, box=[min(v * k, m) for v, m in zip(self.box, im.size * 2)]).convert("RGBA")
+
     def _draw(self, i, part=1.0):
-        pic = self.picture(i).resize((max(1, round(self.w * part)), max(1, round(self.h * part))), Image.LANCZOS)
+        if part < 1: return self._rough(i, max(1, round(self.w * part)), max(1, round(self.h * part)))
+        pic = self.picture(i).resize((self.w, self.h), Image.LANCZOS)
         if not self.cut: return pic.convert("RGBA")
         if self.cut["mask"] == "auto":
             try: m = _tidy(self.mask(i).resize((self.w, self.h), Image.BILINEAR))

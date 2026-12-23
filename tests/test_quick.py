@@ -47,6 +47,26 @@ def test_a_finished_frame_is_not_touched_by_the_preview():
     assert s.render(2.9).tobytes() == a and not graphics._quick
 
 
+def test_clips_are_read_small_and_stay_in_their_place():
+    """A clip in a rough preview comes from a smaller reading of its file; whole, cropped and cut-out ones keep place and size."""
+    from motion import video
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "c.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24:duration=1", "-pix_fmt", "yuv420p", p], check=True)
+        os.environ["WEMOTION_CACHE"] = d
+        cut = {"mask": "points", "points": [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]}
+        for spec in ({"width": 1920}, {"width": 1500, "crop": [0.21, 0.13, 0.37, 0.61]}, {"width": 1920, "cutout": cut}):
+            src = video.VideoSource(p, spec); full = src.frame(0.5); assert full.size == src.size
+            for part in (0.75, 0.5, 0.25):
+                with graphics.quick(part): im = src.frame(0.5)
+                if "cutout" in spec: assert im.tobytes() == full.tobytes(); continue
+                assert im.size == (round(src.w * part), round(src.h * part)), (spec, part, im.size)
+                want, got = (np.asarray(x.convert("L"), float) for x in (full.resize(im.size, Image.LANCZOS), im))
+                off = lambda dx, dy: abs(np.roll(got, (dy, dx), (0, 1)) - want)[2:-2, 2:-2].mean()
+                assert off(0, 0) < 0.6 * min(off(1, 0), off(-1, 0), off(0, 1), off(0, -1)), (spec, part, off(0, 0), off(1, 0), off(0, 1))   # not a pixel aside
+        del os.environ["WEMOTION_CACHE"]
+
+
 def ask(reqs):
     with tempfile.TemporaryDirectory() as d:
         lines = "".join(json.dumps({"id": i, "cmd": "still", "path": os.path.join(d, "p.png"), **r}) + "\n" for i, r in enumerate(reqs))
