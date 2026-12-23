@@ -38,7 +38,13 @@ def heard(scene, ts):
     for l in (scene.layers[i] for i in order):
         sp = _inside(l)
         if not _sings(sp.scene): continue
-        tracks, cover = heard(sp.scene, sp.first + np.maximum(ts - l.start + sp.ahead, 0.0)); covers[id(l)] = cover
+        if sp.times:     # a panel with a clock that stands still at times (motion/route.py): its song is heard while it plays
+            tracks, cover, now = [], np.zeros(len(ts)), ts - l.start + sp.zero
+            for a, b, own in sp.times.runs():
+                on = (now >= a - 1e-6) & (now < b - 1e-6)
+                if on.any(): some, c = heard(sp.scene, own + np.maximum(now - a, 0.0)); tracks += [(path, at, w * on) for path, at, w in some]; cover += c * on
+        else: tracks, cover = heard(sp.scene, sp.first + np.maximum(ts - l.start + sp.ahead, 0.0))
+        covers[id(l)] = cover
         until = max([l.end] + [h.start + h.rise for h in l.heirs])
         p = _rise(l, ts) * (ts < until - 1e-6)
         for h in l.heirs:   # an heir with a song covers this one by itself; without one, this one must fade out

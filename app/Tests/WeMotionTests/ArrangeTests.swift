@@ -55,8 +55,8 @@ final class ArrangeTests: XCTestCase {
 
     /// Every slide and the project can go back to no behaviour, and nothing is left in the file.
     func testNoBehavior() {
-        var c = doc(); c.arrange("comic"); XCTAssertEqual(c.behavior, "comic"); XCTAssertEqual(c.behaviorSummary, "Comic, \(c.layers.filter(c.isPanel).count) panels"); XCTAssertNotNil(c.props["comic"]?.object?["edge"])
-        c.setShare(1, 2); XCTAssertNil(c.props["panels"]); XCTAssertNotNil(c.props["comic"]?.object?["widths"]); c.arrange("panels"); XCTAssertNil(c.json["comic"])
+        var c = doc(); c.arrange("living_frame"); XCTAssertEqual(c.behavior, "living_frame"); XCTAssertEqual(c.behaviorSummary, "Living Frame, \(c.layers.filter(c.isPanel).count) panels"); XCTAssertNotNil(c.props["living_frame"]?.object?["edge"])
+        c.setShare(1, 2); XCTAssertNil(c.props["panels"]); XCTAssertNotNil(c.props["living_frame"]?.object?["widths"]); c.arrange("panels"); XCTAssertNil(c.json["living_frame"])
         var s = doc(); s.arrange("panels"); s.arrange(""); XCTAssertEqual(s.behavior, ""); XCTAssertNil(s.json["panels"]); XCTAssertNil(s.json["carousel"])
         XCTAssertEqual(s.starts, [1: 0, 2: 0])   // both at once: they lie over each other
         var p = SceneDoc.blank(); let l = Layer.slide("S", duration: 8, layers: doc().layers); p.layers = [l]

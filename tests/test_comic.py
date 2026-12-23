@@ -21,12 +21,12 @@ def box(name, color, at, size=(120, 160), **k):
 def say(line, to, at=(300, 120), **k): return {"type": "text", "line": line, "size": 30, "position": list(at), "bubble": {"to": to, "point": "mouth", **k}}
 
 
-def page(camera=None):
+def page(route=None, camera=None, **more):
     """Three panels; Nova stands in the first, Ada in the last."""
     slide = lambda name, *ls: {"type": "slide", "name": name, "start": 0, "duration": 6, "size": [600, 800], "layers": [{"type": "shape", "size": [600, 800], "color": "#208080"}, *ls]}
     return {"width": 960, "height": 540, "fps": 24, "duration": 6, "script": {"cast": {"Nova": {"color": "#C6453A"}, "Ada": {}}, "scenes": [
         {"name": "One", "lines": [{"what": "They stand."}, {"id": "d1", "who": "Nova", "say": "Smile. He is looking."}, {"id": "d2", "who": "Ada", "say": "I always smile."}]}]},
-        "layers": [{"type": "slide", "name": "Page", "start": 0, "duration": 6, "comic": {"gap": 20, "margin": 20, "color": PAPER, **({"camera": camera} if camera else {})},
+        "layers": [{"type": "slide", "name": "Page", "start": 0, "duration": 6, "living_frame": {"gap": 20, "margin": 20, "color": PAPER, **({"route": route} if route else {}), **({"camera": camera} if camera else {}), **more},
                     "layers": [slide("Left", box("Nova", "#C03030", [200, 500]), say("d1", "Nova")), slide("Middle"), slide("Right", box("Ada", "#30C030", [400, 500]))]}]}
 
 
@@ -49,7 +49,7 @@ def test_check():
     assert "d9" in broken(lambda s, ls, b: b.update(line="d9"))
     assert broken(lambda s, ls, b: ls[2].update(id="d1")); assert broken(lambda s, ls, b: ls[1].update(who="Novva"))
     assert broken(lambda s, ls, b: b["bubble"].update(kind="shoot")); assert broken(lambda s, ls, b: b["bubble"].update(colr="#fff"))
-    s = page({"stops": [{"to": "Lefft", "at": 1}]}); assert any("Lefft" in x["text"] for x in check.check(s, None))
+    s = page([{"active": "Lefft", "at": 1}]); assert any("Lefft" in x["text"] for x in check.check(s, None))
 
 
 def test_tail_follows():
@@ -62,18 +62,18 @@ def test_tail_follows():
 
 
 def test_camera():
-    s = page({"time": 1, "room": 0, "close": 0, "dim": 0, "frame": False, "stops": [{"to": "Right", "at": 1}, {"to": "page", "at": 3}]}); assert errors(s) == [], errors(s)
+    s = page([{"active": "Right", "at": 1}, {"at": 3}], {"time": 1, "room": 0, "close": 0}, states={"active": {"frame": "own"}, "inactive": {"bright": 1}}); assert errors(s) == [], errors(s)
     sc = Scene(s); assert not sc.warnings, sc.warnings
     green = lambda t: (np.abs(np.asarray(sc.render(t))[:, :, :3].astype(int) - (0x30, 0xC0, 0x30)).sum(2) < 40).sum()
     a, b, c = green(0), green(2.5), green(4.5); assert b > 1.05 * a and abs(c - a) < 0.02 * a, (a, b, c)
-    s["layers"][0]["comic"]["camera"].update(close=1, stops=[{"to": "Right", "at": 1, "focus": [0.5, 0.7]}]); big = (np.abs(np.asarray(Scene(s).render(2.5))[:, :, :3].astype(int) - (0x30, 0xC0, 0x30)).sum(2) < 40).sum(); assert big > 1.5 * b, (big, b)      # the panel fills the frame
+    o = s["layers"][0]["living_frame"]; o["camera"]["close"] = 1; o["route"] = [{"active": "Right", "at": 1, "focus": [0.5, 0.7]}]; big = (np.abs(np.asarray(Scene(s).render(2.5))[:, :, :3].astype(int) - (0x30, 0xC0, 0x30)).sum(2) < 40).sum(); assert big > 1.5 * b, (big, b)      # the panel fills the frame
 
 
 def test_frame():
     """The panel the camera is on keeps its frame on the screen, its picture stays where it is, a bubble is pushed along and stays whole."""
-    s = page({"time": 1, "close": 1, "frame": False, "stops": [{"to": "Right", "at": 1, "focus": [0.5, 0.5]}, {"to": "page", "at": 3}]}); o = s["layers"][0]["comic"]; o["edge"] = {"kind": "line", "params": {"width": 6, "color": "#0000FF"}}
+    s = page([{"active": "Right", "at": 1, "focus": [0.5, 0.5]}, {"at": 3}], {"time": 1, "close": 1}, states={"active": {"frame": "own"}}); o = s["layers"][0]["living_frame"]; o["edge"] = {"kind": "line", "params": {"width": 6, "color": "#0000FF"}}
     rim = lambda im: [(np.abs(np.asarray(x)[..., :3].astype(int) - (0, 0, 255)).sum(-1) < 60).any(1).mean() for x in (np.asarray(im)[:60], np.asarray(im)[-60:])]
-    cut = Scene(s); o["camera"]["frame"] = True; assert errors(s) == [], errors(s); sc = Scene(s)
+    cut = Scene(s); o.pop("states"); assert errors(s) == [], errors(s); sc = Scene(s)
     blue = lambda sc, t: (np.abs(np.asarray(sc.render(t))[:, :, :3].astype(int) - (0, 0, 255)).sum(2) < 60)
     full = lambda b, half: b[half].sum(1).max() > 150      # a line from side to side
     top, bottom = slice(0, sc.h // 4), slice(-sc.h // 4, None)
@@ -97,7 +97,7 @@ def test_rows_and_frames():
 
 def test_bubble_of_the_page():
     """It lies over the panels, may cross a frame, and goes when the camera leaves its panel; the other panels are dimmed."""
-    s = page({"time": 1, "dim": 0.5, "stops": [{"to": "Left", "at": 0.5}, {"to": "Right", "at": 3}]}); ls = s["layers"][0]["layers"]; b = ls[0]["layers"].pop(); ls.append(b)
+    s = page([{"active": "Left", "at": 0.5}, {"active": "Right", "at": 3}], {"time": 1}, states={"inactive": {"bright": 0.5}}); ls = s["layers"][0]["layers"]; b = ls[0]["layers"].pop(); ls.append(b)
     b.update(position=[330, 150], size=20, bubble={"to": ["Left", "Nova"], "point": "mouth", "color": "#FF00FF"}); assert errors(s) == [], errors(s)
     sc = Scene(s); assert not sc.warnings, sc.warnings
     pink = lambda t: (np.abs(np.asarray(sc.render(t))[:, :, :3].astype(int) - (255, 0, 255)).sum(2) < 60).sum()

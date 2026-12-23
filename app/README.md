@@ -113,10 +113,11 @@ Tests: `swift test` in `app/`. `WindowTests` draw the real window off screen on 
 - **Speech Bubble** (⇧⌘B, or + Add on a text) has a kind, a speaker and a point the tail goes to. *Find a Free Place* moves it off the faces and other
   bubbles. The words of a line are the same in the inspector and in the script; *Make Its Own* takes them out of the script.
 - **Find Mouths** in Place Points… marks the mouths of a picture or a clip.
-- **Comic**, a behavior of a slide: panels on paper with ink frames (thickness, shadow inside, decoration) and a camera, a list of stops, panel after panel.
-  The panel it is on keeps its frame on the screen, the others are dimmed. A bubble in the slide of the page may cross the frames.
+- **Living Frame**, a behavior of a slide: panels on paper with ink frames (thickness, shadow inside, decoration) and a route, a list of visits. A visit says which panels
+  are active (one, several, all, nobody), how long it stays and what the camera shows. The others stand still and are darker; each of these things is a switch, and
+  *Set Everything Like…* sets them all for a comic or a living collage. A bubble over the panels belongs to a visit and moves along with it.
 
-Code: `Script.swift`, `Comic.swift`; tests: `ComicTests`, `WindowTests.testComic`. The format: main README, "Comics".
+Code: `Script.swift`, `Comic.swift`, `Route.swift`; tests: `ComicTests`, `RouteTests`, `WindowTests.testComic`. The format: main README, "Comics".
 
 ## Agents
 An agent can work in the open project through the MCP server (`motion/agent.py`, setup in the main README). What it changes is seen at once: a banner

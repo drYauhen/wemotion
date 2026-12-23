@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Speech bubbles (motion/bubble.py) and the camera over a page of panels (motion/arrange.py).
+// Speech bubbles (motion/bubble.py). The page they lie on: Route.swift.
 
 /// Things a tail can point at: a layer of this slide, or one in a slide of it.
 struct Speaker: Identifiable, Hashable {
@@ -54,7 +54,9 @@ extension AppModel {
         if !caption, let (s, p) = Speaker.guess(who, Speaker.all(in: scene), cast: Array(Script.cast(scene.props).keys)) { b["to"] = s.value; b["point"] = .string(p) }
         if caption { b["color"] = .string("#F2C230") }
         d["bubble"] = .object(b)
-        let l = Layer(d: d); add(l); findSpot(l.id)
+        let l = Layer(d: d); add(l)
+        if let k = scene.route?.index(at: time), let i = scene.layers.firstIndex(where: { $0.id == l.id }) { scene.tie(i, to: k) }
+        findSpot(l.id)
     }
 
     /// Puts a bubble where there is room for it.
@@ -110,6 +112,7 @@ struct BubbleFields: View {
                 }
             }
         }
+        if let id = model.selection { VisitPicker(id: id) }
         Button(model.findingSpot ? "Looking…" : "Find a Free Place") { if let id = model.selection { model.findSpot(id) } }.disabled(model.findingSpot)
             .help("Near the one who speaks, not on faces and not on other bubbles")
         NumField(label: "Longest row, px (0: by itself)", value: b.num("width", 0))
@@ -137,62 +140,5 @@ struct BubbleFields: View {
             model.layerBinding(l.id).obj("points").wrappedValue.merge(p) { a, _ in a }
             d["bubble"] = .object((d["bubble"]?.object ?? [:]).merging(["point": .string("mouth")]) { $1 })
         }
-    }
-}
-
-/// The camera over a page of panels: a list of panels it goes to, and when.
-struct CameraFields: View {
-    @Binding var o: Dict            // the settings of a Comic
-    let doc: SceneDoc               // the slide with the panels
-    let now: Double                 // the playhead, in the slide's own time
-    static let page = "page"
-
-    /// The panels, and those in a row of panels.
-    static func targets(_ doc: SceneDoc) -> [String] {
-        doc.layers.filter(doc.isPanel).flatMap { l -> [String] in let i = doc.opened(l); return [l.title] + (i.panelsKey != nil ? targets(i) : []) }
-    }
-    private var stops: [Dict] { (o["camera"]?.object?["stops"]?.array ?? []).compactMap(\.object) }
-    private func put(_ s: [Dict]) { $o.obj("camera").wrappedValue["stops"] = .array(s.map { .object($0) }) }
-    private func stop(_ i: Int) -> Binding<Dict> {
-        Binding(get: { stops[safe: i] ?? [:] }, set: { v in var s = stops; guard s.indices.contains(i) else { return }; s[i] = v; put(s) })
-    }
-
-    var body: some View {
-        let c = $o.obj("camera"), names = Self.targets(doc)
-        Toggle("Camera over the page", isOn: $o.has("camera") { .object(["stops": .array([])]) }).help("It goes from panel to panel, like eyes that read")
-        if o["camera"] != nil {
-            ForEach(stops.indices, id: \.self) { i in
-                let s = stop(i), way = Speaker.way(s.wrappedValue["to"]), to = way.joined(separator: " > "), known = way.last.map { $0 == Self.page || names.contains($0) } ?? false
-                DisclosureGroup {
-                    NumField(label: "Gets there in, s", value: s.num("time", c.wrappedValue["time"]?.double ?? 0.9))
-                    if to != Self.page {
-                        SliderField(label: "How close", value: s.num("close", c.wrappedValue["close"]?.double ?? 0.4), range: 0...1, help: "0: the whole panel is seen. 1: it fills the frame")
-                        NumField(label: "Looks at, % from the left", value: focus(s, 0)); NumField(label: "Looks at, % from the top", value: focus(s, 1))
-                    }
-                    Button("Remove the Stop") { var all = stops; all.remove(at: i); put(all) }
-                } label: {
-                    HStack {
-                        Picker("", selection: Binding(get: { known ? way.last! : s.wrappedValue["to"]?.string ?? "" }, set: { s.wrappedValue["to"] = .string($0) })) {
-                            Text("whole page").tag(Self.page); ForEach(names, id: \.self) { Text($0).tag($0) }
-                            if !known { Text("“\(to)”, not here").tag(s.wrappedValue["to"]?.string ?? "") }
-                        }
-                        .labelsHidden()
-                        TextField("", value: s.num("at", 0), format: .number.precision(.fractionLength(0...2))).multilineTextAlignment(.trailing).frame(width: 60); Text("s").foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Button("Add a Stop at the Playhead") {
-                let last = stops.last.map { Speaker.way($0["to"]).last ?? "" }, next = last.flatMap { names.firstIndex(of: $0) }.map { names[safe: $0 + 1] ?? Self.page } ?? names.first ?? Self.page
-                put((stops + [["to": .string(next), "at": .number((now * 100).rounded() / 100)]]).sorted { ($0["at"]?.double ?? 0) < ($1["at"]?.double ?? 0) })
-            }
-            .help("It begins with the whole page and leaves for the panel at this moment")
-            SliderField(label: "Room around a panel", value: c.num("room", 0.03), range: 0...0.5, help: "How much of its neighbours is seen")
-            Toggle("Frame stays on the screen", isOn: Binding(get: { c.wrappedValue["frame"] != .bool(false) }, set: { c.wrappedValue["frame"] = $0 ? nil : .bool(false) })).help("The sides of the panel that would be cut off move in. Its picture stays where it is")
-            SliderField(label: "Dim the other panels", value: c.num("dim", 0.45), range: 0...1, help: "While the camera is on one of them")
-        }
-    }
-
-    private func focus(_ s: Binding<Dict>, _ k: Int) -> Binding<Double> {
-        let f = s.item("focus", k, [0.5, 0.3]); return Binding(get: { (f.wrappedValue * 100).rounded() }, set: { f.wrappedValue = $0.clamped(0, 100) / 100 })
     }
 }

@@ -509,6 +509,7 @@ class Layer:
         p = resolve(s["src"], scene)
         try:
             if not os.path.exists(p): raise ValueError("file not found")
+            if "_clip_end" in scene and "end" not in s and not self.pose_time: s = {**s, "end": scene["_clip_end"]}
             src = VideoSource(p, s, lambda m: self._warn(scene, m))
             sprite = LiveSprite(src, self._pv(src.size), self._pos(s, scene, src.size))
         except (OSError, ValueError, RuntimeError) as e:
@@ -599,6 +600,7 @@ class Layer:
             at = s.get("position", [scene["width"] / 2, scene["height"] / 2])
             return [Unit(slides.StripSprite(sc, float(s.get("from", 0.0)), k, s["strip"], (scene["width"], scene["height"]), at, self._pv, edge), 0)]
         sprite = slides.SlideSprite(sc, float(s.get("from", 0.0)), k, self._pv(size), self._pos(s, scene, size)); sprite.ahead = lead
+        if s.get("_times"): sprite.lives(*s["_times"])
         if window:   # the edge goes around the panel, not around the slide it shows
             return [Unit(slides.ViewSprite(sprite, edges.around(edge, s["_box"]), window), 0)]
         if edge or s.get("_row"): sprite = slides.ViewSprite(sprite, edges.around(edge, (sc.w, sc.h), k))
@@ -742,7 +744,7 @@ class Scene:
         layers, warns = slides.settle(layers, spec)
         spec["_warnings"] += warns; spec["layers"] = layers
         self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)
-        layers = relay.strip(arrange.panels(layers, spec), spec)
+        layers = relay.strip(arrange.panels(layers, spec, lambda m: Layer._warn(spec, m)), spec)
         self.order = arrange.order(layers) if arrange.laid(spec) is not None else list(range(len(layers)))
         self.carousel, row = arrange.row(layers, spec); self.ghosts = []
         for j, i in enumerate(row):   # its screens come and go with the row, not in ways of their own
@@ -760,10 +762,11 @@ class Scene:
         for l in self.layers:
             if l.units and isinstance(l.units[0].sprite, bubble.BubbleSprite): l.units[0].sprite.meet(self, lambda m: Layer._warn(spec, m))
         self.camera = arrange.camera(self, lambda m: Layer._warn(spec, m))
-        for l in self.layers if self.camera else ():
-            if l.anim_out or not l.units or not getattr(l.units[0].sprite, "way", None): continue      # a bubble goes when the camera leaves its panel
-            at = self.camera.leaves(arrange.numbers(self, l.units[0].sprite.way), l.start + float((l.anim_in or {}).get("delay") or 0))
-            if at is not None: l.anim_out = {"preset": "pop", "at": at - l.start, "duration": 0.3}
+        for l in self.layers if self.camera and arrange.bubbles_go(self) else ():
+            if l.anim_out or not l.units or not isinstance(l.units[0].sprite, bubble.BubbleSprite): continue      # a bubble goes with its visit, or when its panel is not active any more
+            at, w = l.spec.get("_leaves"), l.units[0].sprite.way
+            if at is None and w: at = self.camera.route.leaves_it(arrange.numbers(self, w), l.start + float((l.anim_in or {}).get("delay") or 0))
+            if at is not None and at < self.duration: l.anim_out = {"preset": "pop", "at": at, "duration": 0.3}
         self._found = None
         self._share_effects(spec.get("inside_effects"))
         self.warnings = spec["_warnings"]

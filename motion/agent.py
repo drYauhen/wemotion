@@ -211,8 +211,9 @@ def _line(i, l, spec):
     if l.get("line") is not None: said = script.find(spec.get("script"), l["line"]) or {}; out.append(f"{said.get('who') or 'says'}: “{said.get('say', '')}”")
     if isinstance(l.get("bubble"), dict): to = l["bubble"].get("to"); out.append(f"bubble {l['bubble'].get('kind', 'speech')}" + (f" to {' > '.join(map(str, to)) if isinstance(to, list) else to}" if to else ""))
     if l.get("points"): out.append("points " + ", ".join(l["points"]))
-    if (l.get("comic") or {}).get("camera"): out.append("camera")
-    out += [k for k in ("panels", "comic", "carousel", "relay", "collage", "strip", "pin", "edge", "move", "place", "music") if l.get(k)]
+    if (l.get("living_frame") or {}).get("route"): out.append("route " + ", ".join(str(v.get("name") or v.get("active") or "page") for v in l["living_frame"]["route"] if isinstance(v, dict)))
+    if l.get("visit"): out.append(f"visit “{l['visit']}”")
+    out += [k for k in ("panels", "living_frame", "carousel", "relay", "collage", "strip", "pin", "edge", "move", "place", "music") if l.get(k)]
     for k in ("in", "idle", "out", "transition"):
         if isinstance(l.get(k), dict): out.append(f"{k} {l[k].get('preset', '')}".strip())
     fx = [str(e.get("effect") or e.get("set")) for e in l.get("effects") or [] if isinstance(e, dict)]
@@ -271,17 +272,15 @@ class Work:
         """`here`: what is open in the app, for the moment under the playhead."""
         from PIL import Image, ImageDraw, ImageFont
         from motion.scene import Scene
-        from motion import slides
         key = (folder, json.dumps(spec, sort_keys=True))
         if not self.built or self.built[0] != key: self.built = (key, Scene(json.loads(key[1]), folder))
-        sc, inner, zero, length = self.built[1], None, 0.0, self.built[1].duration; inner = sc.spec
-        for i in find(spec, slide or [])[2]:      # the slide's own time, as a time of the project
-            l = inner["layers"][i]
-            if l.get("type") != "slide": raise Say("`slide` leads to a layer that is not a slide")
-            first = float(l.get("from") or 0.0); zero += float(l["start"]) - first; length = first + float(l["duration"])
-            inner = Scene(slides.inner(l, inner), folder).spec
+        sc = self.built[1]; length = sc.duration; outside = lambda t: t
+        if slide:      # the slide's own time, as a time of the project
+            outside, l = self._outside(sc, find(spec, slide)[2])
+            if l.end is None: raise Say("`slide` leads to a layer that is not a slide")
+            length = float(l.spec.get("from") or 0.0) + l.end - l.start
         if times is None:
-            if start is None and end is None and count is None and here and not slide: times = [here["time"] + self._origin(sc, here)]
+            if start is None and end is None and count is None and here and not slide: times = [self._outside(sc, [o["index"] for o in here["slide"]])[0](here["time"])]
             else:
                 a, b, n = start or 0.0, length if end is None else end, max(2, min(int(count or 6), 12)); times = [a + (b - a) * (i + 0.5) / n for i in range(n)]
         if not isinstance(times, list): times = [times]
@@ -289,7 +288,7 @@ class Work:
         w = 1280 if len(times) == 1 else 640 if len(times) < 5 else 480; k = min(1.0, w / sc.w, (1100 if len(times) == 1 else 640) / sc.h)
         pics = []
         for t in times:
-            f = sc.render(max(0.0, float(t) + zero), scale=k); bg = Image.new("RGBA", f.size, spec.get("preview_bg") or "#2B2F3A"); bg.alpha_composite(f); pics.append(bg.convert("RGB"))
+            f = sc.render(max(0.0, outside(float(t))), scale=k); bg = Image.new("RGBA", f.size, spec.get("preview_bg") or "#2B2F3A"); bg.alpha_composite(f); pics.append(bg.convert("RGB"))
         if len(pics) == 1: sheet = pics[0]
         else:
             cols = min(len(pics), 3 if sc.w >= sc.h else 4); pw, ph = pics[0].size; font = ImageFont.load_default(16)
@@ -301,15 +300,17 @@ class Work:
         return [{"type": "text", "text": note + "".join(f"\nnote: {x}" for x in sc.warnings[:8])}, {"type": "image", "data": base64.b64encode(b.getvalue()).decode(), "mimeType": "image/jpeg"}]
 
     @staticmethod
-    def _origin(sc, s):
-        """Where time 0 of the slide that is open in the app is on the project's timeline."""
-        from motion import slides
-        from motion.scene import Scene
-        inner, zero = sc.spec, 0.0
-        for o in s["slide"]:
-            l = inner["layers"][o["index"]]; zero += float(l["start"]) - float(l.get("from") or 0.0)
-            if o is not s["slide"][-1]: inner = Scene(slides.inner(l, inner), sc.args[1]).spec
-        return zero
+    def _outside(sc, way):
+        """(fn: a slide's own time -> when it is seen, on the project's timeline; the slide's layer). way: numbers of layers from the project down."""
+        ls = []
+        for i in way:
+            l = sc.layers[i]; ls.append(l)
+            if l.end is None: break
+            sc = l.units[0].sprite.scene
+        def outside(t):
+            for l in reversed(ls): t = l.start + l.units[0].sprite.when(t)
+            return t
+        return outside, ls[-1] if ls else None
 
     def add_files(self, files, folder):
         paths = [os.path.abspath(os.path.expanduser(f)) for f in files]
@@ -349,7 +350,7 @@ class Work:
         for k, kind in (("enter", "preset of in / out"), ("idle", "preset of idle"), ("react", "react"), ("transitions", "transition"), ("edges", "edge"), ("svg_behaviors", "svg behaviour")): put(kind, c[k])
         for k, l in c["collage"].items(): put(f"collage {k}", l)
         put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())
-        for k in ("panels", "comic", "camera", "bubble", "carousel", "relay"): every.append((f"settings of", k, "", c[k]))
+        for k in ("panels", "living_frame", "state", "camera", "bubble", "carousel", "relay"): every.append((f"settings of", k, "", c[k]))
         if not search:
             by = {}
             for kind, n, *_ in every: by.setdefault(kind, []).append(n)

@@ -42,7 +42,7 @@ from PIL import Image
 from . import edges, music
 from .graphics import MovingSprite, detail, place, scale_matrix, zoom
 
-CONTENT = ("panels", "comic", "carousel", "relay", "inside_effects", "music", "styles", "inside_off")   # part of a slide's content, like its layers
+CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off")   # part of a slide's content, like its layers
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "script", "_base")   # a slide has them from the one around it
 
 
@@ -144,7 +144,7 @@ def shift_song(song, by):
 
 def shift_clock(clock, by):
     if not clock or not by: return clock
-    c = copy.copy(clock); c.offset = clock.offset - by
+    c = copy.copy(clock); c.up, c.by = clock, by      # it stays that far from the clock it hears, which may move (SlideSprite.time)
     return c
 
 
@@ -183,12 +183,16 @@ def inner(layer, scene):
     """The scene inside a slide layer, hearing the song from where the slide stands."""
     layer, _ = content(layer, scene)
     sub = {k: scene[k] for k in SHARED if k in scene}
-    by = layer.get("start", 0.0) - layer.get("from", 0.0)
+    by = layer.get("start", 0.0) - layer.get("from", 0.0); times, at = layer.get("_times") or (None, 0.0)
+    if times: by = layer.get("start", 0.0) - at - times.ahead(at)      # its clock can stand still (motion/route.py): the song of its first visit
     sub["_clock"], sub["_song"] = shift_clock(scene.get("_clock"), by), shift_song(scene.get("_song"), by)
     # the scene must reach the slide's end even when its beginning is trimmed off
-    sub.update(duration=layer.get("from", 0.0) + layer.get("duration", 3.0), layers=layer.get("layers") or [],
+    if times and sub["_clock"]: c = copy.copy(scene["_clock"]); c.up, c.by = scene["_clock"], by; sub["_clock"] = c      # one of its own, `lives` moves it
+    long = layer.get("duration", 3.0); sub.update(duration=max(layer.get("from", 0.0) + long, times.own(at + long) if times else 0.0), layers=layer.get("layers") or [],
                markers=layer.get("markers") or [], _inside=(*scene.get("_inside", ()), layer.get("use")))
     sub.update({k: layer[k] for k in CONTENT if layer.get(k) is not None})
+    if layer.get("_route"): sub["_route"] = layer["_route"]
+    if "_clip_end" in layer or "_clip_end" in scene: sub["_clip_end"] = layer.get("_clip_end", scene.get("_clip_end"))
     if layer.get("styles"): sub["styles"] = {**(scene.get("styles") or {}), **layer["styles"]}
     if layer.get("music"):   # a song of its own, on its own time
         del sub["_clock"], sub["_song"]; music.tune(sub)
@@ -203,6 +207,7 @@ class SlideSprite(MovingSprite):
     def __init__(self, scene, first, scale, pivot, pos):
         self.scene, self.first, self.k = scene, first, scale
         self.ahead = 0.0  # it plays for this long before its start already (motion/arrange.py)
+        self.times, self.song, self._same = None, None, None     # a clock that can stand still, see `lives`
         self.tail = 0.0   # it plays on for this long after its end, under the transition of the next slide
         super().__init__((max(1, round(scene.w * scale)), max(1, round(scene.h * scale))), pivot, pos)
 
@@ -213,12 +218,27 @@ class SlideSprite(MovingSprite):
         for l in self.scene.layers:
             if l.end is not None and l.end >= self.scene.duration - 0.05: l.tail = max(l.tail, seconds); l.units[0].sprite.play_on(seconds)
 
+    def lives(self, times, at):
+        """It gets the clock of a panel (route.Times); `at`: when it comes onto the page."""
+        self.times, self.zero = times, at; own = self.scene.clock
+        if own and not self.scene.spec.get("music"): self.song = own, own.by + times.ahead(at)
+
     def time(self, t):
+        if self.times:
+            p = t + self.zero
+            if self.song: self.song[0].by = self.song[1] - self.times.ahead(p)
+            return min(self.times.own(p), self.scene.duration + self.tail - 1e-6)
         return self.first + min(max(t + self.ahead, 0.0), self.scene.duration + self.tail - self.first - 1e-6)
+
+    def when(self, own):
+        """The moment, from its start, when it shows its own time `own`."""
+        return self.times.when(own) - self.zero if self.times else own - self.first - self.ahead
 
     def at(self, t, rest=False):
         k = self.k if zoom() == 1 else max(self.k, min(self.k * zoom(), 1.3))      # pictures in it are not finer than its canvas
-        self.show(self.scene.render(self.time(t), rest, k * detail()))
+        now = self.time(t); same = (now, rest, k * detail(), zoom(), str(getattr(self.scene, "seen", None)))
+        if self.times and same == self._same: return       # it stands still: the picture is there
+        self._same = same; self.show(self.scene.render(now, rest, k * detail()))
 
 
 class ViewSprite(MovingSprite):
@@ -241,6 +261,7 @@ class ViewSprite(MovingSprite):
     def scene(self): return self.slide.scene
 
     def time(self, t): return self.slide.time(t)
+    def when(self, own): return self.slide.when(own)
     def play_on(self, seconds): self.slide.play_on(seconds)
 
     def _moved_in(self, im, made):

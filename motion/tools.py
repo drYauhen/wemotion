@@ -54,7 +54,7 @@ def catalog():
         "collage": {k: [{"name": n, "params": _params(fn, "collage:" + n), "schema": _schema(fn, "collage:" + n), "doc": _doc(fn)} for n, fn in w.items()]
                     for k, w in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT))},
         "edges": edges.listing(),
-        **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "comic", "camera", "carousel", "relay", "bubble")},
+        **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "living_frame", "state", "camera", "carousel", "relay", "bubble")},
         "easings": list(easing.EASINGS),
         "formats": ["mov", "webm", "png", "preview"],
         "fonts": fonts(),
@@ -74,8 +74,8 @@ def _svg_behaviors():
 _ORDER = ["type", "name", "place", "line", "text", "bubble", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "outline", "edge", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
-          "gap", "duration", "pin", "transition", "panels", "comic", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "switched_off", "inside_off", "use", "layers"]
-_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "script", "music", "styles", "panels", "comic", "carousel", "relay", "inside_effects", "markers", "inside_off", "effect_sets", "shared", "layers"]
+          "gap", "duration", "pin", "transition", "panels", "living_frame", "states", "visit", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "switched_off", "inside_off", "use", "layers"]
+_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "script", "music", "styles", "panels", "living_frame", "carousel", "relay", "inside_effects", "markers", "inside_off", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 
@@ -243,7 +243,7 @@ def bubble_spot(spec, way, t=None, base=None):
     if sc.camera and sp.way:      # a bubble of the page: what the camera sees, and the panel of the one who speaks
         from . import arrange
         from .bubble import rect
-        z, x, y, sides, _ = sc.camera.view(t); box = [x - sc.w / z / 2, y - sc.h / z / 2, x + sc.w / z / 2, y + sc.h / z / 2]
+        z, x, y, sides = sc.camera.view(t); box = [x - sc.w / z / 2, y - sc.h / z / 2, x + sc.w / z / 2, y + sc.h / z / 2]
         if len(sp.way) > 1: a, b, w, h = rect(sc, sp.way[:-1]); l, u, r, d = sides.get(arrange.numbers(sc, sp.way[:-1]), (0,) * 4); main = [a + l * w, b + u * h, w * (1 - l - r), h * (1 - u - d)]
     sc.camera = None; tip = sp.aim(t, False); x, y = [max(0, math.floor(v)) for v in box[:2]]; img = sc.render(t)
     img = img.crop((x, y, min(sc.w, math.ceil(box[2])), min(sc.h, math.ceil(box[3]))))

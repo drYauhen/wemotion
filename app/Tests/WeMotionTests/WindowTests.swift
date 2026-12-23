@@ -636,7 +636,7 @@ final class WindowTests: XCTestCase {
     /// Needs "Comic Demo" (out/comic/demo.py): a page with a script, bubbles and a camera; the line d7 is not on the picture yet.
     func testComic() async throws {
         try await open("Comic Demo"); try await until(60) { self.model.waiting == nil }; let m = model!, page = m.scene.layers[0].id
-        m.selection = page; try await pause(1.5); XCTAssertEqual(m.scene.opened(m.scene.layers[0]).behavior, "comic"); try shot("comic-page")
+        m.selection = page; try await pause(1.5); XCTAssertEqual(m.scene.opened(m.scene.layers[0]).behavior, "living_frame"); try shot("comic-page")
         let bar = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 380, height: 1100), styleMask: [.titled], backing: .buffered, defer: false)
         bar.isReleasedWhenClosed = false; bar.contentView = NSHostingView(rootView: Form { BehaviorFields(layer: m.scene.layers[0], props: m.layerBinding(page)) }.formStyle(.grouped).environmentObject(m)); bar.orderFront(nil)
         let whole = window; window = bar; try await pause(1); try shot("comic-settings"); window = whole; bar.close()
@@ -650,5 +650,18 @@ final class WindowTests: XCTestCase {
         XCTAssertNotNil(Script.places(m.project)["d7"]); m.undo(); if m.scene != was { m.undo() }; XCTAssertEqual(m.scene, was)
         let clip = try XCTUnwrap(m.scene.layers.first { $0.type == "video" }), p = await m.findMouths(clip.d); XCTAssertNotNil(p["mouth"]); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
         try await until { !m.isDirty }; w.close()      // the undo is in the file, too
+    }
+
+    /// Needs "Living Frame Demo" (out/comic/living.py): a route that comes back to a panel.
+    func testRoute() async throws {
+        try await open("Living Frame Demo"); try await until(60) { self.model.waiting == nil }; let m = model!, page = m.scene.layers[0].id
+        m.selection = page; m.time = 15; try await pause(2); try shot("route-page"); try m.agentShow([0], time: 15, select: nil); try await until(60) { m.waiting == nil }
+        let bar = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 380, height: 1500), styleMask: [.titled], backing: .buffered, defer: false)
+        bar.isReleasedWhenClosed = false; bar.contentView = NSHostingView(rootView: Form { RouteFields(o: Binding(get: { m.scene.props["living_frame"]?.object ?? [:] }, set: { m.scene.props["living_frame"] = .object($0) }), doc: m.scene, now: m.time) { $0(&m.scene) } }.formStyle(.grouped).environmentObject(m)); bar.orderFront(nil)
+        let whole = window; window = bar; try await pause(1); try shot("route-settings"); window = whole; bar.close()
+        let i = try XCTUnwrap(m.scene.layers.firstIndex { $0.line == "d2" }); m.selection = m.scene.layers[i].id; m.mode = .animate; try await pause(2); try shot("route-bubble")
+        XCTAssertEqual(Script.places(m.project)["d2"]?.first?.time ?? 0, 13.6, accuracy: 0.01)
+        let was = m.scene; m.scene.setVisitStay(0, 6); try await pause(1); XCTAssertEqual(Script.places(m.project)["d2"]?.first?.time ?? 0, 15, accuracy: 0.01); m.undo(); XCTAssertEqual(m.scene, was)
+        XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)"); try await until { !m.isDirty }
     }
 }

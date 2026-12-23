@@ -23,6 +23,13 @@ class Clock:
         self.offset = offset
         self.audio, self._shared = audio, {}   # shared with the clocks of the slides inside (slides.shift_clock)
 
+    up = None      # the clock this one is `by` seconds away from (slides.shift_clock)
+
+    @property
+    def offset(self): return self._offset if self.up is None else self.up.offset - self.by
+    @offset.setter
+    def offset(self, v): self._offset = v
+
     def beat(self, t):
         """(index, phase 0..1, strong) of the beat at scene time t; index -1 before the first beat."""
         st = t - self.offset

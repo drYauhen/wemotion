@@ -46,6 +46,6 @@ import XCTest
     func testBubbleIsAnAddOn() {
         let m = model(); m.addText(); let id = m.selection!, s = Subject(m, layer: id), a = AddOn.all.first { $0.id == "bubble" }!
         XCTAssertTrue(a.isOffered(s)); a.start(s); XCTAssertNotNil(m.scene.layers.last?.d["bubble"]); XCTAssertNil(m.scene.layers.last?.d["color"]); XCTAssertEqual(m.scene.layers.last?.d["size"], .number(48))
-        XCTAssertEqual(CameraFields.targets(doc().opened(doc().layers[0])), ["Left", "Right"])
+        XCTAssertEqual(RouteFields.targets(doc().opened(doc().layers[0])), ["Left", "Right"])
     }
 }

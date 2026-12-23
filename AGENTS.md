@@ -11,7 +11,7 @@ Talk with Eugene in Russian. Everything written into the program, projects and d
 
 ## Five words
 1. **Slide**: holds layers, also other slides, to any depth. The project itself is a slide.
-2. **Behaviour**: what a slide does with what is in it, one level down. One per slide: Panels, Comic, Carousel, Relay or Collage.
+2. **Behaviour**: what a slide does with what is in it, one level down. One per slide: Panels, Living Frame, Carousel, Relay or Collage.
 3. **Look**: the edge and the shadow of a thing (torn paper, scissors, a line, film, flowers). It does not depend on the behaviour.
 4. **Template**: a saved slide with empty places.
 5. **Effect**: an answer to a moment (it comes, a new pose, a beat): flash, sparks, bounce, blur, grain...
@@ -54,10 +54,11 @@ language that says what and why: he learns from it. Rendering stays with the com
 
 ## A comic, or somebody speaks
 1. Write the **script** first, all of it, into `script:` of the project: scenes, what happens, lines with an `id`. Read it as a book before you draw.
-2. A page is a slide with the behaviour Comic (`comic: {camera: {stops: [...]}}`), a panel is a slide with a picture or a clip. Name the slides, the camera and the bubbles go by names.
+2. A page is a slide with the behaviour Living Frame (`living_frame: {route: [{active: Bar, at: 1, stay: 5}, ...]}`), a panel is a slide with a picture or a clip. Name the slides, the route and the bubbles go by names.
+   Only the active panel plays; a panel can be visited again and goes on. A clip shorter than its talk keeps its last frame, choose `to` so that it is a good one.
 3. `find_mouths` on each picture where somebody speaks, look which mouth is whose, set the points under clear names (`nova mouth`).
 4. A line is a text layer with `line: <id>` and `bubble: {to, point}`, never a copy of the words. Put it into the slide of the page, over the
-   panels (`to: [Bar, Nova]`), then `bubble_spot`, then `look`.
+   panels (`to: [Bar, Nova]`, `visit: Bar`: its delay counts from that visit), then `bubble_spot`, then `look`.
 5. Look at every bubble while the camera is on it: is it whole, off the faces, and is the first line read first (higher, or more to the left)?
    Leave time to read: about 0.4 s a word, and never less than 1.5 s.
 

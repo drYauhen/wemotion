@@ -119,7 +119,7 @@ extension AppModel {
             }
             return (d[k]?.object, false)
         }
-        let start = d["start"]?.double ?? 0
+        let visit = scene.visitSpan(d), zero = visit?.lowerBound ?? 0, start = zero + (d["start"]?.double ?? 0)      // the times of a visit's layer count from the visit
         var enter: ClosedRange<Double>?, exit: ClosedRange<Double>?, idle: ClosedRange<Double>?
         let (a, ownIn) = anim("in")
         if let a {
@@ -131,7 +131,7 @@ extension AppModel {
         let (o, ownOut) = anim("out")
         if let o {
             let n = ownOut ? 1 : max(units, 1)
-            let t0 = o["at"]?.double ?? scene.duration
+            let t0 = o["at"]?.double.map { $0 + zero } ?? scene.duration
             let t1 = t0 + Double(n - 1) * (ownOut ? 0 : (o["stagger"]?.double ?? 0)) + (o["duration"]?.double ?? naturalDuration(o) ?? 0.4)
             exit = t0...max(t1, t0)
         }
@@ -139,7 +139,7 @@ extension AppModel {
             let a = enter?.upperBound ?? start, b = exit?.lowerBound ?? scene.duration
             if b > a { idle = a...b }
         }
-        let vEnd = min(exit?.upperBound ?? scene.duration, scene.duration)
+        let vEnd = min(exit?.upperBound ?? visit?.upperBound ?? scene.duration, scene.duration)
         return Spans(visible: start...max(vEnd, start), enter: enter, idle: idle, exit: exit)
     }
 

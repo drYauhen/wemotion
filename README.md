@@ -355,8 +355,8 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
 
 Try `scenes/sequence.yaml` (the older form). Code: `motion/slides.py`; checks: `tests/test_slides.py`.
 
-## Comics: script, speech bubbles, camera
-A page is a slide with the behaviour Comic, a panel is a slide with a picture or a clip, a bubble is a text layer.
+## Comics: script, speech bubbles, living frames
+A page is a slide with the behaviour Living Frame, a panel is a slide with a picture or a clip, a bubble is a text layer.
 Bubbles work on any picture or clip, a page is not needed.
 
 **Script.** `script:` of the project holds what happens and who says what, read from top to bottom like a book. It is not drawn by itself:
@@ -398,35 +398,53 @@ clip they are followed. Heads thrown back, small and drawn faces can be missed: 
 faces and other bubbles, and inside what the panel shows. It does not know the order of reading: the first line belongs higher or more to the left.
 Agents use `find_mouths` and `bubble_spot`; the engine has `{"cmd": "mouths"}` and `{"cmd": "bubble_spot"}` in `--serve`.
 
-**The page.** `comic:` is a behaviour of a slide. It places slides like `panels` (same `gap`, `margin`, `direction`, `widths`, `color`, `edge`; `shadow` is off), but
-begins as paper with ink frames, and has a camera that comes close to one panel after another:
+**The page.** `living_frame:` is a behaviour of a slide, for a comic and for any panels that live one after another. It places slides like `panels` (same `gap`,
+`margin`, `direction`, `widths`, `color`, `edge`; `shadow` is off), but begins as paper with ink frames. A **route** says who is active and when:
 
 ```yaml
-comic:
+living_frame:
   widths: [1, 1.5, 1]
   edge: {kind: comic, params: {width: 5, style: double, shadow: 0.35}}
-  camera:
-    time: 1.0                          # how long a move takes
-    room: 0.03                         # seen around the panel
-    stops:
-      - {to: Bar, at: 1.2, focus: [0.5, 0.06]}   # focus: the part that is seen when a panel is higher or wider than the screen
-      - {to: Disco, at: 7.6}
-      - {to: page, at: 21.6, time: 1.4}          # the whole page again
+  camera: {time: 1.0, room: 0.03}      # how long a move takes, how much is seen around the panel
+  route:
+    - {active: Terrace, at: 1.2, stay: 6, focus: [0.5, 0.06]}   # focus: the part that is seen when a panel is higher or wider than the screen
+    - {active: Office, stay: 4, name: The call}
+    - {active: Terrace, name: The answer, stay: 8}   # the same panel again: its clip goes on where it stopped
+    - {active: [Office, Terrace], stay: 5}           # two at once, both bright and alive, the camera shows both
+    - {}                                             # nobody: the whole page is seen
 ```
 
-The panel the camera is on leads. Its whole frame stays on the screen: sides that would be cut off move in at the speed of the camera, the picture stays
-where it is, and a frame never gets larger than its panel (`frame: false` in `camera` switches that off). The other panels get darker (`dim`, 0.45; 0 = not at all).
-A row of the page is a slide with `panels: {direction: down}`: it takes the gap and the frames of the page.
+A visit begins at `at`, else when the one before it is over (`stay`, 4 s when nothing is said), so a longer visit moves the ones after it along. `active: all` = all of them.
+Who is active and what is seen are two things: `camera: page`, a name or a list of names in a visit looks somewhere else.
+
+Everything a panel does is a setting. The usual ones make a comic:
+
+| Setting | Values, the usual one first |
+|---|---|
+| `states: {inactive: {plays: …}}` | false: a panel stands still, all that is in it, until it is active / true |
+| `states: {inactive: {bright: …}}` | 0.55 / 1 = as it is. While nobody is active all are bright |
+| `states: {active: {frame: …}}` | held: its whole frame stays on the screen, sides that would be cut off move in, the picture stays where it is / own |
+| `begin`, of the page or of one visit | continue / start; a visit also takes a marker of the panel or a second: `begin: Act 2` plays another clip when we come back |
+| `clip_end` | hold: a clip that is over keeps its last frame / loop / bounce. The `end` of a clip itself wins |
+| `bubbles` | close: they go back into the mouth when their panel is left / stay |
+| `camera: {follow: …}` | true: it goes to what is active / false: the whole page is seen |
+| `camera: {close: …}` | 0.4; 0 shows all of a high panel, 1 fills the screen |
+
+There are four states, `waiting`, `next`, `active` and `shown`; `inactive` means the three that are not active, each of them can differ from it. A panel (`states` of its slide) and
+a visit can have settings of their own; the nearest to the moment wins: page, panel, visit. A living collage is `states: {inactive: {plays: true, bright: 1}}`, `clip_end: loop`, `camera: {follow: false}`.
+
+A panel that stood still has a clock of its own. Its beats are those of the song at the time when it plays; lyrics, a Relay or a Collage in it hear the song of its first visit.
+Without a route all panels play. A row of the page is a slide with `panels: {direction: down}`: it takes the gap and the frames of the page.
 
 The edge `comic` is in the library of edges, so any picture can have it: `width`, `color`, `radius`, `shadow` inside (`deep`: how far it reaches) and `style`:
 double (the usual one), plain, corners, hand. Every other edge works on a page, too.
 
-**Bubbles over the page.** A bubble can lie in the slide of the page, after the panels, instead of inside one: `to: [Bar, Nova]`. Then it may cross the
-frame and lie on a dimmed neighbour, away from the figure. Its positions and sizes are those of the page. When the camera leaves its panel it goes back
-into the mouth, if it has no `out` of its own; a caption does so with `to: Bar`. A bubble inside a panel is cut off by it, and pushed along when its frame moves in.
+**Bubbles over the page.** A bubble can lie in the slide of the page, after the panels, instead of inside one: `to: [Terrace, Nova]`. Then it may cross the
+frame and lie on a darker neighbour, away from the figure. Its positions and sizes are those of the page. With `visit: The answer` (the name of a visit, or its panel) it counts
+its time from the beginning of that visit, moves along with it and goes when it is over; any layer over the panels can have `visit`. Without it, it goes when its panel is
+not active any more, if it has no `out` of its own. A bubble inside a panel is cut off by it, and pushed along when its frame moves in.
 
-`close` (0 to 1) says how close it comes to a panel of another form than the screen: 0 shows all of it, 1 fills the screen. Before the first stop the
-whole page is seen. Code: `motion/script.py`, `motion/bubble.py`, `motion/arrange.py`; checks: `tests/test_comic.py`.
+Code: `motion/route.py`, `motion/arrange.py`, `motion/script.py`, `motion/bubble.py`; checks: `tests/test_route.py`, `tests/test_comic.py`.
 
 ## Slicing an image
 Guides cut a static image into a grid of regions; each region can have its own in/idle/out.

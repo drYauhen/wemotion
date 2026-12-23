@@ -4,13 +4,13 @@ import SwiftUI
 // `panels` and `carousel` are part of a slide's content, like its layers.
 
 extension SceneDoc {
-    var behavior: String { props["comic"] != nil ? "comic" : props["panels"] != nil ? "panels" : props["carousel"] != nil ? "carousel" : props["relay"] != nil ? "relay" : "" }
+    var behavior: String { props["living_frame"] != nil ? "living_frame" : props["panels"] != nil ? "panels" : props["carousel"] != nil ? "carousel" : props["relay"] != nil ? "relay" : "" }
 
-    static func title(_ behavior: String) -> String { ["panels": "Panels", "comic": "Comic", "carousel": "Carousel", "relay": "Relay", "collage": "Collage"][behavior] ?? "" }
-    static func icon(_ behavior: String) -> String { ["panels": "rectangle.split.3x1", "comic": "text.bubble", "carousel": "arrow.left.and.right.square", "relay": "sparkles"][behavior] ?? "square.on.square" }
+    static func title(_ behavior: String) -> String { ["panels": "Panels", "living_frame": "Living Frame", "carousel": "Carousel", "relay": "Relay", "collage": "Collage"][behavior] ?? "" }
+    static func icon(_ behavior: String) -> String { ["panels": "rectangle.split.3x1", "living_frame": "text.bubble", "carousel": "arrow.left.and.right.square", "relay": "sparkles"][behavior] ?? "square.on.square" }
 
-    /// What places slides side by side here: `panels`, or `comic`, a page with a camera. They share their settings.
-    var panelsKey: String? { ["comic", "panels"].first { props[$0] != nil } }
+    /// What places slides side by side here: `panels`, or `living_frame`, a page with a route and a camera. They share their settings.
+    var panelsKey: String? { ["living_frame", "panels"].first { props[$0] != nil } }
     private var panelSettings: Dict { panelsKey.flatMap { props[$0]?.object } ?? [:] }
 
     /// The slides the behaviour places: panels, or screens of the carousel.
@@ -27,7 +27,7 @@ extension SceneDoc {
     /// What a layer is to the behaviour around it, in a word or two; nil when there is nothing to tell.
     func role(_ l: Layer) -> String? {
         switch behavior {
-        case "panels", "comic": return isPanel(l) ? "panel" : l.d["in_panels"]?.string == "behind" ? "behind the frames" : l.isSlide ? "over the panels" : nil
+        case "panels", "living_frame": return isPanel(l) ? "panel" : l.d["in_panels"]?.string == "behind" ? "behind the frames" : l.isSlide ? "over the panels" : nil
         case "carousel": return !l.isSlide ? nil : isPlaced(l) ? "screen" : "over the row"
         case "relay": return l.d["in_relay"]?.string == "still" ? "just there" : nil
         default: return nil
@@ -41,7 +41,7 @@ extension SceneDoc {
     mutating func arrange(_ kind: String) {
         let length = duration
         props["panels"] = kind == "panels" ? .object([:]) : nil
-        props["comic"] = kind == "comic" ? .object(["edge": .object(["kind": .string("comic")]), "camera": .object(["stops": .array([])])]) : nil
+        props["living_frame"] = kind == "living_frame" ? .object(["edge": .object(["kind": .string("comic")]), "route": .array([])]) : nil
         props["carousel"] = kind == "carousel" ? .object([:]) : nil
         props["relay"] = kind == "relay" ? .object([:]) : nil
         if kind == "relay" {   // everything is there all the time, the relay says when it is seen
@@ -87,7 +87,7 @@ extension SceneDoc {
 
     /// Size of panel k of n, as motion/arrange.py counts it.
     func panelSize(_ k: Int, of n: Int) -> [Double] {
-        let o = panelSettings, gap = o["gap"]?.double ?? (panelsKey == "comic" ? 22 : 26), margin = o["margin"]?.double ?? 26
+        let o = panelSettings, gap = o["gap"]?.double ?? (panelsKey == "living_frame" ? 22 : 26), margin = o["margin"]?.double ?? 26
         let down = o["direction"]?.string == "down", shares = (0..<n).map { share($0) }
         let room = max((down ? height : width) - 2 * margin - gap * Double(n - 1), 8 * Double(n))
         let long = (room * shares[k] / shares.reduce(0, +)).rounded(), across = max((down ? width : height) - 2 * margin, 8).rounded()
@@ -154,7 +154,7 @@ struct BehaviorFields: View {
     /// The project has no Collage: its slides follow each other, there is no moment when all of them come together.
     static func kinds(project: Bool) -> [(String, String)] {
         [("collage", "All the layers come together and burst as one"), ("panels", "The slides stand side by side, all at once"),
-         ("comic", "A page of a comic: panels in ink frames, a camera goes from one to the next, bubbles speak"),
+         ("living_frame", "Panels that live: a route says who is active, the camera follows. A comic, or a living collage"),
          ("carousel", "Whole screens in a row that scrolls from one to the next"), ("relay", "One after another appears in its place and goes again")]
             .filter { !project || $0.0 != "collage" }
     }
@@ -187,27 +187,27 @@ struct BehaviorFields: View {
                     .help("On: what you change stays in this place. Off: as in the set, and a change is a change in all its places.")
             }
             let o = list.settings(kind)
-            if kind == "panels" || kind == "comic" {
-                panels(o, doc, comic: kind == "comic")
-                EdgeFields(label: kind == "comic" ? "Frames" : "Edge of the panels", d: Binding(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } }))
+            if kind == "panels" || kind == "living_frame" {
+                panels(o, doc, living: kind == "living_frame")
+                EdgeFields(label: kind == "living_frame" ? "Frames" : "Edge of the panels", d: Binding(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } }))
             } else if kind == "relay" { relay(o) } else { carousel(o) }
         }
     }
 
-    @ViewBuilder private func panels(_ o: Binding<Dict>, _ doc: SceneDoc, comic: Bool) -> some View {
+    @ViewBuilder private func panels(_ o: Binding<Dict>, _ doc: SceneDoc, living: Bool) -> some View {
         LabeledContent("Panels", value: "\(doc.layers.filter(doc.isPanel).count)")
         Button("Add Panel") {
             change { s in s.addPanels([.slide("Panel \(s.layers.filter(s.isPanel).count + 1)", duration: s.duration)]) }
         }.help("One more slide beside the others. Open it to put a collage, a video or a picture in.")
         way(o)
-        NumField(label: "Between them, px", value: o.num("gap", comic ? 22 : 26))
+        NumField(label: "Between them, px", value: o.num("gap", living ? 22 : 26))
         NumField(label: "Around them, px", value: o.num("margin", 26))
-        if comic { ColorPicker("Paper", selection: o.color("color", "#F3EAD6"), supportsOpacity: false) } else {
+        if living { ColorPicker("Paper", selection: o.color("color", "#F3EAD6"), supportsOpacity: false) } else {
         Toggle("Color between them", isOn: o.has("color") { .string("#FFFFFF") })
         if o.wrappedValue["color"] != nil { ColorPicker("Color", selection: o.color("color", "#FFFFFF"), supportsOpacity: false) }
         }
-        Toggle("Shadow", isOn: comic ? Binding(get: { o.wrappedValue["shadow"] == .bool(true) }, set: { o.wrappedValue["shadow"] = $0 ? .bool(true) : nil }) : on(o, "shadow"))
-        if comic { CameraFields(o: o, doc: doc, now: layer.map { l in model.time - (model.scene.layers.firstIndex { $0.id == l.id }.flatMap { model.scene.starts[$0] } ?? 0) + l.slideFrom } ?? model.time) }
+        Toggle("Shadow", isOn: living ? Binding(get: { o.wrappedValue["shadow"] == .bool(true) }, set: { o.wrappedValue["shadow"] = $0 ? .bool(true) : nil }) : on(o, "shadow"))
+        if living { RouteFields(o: o, doc: doc, now: layer.map { l in model.time - (model.scene.layers.firstIndex { $0.id == l.id }.flatMap { model.scene.starts[$0] } ?? 0) + l.slideFrom } ?? model.time, change: change) }
     }
 
     @ViewBuilder private func carousel(_ o: Binding<Dict>) -> some View {

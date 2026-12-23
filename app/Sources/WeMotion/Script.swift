@@ -43,7 +43,7 @@ enum Script {
             let starts = doc.starts
             for (i, l) in doc.layers.enumerated() {
                 if let n = l.line {
-                    let own = (l.d["start"]?.double ?? 0) + (l.d["in"]?.object?["delay"]?.double ?? 0)
+                    let own = doc.zero(l) + (l.d["start"]?.double ?? 0) + (l.d["in"]?.object?["delay"]?.double ?? 0)
                     out[n, default: []].append(Place(path: path, layer: i, own: own, time: zero + own, slide: name))
                 }
                 if l.isSlide, path.count < 12 { walk(doc.opened(l), path + [i], zero + (starts[i] ?? 0) - l.slideFrom, l.title) }

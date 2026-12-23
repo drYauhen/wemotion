@@ -13,7 +13,7 @@ Presets, effects, edges, looks and their settings come from the engine's own lis
 fixed keys of a scene are written down below; `tests/test_check.py` holds them against the scenes there are."""
 import difflib, os
 from . import script as scripts
-from . import collage, easing, edges, effects, events, flight, graphics, looks, presets, shapes, slides, transitions
+from . import arrange, collage, easing, edges, effects, events, flight, graphics, looks, presets, route, shapes, slides, transitions
 from .scene import resolve
 
 # ---------- kinds of values: each is (what it is called, a test) ----------
@@ -37,13 +37,13 @@ NAME = ("a name or a list of names", lambda v: isinstance(v, (str, list)))
 def one(*names): return "one of: " + ", ".join(map(str, names)), lambda v: v in names
 
 # ---------- the fixed keys of a scene ----------
-CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "comic": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "layers": LIST,
+CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "living_frame": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "layers": LIST,
            "inside_off": DICT, "switched_off": DICT, "name": TEXT}
 SCENE = {**CONTENT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "shared": DICT, "script": DICT}
 SHARED = {**CONTENT, "size": XY}
 LAYER = {"type": TEXT, "name": TEXT, "start": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
          "in": DICT, "idle": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
-         "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "in_relay": one("still", "spread", "place")}
+         "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "visit": TEXT, "in_relay": one("still", "spread", "place")}
 FILE = {"src": TEXT, "width": NUM, "scale": NUM, "place": DICT, "points": DICT, "edge": DICT}
 KINDS = {
     "text": {"text": TEXT, "font": TEXT, "size": NUM, "color": COLOR, "gradient": COLORS, "stroke": DICT, "shadow": DICT, "tracking": NUM, "line_height": NUM,
@@ -54,7 +54,7 @@ KINDS = {
     "svg": {**FILE, "animate": LIST},
     "shape": {"shape": one("rect", "ellipse"), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": DICT},
     "slide": {**CONTENT, "duration": NUM, "gap": NUM, "from": NUM, "pin": DICT, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": DICT,
-              "strip": DICT, "collage": DICT, "focus": XY, "place": DICT},
+              "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT},
     "zone": {"box": BOX, "duration": NUM, "size": NUM, "only": YES},
     "flight": {"src": TEXT, "colors": COLORS, "path": one(*flight.PATHS), "when": ANY, "pick": LIST, "min_gap": NUM, "hold": NUM, "count": NUM, "size": NUM,
                "spread": NUM, "radius": NUM, "period": NUM, "tilt": NUM},
@@ -82,6 +82,9 @@ CAST = {"role": TEXT, "match": NAME, "ids": LIST, "kind": TEXT, "section": TEXT,
 WORD = {"role": TEXT, "why": TEXT, "bg": COLOR, "fg": COLOR, "hero": YES, "plate": TEXT}
 SVG = {"target": TEXT, "behavior": TEXT, "params": DICT, "prop": TEXT, "keys": LIST, "loop": ANY, "yoyo": YES, "origin": ANY, "delay": NUM, "stagger": NUM}
 MORE_PANELS = {"widths": LIST, "color": COLOR, "shadow": YES, "edge": DICT}
+STATES = ("inactive", *route.STATES)
+MORE_LIVING = {**MORE_PANELS, "route": LIST, "states": DICT, "begin": one("continue", "start"), "camera": DICT}
+PANELS = ("the name of a panel or a list of them, or `all`", lambda v: isinstance(v, str) or isinstance(v, list) and all(PATH[1](x) for x in v))
 MORE_CAROUSEL = {"fill": YES, "ring": YES}
 ENTRY = {"effect": TEXT, "off": YES, "roles": LIST, "id": ANY, "every": NUM, "strong": YES, "offset": NUM, "duration": NUM, "attack": NUM,
          "sections": LIST, "amount": NUM, "start": NUM, "end": NUM, "when": TEXT, "at": ("a list of times", lambda v: isinstance(v, list) and all(map(_n, v)))}
@@ -206,17 +209,31 @@ class Reader:
         self.keys({k: v for k, v in o.items() if k in more}, more, where); self.params({k: v for k, v in o.items() if k in schema}, schema, where)
         if "edge" in more: self.edge(o.get("edge"), [*where, "edge"])
 
-    def camera(self, o, where):
-        if not isinstance(o, dict): return
-        schema = {n: p.to_json() for n, p in presets.SCHEMA["camera"].items()}
-        for k in o:
-            if k not in schema and k not in ("stops", "frame"): self.error(where, f"unknown setting `{k}`{nearest(k, [*schema, 'stops', 'frame'])}")
-        self.params({k: v for k, v in o.items() if k in schema}, schema, where)
-        for i, s in enumerate(o.get("stops") or []):
-            w = [*where, f"stops[{i}]"]
-            if self.keys(s, {"to": PATH, "at": NUM, "time": NUM, "easing": TEXT, "close": NUM, "focus": XY}, w):
-                if s.get("to") is None: self.error(w, "needs `to`: the name of a panel, or `page`")
-                if s.get("easing"): self.named(s["easing"], easing.EASINGS, w, "easing")
+    def states(self, o, where):
+        """What a panel does in each state (motion/route.py)."""
+        if o is None or not self.keys(o, dict.fromkeys(STATES, DICT), where): return
+        schema = {n: p.to_json() for n, p in presets.SCHEMA["state"].items()}
+        for n, s in o.items():
+            if not isinstance(s, dict) or n not in STATES: continue
+            w = [*where, n]
+            for k in s:
+                if k not in schema and k != "plays": self.error(w, f"unknown setting `{k}`{nearest(k, ['plays', *schema])}")
+            self.keys({k: v for k, v in s.items() if k == "plays"}, {"plays": YES}, w); self.params({k: v for k, v in s.items() if k in schema}, schema, w)
+            if "frame" in s and n != "active": self.note(w, "`frame` is only for `active`")
+
+    def living(self, o, where):
+        c = o.get("camera"); self.states(o.get("states"), [*where, "states"])
+        if isinstance(c, dict):
+            w = [*where, "camera"]; schema = {n: p.to_json() for n, p in presets.SCHEMA["camera"].items()}
+            for k in c:
+                if k not in schema and k != "follow": self.error(w, f"unknown setting `{k}`{nearest(k, ['follow', *schema])}")
+            self.keys({k: v for k, v in c.items() if k == "follow"}, {"follow": YES}, w); self.params({k: v for k, v in c.items() if k in schema}, schema, w)
+        for i, s in enumerate(o.get("route") or [] if isinstance(o.get("route"), list) else []):
+            w = [*where, f"route[{i}]" + (f" {s['name']}" if isinstance(s, dict) and s.get("name") else "")]
+            if not self.keys(s, {"active": PANELS, "at": NUM, "stay": NUM, "name": TEXT, "time": NUM, "easing": TEXT, "close": NUM, "focus": XY, "camera": PANELS, "begin": ANY, "states": DICT}, w): continue
+            if s.get("easing"): self.named(s["easing"], easing.EASINGS, w, "easing")
+            self.states(s.get("states"), [*w, "states"])
+            if i and "at" in s and _n(o["route"][i - 1].get("at") if isinstance(o["route"][i - 1], dict) else None) and s["at"] < o["route"][i - 1]["at"]: self.note(w, "begins before the visit above it")
 
     def script(self, o):
         if o is None or not self.keys(o, {"about": TEXT, "cast": DICT, "scenes": LIST}, ["script"]): return
@@ -238,9 +255,9 @@ class Reader:
     # ---------- slides and layers ----------
     def content(self, d, where, styles, sets, shared, markers):
         """What the project and every slide have: a song, behaviours, layers."""
-        for b, more in (("panels", MORE_PANELS), ("comic", {**MORE_PANELS, "camera": DICT}), ("carousel", MORE_CAROUSEL), ("relay", {})): self.behaviour(d.get(b), b, [*where, b], more)
-        if sum(isinstance(d.get(b), dict) for b in ("panels", "comic", "carousel", "relay")) > 1: self.note(where, "has more than one behaviour (panels, comic, carousel, relay); a slide is meant to have one")
-        if isinstance(d.get("comic"), dict): self.camera(d["comic"].get("camera"), [*where, "comic", "camera"])
+        for b, more in (("panels", MORE_PANELS), ("living_frame", MORE_LIVING), ("carousel", MORE_CAROUSEL), ("relay", {})): self.behaviour(d.get(b), b, [*where, b], more)
+        if sum(isinstance(d.get(b), dict) for b in ("panels", "living_frame", "carousel", "relay")) > 1: self.note(where, "has more than one behaviour (panels, living_frame, carousel, relay); a slide is meant to have one")
+        if isinstance(d.get("living_frame"), dict): self.living(d["living_frame"], [*where, "living_frame"])
         m = d.get("music")
         if isinstance(m, dict) and self.keys(m, MUSIC, [*where, "music"]):
             for k in ("audio", "song", "beats"): self.file(m.get(k), [*where, "music"])
@@ -292,6 +309,9 @@ class Reader:
                 if isinstance(b.get("point"), str) and b.get("to") is None: self.error(w, f"`point: {b['point']}` needs `to`, the layer it is on")
         if kind == "svg": self.svg(l.get("animate"), at)
         if kind == "lyrics": self.lyrics(l, at)
+        page = isinstance(holder.get("living_frame"), dict)
+        if l.get("visit") is not None and not (page and not arrange.is_panel(l)): self.error(at, "`visit` is for a layer that lies over the panels of a living_frame, in the slide of the page itself")
+        self.states(l.get("states"), [*at, "states"])
         if kind == "slide": self.slide(l, at, here, sets, shared, markers)
 
     def slide(self, l, at, styles, sets, shared, markers):

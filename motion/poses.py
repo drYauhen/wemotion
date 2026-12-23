@@ -127,8 +127,11 @@ class Timing:
         every, quiet = o.get("every", "beat"), o.get("quiet", "bar")
         self.cues = clock.pose_cues(every if every in EVERY else "beat", quiet if quiet in QUIET else "bar",
                                     float(o.get("hits") or 0)) if clock else None
-        self.offset = clock.offset if clock else 0.0
+        self.clock = clock
         self.zero = self.cues.at(start - self.offset, self.rate)[0] if self.cues else 0
+
+    @property
+    def offset(self): return self.clock.offset if self.clock else 0.0      # asked for each time: the clock of a panel moves (motion/route.py)
 
     def at(self, t):
         """(number of the pose from the layer's start, scene time when it began)."""

@@ -14,26 +14,29 @@ A slide in it can say `in_panels: over` (it is no panel but lies over them) or `
 panels, under their frames. Other layers are never panels, and can be `behind` too. A panel shows its slide as large as it
 takes to fill the panel; `focus: [0.5, 0.5]` is the part that is seen, `scale` more than 1 comes closer.
 
-    comic:                     # a page of a comic: panels, and a camera that goes from one to the next like eyes that read
+    living_frame:              # a page of panels that live: a route leads from one to the next, a camera follows it. A comic, or a living collage
       gap: 22                  # gap, margin, direction, widths, color, shadow and edge as in `panels`, only that a page begins as paper
       color: "#F3EAD6"         # with ink frames around its panels
       edge: {kind: comic, params: {width: 5, style: double, shadow: 0.35}}
 
-      camera:                  # it comes close to one panel after another; without it the whole page is seen
+      route: [{active: Bar, at: 1.5, stay: 6}, ...]   # who is active and when; `states`, `begin` and `stay` belong to it: motion/route.py
+      clip_end: hold           # what a clip in a panel does when it is over and says nothing itself: hold (its last frame) | loop | bounce
+      bubbles: close           # a bubble over the panels goes back into the mouth when its panel is not active any more: close | stay
+
+      camera:                  # what is seen of the page
+        follow: true           # it goes to what is active; false: the whole page is seen
         time: 0.9              # s, a move
         room: 0.03             # how much is seen around the panel, a part of it
         close: 0.4             # 0 = the whole panel is seen, 1 = it fills the frame and is cut off: for a high panel in a wide frame
-        frame: true            # (default) the panel it comes to keeps its whole frame on the screen: the sides that would be cut off move in. The picture
-                               # in it stays where it is, bubbles are pushed along. The other panels stay as they are
-        dim: 0.45              # how much darker the other panels are while it is on one of them, 0 = not at all
-        stops:
-          - {to: Bar, at: 1.5, focus: [0.5, 0.3]}     # when it leaves for that panel, own time of the slide. focus: the part of it that is seen when it is
-                                                        # too large; a stop may have its own `close` and `time`. A panel in a row goes by its name too
-          - {to: [Row 2, Safe], at: 5, time: 1.2, easing: inOutQuint}
-          - {to: page, at: 9}                # all of it again
 
-A bubble of the page itself (`to: [Bar, Nova]`) lies over the panels and may cross their frames. Without an `out` of its own it
-goes back into the mouth when the camera leaves its panel.
+A visit of the route may have its own `time`, `easing`, `close` and `focus: [0.5, 0.3]`, the part of the panel that is seen when it is too large.
+`camera: page`, or a name or a list of names, looks somewhere else than at what is active. Of several panels the camera shows all.
+
+An active panel is `held` (`states: {active: {frame: held}}`): its whole frame stays on the screen, the sides that would be cut off move in.
+The picture in it stays where it is, bubbles are pushed along. `own`: the frame stays as it lies on the page.
+
+A layer of the page with `visit: The call` counts its time from the beginning of that visit and moves along with it; a bubble goes at its end.
+A bubble of the page itself (`to: [Bar, Nova]`) lies over the panels and may cross their frames.
 The camera belongs to the page: everything in the slide moves with it, layers of the slide around it do not.
 A row of a page is a slide with `panels` of its own; it takes the gap and the frames of the page, if it says nothing else, and is
 always as large as its place.
@@ -52,16 +55,19 @@ always as large as its place.
 Both are part of the slide's content, like its layers, and work in the project itself as well."""
 import math
 from . import easing, events
+from .route import STAY, Route
 from .graphics import transform
 from .presets import P, SCHEMA
 
 WAYS = ["across", "down"]
 SCHEMA["panels"] = {"gap": P(26, 0, 600, "between the panels", "px"), "margin": P(26, 0, 600, "around the panels", "px"),
                     "direction": P("across", choices=WAYS)}
-SCHEMA["comic"] = {**SCHEMA["panels"], "gap": P(22, 0, 600, "between the panels", "px")}
+SCHEMA["living_frame"] = {**SCHEMA["panels"], "gap": P(22, 0, 600, "between the panels", "px"), "stay": P(STAY, 0, 600, "how long a visit is when it does not say so", "s"),
+                          "clip_end": P("hold", doc="what a clip in a panel does when it is over", choices=["hold", "loop", "bounce"]),
+                          "bubbles": P("close", doc="a bubble over the panels when its panel is not active any more", choices=["close", "stay"])}
 SCHEMA["camera"] = {"time": P(0.9, 0, 10, "how long a move takes", "s"), "room": P(0.03, 0, 1, "seen around the panel, a part of it"),
-                    "close": P(0.4, 0, 1, "0 = the whole panel is seen, 1 = the panel fills the frame; matters for a high panel in a wide frame"),
-                    "dim": P(0.45, 0, 1, "how much darker the other panels are while it is on one of them")}
+                    "close": P(0.4, 0, 1, "0 = the whole panel is seen, 1 = the panel fills the frame; matters for a high panel in a wide frame")}
+SCHEMA["state"] = {"bright": P(0.55, 0, 1, "how bright a panel is, 1 = as it is"), "frame": P("held", doc="held: all of the frame stays on the screen", choices=["held", "own"])}
 SCHEMA["carousel"] = {"time": P(3.4, 0.4, 20, "how long a change takes", "s"), "front": P(0.66, 0.1, 1, "size of the current screen in the row"),
                       "side": P(0.46, 0.05, 1, "size of its neighbours"), "shade": P(0.38, 0, 1, "how bright the neighbours are"),
                       "gap": P(70, 0, 600, "between the screens", "px"), "direction": P("across", choices=WAYS),
@@ -69,7 +75,7 @@ SCHEMA["carousel"] = {"time": P(3.4, 0.4, 20, "how long a change takes", "s"), "
 
 
 events.role("front", "Center"); events.role("side", "Neighbors")
-events.behaviour("panels"); events.behaviour("comic")
+events.behaviour("panels"); events.behaviour("living_frame")
 events.behaviour("carousel", says=["in", "out", "moves", "starts", "stops", "grows", "grown", "shrinks"], roles=["front", "side"])
 
 
@@ -85,8 +91,8 @@ PAGE = {"gap": 22, "color": "#F3EAD6", "shadow": False, "edge": {"kind": "comic"
 
 
 def laid(spec):
-    """The settings of what places slides side by side: `comic`, a page with paper and ink frames, or `panels`; None without."""
-    o = spec.get("comic")
+    """The settings of what places slides side by side: `living_frame`, a page with paper and ink frames, or `panels`; None without."""
+    o = spec.get("living_frame")
     return {**PAGE, **o} if isinstance(o, dict) else spec.get("panels")
 
 
@@ -106,17 +112,44 @@ def boxes(o, n, size):
     return out
 
 
-def panels(layers, scene):
-    """The layers with every panel told its box, or the same list when the slide has no panels."""
+def is_row(layer): return is_panel(layer) and isinstance(layer.get("panels"), dict)
+
+
+def leaves(layers, scene, way=(), names=()):
+    """The panels of a page, those of its rows too: (way of numbers, way of names, the slide)."""
+    from .slides import content
+    for i, l in enumerate(layers):
+        if not isinstance(l, dict) or not is_panel(l): continue
+        l = content(l, scene)[0]; n, m = (*way, i), (*names, str(l.get("name")))
+        if is_row(l): yield from leaves(l.get("layers") or [], scene, n, m)
+        else: yield n, m, l
+
+
+def panels(layers, scene, warn=lambda m: None):
+    """The layers with every panel told its box and its clock, or the same list when the slide has no panels."""
+    from .slides import content
     o = laid(scene)
     if not isinstance(o, dict): return layers
+    living = isinstance(scene.get("living_frame"), dict)
+    if living and o.get("route"): scene["_route"] = Route(o, list(leaves(layers, scene)), warn), (), 0.0
+    route, way, zero = scene.get("_route") or (None, (), 0.0)      # zero: when the time 0 of this slide is on the page
     mine = [i for i, l in enumerate(layers) if is_panel(l)]; out = list(layers)
+    for i, l in enumerate(layers):
+        if not living or l.get("visit") is None or i in mine: continue
+        v = route and route.visit(l["visit"])
+        if v is None: warn(f"Route: there is no visit “{l['visit']}”"); continue
+        out[i] = {**l, "start": float(l.get("start", 0.0)) + v.at, "_leaves": v.end}
+        if "at" in (l.get("out") or {}): out[i]["out"] = {**l["out"], "at": l["out"]["at"] + v.at}
     for k, (i, (x, y, w, h)) in enumerate(zip(mine, boxes(o, len(mine), (scene["width"], scene["height"])))):
         l = {k_: v for k_, v in out[i].items() if k_ != "strip"}
-        l.update(_box=(w, h), position=[x + w / 2, y + h / 2])
+        l.update(_box=(w, h), position=[x + w / 2, y + h / 2]); n = (*way, i); first = float(l.get("from", 0.0))
+        if living: l["_clip_end"] = _get("living_frame", o, "clip_end")
+        elif "_clip_end" in scene: l["_clip_end"] = scene["_clip_end"]
+        if route and is_row(l): l["_route"] = route, n, zero + l["start"] - first
+        elif route: l["_times"] = route.times(n, zero + l["start"], first, content(l, scene)[0].get("markers")), zero + l["start"]
         if o.get("shadow", True): l.setdefault("ground_shadow", {})
         if isinstance(l.get("panels"), dict):      # a row: its panels have edges, not the row itself
-            if "comic" in scene:
+            if living:
                 l["size"] = [w, h]     # nothing of it is cut off, its frames neither
                 l["panels"] = {"margin": 0, **{k_: o[k_] for k_ in ("gap", "shadow", "edge")}, **l["panels"]}
             if l["panels"].get("edge"): out[i] = l; continue
@@ -144,15 +177,6 @@ def window(layer, size):
 
 # ---------- the camera of a page ----------
 
-def leaves(scene, way=()):
-    """The panels of a page, those of its rows too: (numbers of the layers that lead there, sprite)."""
-    for i, l in enumerate(scene.layers):
-        if not is_panel(l.spec) or not l.units: continue
-        sp, n = l.units[0].sprite, (*way, i)
-        if isinstance(laid(sp.scene.spec), dict): yield from leaves(sp.scene, n)
-        else: yield n, sp
-
-
 def numbers(scene, path):
     """A way of names as numbers of layers."""
     from .bubble import _inner, named
@@ -161,49 +185,64 @@ def numbers(scene, path):
     return tuple(out)
 
 
-def same(a, b):
-    """One way leads into the other."""
-    return all(x == y for x, y in zip(a, b))
-
-
 class Camera:
-    """Comes close to what the stops name: panels, panels in panels, or any other layer of the page."""
+    """What is seen of the page: it goes where the route leads, and tells the panels how bright they are and where their sides are."""
     MOST = 8.0
 
-    def __init__(self, o, scene, warn):
-        from .bubble import at_end, rect, way
-        g = lambda k: _get("camera", o, k); W, H = self.size = (scene.w, scene.h); self.stops, self.framed = [], {}
-        self.dim, self.all = g("dim"), list(leaves(scene)) if g("dim") else []
-        gap = _get("panels", laid(scene.spec), "gap")
-        for s in sorted((s for s in o.get("stops") or [] if isinstance(s, dict)), key=lambda s: float(s.get("at", 0))):
-            to = s.get("to", "page"); path = None if to == "page" else way(scene, to)
-            if to != "page" and path is None: warn(f"Camera: there is no panel “{to if isinstance(to, str) else ' > '.join(map(str, to))}”"); continue
-            z, x, y = 1.0, W / 2, H / 2; frame = {}
-            if path:
-                a, b, w, h = rect(scene, path); whole, full = sorted((W / w, H / h)); f = s.get("focus") or [0.5, 0.3]
-                z = min(max(whole / (1 + 2 * g("room")) * (full / whole) ** _get("camera", {"close": s.get("close", o.get("close", 0.4))}, "close"), 1.0), self.MOST)
-                # what is seen lies inside the panel where the panel is larger, in its middle where it is smaller, and never past the page
-                see = lambda p, d, L, k: min(max(p + d / 2 if L / z >= d else p + L / z / 2 + (d - L / z) * min(max(float(k), 0), 1), L / z / 2), L - L / z / 2)
-                x, y = see(a, w, W, f[0]), see(b, h, H, f[1])
-                sp = at_end(scene, path).units[0].sprite if o.get("frame", True) else None
-                if hasattr(sp, "inset"):     # how far each side moves in, parts of the panel; outside of it as much is seen as between the panels
-                    l, u = x - W / z / 2 + gap, y - H / z / 2 + gap; r, d = l + W / z - 2 * gap, u + H / z - 2 * gap; self.framed[numbers(scene, path)] = sp
-                    frame = {numbers(scene, path): tuple(min(max(v, 0.0), 0.45) for v in ((l - a) / w, (u - b) / h, (a + w - r) / w, (b + h - d) / h))}
-            self.stops.append((float(s.get("at", 0)), max(float(s.get("time", g("time"))), 0.0), easing.get(s.get("easing", "inOutCubic")), (z, x, y), frame, {numbers(scene, path): 1.0} if path else {}))
+    def __init__(self, route, scene, warn):
+        o = self.o = route.o.get("camera") if isinstance(route.o.get("camera"), dict) else {}; self.route, self.size = route, (scene.w, scene.h)
+        self.looks = [self._look(v, k, scene, warn) for k, v in enumerate(route.visits)]
+        self.panels = {n: self._at_end(scene, n).units[0].sprite for n, *_ in route.leaves}
+
+    @staticmethod
+    def _at_end(scene, n):
+        from .bubble import at_end
+        return at_end(scene, n)
+
+    def _targets(self, v, scene, warn):
+        """The ways to what the camera shows during a visit, none = the whole page."""
+        from .bubble import way
+        c = v.spec.get("camera")
+        if c is None: return list(v.active) if self.o.get("follow", True) and v.spec.get("active") != "all" else []
+        out = []
+        for n in c if isinstance(c, (list, tuple)) else [] if c == "page" else [c]:
+            w = self.route.way(n) or way(scene, n)      # a panel, or any other layer of the page
+            if w is None: warn(f"Camera: there is nothing called “{n if isinstance(n, str) else ' > '.join(map(str, n))}”")
+            else: out.append(tuple(w))
+        return out
+
+    def _look(self, v, k, scene, warn):
+        """(how close, the middle of what is seen, {panel: how far its sides move in}) of a visit."""
+        from .bubble import rect
+        W, H = self.size; to = self._targets(v, scene, warn)
+        if not to: return 1.0, W / 2, H / 2, {}
+        rs = [rect(scene, w) for w in to]; a, b = min(r[0] for r in rs), min(r[1] for r in rs); w, h = max(r[0] + r[2] for r in rs) - a, max(r[1] + r[3] for r in rs) - b
+        s = v.spec; g = lambda key: _get("camera", self.o, key); whole, full = sorted((W / w, H / h)); f = s.get("focus") or [0.5, 0.3]
+        close = _get("camera", {"close": s.get("close", self.o.get("close", 0.4) if len(rs) == 1 else 0)}, "close")      # of several panels all is seen
+        z = min(max(whole / (1 + 2 * g("room")) * (full / whole) ** close, 1.0), self.MOST)
+        # what is seen lies inside the panel where the panel is larger, in its middle where it is smaller, and never past the page
+        see = lambda p, d, L, k: min(max(p + d / 2 if L / z >= d else p + L / z / 2 + (d - L / z) * min(max(float(k), 0), 1), L / z / 2), L - L / z / 2)
+        x, y = see(a, w, W, f[0]), see(b, h, H, f[1]); sides = {}
+        # how far each side moves in, parts of the panel; outside of it as much is seen as between the panels
+        gap = _get("panels", laid(scene.spec), "gap"); l, u = x - W / z / 2 + gap, y - H / z / 2 + gap; r, d = l + W / z - 2 * gap, u + H / z - 2 * gap
+        for n, *_ in self.route.leaves:
+            if self.route.state(n, k) != "active" or self.route.settings(n, k).get("frame") != "held": continue
+            a, b, w, h = rect(scene, n)
+            if a < r and a + w > l and b < d and b + h > u: sides[n] = tuple(min(max(q, 0.0), 0.45) for q in ((l - a) / w, (u - b) / h, (a + w - r) / w, (b + h - d) / h))
+        return z, x, y, sides
 
     def view(self, t):
-        """(how close, the middle of what is seen, {panel: how far its sides are moved in}, {panel: how much it is the one, 0..1})"""
-        now = (1.0, *(v / 2 for v in self.size), {}, {})
-        for at, time, ease, to, frame, one in self.stops:
-            if t < at: break
-            p = 1.0 if t >= at + time else ease((t - at) / time)
-            if p >= 1: now = (*to, frame, one); continue
+        """(how close, the middle of what is seen, {panel: how far its sides are moved in})"""
+        now = (1.0, *(v / 2 for v in self.size), {})
+        for i, p in self.route.moves(t):
+            to = self.looks[i]
+            if p >= 1: now = to; continue
             z = now[0] * (to[0] / now[0]) ** p
             # the picture slides as evenly as it grows: the way is measured in what is seen, not in what lies on the page
             k = p if abs(to[0] - now[0]) < 1e-3 else (1 / now[0] - 1 / z) / (1 / now[0] - 1 / to[0])
             # so do the sides of the frames, and what is on the screen at both ends of the way stays on it in between
-            sides = {n: tuple(a + (b - a) * k for a, b in zip(now[3].get(n, (0.0,) * 4), frame.get(n, (0.0,) * 4))) for n in {*now[3], *frame}}
-            now = (z, now[1] + (to[1] - now[1]) * k, now[2] + (to[2] - now[2]) * k, sides, {n: now[4].get(n, 0.0) * (1 - k) + one.get(n, 0.0) * k for n in {*now[4], *one}})
+            sides = {n: tuple(a + (b - a) * k for a, b in zip(now[3].get(n, (0.0,) * 4), to[3].get(n, (0.0,) * 4))) for n in {*now[3], *to[3]}}
+            now = (z, now[1] + (to[1] - now[1]) * k, now[2] + (to[2] - now[2]) * k, sides)
         return now
 
     def at(self, t):
@@ -213,13 +252,10 @@ class Camera:
 
     def hold(self, t):
         """Tells the panels how far their sides are moved in at t, and how bright they are; None = as they lie on the page."""
-        sides, one = ({}, {}) if t is None else self.view(t)[3:]
-        for n, sp in self.all: sp.shade = 1 - self.dim * sum(v for m, v in one.items() if not same(m, n))
-        for n, sp in self.framed.items(): sp.inset = sides.get(n) if max(sides.get(n, (0,))) > 1e-4 else None
-
-    def leaves(self, way, since):
-        """When it goes from the panel that `way` leads into somewhere else, or None."""
-        return next((s[0] for s in self.stops if s[0] > since and not any(same(n, way) for n in s[5])), None)
+        sides = {} if t is None else self.view(t)[3]
+        for n, sp in self.panels.items():
+            sp.shade = 1.0 if t is None else self.route.bright(n, t)
+            sp.inset = sides.get(n) if max(sides.get(n, (0,))) > 1e-4 else None
 
     def misses(self, layer, m, around=70):
         """The panel is out of what is seen with the matrix `m`."""
@@ -228,10 +264,13 @@ class Camera:
         return x1 <= 0 or y1 <= 0 or x0 >= self.size[0] or y0 >= self.size[1]
 
 
+def bubbles_go(scene): return _get("living_frame", laid(scene.spec), "bubbles") == "close"
+
+
 def camera(scene, warn):
-    o = scene.spec["comic"].get("camera") if isinstance(scene.spec.get("comic"), dict) else None
-    c = Camera(o, scene, warn) if isinstance(o, dict) else None
-    return c if c and c.stops else None
+    """The camera of a page with a route, or None."""
+    route = scene.spec["_route"][0] if isinstance(scene.spec.get("living_frame"), dict) and scene.spec.get("_route") else None
+    return Camera(route, scene, warn) if route and route.visits else None
 
 
 # ---------- carousel ----------

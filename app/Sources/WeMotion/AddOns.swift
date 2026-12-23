@@ -139,7 +139,7 @@ extension AddOn {
         // what is in a slide or the project
         AddOn(id: "song", group: .inside, title: "Song", help: "Its words, beats and sections are heard by everything inside", keys: ["music"], fits: \.holds,
               start: { $0.inside.wrappedValue["music"] = .object([:]) }, rows: { AnyView(SongFields(layer: $0.layer)) }),
-        AddOn(id: "behavior", group: .inside, title: "Behavior", help: "", keys: ["panels", "comic", "carousel", "relay", "collage"], fits: \.holds,
+        AddOn(id: "behavior", group: .inside, title: "Behavior", help: "", keys: ["panels", "living_frame", "carousel", "relay", "collage"], fits: \.holds,
               heading: { $0.layer == nil ? "Behavior of \($0.model.openName)" : "Behavior" },
               choices: { s in BehaviorFields.kinds(project: s.isProject).map { kind, help in
                   Choice(title: SceneDoc.title(kind), help: help) { $0.model.setBehavior(kind, of: $0.layer?.id) }
