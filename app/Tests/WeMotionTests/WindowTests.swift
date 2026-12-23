@@ -227,6 +227,31 @@ final class WindowTests: XCTestCase {
         try await open("Three Songs Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
     }
 
+    /// Needs "Flash Demo": poses with a flash, relays from a picture and a clip, a flash on words and on a slide.
+    func testFlashAndRelay() async throws {
+        try await open("Flash Demo"); XCTAssertTrue(model.warnings.isEmpty); XCTAssertFalse(model.isDirty)
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(model).frame(width: 1440, height: 1500))
+        window.setContentSize(NSSize(width: 1440, height: 1500)); model.mode = .animate
+        let ids = model.scene.layers.map(\.id)
+        model.openSlide(ids[0]); model.selected = [model.scene.layers[1].id]; model.time = 0.68; try await pause(2); try shot("flash-poses")
+        XCTAssertTrue(Flash.used(model.scene.layers[1].d))
+        model.closeSlides(to: 0)
+        model.selected = [ids[1]]; model.time = 9; try await pause(2); try shot("relay-slide")
+        model.openSlide(ids[2]); model.selected = [model.scene.layers[1].id]; model.time = 1.4; try await pause(2); try shot("relay-role")
+        model.selected = []; try await pause(1); try shot("relay-inside"); model.closeSlides(to: 0)
+        model.openSlide(ids[4]); model.selected = [model.scene.layers[1].id]; model.time = 0.5; try await pause(2); try shot("flash-words")
+        model.closeSlides(to: 0); XCTAssertFalse(model.isDirty)
+        // the behavior is chosen in the list and taken away again; a new slide in a relay is there all the time
+        model.setBehavior("relay", of: ids[4]); try await pause(1); XCTAssertEqual(model.behavior(of: model.scene.layers[4]), "relay")
+        model.openSlide(ids[4]); model.selected = []; model.addBlankSlide()
+        let new = try XCTUnwrap(model.scene.layers.first { $0.title.hasPrefix("Slide ") })
+        XCTAssertEqual(model.scene.starts[model.scene.layers.firstIndex { $0.id == new.id }!], 0); XCTAssertEqual(new.slideDuration, model.scene.duration, accuracy: 0.01)
+        model.closeSlides(to: 0); model.setBehavior("", of: ids[4]); try await pause(1); XCTAssertEqual(model.behavior(of: model.scene.layers[4]), "")
+        XCTAssertTrue(model.warnings.isEmpty); XCTAssertNil(model.previewError)
+        let saved = model.project.json; try await until { !self.model.isDirty }
+        try await open("Flash Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
+    }
+
     /// Needs "Panels Demo" and no templates yet: two of its screens become templates, one is put into a new project and filled.
     func testTemplates() async throws {
         guard model.templates().isEmpty else { throw XCTSkip("the copy of the library has templates already") }

@@ -68,10 +68,14 @@ struct FiguresSection: View {
         let on = !FigureSheet.windows(d).isEmpty
         Section("Poses in the Picture") {
             if on {
-                PoseRhythm(d: $d)
-                Picker("After the last pose", selection: $d.str("end", "loop")) {
-                    Text("start again").tag("loop"); Text("play back and forth").tag("bounce")
-                    Text("hold the last pose").tag("hold"); Text("disappear").tag("hide")
+                if model.scene.behavior == "relay", d["in_relay"]?.string != "still" {
+                    Text("When each pose is seen: the settings of the relay.").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    PoseRhythm(d: $d)
+                    Picker("After the last pose", selection: $d.str("end", "loop")) {
+                        Text("start again").tag("loop"); Text("play back and forth").tag("bounce")
+                        Text("hold the last pose").tag("hold"); Text("disappear").tag("hide")
+                    }
                 }
                 FigureStrip(d: $d)
             } else {

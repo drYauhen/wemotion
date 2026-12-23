@@ -13,6 +13,7 @@
       size: [600, 900]       # a small canvas of its own (default: the project's). What is outside of it is not seen
       frame: {kind: torn}                             # torn paper, a line or film around it (motion/frames.py)
       panels: {gap: 26} / carousel: {time: 3.4}       # how it places the slides in it (motion/arrange.py)
+      relay: {every: beat}                            # or lights them up one after another (motion/relay.py)
       strip: {gap: 40, speed: 150}                    # repeated in an endless running row, see StripSprite
       music: {audio: ..., offset: -30}                # a song of its own (motion/music.py), else the one heard around it
       layers: [...]
@@ -40,7 +41,7 @@ from PIL import Image
 from . import frames, music
 from .graphics import Sprite, place
 
-CONTENT = ("panels", "carousel", "music", "styles")   # part of a slide's content, like its layers
+CONTENT = ("panels", "carousel", "relay", "music", "styles")   # part of a slide's content, like its layers
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "_base")   # a slide has them from the one around it
 
 

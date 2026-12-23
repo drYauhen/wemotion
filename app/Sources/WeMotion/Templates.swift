@@ -118,7 +118,7 @@ extension SceneDoc {
     /// The slide alone, ready to be used elsewhere: without its time, its row, its song and its role in the slide around it.
     func alone(_ l: Layer) -> SceneDoc {
         var l = content(l); l.d["use"] = nil
-        for k in ["gap", "row", "pin", "in_panels", "in_carousel", "in_collage", "focus", "music"] { l.d[k] = nil }
+        for k in ["gap", "row", "pin", "in_panels", "in_carousel", "in_relay", "in_collage", "focus", "music"] { l.d[k] = nil }
         l.setStart(0)
         var s = SceneDoc(props: [:], layers: [l])
         for k in ["width", "height", "fps", "preview_bg", "styles"] { s.props[k] = props[k] }
@@ -136,7 +136,7 @@ extension SceneDoc {
                 if l.isSlide {
                     let c = doc.content(l); l.d["use"] = nil
                     l.d["size"] = c.d["size"]; l.d["layers"] = .array([])
-                    for k in ["markers", "panels", "carousel", "music", "collage"] { l.d[k] = nil }   // they moved what was inside
+                    for k in ["markers", "panels", "carousel", "relay", "music", "collage"] { l.d[k] = nil }   // they moved what was inside
                 } else if l.isMedia {
                     if o["size"] == nil, let s = size(l) { o["size"] = .array(s.map { .number($0.rounded()) }) }
                     PlaceFit.clear(&l.d); l.d["scale"] = nil
@@ -295,7 +295,7 @@ extension AppModel {
                 var d: Dict = ["position": .array([.number((inside.width / 2).rounded()), .number((inside.height / 2).rounded())])]
                 PlaceFit.fill(&d, type: type, src: src, size: size, box: [inside.width, inside.height])
                 inside.layers = [Layer(d: d)]
-                for k in ["markers", "panels", "carousel"] { inside.props[k] = nil }
+                for k in ["markers", "panels", "carousel", "relay"] { inside.props[k] = nil }
                 doc.put(inside, into: l.id)
                 doc.layers[i].d["collage"] = nil   // one picture is no collage
             } else {

@@ -4,10 +4,10 @@ import SwiftUI
 // `panels` and `carousel` are part of a slide's content, like its layers; `frame` belongs to the place.
 
 extension SceneDoc {
-    var behavior: String { props["panels"] != nil ? "panels" : props["carousel"] != nil ? "carousel" : "" }
+    var behavior: String { props["panels"] != nil ? "panels" : props["carousel"] != nil ? "carousel" : props["relay"] != nil ? "relay" : "" }
 
-    static func title(_ behavior: String) -> String { ["panels": "Panels", "carousel": "Carousel", "collage": "Collage"][behavior] ?? "" }
-    static func icon(_ behavior: String) -> String { ["panels": "rectangle.split.3x1", "carousel": "arrow.left.and.right.square"][behavior] ?? "square.on.square" }
+    static func title(_ behavior: String) -> String { ["panels": "Panels", "carousel": "Carousel", "relay": "Relay", "collage": "Collage"][behavior] ?? "" }
+    static func icon(_ behavior: String) -> String { ["panels": "rectangle.split.3x1", "carousel": "arrow.left.and.right.square", "relay": "sparkles"][behavior] ?? "square.on.square" }
 
     /// The slides the behaviour places: panels, or screens of the carousel.
     func isPlaced(_ l: Layer) -> Bool { isPanel(l) || (behavior == "carousel" && l.isSlide && l.d["in_carousel"] == nil) }
@@ -15,6 +15,7 @@ extension SceneDoc {
     /// "Carousel, 4 screens"; nil without a behaviour.
     var behaviorSummary: String? {
         guard !behavior.isEmpty else { return nil }
+        if behavior == "relay" { return "Relay" }
         let n = layers.filter(isPlaced).count, one = behavior == "panels" ? "panel" : "screen"
         return "\(Self.title(behavior)), \(n) \(n == 1 ? one : one + "s")"
     }
@@ -24,6 +25,7 @@ extension SceneDoc {
         switch behavior {
         case "panels": return isPanel(l) ? "panel" : l.d["in_panels"]?.string == "behind" ? "behind the frames" : l.isSlide ? "over the panels" : nil
         case "carousel": return !l.isSlide ? nil : isPlaced(l) ? "screen" : "over the row"
+        case "relay": return l.d["in_relay"]?.string == "still" ? "just there" : nil
         default: return nil
         }
     }
@@ -36,7 +38,10 @@ extension SceneDoc {
         let length = duration
         props["panels"] = kind == "panels" ? .object([:]) : nil
         props["carousel"] = kind == "carousel" ? .object([:]) : nil
-        if kind == "panels" {
+        props["relay"] = kind == "relay" ? .object([:]) : nil
+        if kind == "relay" {   // everything is there all the time, the relay says when it is seen
+            for i in layers.indices where layers[i].isSlide { stand(&layers[i], length) }
+        } else if kind == "panels" {
             for i in layers.indices where isPanel(layers[i]) { stand(&layers[i], length) }
         } else if kind == "carousel" {
             let mine = layers.indices.filter { layers[$0].isSlide && layers[$0].d["in_carousel"] == nil }
@@ -52,6 +57,13 @@ extension SceneDoc {
 
     private func stand(_ l: inout Layer, _ length: Double) {
         l.setStart(0); l.setPin("end", nil); l.d["duration"] = .number((length * 1000).rounded() / 1000)
+    }
+
+    /// New slides in a relay: there all the time, like the others; the relay says when each is seen.
+    mutating func addToRelay(_ new: [Layer]) {
+        let length = duration; var new = new
+        for i in new.indices { stand(&new[i], length) }
+        layers.insert(contentsOf: new, at: layers.lastIndex(where: \.isSlide).map { $0 + 1 } ?? layers.firstIndex { $0.type == "lyrics" } ?? layers.count)
     }
 
     /// New slides as panels after the last one. An empty one gets a canvas of the panel's size.
@@ -146,13 +158,10 @@ struct BehaviorSection: View {
             Picker("What is inside", selection: Binding(get: { kind }, set: { k in if k != kind { model.setBehavior(k, of: layer?.id) } })) {
                 Text("no behavior").tag("")
                 if !project { Text("Collage").tag("collage") }
-                Text("Panels").tag("panels"); Text("Carousel").tag("carousel")
+                Text("Panels").tag("panels"); Text("Carousel").tag("carousel"); Text("Relay").tag("relay")
             }
             if kind.isEmpty {
-                Text("Everything inside lies as you put it, at its own time and place. " + (project ? "" : "Collage: all the layers come together and burst as one. ")
-                     + "Panels: the slides stand side by side, all at once. Carousel: whole screens in a row that scrolls from one to the next."
-                     + (project ? " Collage is only for slides: the slides of a project follow each other, there is no moment when all of them come together." : ""))
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(about(project)).font(.caption).foregroundStyle(.secondary)
             } else if kind == "collage" {
                 CollageFields(d: layer.map { model.layerBinding($0.id) } ?? model.openLayerBinding, length: holder?.slideDuration ?? 3)
             } else {
@@ -161,13 +170,26 @@ struct BehaviorSection: View {
                     Button("Remove the Collage Motion") { model.setBehavior(kind, of: layer?.id) }
                 }
                 let o = Binding<Dict>(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } })
-                if kind == "panels" { panels(o, doc) } else { carousel(o) }
+                if kind == "panels" { panels(o, doc) } else if kind == "relay" { relay(o) } else { carousel(o) }
             }
+        }
+        if kind == "relay" {
+            FlashSection(title: "Flash of the Relay", d: Binding(get: { self.doc.props["relay"]?.object ?? [:] }, set: { v in change { $0.props["relay"] = .object(v) } }),
+                         base: ["trail": .number(2.4)], trail: "Trace, s")
         }
         if kind == "panels" {
             FrameSection(title: "Frame of the Panels", none: "none",
                          d: Binding(get: { self.doc.props["panels"]?.object ?? [:] }, set: { v in change { $0.props["panels"] = .object(v) } }))
         }
+    }
+
+    private func about(_ project: Bool) -> String {
+        var s = "Everything inside lies as you put it, at its own time and place. "
+        if !project { s += "Collage: all the layers come together and burst as one. " }
+        s += "Panels: the slides stand side by side, all at once. Carousel: whole screens in a row that scrolls from one to the next. "
+        s += "Relay: one after another flares up in its place and dies away."
+        if project { s += " Collage is only for slides: the slides of a project follow each other, there is no moment when all of them come together." }
+        return s
     }
 
     @ViewBuilder private func panels(_ o: Binding<Dict>, _ doc: SceneDoc) -> some View {
@@ -197,6 +219,24 @@ struct BehaviorSection: View {
         NumField(label: "Between them, px", value: o.num("gap", 70))
         Toggle("The last one stands before the first", isOn: on(o, "ring"))
         Text("In, Out and Transition of the screens are not used here: the row brings them.").font(.caption).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private func relay(_ o: Binding<Dict>) -> some View {
+        Picker("Runs", selection: o.str("direction", "right")) {
+            Text("left to right").tag("right"); Text("right to left").tag("left"); Text("top to bottom").tag("down"); Text("bottom to top").tag("up")
+            Text("in the order of the layers").tag("layers")
+        }
+        Picker("The next one", selection: o.str("every", "beat")) {
+            Text("twice a beat").tag("half"); Text("every beat").tag("beat"); Text("every second beat").tag("two"); Text("once a bar").tag("bar")
+        }
+        .help("On the beats of the song; without a song, a beat is half a second")
+        SliderField(label: "Each one stays, steps", value: o.num("stay", 1.1), range: 0.2...5,
+                    help: "1: it goes when the next one comes. More: several stand at the same time.")
+        Picker("After the last one", selection: o.str("end", "again")) {
+            Text("start again").tag("again"); Text("all at once, then again").tag("together"); Text("all at once, and they stay").tag("stay")
+        }
+        Text("Poses of a picture spread over the frame by themselves, poses of a video stand where the figure was in the clip. A background that fills the frame takes no part.")
+            .font(.caption).foregroundStyle(.secondary)
     }
 
     private func way(_ o: Binding<Dict>) -> some View {
@@ -300,6 +340,29 @@ struct InCarouselSection: View {
         Section("Role in the Carousel of \(model.openName)") {
             Picker("This is", selection: Binding(get: { d["in_carousel"]?.string ?? "" }, set: { d["in_carousel"] = $0.isEmpty ? nil : .string($0) })) {
                 Text("a screen of the row").tag(""); Text("over the row").tag("over")
+            }
+            ParentButton()
+        }
+    }
+}
+
+/// A layer inside a slide with a relay.
+struct InRelaySection: View {
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let sheet = !FigureSheet.windows(d).isEmpty, clip = !(d["pose_beats"]?.object?["frames"]?.array ?? []).isEmpty && d["type"]?.string == "video"
+        Section("Role in the Relay of \(model.openName)") {
+            Picker("This", selection: Binding(get: { d["in_relay"]?.string ?? (sheet ? "spread" : clip ? "place" : "") }, set: { d["in_relay"] = $0.isEmpty ? nil : .string($0) })) {
+                if sheet || clip {
+                    Text("lights up pose by pose, spread over the frame").tag("spread")
+                    Text(sheet ? "lights up pose by pose, as in the picture" : "lights up pose by pose, as in the clip").tag("place")
+                } else { Text("lights up in its turn").tag("") }
+                Text("is just there").tag("still")
+            }
+            if d["type"]?.string == "video", !clip {
+                Text("A video lights up pose by pose once it has poses: Shadow & Poses → Poses change → on the beat.").font(.caption).foregroundStyle(.secondary)
             }
             ParentButton()
         }

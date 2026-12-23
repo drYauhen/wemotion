@@ -102,6 +102,13 @@ class Cues:
             if k > 0 or i == 0: return i + k, self.last + k / rate
         return i, self.times[i - 1] if i else self.first
 
+    def after(self, t, rate):
+        """When the pose changes next after song time t."""
+        if t < self.first - 1e-6: return min(self.first, self.first + (math.floor((t - self.first) * rate + 1e-6) + 1) / rate)
+        i = bisect.bisect_right(self.times, t + 1e-6)
+        if i < len(self.times) and self.times[i] <= self.last: return self.times[i]
+        return self.last + (max(math.floor((t - self.last) * rate + 1e-6), 0) + 1) / rate
+
 
 def _inside(parts, t): return any(a <= t < b for a, b in parts)
 
@@ -130,6 +137,12 @@ class Timing:
             i = math.floor((t - self.start) * self.rate + 1e-6); return i, self.start + i / self.rate
         i, t0 = self.cues.at(t - self.offset, self.rate)
         return i - self.zero, max(t0 + self.offset, self.start)
+
+    def after(self, t):
+        """Scene time of the first change after t."""
+        t = max(t, self.start)
+        if self.cues is None: return self.start + (math.floor((t - self.start) * self.rate + 1e-6) + 1) / self.rate
+        return self.cues.after(t - self.offset, self.rate) + self.offset
 
     def moment(self, i, end="loop"):
         """The place in the clip of pose i, by the layer's `end`; None = the poses are over (end: hide)."""

@@ -43,12 +43,26 @@ See [app/README.md](app/README.md).
     out:  {preset: pop, at: 2.9, duration: 0.35, easing: inBack}
 
 Enter presets: fade, slide, pop, blur_in, spin, typewriter, wipe, drop ("plop"), rise,
-zoom_in, zoom_out, stamp, flip, bounce_in, back_in, spring_in, spring_pop, fly, reveal_up.
+zoom_in, zoom_out, stamp, flip, bounce_in, back_in, spring_in, spring_pop, fly, reveal_up, flash.
 Idle: wave, float, pulse, shake, heartbeat, breathe, wobble, jelly, flicker.
 An exit (`out`) plays any enter preset backwards.
 
 Easings: the full Penner set (`in/out/inOut` × Sine, Quad, Cubic, Quart, Quint, Expo, Circ, Back, Elastic, Bounce),
 `linear` and `spring`. See `motion/easing.py`.
+
+### Flash
+The blurred outline of the figure lights up, the figure comes in over-bright, cools down to exactly the picture, fades, and the halo
+dies after it. One light, in `flash` of the layer, for three uses: coming in, leaving, and a new pose (of a picture or a video).
+
+    in: {preset: flash}
+    out: {preset: flash, at: 4}
+    pose_change: flash
+    flash: {color: "#FFA83D", width: 60, strength: 1, bright: 1, cool: 0.45, trail: 1.4}   # all optional
+
+`color` may be a list: every pose or letter takes the next one. `bright` is how over-bright the figure comes in, `cool` how long that
+lasts, `trail` how long the halo lives after the figure. `duration` and `easing` are not used. The figure is there at the start of the
+layer, the outline lights up 0.19 s before. On a light ground the halo works as paint, a darker color is seen better there.
+Code: `motion/flash.py`; checks: `tests/test_flash.py`.
 
 ## Moving a whole layer
 `move:` keyframes move a layer as a whole around `origin` (default: its `position`, else the canvas center), in layer time.
@@ -235,6 +249,15 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   The middle of a change is the start of the next slide. `begin: front`: a screen stands still until its own start; `seen`: it plays as
   soon as it is seen. `fill: false`: the neighbours are always in view. `in`, `out` and `transition` of the screens are not used;
   `in_carousel: over` on a slide keeps it out of the row. Both are part of the slide's content, shared slides included, and see one level down only.
+- **Relay.** `relay:` lights up what is in the slide one after another, each in its own place, and lets it die away behind:
+
+      relay: {direction: right, every: beat, stay: 1.1, end: again, flash: {trail: 2.4}}
+
+  `direction`: right, left, down, up, layers (their order). `every`: half, beat, two, bar. `stay`: how many of these steps each one stays.
+  `end`: again, together (all at once, then again), stay (all at once, and they stay). `flash` is the light of all, a layer's own wins.
+  A layer with poses takes part once per pose: poses of a picture are spread over the frame, those of a video stand where the figure was
+  in the clip (`in_relay: spread | place`). `in_relay: still` on a layer: it is just there. What fills the frame takes no part.
+  In, idle and out of the layers are not used. Code: `motion/relay.py`.
 - **Places.** `place: {name: Panel 1, size: [600, 900]}` on a picture, video, svg, text or slide makes it a place of a template. A place
   with no `src` (a slide: no `layers`) is drawn as a dashed box with its name. A template itself is a scene with one slide, kept by the app.
 - **Crop.** `crop: [x, y, w, h]` shows a part of an image, as it does for a video: fractions of it, `width` is that of the whole picture.
