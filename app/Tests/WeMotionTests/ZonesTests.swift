@@ -35,7 +35,7 @@ final class ZonesTests: XCTestCase {
         var trio = SceneDoc.blank(); trio.arrange("panels"); trio.addPanels((1...3).map { Layer.slide("P\($0)", duration: 4) }); trio.addZone(.right)
         var root = SceneDoc.blank(); root.layers = [.slide("Trio", duration: 4)]
         root.put(trio, into: root.layers[0].id); root.addZone(.left)
-        XCTAssertEqual(root.allZoneNames, ["Left", "panel 1", "panel 2", "panel 3", "Right"]); XCTAssertEqual(root.zoneCount("Right"), 1)
+        XCTAssertEqual(root.allZoneNames, ["Left", "panel 1", "panel 2", "panel 3", "free panel", "Right"]); XCTAssertEqual(root.zoneCount("Right"), 1)
         var d: Dict = ["type": .string("lyrics")]; LinePlace.setZone(&d, "lines", "L4", "Right"); LinePlace.setZone(&d, "sections", "verse", "Left")
         root.layers.append(Layer(d: d)); root.sendLines(from: "Right", to: "Side")
         XCTAssertEqual(LinePlace.zone(root.layers.last!.d, "lines", "L4"), "Side"); XCTAssertEqual(LinePlace.zone(root.layers.last!.d, "sections", "verse"), "Left")

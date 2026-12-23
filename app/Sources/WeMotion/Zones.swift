@@ -110,6 +110,7 @@ extension SceneDoc {
     /// Names of the zones here and in all slides in it, panels first.
     var allZoneNames: [String] {
         var out = layers.filter(isPanel).indices.map { "panel \($0 + 1)" }
+        if out.count > 1 { out.append(LinePlace.free) }
         for z in zones where !out.contains(z.title) { out.append(z.title) }
         for l in layers where l.isSlide { for n in opened(l).allZoneNames where !out.contains(n) { out.append(n) } }
         return out
@@ -435,6 +436,7 @@ private struct ZoneFrame: View {
 /// `zone` and `size` of a section (by kind, name or "Chorus #2") or of a line, in the lyrics layer.
 enum LinePlace {
     static let usual = "/usual"      // zone: false
+    static let free = "free panel"   // the panel that a figure walking over the panels has left last
 
     /// nil: nothing is set, the zones on screen decide.
     static func zone(_ d: Dict, _ group: String, _ key: String) -> String? {
@@ -471,8 +473,9 @@ struct ZonePicker: View {
             Text(unset).tag("")
             Text("no zone, as usual").tag(LinePlace.usual)
             if let zone, zone != LinePlace.usual, !names.contains(zone) { Text("there is no zone “\(zone)”").tag(zone) }
-            ForEach(names, id: \.self) { Text($0).tag($0) }
+            ForEach(names, id: \.self) { Text($0 == LinePlace.free ? "free panel, where the figure left" : $0).tag($0) }
         }
+        .help("Free panel: lines take turns with a figure that walks over the panels, each stands in the panel the figure left last.")
     }
 }
 

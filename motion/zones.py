@@ -15,16 +15,22 @@
 
 A zone is a layer that is not drawn. It lies in a slide or above several of them, in the scene of the lyrics or in the slides of it.
 Every panel (motion/arrange.py) is a zone too, "panel 1", "panel 2"..., that takes only the lines sent to it.
+"free panel" is the panel that a figure passing over (or behind) the panels has left last, so lines take turns with it: see `_walk`.
 A line goes to the zone it names; when there is none of that name in the middle of the line, to the highest zone that takes all;
 else it stands as usual. Zones lie above those of the slides under them, later ones in the list above earlier ones. Several may have
 the same name at different times. A line keeps its zone to its end and goes with it. Rows break to the width of the zone, and the
 plates get smaller when they still do not fit.
 Only plates know zones: scrolling lines, lines around a figure, titles and backing vocals stand where they always do."""
-from . import looks
+from . import around, looks
 
 GAP = 14            # between plates, px
 PAD = 0.04          # free at the edges of a zone, of its shorter side
 SMALLEST = 0.15
+
+
+FREE = "free panel"
+PASSING = 0.6       # a panel it is in for a shorter time was not visited, s
+STEP = 0.1          # how closely a figure is watched on its way, s
 
 
 def panel(n): return f"panel {n}"
@@ -50,6 +56,39 @@ def _cut(r, b):
     return {**r, "box": (x, y, x1 - x, y1 - y, f)} if x1 - x > 1 and y1 - y > 1 else None
 
 
+def _walk(layers, boxes, size, end):
+    """[(from, to, number of the panel)]: where the figure of these panels is, in time of their slide. The figure is what lies `over` or
+    `behind` the panels, or has a `move`, and is no background; of several on screen the highest."""
+    who = []
+    for l in layers:
+        s = l.spec
+        if s.get("_box") or s["type"] in ("lyrics", "zone", "flight") or not (s.get("in_panels") in ("over", "behind") or s.get("move")): continue
+        if s["type"] == "slide":      # its canvas: what is in it may come later
+            if s.get("strip") or not l.units: continue
+            sc, k, (x, y) = l.units[0].sprite.scene, float(s.get("scale", 1.0)), s.get("position", (size[0] / 2, size[1] / 2))
+            b = (x - sc.w * k / 2, y - sc.h * k / 2, sc.w * k, sc.h * k)
+        else: b = around.box(l)
+        if b and b[2] < 0.7 * size[0]: who.append((l, (b[0] + b[2] / 2, b[1] + b[3] / 2)))
+    out = []
+    for i in range(int(end / STEP) + 1 if who else 0):
+        t = i * STEP; l, at = next(((l, c) for l, c in reversed(who) if l.start <= t < (l.end if l.end is not None else end + 1)), (None, None))
+        if l is None: continue
+        if (m := l.move_matrix(t)[0]) is not None: at = m[0] * at[0] + m[1] * at[1] + m[2], m[3] * at[0] + m[4] * at[1] + m[5]
+        n = min(range(len(boxes)), key=lambda n: sum(abs(at[k] - boxes[n][k] - boxes[n][k + 2] / 2) / boxes[n][k + 2] for k in (0, 1)))
+        if out and out[-1][2] == n: out[-1] = (out[-1][0], t + STEP, n)
+        else: out.append((t, t + STEP, n))
+    return [v for i, v in enumerate(out) if i in (0, len(out) - 1) or v[1] - v[0] > PASSING]     # it only went through that panel
+
+
+def _free(walk, n, t, end):
+    """The panel for a line with its middle at t that is sung until `end`: the one the figure left last. Before it has left any, or when it
+    comes back too soon, the nearest one it stays away from."""
+    busy = {k for a, b, k in walk if a < end and b > t}; now = next((k for a, b, k in reversed(walk) if a <= t), walk[0][2])
+    left = [k for a, b, k in reversed(walk) if a <= t and k != now]
+    others = sorted((k for k in range(n) if k != now), key=lambda k: abs(k - now))
+    return next((k for k in left[:1] + others if k not in busy), (left + others + [now])[0])
+
+
 def rooms(spec, layers, place=(0.0, 0.0, 1.0), clock=0.0, span=(float("-inf"), float("inf"))):
     """The zones that can be seen from a scene, the highest last: [{name, from, to, all, box: (x, y, w, h, size)}] in pixels and time
     of the scene. place: where the slide's corner is and how large it is drawn, clock: when its time 0 is, span: when it is seen."""
@@ -67,9 +106,13 @@ def rooms(spec, layers, place=(0.0, 0.0, 1.0), clock=0.0, span=(float("-inf"), f
         seen = max(a, span[0]), min(b, span[1])
         if seen[1] <= seen[0]: continue
         got = rooms(inner.spec, inner.layers, (x0 + x * k, y0 + y * k, z * k), a - float(s.get("from", 0.0)), seen)
-        out += [c for r in got if (c := _cut(r, _panel_box(s, place)))] if s.get("_box") else got
+        out += [c for r in got if r["name"] != FREE and (c := _cut(r, _panel_box(s, place)))] if s.get("_box") else got
     if isinstance(spec.get("panels"), dict):
-        for i, l in enumerate((l for l in slides if l.spec.get("_box")), 1):
+        mine = [l for l in slides if l.spec.get("_box")]
+        if len(mine) > 1 and (walk := _walk(layers, [_panel_box(l.spec, (0, 0, 1)) for l in mine], (W, H), spec.get("duration", 0.0))):
+            out.append({"name": FREE, "from": span[0], "to": span[1], "all": False, "box": None, "walk": [(clock + a, clock + b, n) for a, b, n in walk],
+                        "boxes": [(*_panel_box(l.spec, place), 1.0) for l in mine]})
+        for i, l in enumerate(mine, 1):
             out.append({"name": panel(i), "from": span[0], "to": span[1], "all": False, "box": (*_panel_box(l.spec, place), 1.0)})
     for o in (l.spec for l in layers if l.spec["type"] == "zone"):
         if not (b := _box(o)): continue
@@ -87,6 +130,8 @@ def find(L, seen):
     t = (L["start"] + min(L["end"], L["out"])) / 2; now = [r for r in reversed(seen) if r["from"] <= t < r["to"]]
     r = next((r for r in now if r["name"] == str(want)), None) or next((r for r in now if r["all"]), None)
     if r is None: return None, None
+    if r["name"] == FREE and "walk" in r:
+        at = r.get("at", 0.0); return r["boxes"][_free(r["walk"], len(r["boxes"]), t + at, min(L["end"], L["out"]) + at)], r["to"]
     until, more = r["to"], True
     while more:      # cut in two, it is still the same place
         more = next((o["to"] for o in seen if o["name"] == r["name"] and o["box"] == r["box"] and o["from"] <= until + 0.02 and o["to"] > until), None)

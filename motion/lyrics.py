@@ -497,7 +497,7 @@ def build(layer, s, scene):
     giant = {id(L): lines_ for lines_ in scroll.plan(s, look, leads, W, scene["height"]) for L in lines_} \
         if any(scroll.mode_of(L["cfg"].get("scroll")) for L in leads) else {}
     at = s.get("start", 0.0)
-    seen = [{**r, "from": r["from"] - at, "to": r["to"] - at} for r in scene.get("_rooms") or []]
+    seen = [{**r, "from": r["from"] - at, "to": r["to"] - at, "at": at} for r in scene.get("_rooms") or []]
     for k, L in enumerate(leads):
         if id(L) in giant:
             if giant[id(L)][0] is L: units += scroll.build(s, look, giant[id(L)], W, scene["height"], seed)

@@ -82,7 +82,7 @@ every level: layers, timeline, inspector.
   - Zones have a lane of their own under the marks: drag to move, an edge to trim, right-click → Split at Playhead. Zones that are on at the same time stand one
     under the other, the highest takes the lines. The eye shows or hides their frames on the canvas; lines go to them either way.
   - On the canvas drag the frame to move it, the corner to resize it; one more click on a selected zone goes to what lies under it.
-  - Inspector: name, text size, time, place, and whether the zone takes all lines while it is on or only those sent to it. Panels are zones for sent lines.
+  - Inspector: name, text size, time, place, and whether the zone takes all lines while it is on or only those sent to it. Panels are zones for sent lines; *free panel* is the one a figure walking over the panels has left last, so lines take turns with it.
   - Lyrics inspector → **Where lines stand** sends all lines, all verses or only Verse 1 to a zone and gives them a size; the small rectangle before a line in Words & Roles does it for that line.
 - **Video and timeline stay in sync**: in Video mode the red playhead follows the playing video, and clicking or
   dragging on a timeline seeks the video. Render in an open slide's window still exports the whole project.

@@ -181,7 +181,9 @@ layers:
 Where a line goes: to the zone that it or its section names; else to the highest zone on screen that takes all lines (not `only`); else it
 stands as usual. "On screen" means in the middle of the line. Zones lie above those of the slides under them, later ones in the list above
 earlier ones. Without `start` and `duration` a zone is there as long as the slide around it. Zones may share a name at different times.
-Every panel is a zone too: `panel 1`, `panel 2`..., for lines sent to it. Rows break to the width of the zone and the plates get smaller
+Every panel is a zone too: `panel 1`, `panel 2`..., for lines sent to it. `free panel` is the panel that a figure walking over the
+panels (a layer `in_panels: over` or `behind`, or one with a `move`) has left last: lines take turns with the figure. Before it has left any,
+a line takes the nearest panel it stays away from; without a figure the line stands as if no zone was named. Rows break to the width of the zone and the plates get smaller
 when they do not fit. A line goes away with its zone, unless words are still to be sung. In a zone `knock` drops the words down, not
 sideways. `size` works without zones too. A section is found by kind (`verse`), then name (`Verse 1`), then its number among those of the
 same name (`Chorus #2`). Scrolling lines, lines around a figure, titles and backing vocals do not use zones.
