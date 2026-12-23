@@ -1,5 +1,6 @@
 """CLI:  python -m motion scenes/plop.yaml -f mov,webm,preview -o out
          python -m motion scenes/plop.yaml --still 1.2   # one PNG frame for a quick check
+         python -m motion scenes/plop.yaml --check       # what is wrong in the file: misspelled keys, missing files (--json for programs)
 
 Helper modes for the GUI shell (app/):
          python -m motion --catalog                # JSON: presets, their params, easings, fonts
@@ -9,7 +10,7 @@ Helper modes for the GUI shell (app/):
 import argparse, json, os, sys, time
 from .scene import Scene, load
 from .export import export
-from . import tools
+from . import looks, tools
 
 
 def main():
@@ -23,6 +24,8 @@ def main():
     ap.add_argument("--fps", type=float, help="frames per second for this render")
     ap.add_argument("--progress", action="store_true", help="print PROGRESS i n while rendering")
     ap.add_argument("--catalog", action="store_true")
+    ap.add_argument("--check", action="store_true", help="say what is wrong in the scene and stop; exit code 1 when there are errors")
+    ap.add_argument("--json", action="store_true", help="with --check: the findings as JSON")
     ap.add_argument("--to-json", action="store_true")
     ap.add_argument("--save-yaml", metavar="PATH")
     ap.add_argument("--serve", action="store_true")
@@ -31,10 +34,16 @@ def main():
 
     if a.catalog: print(json.dumps(tools.catalog(), ensure_ascii=False)); return
     if a.serve: tools.serve(); return
+    os.environ.setdefault("WEMOTION_LOOKS", looks.user_dir())   # the user's own effects and shapes lie beside the looks
     if not a.scene: ap.error("a scene file is required")
     spec = load(a.scene); name = os.path.splitext(os.path.basename(a.scene))[0]
     if a.to_json: print(json.dumps(spec, ensure_ascii=False)); return
     if a.save_yaml: tools.save_yaml(spec, a.save_yaml); print(a.save_yaml); return
+
+    if a.check:
+        from . import check
+        found = check.check(spec, a.base or os.path.dirname(os.path.abspath(a.scene)))
+        print(json.dumps(found, ensure_ascii=False) if a.json else check.report(found)); sys.exit(any(x["level"] == "error" for x in found))
 
     sc = Scene(spec, a.base or os.path.dirname(os.path.abspath(a.scene)))
     for w in sc.warnings: print("WARNING", w, file=sys.stderr)

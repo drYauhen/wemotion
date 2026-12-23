@@ -1,0 +1,329 @@
+"""Reads a scene the way a careful person would and says what is wrong in it: `python -m motion scene.yaml --check`.
+
+The engine is forgiving: it leaves out what it does not know, so a misspelled `colr` renders without a word. This is the strict
+reader for whoever writes a scene by hand, an agent above all. It finds keys and names nobody knows (with the nearest right one),
+missing files and fonts, values of the wrong kind, and settings outside their range. When nothing is wrong it also builds the scene
+and passes on what the engine warns about.
+
+    check(spec, base) -> [{"level": "error" | "note", "where": "layers[2] Dancers > in", "text": "..."}]
+
+error: this does not do what was meant. note: it works, but look at it.
+
+Presets, effects, edges, looks and their settings come from the engine's own lists, so a new one is known here by itself. Only the
+fixed keys of a scene are written down below; `tests/test_check.py` holds them against the scenes there are."""
+import difflib, os
+from . import collage, easing, edges, effects, events, flight, graphics, looks, presets, shapes, slides, transitions
+from .scene import resolve
+
+# ---------- kinds of values: each is (what it is called, a test) ----------
+_n = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+_nums = lambda k: lambda v: isinstance(v, (list, tuple)) and len(v) == k and all(map(_n, v))
+
+
+def _is_color(v):
+    try: graphics.rgba(v); return True
+    except Exception: return False
+
+
+ANY = ("anything", lambda v: True)
+NUM, TEXT, YES = ("a number", _n), ("a text", lambda v: isinstance(v, str)), ("true or false", lambda v: isinstance(v, bool))
+COLOR, XY, BOX = ("a color like \"#FFAA00\"", _is_color), ("[x, y]", _nums(2)), ("[x, y, width, height]", _nums(4))
+LIST, DICT = ("a list", lambda v: isinstance(v, list)), ("a block of settings", lambda v: isinstance(v, dict))
+COLORS = ("a list of colors", lambda v: isinstance(v, list) and len(v) > 1 and all(map(_is_color, v)))
+ONOFF = ("a block of settings or false", lambda v: isinstance(v, (dict, bool)))
+NAME = ("a name or a list of names", lambda v: isinstance(v, (str, list)))
+def one(*names): return "one of: " + ", ".join(map(str, names)), lambda v: v in names
+
+# ---------- the fixed keys of a scene ----------
+CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "layers": LIST,
+           "inside_off": DICT, "switched_off": DICT, "name": TEXT}
+SCENE = {**CONTENT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "shared": DICT}
+SHARED = {**CONTENT, "size": XY}
+LAYER = {"type": TEXT, "name": TEXT, "start": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
+         "in": DICT, "idle": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
+         "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "in_relay": one("still", "spread", "place")}
+FILE = {"src": TEXT, "width": NUM, "scale": NUM, "place": DICT, "points": DICT, "edge": DICT}
+KINDS = {
+    "text": {"text": TEXT, "font": TEXT, "size": NUM, "color": COLOR, "gradient": COLORS, "stroke": DICT, "shadow": DICT, "tracking": NUM, "line_height": NUM,
+             "align": one("center", "left", "right"), "split": one("chars", "words", "lines", "none"), "place": DICT},
+    "image": {**FILE, "crop": BOX, "outline": DICT, "pieces": DICT, "guides": DICT, "regions": LIST, "figures": LIST, "poses": NUM, "pose_beats": DICT,
+              "end": one("loop", "bounce", "hold", "hide")},
+    "video": {**FILE, "crop": BOX, "outline": DICT, "from": NUM, "to": NUM, "speed": NUM, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT},
+    "svg": {**FILE, "animate": LIST},
+    "shape": {"shape": one("rect", "ellipse"), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": DICT},
+    "slide": {**CONTENT, "duration": NUM, "gap": NUM, "from": NUM, "pin": DICT, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": DICT,
+              "strip": DICT, "collage": DICT, "focus": XY, "place": DICT},
+    "zone": {"box": BOX, "duration": NUM, "size": NUM, "only": YES},
+    "flight": {"src": TEXT, "colors": COLORS, "path": one(*flight.PATHS), "when": ANY, "pick": LIST, "min_gap": NUM, "hold": NUM, "count": NUM, "size": NUM,
+               "spread": NUM, "radius": NUM, "period": NUM, "tilt": NUM},
+}
+HOW = {"scroll": one("auto", "jump", "follow", "steady", "off", "plates", True, False), "scroll_size": NUM, "scroll_y": NUM, "around": YES, "divider": TEXT,
+       "space": NUM, "break": TEXT, "zone": ("the name of a zone or false", lambda v: isinstance(v, str) or v is False), "size": NUM, "y": NUM, "alt": NUM,
+       "angle": NUM, "small": YES, "soft": YES, "beat": YES, "balance": YES, "maxw": NUM, "enter": TEXT, "exit": TEXT, "exit_params": DICT}   # of a section or a line
+KINDS["lyrics"] = {"look": ("the name of a look or its changes", lambda v: isinstance(v, (str, dict))), "palette": DICT, "font": NAME, "hero_font": NAME, "hero": NAME, "cast": LIST,
+                   "sections": DICT, "lines": DICT, "words": DICT, "title": DICT, "stair_words": LIST, "hold": NUM, "wings": TEXT, "divider": TEXT, "space": NUM,
+                   "scroll_size": NUM, "scroll_y": NUM}
+MUSIC = {"audio": TEXT, "song": TEXT, "beats": TEXT, "offset": NUM, "source": DICT}
+ANIM = {"preset": TEXT, "style": TEXT, "duration": NUM, "easing": TEXT, "params": DICT, "delay": NUM, "stagger": NUM, "order": one("forward", "reverse", "center", "random")}
+BLOCKS = {     # small blocks: key of the layer -> its keys
+    "stroke": {"width": NUM, "color": COLOR}, "shadow": {"offset": XY, "blur": NUM, "opacity": NUM, "color": COLOR},
+    "ground_shadow": {"rest": NUM, "air": NUM, "after": one("keep", "fade"), "distance": NUM, "softness": NUM, "color": COLOR},
+    "outline": {"mask": one("auto", "points", "full"), "points": LIST}, "place": {"name": TEXT, "size": XY}, "guides": {"h": LIST, "v": LIST},
+    "pieces": {"count": NUM, "style": one("torn", "mosaic"), "rim": NUM, "loose": NUM, "seams": YES, "border": NUM, "edge": DICT, "paper": COLOR, "seed": NUM},
+    "pose_beats": {"every": one("beat", "half", "two", "bar"), "quiet": one("bar", "hold", "keep"), "hits": NUM, "frames": LIST},
+    "strip": {"direction": one("left", "right", "up", "down"), "speed": NUM, "gap": NUM, "rows": NUM, "row_gap": NUM, "counter": YES, "stagger": YES, "offset": NUM},
+    "title": {"text": TEXT, "intro": XY, "outro": XY, "step": NUM, "row": DICT, "sticker": TEXT, "sticker_pos": ANY},
+}
+MOVE = {"origin": XY, **dict.fromkeys(("x", "y", "scale", "rot", "opacity"), LIST)}
+PIN = {"section": TEXT, "marker": TEXT, "n": NUM, "plus": NUM, "edge": one("start", "end")}
+CAST = {"role": TEXT, "match": NAME, "ids": LIST, "kind": TEXT, "section": TEXT, "n": ANY, "lines": one("lead", "backing"), "why": TEXT, "plate": TEXT, "pairs": LIST, "from": ANY, "to": ANY}
+WORD = {"role": TEXT, "why": TEXT, "bg": COLOR, "fg": COLOR, "hero": YES, "plate": TEXT}
+SVG = {"target": TEXT, "behavior": TEXT, "params": DICT, "prop": TEXT, "keys": LIST, "loop": ANY, "yoyo": YES, "origin": ANY, "delay": NUM, "stagger": NUM}
+MORE_PANELS = {"widths": LIST, "color": COLOR, "shadow": YES, "edge": DICT}
+MORE_CAROUSEL = {"fill": YES, "ring": YES}
+ENTRY = {"effect": TEXT, "off": YES, "roles": LIST, "id": ANY, "every": NUM, "strong": YES, "offset": NUM, "duration": NUM, "attack": NUM,
+         "sections": LIST, "amount": NUM, "start": NUM, "end": NUM, "when": TEXT, "at": ("a list of times", lambda v: isinstance(v, list) and all(map(_n, v)))}
+TYPES = [*KINDS]
+
+
+def nearest(name, names):
+    """The end of a message about a name nobody knows."""
+    names = [str(n) for n in names]; low = {n.lower(): n for n in names}
+    got = difflib.get_close_matches(str(name).lower(), low, 1, 0.6)
+    if got: return f", did you mean `{low[got[0]]}`?"
+    return ". There is: " + ", ".join(names) if len(names) <= 40 else ""
+
+
+class Reader:
+    def __init__(self, spec, base):
+        self.spec, self.base, self.found = spec, base, []
+
+    def say(self, level, where, text):
+        x = {"level": level, "where": " > ".join(where) or "scene", "text": text}
+        if x not in self.found: self.found.append(x)
+
+    def error(self, where, text): self.say("error", where, text)
+    def note(self, where, text): self.say("note", where, text)
+
+    # ---------- small things ----------
+    def keys(self, d, known, where, what="setting"):
+        """Every key is known and its value is of the right kind."""
+        if not isinstance(d, dict): self.error(where, "should be a block of settings"); return False
+        for k, v in d.items():
+            if k not in known: self.error(where, f"unknown {what} `{k}`{nearest(k, known)}")
+            elif v is not None and not known[k][1](v): self.error(where, f"`{k}` should be {known[k][0]}, it is {v!r}"[:300])
+        return True
+
+    def named(self, name, names, where, what):
+        if name in names: return True
+        self.error(where, f"unknown {what} `{name}`{nearest(name, names)}"); return False
+
+    def params(self, given, schema, where, points=()):
+        """Settings of a preset, an effect, an edge or a behaviour. schema: {name: {default, min, max, choices}}."""
+        if not isinstance(given, dict): self.error(where, "`params` should be a block of settings"); return
+        for k, v in given.items():
+            if k not in schema:
+                self.error(where, f"unknown setting `{k}`" + (nearest(k, schema) if schema else ", there are no settings here")); continue
+            p = schema[k]; lo, hi, d = p.get("min"), p.get("max"), p.get("default")
+            if p.get("choices") and _n(d):        # an effect takes the number of the choice
+                if not (_n(v) and 0 <= v < len(p["choices"])) and not (k in points and isinstance(v, str)):
+                    self.error(where, f"`{k}` should be a number: {', '.join(f'{i} = {c}' for i, c in enumerate(p['choices']))}; it is {v!r}")
+            elif p.get("choices"):
+                if v not in p["choices"] and not (k == "from" and isinstance(v, str)): self.error(where, f"`{k}` should be one of: {', '.join(map(str, p['choices']))}, it is {v!r}")
+            elif _n(v):
+                if lo is not None and v < lo or hi is not None and v > hi: self.note(where, f"`{k}: {v}` is outside its usual range {lo} … {hi}")
+            elif _n(d) and v is not None and not (k in points and isinstance(v, str)): self.error(where, f"`{k}` should be a number, it is {v!r}")
+            elif isinstance(d, str) and d.startswith("#") and v is not None and not all(map(_is_color, v if p.get("list") and isinstance(v, list) else [v])):
+                self.error(where, f"`{k}` should be a color like \"#FFAA00\", it is {v!r}")
+
+    def file(self, path, where):
+        if isinstance(path, str) and not os.path.exists(resolve(path, {"_base": self.base})): self.error(where, f"file not found: {path}")
+
+    def font(self, name, where):
+        names = name if isinstance(name, list) else [name]
+        if not any(graphics.font_exists(n) for n in names if isinstance(n, str)): self.error(where, f"font not found: {', '.join(map(str, names))}")
+
+    def schema(self, fn, key):
+        from .tools import _schema
+        return _schema(fn, key)
+
+    # ---------- animations, effects, edges ----------
+    def anim(self, a, key, where, styles):
+        if a is None or a == {}: return
+        known = {**ANIM, **({"at": NUM} if key == "out" else {})}
+        if key == "transition": known = {k: ANIM[k] for k in ("preset", "duration", "easing", "params")}
+        if not self.keys(a, known, where): return
+        table, tag = {"idle": (presets.IDLE, ""), "transition": (transitions.TRANSITIONS, "transition:")}.get(key, (presets.ENTER, ""))
+        style = a.get("style")
+        if style is not None and self.named(style, styles, where, "style"): name = a.get("preset", (styles[style] or {}).get("preset"))
+        else: name = a.get("preset")
+        if name is None:
+            if style is None: self.error(where, "has no `preset`")
+        elif self.named(name, table, where, {"idle": "idle preset", "transition": "transition"}.get(key, "enter preset")) and "params" in a:
+            self.params(a["params"], self.schema(table[name], tag + name), where)
+            for f in (a["params"].get("figures") or [] if name == "shapes" and isinstance(a["params"], dict) else []):
+                for n in shapes.missing({"figures": [f]}): self.error(where, f"no figure `{n}` in the library")
+        if a.get("easing") is not None:
+            try: easing.get(a["easing"])
+            except Exception: self.named(a["easing"], easing.EASINGS, where, "easing")
+
+    def effect(self, e, where, sets):
+        if not isinstance(e, dict): self.error(where, "should be a block like {effect: grain}"); return
+        if "set" in e:
+            self.keys(e, {"set": TEXT, "own": DICT, "off": YES}, where); self.named(e["set"], sets, where, "set of effects")
+            inside = (sets.get(e["set"]) or {}) if isinstance(sets.get(e["set"]), dict) else {}
+            ids = [f"{x['effect']} {x['id']}" if x.get("id") else x["effect"] for x in inside.get("effects") or [] if isinstance(x, dict) and "effect" in x]
+            for n in e.get("own") or {}: self.named(n, [*ids, *effects.BEHAVIORS], where, "effect of the set")
+            return
+        name = e.get("effect")
+        if name is None: self.error(where, "has no `effect`"); return
+        if not self.named(name, effects._files(), where, "effect"): return
+        ps = effects.get(name).get("params") or {}
+        for k in e:
+            if k not in ps and k not in ENTRY: self.error(where, f"unknown setting `{k}`{nearest(k, [*ps, *ENTRY])}")
+        self.keys({k: v for k, v in e.items() if k in ENTRY and k not in ps}, ENTRY, where)
+        self.params({k: v for k, v in e.items() if k in ps}, ps, where, [k for k, p in ps.items() if p.get("points")])
+        w = e.get("when")
+        if isinstance(w, str): self.named(w, ["always", "beat", "at", *events.GROUPS, *events.ALL], where, "moment")
+        if w == "at" and not e.get("at"): self.error(where, "`when: at` needs the times: `at: [12.5, 40]`")
+
+    def effects(self, l, where, sets):
+        for i, e in enumerate(l if isinstance(l, list) else []): self.effect(e, [*where, f"effects[{i}]" if not isinstance(e, dict) else f"effect {e.get('effect') or e.get('set') or i}"], sets)
+
+    def edge(self, o, where):
+        if o is None or not self.keys(o, {"kind": TEXT, "params": DICT, "seed": NUM}, where): return
+        if self.named(o.get("kind"), edges.EDGES, where, "edge") and o.get("params"):
+            self.params(o["params"], {n: p.to_json() for n, p in edges.EDGES[o["kind"]].params.items()}, where)
+
+    def behaviour(self, o, kind, where, more):
+        if o is None: return
+        if not isinstance(o, dict): self.error(where, "should be a block of settings, `{}` for the usual ones"); return
+        schema = {n: p.to_json() for n, p in presets.SCHEMA[kind].items()}
+        for k in o:
+            if k not in schema and k not in more: self.error(where, f"unknown setting `{k}`{nearest(k, [*schema, *more])}")
+        self.keys({k: v for k, v in o.items() if k in more}, more, where); self.params({k: v for k, v in o.items() if k in schema}, schema, where)
+        if "edge" in more: self.edge(o.get("edge"), [*where, "edge"])
+
+    # ---------- slides and layers ----------
+    def content(self, d, where, styles, sets, shared, markers):
+        """What the project and every slide have: a song, behaviours, layers."""
+        for b, more in (("panels", MORE_PANELS), ("carousel", MORE_CAROUSEL), ("relay", {})): self.behaviour(d.get(b), b, [*where, b], more)
+        if sum(isinstance(d.get(b), dict) for b in ("panels", "carousel", "relay")) > 1: self.note(where, "has more than one behaviour (panels, carousel, relay); a slide is meant to have one")
+        m = d.get("music")
+        if isinstance(m, dict) and self.keys(m, MUSIC, [*where, "music"]):
+            for k in ("audio", "song", "beats"): self.file(m.get(k), [*where, "music"])
+        for n, a in (d.get("styles") or {}).items() if isinstance(d.get("styles"), dict) else ():
+            known = isinstance(a, dict) and a.get("preset") in presets.IDLE and a.get("preset") not in presets.ENTER
+            self.anim(a, "idle" if known else "out", [*where, f"style {n}"], {})
+        self.effects(d.get("inside_effects"), [*where, "inside_effects"], sets)
+        for i, l in enumerate(d.get("layers") or [] if isinstance(d.get("layers"), list) else []): self.layer(l, i, where, d, styles, sets, shared, markers)
+
+    def layer(self, l, i, where, holder, styles, sets, shared, markers):
+        at = [*where, f"layers[{i}]" + (f" {l.get('name') or l.get('type') or ''}".rstrip() if isinstance(l, dict) else "")]
+        if not isinstance(l, dict): self.error(at, "should be a block of settings"); return
+        kind = l.get("type")
+        if kind is None: self.error(at, "has no `type`. There is: " + ", ".join(TYPES)); return
+        if not self.named(kind, TYPES, at, "type"): return
+        known = {**LAYER, **KINDS[kind]}
+        for k, v in l.items():
+            if k in known or str(k).startswith("_"): continue
+            others = [t for t in TYPES if k in KINDS[t]]
+            self.error(at, f"`{k}` is not a setting of a layer of type {kind}, only of: {', '.join(others)}" if others else f"unknown setting `{k}`{nearest(k, known)}")
+        self.keys({k: v for k, v in l.items() if k in known}, known, at)
+        waiting = isinstance(l.get("place"), dict)        # an empty place of a template
+        for k in {"text": ("text",), "image": ("src",), "video": ("src",), "svg": ("src",), "zone": ("box",)}.get(kind, ()):
+            if not l.get(k) and not waiting: self.error(at, f"needs `{k}`")
+        if kind in ("image", "video", "svg"): self.file(l.get("src"), at)
+        if kind == "text" and isinstance(l.get("text"), str): self.font(l.get("font", "Inter-ExtraBold"), at)
+        here = {**styles, **(l["styles"] if kind == "slide" and isinstance(l.get("styles"), dict) else {})}
+        for k in ("in", "idle", "out", "transition"): self.anim(l.get(k), k, [*at, k], styles)
+        self.effects(l.get("effects"), at, sets); self.edge(l.get("edge"), [*at, "edge"])
+        for k, keys in BLOCKS.items():
+            if isinstance(l.get(k), dict): self.keys(l[k], keys, [*at, k])
+        if isinstance(l.get("pieces"), dict): self.edge(l["pieces"].get("edge"), [*at, "pieces", "edge"])
+        if isinstance(l.get("move"), dict) and self.keys(l["move"], MOVE, [*at, "move"]):
+            for p, ks in l["move"].items():
+                if p != "origin" and isinstance(ks, list) and not all(isinstance(q, list) and len(q) in (2, 3) and _n(q[0]) and _n(q[1]) for q in ks):
+                    self.error([*at, "move"], f"`{p}` should be a list of [time, value] or [time, value, easing]")
+        for r, o in enumerate(l.get("regions") or [] if kind == "image" else []):
+            if o and self.keys(o, {k: DICT for k in ("in", "idle", "out")}, [*at, f"regions[{r}]"]):
+                for k in ("in", "idle", "out"): self.anim(o.get(k), k, [*at, f"regions[{r}]", k], styles)
+        if kind == "svg": self.svg(l.get("animate"), at)
+        if kind == "lyrics": self.lyrics(l, at)
+        if kind == "slide": self.slide(l, at, here, sets, shared, markers)
+
+    def slide(self, l, at, styles, sets, shared, markers):
+        if l.get("use") is not None: self.named(l["use"], shared, at, "shared slide")
+        elif not l.get("layers") and not isinstance(l.get("place"), dict): self.note(at, "is empty: no `layers`")
+        if isinstance(l.get("pin"), dict) and self.keys(l["pin"], {"start": DICT, "end": DICT}, [*at, "pin"]):
+            for e, m in l["pin"].items():
+                if isinstance(m, dict) and self.keys(m, PIN, [*at, "pin", str(e)]) and "marker" in m: self.named(m["marker"], markers, [*at, "pin", str(e)], "marker")
+        c = l.get("collage")
+        if isinstance(c, dict) and self.keys(c, dict.fromkeys(("in", "middle", "out"), DICT), [*at, "collage"]):
+            for k, table in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT)):
+                a, w = c.get(k), [*at, "collage", k]
+                if isinstance(a, dict) and self.keys(a, {"preset": TEXT, "at": NUM, "params": DICT}, w) and self.named(a.get("preset"), table, w, "collage motion") and a.get("params"):
+                    self.params(a["params"], self.schema(table[a["preset"]], "collage:" + a["preset"]), w)
+        self.content(l, at, styles, sets, shared, self.markers(l))
+
+    @staticmethod
+    def markers(d): return [m.get("name") for m in d.get("markers") or [] if isinstance(m, dict)]
+
+    def svg(self, tracks, at):
+        from . import svg
+        known = {b["name"]: b for b in svg.catalog()}
+        for i, t in enumerate(tracks if isinstance(tracks, list) else []):
+            w = [*at, f"animate[{i}]"]
+            if not self.keys(t, SVG, w): continue
+            if not t.get("target"): self.error(w, "needs `target`: \"#id\", \".class\" or a tag")
+            if t.get("behavior") is not None: self.named(t["behavior"], known, w, "behavior")
+            elif not t.get("prop") or not t.get("keys"): self.error(w, "needs a `behavior`, or `prop` with `keys`")
+
+    def lyrics(self, l, at):
+        look = l.get("look"); name = look.get("extends") if isinstance(look, dict) else look
+        if name: self.named(name, looks._files(), at, "look")
+        for part in ("sections", "lines"):
+            for n, o in (l.get(part) or {}).items() if isinstance(l.get(part), dict) else ():
+                w = [*at, f"{part} {n}"]
+                if not isinstance(o, dict) or not self.keys(o, HOW, w): continue
+                if o.get("exit") is not None: self.named(o["exit"], presets.REACT, w, "exit")
+                if o.get("enter") is not None: self.named(o["enter"], presets.ENTER, w, "enter preset")
+        for i, r in enumerate(l.get("cast") or [] if isinstance(l.get("cast"), list) else []): self.keys(r, CAST, [*at, f"cast[{i}]"])
+        for n, o in (l.get("words") or {}).items() if isinstance(l.get("words"), dict) else (): self.keys(o, WORD, [*at, f"words {n}"])
+
+    # ---------- the whole ----------
+    def read(self):
+        s = self.spec
+        if not isinstance(s, dict): self.error([], "a scene is a block of settings: width, height, layers..."); return self.found
+        self.keys(s, SCENE, [])
+        for k in ("width", "height", "layers"):
+            if not s.get(k): (self.note if k == "layers" else self.error)([], f"needs `{k}`")
+        block = lambda k: s[k] if isinstance(s.get(k), dict) else {}
+        styles, sets, shared = block("styles"), block("effect_sets"), block("shared")
+        for n, o in sets.items():
+            w = [f"effect_sets {n}"]
+            if self.keys(o, {"effects": LIST, "relay": DICT, "carousel": DICT}, w):
+                self.effects(o.get("effects"), w, {}); self.behaviour(o.get("relay"), "relay", [*w, "relay"], {}); self.behaviour(o.get("carousel"), "carousel", [*w, "carousel"], MORE_CAROUSEL)
+        self.content(s, [], styles, sets, shared, self.markers(s))
+        for n, o in shared.items():
+            w = [f"shared {n}"]
+            if self.keys(o, SHARED, w): self.content(o, w, {**styles, **(o.get("styles") or {})}, sets, shared, self.markers(o))
+        return self.found
+
+
+def check(spec, base=None, build=True):
+    """What is wrong in a scene, the first thing first. build: also put the scene together when it reads well."""
+    r = Reader(slides.upgrade(spec) if isinstance(spec, dict) else spec, base); found = r.read()
+    if build and not any(x["level"] == "error" for x in found):
+        from .scene import Scene
+        try:
+            for w in Scene(spec, base).warnings: r.note([], w)
+        except Exception as e: r.error([], f"the engine cannot build it: {type(e).__name__}: {e}")
+    return found
+
+
+def report(found):
+    """The findings as lines of text."""
+    bad = sum(x["level"] == "error" for x in found); rest = len(found) - bad
+    lines = [f"{x['level'].upper():5} {x['where']}: {x['text']}" for x in found]
+    return "\n".join([*lines, "OK" if not found else f"{bad} error{'s' * (bad != 1)}, {rest} note{'s' * (rest != 1)}"])

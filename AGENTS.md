@@ -1,0 +1,104 @@
+# WeMotion: start here (for any agent)
+
+WeMotion makes animated visuals for songs: lyric videos, collages, titles, loops, with or without a transparent background. A project is one
+text file, `scene.yaml`. A Python engine (`motion/`) draws it, a macOS app (`app/`) edits the same file. Same file, same video, every time.
+
+Two kinds of work:
+- **Design** in a project: read this page, then only the parts you need. Do not change the code in `motion/` or `app/`.
+- **Code** of the program: `README.md` (engine, file format), `app/README.md` (the app).
+
+Talk with Eugene in Russian. Everything written into the program, projects and docs is in English.
+
+## Five words
+1. **Slide**: holds layers, also other slides, to any depth. The project itself is a slide.
+2. **Behaviour**: what a slide does with what is in it, one level down. One per slide: Panels, Carousel, Relay or Collage.
+3. **Look**: the edge and the shadow of a thing (torn paper, scissors, a line, film, flowers). It does not depend on the behaviour.
+4. **Template**: a saved slide with empty places.
+5. **Effect**: an answer to a moment (it comes, a new pose, a beat): flash, sparks, bounce, blur, grain...
+
+Layers are `text`, `image`, `video`, `svg`, `shape`, `lyrics`, `flight`, `zone`, `slide`. An idea that fits none of the five words is a wish for
+the program: tell Eugene, do not work around it in secret.
+
+## From a folder of assets to a video
+1. **Look at the assets** and ask what is missing: song, format (16:9, 9:16), mood. Look into clips too: `ffmpeg -i clip.mp4 -vf fps=2,scale=320:-1,tile=6x2 sheet.png`.
+2. **Make a project folder** in the library, `~/Documents/WeMotion Projects/<Name>/`: `scene.yaml` and `assets/` with **copies** of the pictures.
+   Clips and songs may stay where they are, with a full path. Never work in somebody's finished project, copy it first.
+3. **Song**: words and timings come from the WeSuno app (its MCP). `motion.music.import_song(project_dir, word_timing)` writes them into the
+   project, finds the beats and returns the `music:` block. Without WeSuno, `audio` alone gives only the sound.
+4. **Write the scene.** Rough first: slides and their times, then what lies in them, then motion, effects last.
+5. **Check it** after every edit, until it says OK:
+
+       .venv/bin/python -m motion "<project>/scene.yaml" --check
+
+   The engine leaves out what it does not know without a word, so a misspelled key is found only here.
+6. **Look at frames** and open the pictures. Judge them as a designer: is it readable, does one thing lead, is anything cut off by accident?
+
+       .venv/bin/python -m motion "<project>/scene.yaml" --still 12.5 -o /tmp/look
+
+7. **Look at a part with sound**, then render the whole (into the project's `renders/`):
+
+       .venv/bin/python -m motion "<project>/scene.yaml" -f preview --draft --range 40-52 -o /tmp/look
+       .venv/bin/python -m motion "<project>/scene.yaml" -f mov -o "<project>/renders"
+
+   `mov` = ProRes with transparency, `preview` = mp4 with sound, `webm`, `png`.
+
+**While a project is open in the app, do not touch its file.** The app saves by itself and would write over your change. Ask Eugene to go back to
+All Projects first, and to open the project again when you are done.
+
+## A small scene that works
+```yaml
+width: 1920
+height: 1080
+fps: 24
+duration: 6
+layers:                                  # the first one lies lowest
+- {type: shape, name: Ground, size: [1920, 1080], color: "#E9DFC8"}
+- type: slide
+  name: Three panels
+  start: 0
+  duration: 6
+  panels: {gap: 26, margin: 26, edge: {kind: torn, params: {rim: 10}}}
+  layers:
+  - {type: slide, name: Left, start: 0, duration: 6, layers: [{type: shape, size: [1920, 1080], color: "#1F7A7A"}]}
+  - {type: slide, name: Middle, start: 0, duration: 6, layers: [{type: shape, size: [1920, 1080], color: "#E2725B"}]}
+  - {type: slide, name: Right, start: 0, duration: 6, layers: [{type: shape, size: [1920, 1080], color: "#E8B04A"}]}
+  - type: shape                          # passes from panel to panel, under their edges
+    name: Walker
+    shape: ellipse
+    size: [260, 260]
+    color: "#1B1714"
+    in_panels: behind
+    position: [960, 620]
+    move: {x: [[0, -1100], [6, 1100]]}
+- type: text
+  name: Title
+  text: HELLO
+  font: Bowlby One
+  size: 200
+  split: chars
+  position: [960, 250]
+  in: {preset: drop, delay: 0.5, duration: 0.8, stagger: 0.08}
+  effects: [{effect: sparks, when: in}]
+```
+Positions are pixels of the canvas, the middle of the thing. Times are seconds of the slide it lies in.
+
+## Where to read more, only when needed
+| You need | Read |
+|---|---|
+| every name that exists: presets, transitions, edges, behaviours and their settings | `.venv/bin/python -m motion --catalog` (large, search in it, do not print it whole) |
+| lyrics: plates, looks, giant line, around a figure, zones | `README.md`, from "Lyrics layer" |
+| slides, pins to song sections, transitions, panels, carousel, relay, collage | `README.md`, "Slides" |
+| cutting figures out, edges, poses on the beat, poses from one picture | `README.md`, "Shapes and edges" |
+| video layers, several figures in one clip | `README.md`, "Video layers" |
+| effects and their moments, points on a figure | `README.md`, "Effects", and the files in `motion/effects/` |
+| **design moves**: ideas that worked, when to use them, what they are made of | `WeVault/Tools/WeMotion/Design Moves/WeMotion Design Moves.md`. Read the table, open only the moves that fit |
+| what the program can do, in short | `WeVault/Tools/WeMotion/WeMotion Capabilities.md` |
+
+`WeVault` is Eugene's knowledge base: `~/Library/CloudStorage/GoogleDrive-*/My Drive/WeVault`. Its `AGENTS.md` says how to write there.
+
+**Older projects are not a reading list.** Do not open them to "get the style": it costs a lot and copies yesterday. Open one when Eugene asks,
+or when a design move names it as its example.
+
+## When the work is done
+- Tell Eugene what was made, which file it is, and what you are not happy with.
+- A new trick that he liked goes into the Design Moves as a short note. Something the program could not do: say so, it is a wish for the program.

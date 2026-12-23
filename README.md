@@ -3,6 +3,8 @@
 A scene is described in YAML/JSON (text, font, animation presets, timing),
 rendered to RGBA frames with Pillow and encoded by FFmpeg into formats with an alpha channel.
 
+**Agents start at [AGENTS.md](AGENTS.md).**
+
 ## Setup (macOS)
     brew install ffmpeg
     brew install --cask font-inter        # the scenes use Inter
@@ -37,8 +39,13 @@ belongs to what is in a slide (its song, behavior, effects on everything inside)
     python3 -m motion scenes/plop.yaml                       # mov + webm + preview mp4 into ./out
     python3 -m motion scenes/plop.yaml -f mov,png            # ProRes 4444 + PNG sequence
     python3 -m motion scenes/plop.yaml --still 1.2           # a single PNG frame for a quick check
+    python3 -m motion scenes/plop.yaml --check               # what is wrong in the file: misspelled keys, unknown names, missing files
     python3 -m motion song.yaml -f preview --range 44.1-74.4 # only that part (file name gets _44.1-74.4s)
     python3 -m motion song.yaml -f preview --draft           # quick look: half size, half fps (or --scale 0.5 --fps 15)
+
+The engine leaves out what it does not know, so a misspelled key renders without a word. `--check` is the strict reader: errors with the place and
+the nearest right name, notes for what only looks odd; exit code 1 when there are errors, `--json` for programs. Presets, effects and edges are
+taken from their own lists; a new fixed key of a layer is added in `motion/check.py`, too. Checks: `tests/test_check.py`.
 
 ## Formats
 - `mov` — ProRes 4444 with alpha. The main format for CapCut (Mac), Final Cut, DaVinci, Premiere.
