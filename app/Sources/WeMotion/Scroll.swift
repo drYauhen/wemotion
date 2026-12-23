@@ -34,7 +34,7 @@ enum LineStyle {
     /// The first word on the right of the figure, nil = found by itself. The line's figure, nil = the layer's.
     static func setBreak(_ d: inout Dict, _ id: String, _ word: String?) { put(&d, "lines", id, "break", word.map { .string($0) }) }
 
-    private static func put(_ d: inout Dict, _ group: String, _ key: String, _ name: String, _ v: JSONValue?) {
+    static func put(_ d: inout Dict, _ group: String, _ key: String, _ name: String, _ v: JSONValue?) {
         var all = d[group]?.object ?? [:]
         var one = all[key]?.object ?? [:]
         one[name] = v

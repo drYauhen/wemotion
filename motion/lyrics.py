@@ -15,10 +15,13 @@ The compositor learns nothing new: units carry cues, reactions and a group.
       scroll: (in a section or line)       # giant row that scrolls instead of plates: see motion/scroll.py
       around: (in a section or line)       # the line stands on both sides of a figure: see motion/around.py
       divider: Dancer                      # that figure: the name of a layer next to this one
+      zone: Left (in a section or line)    # the line stands in that rectangle of the slide: see motion/zones.py
+      size: 0.7 (in a section or line)     # plates of this size, 1 = as usual
       stair_words: [perfect]               # a line with 2+ of these becomes a staircase that slams down
       font: [Bowlby One, Arial Black]      # first one found is used
       hero_font: [Shrikhand, Georgia Bold Italic]
-      sections:                            # by section kind; overrides the defaults below
+      sections:                            # by section kind; overrides the defaults below. A name (Verse 1), or the n-th of
+                                           # that name ("Chorus #2"), wins over the kind
         verse: {angle: 7, y: 690, small: true, exit: knock}
         bridge: {soft: true, enter: fade_up, exit: float, beat: false, y: 520}
       title: {text: "Perfect, Perfect, Perfect", intro: [1.2, 10.9], outro: [207.6, 219.0], sticker: We Sang}
@@ -41,7 +44,7 @@ from PIL import Image
 from . import presets
 from .presets import P
 from .graphics import Sprite
-from . import around, looks, scroll
+from . import around, looks, scroll, zones
 from .rand import rng
 
 
@@ -399,8 +402,10 @@ def _plan(s, song, warn=None):
     word_over = s.get("words") or {}
     kinds = {sec["name"]: sec["kind"] for sec in song.get("sections", [])}
 
-    def cfg(kind, line_id=None):
+    def cfg(kind, sec, line_id=None):
+        name = (sec or {}).get("name")
         return around.pick(SECTION_DEFAULTS["default"], SECTION_DEFAULTS.get(kind), sec_cfg.get("default"), sec_cfg.get(kind),
+                           *((sec_cfg.get(name) if name != kind else None, sec_cfg.get(f"{name} #{sec['n_name']}")) if name else ()),
                            line_over.get(line_id) if line_id else None)
 
     # lines with times
@@ -448,12 +453,13 @@ def _plan(s, song, warn=None):
             L["text_clean"] = text
             L["role"], L["why"] = role_of(rules, word_over, {"id": L["id"], "text": text}, L, L.get("sec_info"), "backing")
             continue
-        c = cfg(L["sec"], L["id"]) if L["sec"] != "title" else _merge(
+        c = cfg(L["sec"], L["sec_info"], L["id"]) if L["sec"] != "title" else _merge(
             SECTION_DEFAULTS["default"], {"exit": "knock"}, {"y": L["row_y"], "alt": 0} if L.get("row_y") else None)
         L["cfg"] = c
         L["break"] = around.find_break(L["words"], c.get("break"))
         cores = [w.get("core") or _core(w["text"]) for w in L["words"]]
         L["is_stair"] = is_stair = not around.on(L) and (L.get("stair") or stair and sum(1 for x in cores if x in stair) >= 2)
+        k = c.get("size"); k = min(max(float(k), 0.05), 5.0) if isinstance(k, (int, float)) and not isinstance(k, bool) else 1.0
         plan = []
         for wi, w in enumerate(L["words"]):
             wo = word_over.get(w["id"], {})
@@ -464,7 +470,7 @@ def _plan(s, song, warn=None):
             bg, fg = next_pair(role, c.get("soft"))
             bg, fg = wo.get("bg", bg), wo.get("fg", fg)
             plan.append({"w": w, "core": core, "role": role, "why": why, "hero": looks.is_kind_of(look, role, "hero"),
-                         "size": looks.size_of(look, role, "small" if c.get("small") else None), "pair": (bg, fg)})
+                         "size": looks.size_of(look, role, "small" if c.get("small") else None) if k == 1 else round(looks.size_of(look, role, "small" if c.get("small") else None) * k), "pair": (bg, fg)})
         L["plan"] = plan
     return look, lines, leads
 
@@ -490,6 +496,8 @@ def build(layer, s, scene):
 
     giant = {id(L): lines_ for lines_ in scroll.plan(s, look, leads, W, scene["height"]) for L in lines_} \
         if any(scroll.mode_of(L["cfg"].get("scroll")) for L in leads) else {}
+    at = s.get("start", 0.0)
+    seen = [{**r, "from": r["from"] - at, "to": r["to"] - at} for r in scene.get("_rooms") or []]
     for k, L in enumerate(leads):
         if id(L) in giant:
             if giant[id(L)][0] is L: units += scroll.build(s, look, giant[id(L)], W, scene["height"], seed)
@@ -505,7 +513,11 @@ def build(layer, s, scene):
                           "rot": r.uniform(-4, 4), "spin": r.uniform(-18, 18), "drop": r.uniform(0.0, 0.10)})
         # layout
         both = around.on(L)
-        if both:
+        zone, until = (None, None) if both else zones.find(L, seen)
+        if zone:
+            zones.lay(look, L, items, zone); is_stair = False
+            angle, cx, cy = 0, W / 2, 540
+        elif both:
             around.lay(look, L, items, s, W, scene["height"], figures.get(str(c.get("divider", s.get("divider")))))
             angle, cx, cy = 0, W / 2, 540
         elif is_stair:
@@ -541,6 +553,9 @@ def build(layer, s, scene):
             angle, cx = c.get("angle", 0), W / 2
         group = Group((cx, cy), rest={"rot": angle}) if angle else None
         out = around.leaves(L) if both else L["out"] - 0.05
+        ends = c["exit"] if not zone or c["exit"] != "knock" else "fall"       # nothing flies sideways over what is next to the zone
+        gone = L["out"] + 1.4
+        if zone and L["words"][-1]["start_s"] < until: gone = min(gone, until)     # with its slide, but no word is lost
         apart = both and "exit" not in ((s.get("lines") or {}).get(L["id"]) or {})
         landings, wings = [], []
         for idx, it in enumerate(items):
@@ -560,20 +575,21 @@ def build(layer, s, scene):
                 reactions.append((out, "fade_out", {"time": 0.6}))
             elif apart:
                 reactions.append((out, "part", {"side": it["side"]}))
-            elif c["exit"] == "fall":
+            elif ends == "fall":
                 reactions.append((out + it["drop"], "fall", {"spin": it["spin"] * 3}))
-            elif c["exit"] == "float":
+            elif ends == "float":
                 reactions.append((out + 0.04 * idx, "float", {}))
-            elif c["exit"] in presets.REACT and c["exit"] != "knock":
-                reactions.append((out + 0.035 * idx, c["exit"], c.get("exit_params") or {}))
+            elif ends in presets.REACT and ends != "knock":
+                reactions.append((out + 0.035 * idx, ends, c.get("exit_params") or {}))
             else:
                 reactions.append((out + 0.035 * idx, "knock", c.get("exit_params") or {}))
             it["reactions"] = reactions
             sp = Sprite(it["img"], it["pv"], (it["x"] + it["pw"] / 2, it["y"] + it["ph"] / 2))
-            u = Unit(sp, idx, anims, cues={"in": t_in, "show": t_in - 0.05, "gone": L["out"] + 1.4},
+            u = Unit(sp, idx, anims, cues={"in": t_in, "show": t_in - 0.05, "gone": gone},
                      reactions=reactions, group=group, uid=w["id"])
             u.rest_rot = it["rot"]
-            _tell(u, L, it["role"], bool(c.get("beat", True)), out=reactions[leaves][0], line=w is L["words"][0], line_out=out)
+            _tell(u, L, it["role"], bool(c.get("beat", True)), line=w is L["words"][0],
+                  **({"out": reactions[leaves][0], "line_out": out} if gone > reactions[leaves][0] else {}))
             wing = looks.wing(look, it["role"], it["ph"])
             if both: wing = None    # it would cover the figure
             if wing and any(t_in < b and a < L["out"] + 0.6 for a, b in birds): wing = None   # 0.6 = its exit

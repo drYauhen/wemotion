@@ -245,7 +245,8 @@ struct CastBrowser: View {
                         LineStyleMenu(line: L, own: LineStyle.line(current, L.id)) { m in
                             edit { d in LineStyle.setLine(&d, L.id, m); if m == "around" { model.chooseFigure(&d) } }
                         }
-                    } else { Color.clear.frame(width: 84, height: 1) }
+                        LinePlaceMenu(id: L.id, d: current, names: model.scene.allZoneNames) { edit($0) }
+                    } else { Color.clear.frame(width: 112, height: 1) }
                     FlowRow(spacing: 4) {
                         if L.kind == "backing", let w0 = L.words.first {
                             chip(CastWord(id: L.id, text: "(" + w0.text + ")", core: nil, role: w0.role, why: w0.why,

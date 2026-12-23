@@ -211,6 +211,7 @@ struct PreviewCanvas: View {
                     EditOverlay(k: k)
                     SliceOverlay(k: k)
                     OutlineOverlay(k: k)
+                    ZoneOverlay(k: k)
                 }
             }
             .frame(width: w, height: h)

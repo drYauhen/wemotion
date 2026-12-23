@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bounce, collage, effects, frames, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes
+from . import arrange, around, bounce, collage, effects, frames, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -740,6 +740,7 @@ class Scene:
         for i, l in made.items():
             if l.spec.get("name") in asked: named.setdefault(l.spec["name"], l)
         spec["_figures"], spec["_visits"] = {n: around.box(l) for n, l in named.items()}, {}
+        if len(made) < len(layers): spec["_rooms"] = zones.rooms(spec, [made[i] for i in sorted(made)])
         made.update((i, Layer(l, spec)) for i, l in enumerate(layers) if l.get("type") == "lyrics")
         for n, v in spec["_visits"].items():
             if n in named and named[n].end is None: named[n].come_with(v)

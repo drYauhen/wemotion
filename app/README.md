@@ -77,6 +77,9 @@ every level: layers, timeline, inspector.
 - Lyrics that should run over the whole clip are a layer of the project above the slides.
 - **Lines around a figure**: Lyrics inspector → How lines are shown → around a figure, and the figure in the middle (a layer of the slide). In Words &
   Roles a line of its own can be set, and a click between two words moves the place where the figure divides it.
+- **Text Zones** in the inspector of a slide, of the open slide and of the project: Add Zone puts a rectangle on the canvas (Edit mode), drag it to move, its
+  corner to resize; a click goes to what lies under it. *Lyrics go to* says where all lines stand while the slide is on. Panels are zones by themselves.
+  Lyrics inspector → **Where lines stand** gives a zone and a size to all verses or only to Verse 1; the small rectangle before a line in Words & Roles does it for that line.
 - **Video and timeline stay in sync**: in Video mode the red playhead follows the playing video, and clicking or
   dragging on a timeline seeks the video. Render in an open slide's window still exports the whole project.
 - **Markers** (⇧⌘M) belong to the slide that is open and keep their time inside it. They don't affect renders.

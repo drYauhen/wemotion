@@ -46,6 +46,7 @@ struct SceneInspector: View {
         }
         SongInspector()
         BehaviorSection()
+        ZonesSection()
         Section("File") {
             Text(model.fileURL?.path ?? "not saved").font(.caption).textSelection(.enabled)
             Text("Layers: \(model.scene.layers.count)").foregroundStyle(.secondary)
@@ -105,7 +106,7 @@ struct LayerInspector: View {
         if model.scene.behavior == "carousel", type == "slide" { InCarouselSection(d: $d) }
         if model.scene.behavior == "relay" { InRelaySection(d: $d) }
         if model.insideCollage { ElementSection(d: $d) }
-        if type == "slide", let i = model.selectedIndex { SongInspector(layer: model.scene.layers[i]); BehaviorSection(layer: model.scene.layers[i]) }
+        if type == "slide", let i = model.selectedIndex { SongInspector(layer: model.scene.layers[i]); BehaviorSection(layer: model.scene.layers[i]); if d["strip"] == nil { ZonesSection(layer: model.scene.layers[i]) } }
         if type == "slide" { FrameSection(none: panel && model.scene.props["panels"]?.object?["frame"] != nil ? "as the others" : "none", d: $d) }
         if type == "image" { FiguresSection(d: $d) }
         if FigurePoints.kinds.contains(type) { PointsSection(d: $d) }
@@ -272,6 +273,7 @@ struct LyricsSection: View {
                 set: { setSection("verse", "angle", .number($0)) }))
         }
         ScrollSection(d: $d)
+        PlaceSection(d: $d)
         Section("Exits by section") {
             ForEach(Self.kinds, id: \.0) { kind, label in
                 Picker(label, selection: exit(kind)) {

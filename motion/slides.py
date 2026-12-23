@@ -13,6 +13,7 @@
       size: [600, 900]       # a small canvas of its own (default: the project's). What is outside of it is not seen
       frame: {kind: torn}                             # torn paper, a line or film around it (motion/frames.py)
       panels: {gap: 26} / carousel: {time: 3.4}       # how it places the slides in it (motion/arrange.py)
+      zones: {Left: {box: [0, 0, 0.5, 1]}}            # where lyric lines may stand; text_zone: Left = they do (motion/zones.py)
       relay: {every: beat}                            # or lets them appear one after another (motion/relay.py)
       inside_effects: [{effect: flash}]               # effects for everything in it but the base (motion/lights.py)
       strip: {gap: 40, speed: 150}                    # repeated in an endless running row, see StripSprite
@@ -42,7 +43,7 @@ from PIL import Image
 from . import frames, music
 from .graphics import Sprite, place
 
-CONTENT = ("panels", "carousel", "relay", "inside_effects", "music", "styles")   # part of a slide's content, like its layers
+CONTENT = ("panels", "carousel", "relay", "inside_effects", "music", "styles", "zones", "text_zone")   # part of a slide's content, like its layers
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "_base")   # a slide has them from the one around it
 
 

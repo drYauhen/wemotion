@@ -164,6 +164,28 @@ Without `divider` the middle just stays free, for a figure that is already in th
 before the next line; a line's own `exit` wins. In the app: Lyrics inspector → How lines are shown, single lines and their
 break in Words & Roles. Code: `motion/around.py`; checks: `tests/test_around.py`.
 
+### Zones: where lines stand
+A zone is a named rectangle of a slide. Lines go there while the slide is on screen and leave the rest of the picture free.
+
+```yaml
+    - type: slide                              # or the project itself
+      zones:
+        Left: {box: [0.02, 0.05, 0.45, 0.9]}               # x, y, width, height: fractions of the canvas
+        Titles: {box: [0.1, 0.84, 0.8, 0.13], size: 0.5}   # size of the plates there, 1 = as usual
+        panel 2: {size: 0.7}                   # every panel is a zone already: panel 1, panel 2...
+      text_zone: Left                          # all lines go here while the slide is on
+    - type: lyrics
+      sections: {verse: {size: 0.8}, Verse 1: {zone: Titles}, "Chorus #2": {zone: false}}   # false = as if there were no zones
+      lines: {L4: {zone: panel 1, size: 0.7}}
+```
+
+The slide decides, a section or a line that names a zone wins; when no slide on screen has that name, the slide decides again. The slide of
+a line is the one seen in the middle of it. Rows break to the width of the zone and the plates get smaller when they do not fit.
+A line goes away with its slide, unless words are still to be sung. In a zone `knock` drops the words down, not sideways.
+`size` works without zones too. A section is found by kind (`verse`), then name (`Verse 1`), then its number among those of the same name
+(`Chorus #2`). Scrolling lines, lines around a figure, titles and backing vocals do not use zones.
+In the app: Text Zones of a slide, Lyrics inspector → Where lines stand, Words & Roles. Code: `motion/zones.py`; checks: `tests/test_zones.py`.
+
 ### Words and roles
 Every word plays a **role** (`body`, `hero`, `backing`, or any name such as `name`, `shout`); the look decides how
 a role is drawn, the project decides who plays it. `cast:` rules apply in order, later ones win; selectors are all
