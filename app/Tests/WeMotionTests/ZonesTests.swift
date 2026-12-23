@@ -55,15 +55,22 @@ final class ZonesTests: XCTestCase {
         let m = AppModel(); m.screen = .editor; m.joinsCommand = false; m.mouseDown = { false }; m.scene = root
         func seen() -> [[String]] { m.zonesAbove.map { $0.map { "\($0.name) \($0.owner) \($0.start) \($0.end)" } } }
         XCTAssertEqual(seen(), [])
-        m.openSlide(o.id); XCTAssertEqual(seen(), [["Titles the project 0.0 3.0"]])
+        m.openSlide(o.id); XCTAssertEqual(seen(), [["Titles Project 0.0 3.0"]])
         m.openSlide(m.scene.layers[0].id)
-        XCTAssertEqual(seen(), [["Titles the project 0.0 2.0"], ["Left “Outer” 2.0 7.0"]])     // the project first
+        XCTAssertEqual(seen(), [["Titles Project 0.0 2.0"], ["Left Outer 2.0 7.0"]])     // the project first
         XCTAssertEqual(ZoneAbove.taken(m.zonesAbove.flatMap { $0 }, 0, 7), [0..<7])
         XCTAssertEqual(ZoneAbove.taken(m.zonesAbove[0], 1, 7), [1..<2]); XCTAssertEqual(ZoneAbove.taken(m.zonesAbove[0], 3, 7), [])
+        // a level without zones takes no strip; a double-click goes to the zone from any depth, at the same moment
+        let was = m.trail
+        m.editAround { $0.layers.removeAll { $0.title == "Left" } }
+        XCTAssertEqual(seen(), [["Titles Project 0.0 2.0"]]); m.time = 1; m.goToZone(m.zonesAbove[0][0])
+        XCTAssertTrue(m.trail.isEmpty); XCTAssertEqual(m.selection.flatMap { id in m.scene.zones.first { $0.id == id }?.title }, "Titles"); XCTAssertEqual(m.time, 12, accuracy: 0.001)
+        m.scene = root; m.openSlide(o.id); m.openSlide(m.scene.layers[0].id); XCTAssertEqual(m.trail.count, was.count)
+        XCTAssertEqual(m.zonesAbove[1][0].path.count, 2)
         // lyrics do not know the zones above them
         let ly = Layer(d: ["type": .string("lyrics")])
         m.editAround { if $0.layers.contains(where: { $0.title == "Inner" }) { $0.layers.insert(ly, at: 1) } }
-        XCTAssertEqual(seen(), [["Left “Outer” 2.0 7.0"]])
+        XCTAssertEqual(seen(), [["Left Outer 2.0 7.0"]])
         m.scene.layers.insert(ly, at: 0); XCTAssertEqual(seen(), [])
         XCTAssertEqual(ZoneLane.height(.blank(), above: 0), 0); XCTAssertGreaterThan(ZoneLane.height(.blank(), above: 1), 0)
     }

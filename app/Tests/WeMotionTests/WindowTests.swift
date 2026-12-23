@@ -101,7 +101,9 @@ final class WindowTests: XCTestCase {
         m.openSlide(pink); try await pause(3); try shot("around-2"); XCTAssertEqual(m.zonesAbove.count, 2)
         m.selection = m.scene.zones[0].id; try await pause(1); try shot("around-2-selected")
         m.scene.layers.removeAll(where: \.isZone); try await pause(1); try shot("around-2-none")
+        m.goToZone(m.zonesAbove[0][0]); try await pause(3); try shot("around-went"); XCTAssertEqual(m.scene.layers.first { $0.id == m.selection }?.title, "Titles 2")
         while m.canUndo { m.undo() }
+        try await until { !m.isDirty }
     }
 
     /// Needs "Golden Dance Demo" with assets/Gold-Dance-Alpha.png, a picture with five poses.

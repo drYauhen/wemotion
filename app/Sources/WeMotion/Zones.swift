@@ -204,7 +204,9 @@ extension AppModel {
 
 /// A zone of a slide around the open one, in the time of the open slide.
 struct ZoneAbove: Equatable {
-    let id: Layer.ID, name: String, owner: String
+    let id: Layer.ID, name: String
+    let depth: Int, path: [String]      // the slide it lies in: 0 = the project, and the names on the way there
+    var owner: String { depth == 0 ? "Project" : path.last ?? "Slide" }
     let start: Double, end: Double
 
     /// The parts of a..b that these zones cover, joined.
@@ -226,13 +228,20 @@ extension AppModel {
         let up = upwards, reach = up.firstIndex { $0.doc.layers.contains { $0.type == "lyrics" } } ?? up.count - 1, long = scene.duration
         guard reach > 0 else { return [] }
         return up[1...reach].reversed().compactMap { level in
-            let owner = level.depth == 0 ? "the project" : "“\(pathNames[level.depth])”"
+            let path = Array(pathNames.prefix(level.depth + 1))
             let got = level.doc.zones.filter { !$0.zoneOnly }.compactMap { z -> ZoneAbove? in
                 let s = z.zoneSpan(level.doc.duration), a = max(s.start - level.origin, 0), b = min(s.end - level.origin, long)
-                return b - a > 0.001 ? ZoneAbove(id: z.id, name: z.title, owner: owner, start: a, end: b) : nil
+                return b - a > 0.001 ? ZoneAbove(id: z.id, name: z.title, depth: level.depth, path: path, start: a, end: b) : nil
             }
             return got.isEmpty ? nil : got
         }
+    }
+
+    /// Goes up to the slide where the zone lies and selects it there.
+    func goToZone(_ z: ZoneAbove) {
+        closeSlides(to: z.depth)
+        guard scene.layers.contains(where: { $0.id == z.id }) else { return }
+        selection = z.id; showZones = true
     }
 }
 
@@ -257,6 +266,7 @@ struct ZoneLane: View {
     let labelWidth: CGFloat
     let view: CGFloat        // of the part on screen
     let shift: CGFloat
+    @State private var pointed: ZoneAbove?      // the strip under the pointer
 
     var body: some View {
         let above = model.zonesAbove, rows = model.scene.zoneRows, h = Self.height(model.scene, above: above.count), pps = Double(width) / duration
@@ -266,7 +276,9 @@ struct ZoneLane: View {
                     .buttonStyle(.plain)
                     .help(model.showZones ? "Hide the frames of the zones on the canvas. Lines still go to them." : "Show the zones on the canvas, to move and resize them")
                 Circle().fill(Color.pink).frame(width: 6, height: 6)
-                Text("Zones").font(.caption2)
+                if let z = pointed, above.contains(where: { $0.contains(z) }) {
+                    Text("\(Image(systemName: "arrow.up")) \(z.owner): \(z.name)").font(.caption2).lineLimit(1).truncationMode(.middle)
+                } else { Text("Zones").font(.caption2) }
                 Spacer(minLength: 0)
             }
             .frame(width: labelWidth - 8, height: Self.rowHeight, alignment: .leading)
@@ -289,7 +301,9 @@ struct ZoneLane: View {
                             .frame(width: max(CGFloat((z.end - z.start) * pps) - 1, 2), height: Self.stripHeight)
                             .contentShape(Rectangle())
                             .onTapGesture { p in model.time = (z.start + Double(p.x) / pps).clamped(0, duration) }
-                            .help("Zone “\(z.name)” of \(z.owner): \(clock(z.start))–\(clock(z.end)) here. It takes the lines before the zones of this slide do, except those sent to a zone by its name. Change it in \(z.owner).")
+                            .simultaneousGesture(TapGesture(count: 2).onEnded { pointed = nil; model.goToZone(z) })
+                            .onHover { on in if on { pointed = z } else if pointed == z { pointed = nil } }
+                            .help("Zone “\(z.name)” in \(z.path.joined(separator: " › ")). It takes the lines before the zones of this slide do, except those sent to a zone by its name. Double-click goes to it.")
                             .offset(x: CGFloat(z.start * pps), y: CGFloat(k) * (Self.stripHeight + 1) + 1)
                     }
                 }
