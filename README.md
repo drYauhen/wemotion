@@ -50,6 +50,29 @@ taken from their own lists; a new fixed key of a layer is added in `motion/check
 `--reviews` prints the stars and notes of finished projects (`review.json` beside a scene, written in the app), one line each; `--reviews "Name"`
 the notes of one. Code: `motion/reviews.py`; checks: `tests/test_reviews.py`.
 
+## Agents: the MCP server
+`motion/agent.py` lets an agent work in the project that is open in the app. Nothing to install beside the engine:
+
+    claude mcp add -s user wemotion -- "$PWD/.venv/bin/python" "$PWD/motion/agent.py"
+
+or for Codex in `~/.codex/config.toml`, with full paths:
+
+    [mcp_servers.wemotion]
+    command = "<this folder>/.venv/bin/python"
+    args = ["<this folder>/motion/agent.py"]
+
+| Tools | |
+|---|---|
+| see | `status` (what is open, selected, marked), `read_scene`, `look` (frames), `check`, `list_projects`, `reviews` |
+| learn | `guide` (AGENTS.md, chapters of this file, design moves), `catalog` (every name, settings by search) |
+| change | `edit_scene`, `undo` (only its own last change), `add_files`, `add_song`, `create_project` |
+| lead the person | `open_project`, `show` |
+
+An edit is a list of operations (`set`, `remove`, `add`, `move`) on the live scene, layers are named by their way: `["Three panels", "Girl"]`. It is
+checked (`motion/check.py`) and arrives as one step of undo. A new error stops the whole edit. When the person changed something in the
+meantime, the edit is done again on their version; numbers of layers are then refused, names are not. With the app closed, reading works by project
+name. The app side: `app/README.md`, "Agents". Checks: `tests/test_agent.py`.
+
 ## Formats
 - `mov` — ProRes 4444 with alpha. The main format for CapCut (Mac), Final Cut, DaVinci, Premiere.
 - `webm` — VP9 with alpha. Small; Blender, OBS, browsers.

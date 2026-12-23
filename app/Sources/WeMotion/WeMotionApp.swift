@@ -11,7 +11,7 @@ struct WeMotionApp: App {
             ContentView()
                 .environmentObject(model)
                 .frame(minWidth: 1000, minHeight: 640)
-                .onAppear { delegate.model = model; model.watchEvents() }
+                .onAppear { delegate.model = model; model.watchEvents(); model.openAgentDoor() }
         }
         .commands {
             CommandGroup(replacing: .newItem) {
@@ -60,6 +60,7 @@ struct WeMotionApp: App {
                 Button("Show Renders in Finder") { model.revealOutputs() }
                 Divider()
                 Button("Restart Engine") { model.restartEngine() }
+                Toggle("Let Agents Work Here", isOn: Binding(get: { model.agentsAllowed }, set: { model.agentsAllowed = $0 }))
             }
         }
     }
@@ -91,6 +92,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { model?.server.stop(); model?.helper.stop() }
+        MainActor.assumeIsolated { model?.agentDoor?.close(); model?.server.stop(); model?.helper.stop() }
     }
 }

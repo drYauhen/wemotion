@@ -102,6 +102,16 @@ every level: layers, timeline, inspector.
 
 Tests: `swift test` in `app/`. `WindowTests` draw the real window off screen on a copy of a library (see the file).
 
+## Agents
+An agent can work in the open project through the MCP server (`motion/agent.py`, setup in the main README). What it changes is seen at once: a banner
+says who did what, with **Show** (goes to the place) and **Undo**. The bubble button in the toolbar lists the latest changes. Each is one step for ⌘Z.
+Nothing is taken out of your hand: an agent waits while the mouse is down or something is being opened, and it can undo only its own last change.
+**Let Agents Work Here** in the menu closes the door.
+
+The door (`Agent.swift`) is a socket file, `~/Library/Application Support/WeMotion/agent.sock`, that only this user can open; nothing listens on the
+network. One JSON line in, one out. To try things on another library: `WEMOTION_SOCKET=/tmp/x.sock .build/debug/WeMotion -libraryDir <copy>`.
+Tests: `AgentTests`, `WindowTests.testAgent`.
+
 ## Editing modes
 The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):
 - **Edit** — the composition at rest, no animation, so nothing is hidden. Click to select a layer or a region of a

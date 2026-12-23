@@ -42,8 +42,14 @@ the program: tell Eugene, do not work around it in secret.
 
    `mov` = ProRes with transparency, `preview` = mp4 with sound, `webm`, `png`.
 
-**While a project is open in the app, do not touch its file.** The app saves by itself and would write over your change. Ask Eugene to go back to
-All Projects first, and to open the project again when you are done.
+**While a project is open in the app, do not touch its file.** The app saves by itself and would write over your change. Work through the
+`wemotion` MCP tools instead: they change the open project in front of Eugene, he sees each change with your words and can undo it. Without
+these tools ask him to go back to All Projects first, and to open the project again when you are done.
+
+## With the MCP tools
+Prefer them when you have them. `status` says what is open, selected and marked; `open_project` and `create_project` replace step 2, `add_files` copies the
+assets, `edit_scene` changes and checks, `look` gives frames of what is open, saved or not. One idea per `edit_scene`, with a `summary` in Eugene's
+language that says what and why: he learns from it. Rendering stays with the command line (step 7); the app saves about a second after a change.
 
 ## A small scene that works
 ```yaml

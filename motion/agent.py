@@ -1,0 +1,542 @@
+"""MCP server: an agent (Claude, Codex...) works in the project that is open in the WeMotion app, so the person sees every change and can
+take it back. It speaks MCP over stdin / stdout and talks to the app through its socket file (app/Sources/WeMotion/Agent.swift).
+
+    codex:   ~/.codex/config.toml    [mcp_servers.wemotion]  command = "<repo>/.venv/bin/python"  args = ["<repo>/motion/agent.py"]
+    claude:  claude mcp add -s user wemotion -- <repo>/.venv/bin/python <repo>/motion/agent.py
+
+An edit is a list of small operations on the live scene. It is read, changed, checked (motion/check.py) and given back as one step of undo.
+When it brings a new error nothing is changed; when the person was quicker, it is repeated on what they made."""
+import base64, glob, io, json, os, shutil, socket, subprocess, sys, time
+from collections import Counter
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if not __package__: sys.path[0] = ROOT      # started as a file: `motion` is found, and its modules do not hide others
+from motion import check, looks, reviews    # noqa: E402
+from motion.scene import load               # noqa: E402
+
+SOCKET = os.environ.get("WEMOTION_SOCKET") or os.path.expanduser("~/Library/Application Support/WeMotion/agent.sock")
+APP = os.path.join(ROOT, "app/build/WeMotion.app")
+INSTRUCTIONS = """WeMotion makes animated visuals for songs: a project is slides with layers in them. These tools work in the project that is open in the \
+app, in front of the person: they see each change with your `summary` and can undo it. Start with `status`. New to WeMotion: `guide` first (one page). \
+Then `read_scene`, `edit_scene`, and `look` after every change, judging the frames as a designer. Names of presets, effects, edges, fonts: `catalog`, \
+never guess. Do not switch to another project than the open one unless the person asked for it."""
+
+
+class Say(Exception): """Something the agent is told instead of an answer."""
+
+
+# --- the app
+
+def ask(**req):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(45)
+    try:
+        s.connect(SOCKET); s.sendall(json.dumps(req).encode() + b"\n")
+        with s.makefile("rb") as f: line = f.readline()
+    except (FileNotFoundError, ConnectionRefusedError): raise Closed() from None
+    except OSError as e: raise Say(f"WeMotion does not answer: {e}") from None
+    finally: s.close()
+    if not line: raise Say("WeMotion closed the connection")
+    r = json.loads(line)
+    if not r.get("ok"): raise Say(r.get("error") or "WeMotion refused")
+    return r
+
+
+class Closed(Say):
+    def __init__(self): super().__init__("The WeMotion app is not open, or does not let agents in (menu: Let Agents Work Here). `open_project` starts it.")
+
+
+def ensure_app():
+    try: return ask(cmd="state")
+    except Closed: pass
+    if not os.path.isdir(APP): raise Say(f"The app is not built yet: {ROOT}/app/build_app.sh")
+    subprocess.run(["open", APP], check=False)
+    for _ in range(60):
+        time.sleep(0.5)
+        try: return ask(cmd="state")
+        except Closed: continue
+    raise Say("WeMotion is open but does not let agents in: it is an older build, or it is switched off in its menu (Let Agents Work Here)")
+
+
+# --- the scene as a tree
+
+def title(l):
+    """The name the app shows for a layer (Layer.title in Model.swift)."""
+    t = l.get("type")
+    if t == "text": return " ".join((l.get("text") or "").split("\n")).strip() or "Text"
+    if t in ("image", "video", "svg"): return l.get("name") or (not l.get("src") and (l.get("place") or {}).get("name")) or os.path.basename(l.get("src") or t)
+    if t == "shape": return "Ellipse" if l.get("shape") == "ellipse" else "Rectangle"
+    if t == "flight": return "Flight"
+    return l.get("name") or str(t).capitalize()
+
+
+def holder(l, spec):
+    """Where the content of a slide lies: in itself, or in the shared slide it stands for."""
+    if l.get("use") is None: return l
+    made = (spec.get("shared") or {}).get(l["use"])
+    if not isinstance(made, dict): raise Say(f"the shared slide “{l['use']}” is not in the project")
+    return made
+
+
+def find(spec, at):
+    """`at`: names or numbers of layers, from the project down. Gives (the layer or the project, the list it lies in, the way in numbers)."""
+    d, inside, way = spec, None, []
+    for n, step in enumerate(at):
+        if n and d.get("type") != "slide": raise Say(f"“{title(d)}” is not a slide, there is nothing in it")
+        ls = (d if d is spec else holder(d, spec)).setdefault("layers", [])
+        if isinstance(step, int):
+            if not 0 <= step < len(ls): raise Say(f"There is no layer {step} in {at[:n] or 'the project'}, it has {len(ls)}")
+            i = step
+        else:
+            hits = [i for i, l in enumerate(ls) if step in (l.get("name"), title(l))]
+            if not hits: raise Say(f"There is no layer “{step}” in {at[:n] or 'the project'}. There are: " + ", ".join(f"{i} {title(l)}" for i, l in enumerate(ls)))
+            if len(hits) > 1: raise Say(f"“{step}” is there more than once in {at[:n] or 'the project'}: layers {hits}. Use the number")
+            i = hits[0]
+        d, inside = ls[i], ls; way.append(i)
+    return d, inside, way
+
+
+def _keys(key):
+    if isinstance(key, str): key = key.split(".")
+    if not key or not all(isinstance(k, (str, int)) and k != "" for k in key): raise Say(f"not a key: {key!r}")
+    return [int(k) if isinstance(k, str) and k.isdigit() else k for k in key]
+
+
+def _step(d, k, make=None):
+    if isinstance(d, dict):
+        k = str(k)
+        if k not in d or d[k] is None:
+            if make is None: raise Say(f"there is no `{k}`")
+            d[k] = make
+        return d[k]
+    if isinstance(d, list) and isinstance(k, int) and k < len(d): return d[k]
+    raise Say(f"there is no `{k}`" + (f", the list has {len(d)}" if isinstance(d, list) else ""))
+
+
+def _put(d, keys, value):
+    for n, k in enumerate(keys[:-1]): d = _step(d, k, [] if keys[n + 1] == "+" else {})
+    k = keys[-1]
+    if isinstance(d, list) and k == "+": d.append(value)
+    elif isinstance(d, list) and isinstance(k, int) and k < len(d): d[k] = value
+    elif isinstance(d, dict): d[str(k)] = value
+    else: raise Say(f"cannot set `{k}`: " + ("a list takes a number that is there, or + for one more" if isinstance(d, list) else "it is not in a block"))
+
+
+def _drop(d, keys):
+    for k in keys[:-1]: d = _step(d, k)
+    k = keys[-1]; _step(d, k); del d[k if isinstance(d, list) else str(k)]
+
+
+def _owner(spec, at, key):
+    d, _, way = find(spec, at)
+    return (holder(d, spec) if way and str(key[0]) in check.SHARED else d), way
+
+
+def change(spec, ops):
+    """Does the operations on `spec`; gives the way to the last thing that was touched."""
+    way = []
+    for n, o in enumerate(ops):
+        try:
+            if not isinstance(o, dict): raise Say("an operation is a block")
+            op, at = o.get("op"), o.get("at") or []
+            if not isinstance(at, list): at = [at]
+            if op == "set":
+                if "value" not in o: raise Say("needs `value`")
+                k = _keys(o.get("key"))
+                if k[0] == "layers": raise Say("layers are reached with `at`, and come with `add`")
+                d, way = _owner(spec, at, k); _put(d, k, o["value"])
+            elif op == "remove" and o.get("key"):
+                k = _keys(o["key"])
+                if k[0] == "layers": raise Say("a layer is removed with `at`, without `key`")
+                d, way = _owner(spec, at, k); _drop(d, k)
+            elif op == "remove":
+                if not at: raise Say("needs `at`, the layer to remove")
+                _, ls, way = find(spec, at); del ls[way[-1]]; way = []
+            elif op == "add":
+                l = o.get("layer")
+                if not isinstance(l, dict): raise Say("needs `layer`")
+                way = _insert(spec, at, l, o.get("index"))
+            elif op == "move":
+                if not at: raise Say("needs `at`, the layer to move")
+                l, ls, was = find(spec, at); to = o.get("to")
+                if to is None: del ls[was[-1]]; way = [*was[:-1], _place(ls, l, o.get("index"))]
+                else:
+                    into, _, w = find(spec, to)
+                    if w[:len(was)] == was: raise Say("a slide cannot go into itself")
+                    del ls[was[-1]]; mark = into if into is spec else holder(into, spec)
+                    i = _place(mark.setdefault("layers", []), l, o.get("index")); way = [*_way(spec, into), i]
+            else: raise Say(f"unknown op {op!r}: set, remove, add, move")
+        except Say as e: raise Say(f"operation {n + 1}: {e}. Nothing was changed") from None
+    return way
+
+
+def _place(ls, l, i):
+    i = len(ls) if i is None else max(0, min(int(i), len(ls))); ls.insert(i, l); return i
+
+
+def _insert(spec, at, l, i):
+    d, _, way = find(spec, at)
+    if way and d.get("type") != "slide": raise Say(f"“{title(d)}” is not a slide")
+    return [*way, _place((holder(d, spec) if way else d).setdefault("layers", []), l, i)]
+
+
+def _way(spec, want):
+    """The numbers to a layer that is known by itself."""
+    def look(d, way):
+        if d is want: return way
+        for i, l in enumerate((d if d is spec else holder(d, spec) if d.get("type") == "slide" else {}).get("layers") or []):
+            if (w := look(l, [*way, i])) is not None: return w
+    return look(spec, []) or []
+
+
+# --- telling about it
+
+def _num(v): return f"{v:g}" if isinstance(v, (int, float)) else str(v)
+
+
+def _line(i, l):
+    out = [f"{i} {l.get('type')} “{title(l)}”"]
+    if l.get("name") and l["name"] != title(l): out.append(f"name “{l['name']}”")
+    if l.get("type") == "slide":
+        out.append((f"gap {_num(l['gap'])}" if "gap" in l else f"start {_num(l.get('start', 0))}") + f", {_num(l.get('duration', 3))} s" + (f", from {_num(l['from'])}" if l.get("from") else ""))
+        if l.get("use") is not None: out.append(f"linked copy of “{l['use']}”")
+    out += [k for k in ("panels", "carousel", "relay", "collage", "strip", "pin", "edge", "move", "place", "music") if l.get(k)]
+    for k in ("in", "idle", "out", "transition"):
+        if isinstance(l.get(k), dict): out.append(f"{k} {l[k].get('preset', '')}".strip())
+    fx = [str(e.get("effect") or e.get("set")) for e in l.get("effects") or [] if isinstance(e, dict)]
+    if fx: out.append("effects " + " ".join(fx))
+    return " | ".join(out)
+
+
+def outline(spec, d=None, deep=6):
+    lines = []
+    def go(d, depth, inside):
+        made = d if d is spec else holder(d, spec)
+        for i, l in enumerate(made.get("layers") or []):
+            lines.append("  " * depth + _line(i, l))
+            if l.get("type") == "slide" and depth < deep and l.get("use") not in inside: go(l, depth + 1, inside | ({l["use"]} if l.get("use") else set()))
+    go(d or spec, 0, frozenset())
+    return "\n".join(lines[:300] + ([f"... {len(lines) - 300} more, read a slide with `at`"] if len(lines) > 300 else [])) or "(no layers)"
+
+
+def text(d):
+    import yaml
+    from motion.tools import _SCENE_ORDER, _order_layer, _ordered
+    if isinstance(d, dict): d = _order_layer(d) if "type" in d else _ordered(d, _SCENE_ORDER) if "width" in d and "height" in d else d
+    return yaml.safe_dump(d, sort_keys=False, allow_unicode=True, default_flow_style=None, width=170).strip()
+
+
+class Agent:
+    def __init__(self): self.name, self.seen, self.checked, self.built = "Agent", None, {}, None
+
+    # the live project, or a file when a project is named and not open
+    def live(self):
+        r = ask(cmd="project"); return r["project"], r
+
+    def scene(self, project=None):
+        """(scene, folder, state or None when it is read from its file)"""
+        try: s = ask(cmd="state")
+        except Closed:
+            if project is None: raise
+            s = {}
+        if project is None or s.get("open") and s.get("name") == project:
+            spec, s = self.live(); return spec, s.get("dir"), s
+        f = os.path.join(self.library(s), project)
+        if project != os.path.basename(project) or not os.path.exists(os.path.join(f, "scene.yaml")): raise Say(f"There is no project “{project}”. `list_projects` has the names")
+        return load(os.path.join(f, "scene.yaml")), f, None
+
+    @staticmethod
+    def library(s=None): return (s or {}).get("library") or reviews.library()
+
+    def know(self, s): self.seen = (s.get("dir"), s["revision"])
+
+    def found(self, spec, folder, revision=None):
+        """What check says, kept for the version it was asked about."""
+        k = (folder, revision)
+        if revision is None or k not in self.checked:
+            r = check.check(json.loads(json.dumps(spec)), folder)
+            if revision is None: return r
+            self.checked = {k: r}
+        return self.checked[k]
+
+    # --- tools
+
+    def status(self):
+        s = ask(cmd="state")
+        if not s["open"]: return f"The app shows the project list. Library: {s['library']}. `list_projects`, `open_project`, `create_project`."
+        at = lambda l: f"{l['index']} “{l['name']}”"
+        return "\n".join(x for x in (
+            f"Open project: {s['name']} ({s.get('dir')})",
+            f"Open slide: {' > '.join(map(at, s['slide'])) or 'the project itself'}, {_num(s['duration'])} s long, playhead at {_num(round(s['time'], 2))} s of it",
+            "Selected there: " + (", ".join(f"{at(l)} ({l['type']})" for l in s["selected"]) or "nothing"),
+            f"Marked range: {_num(round(s['range'][0], 2))}-{_num(round(s['range'][1], 2))} s" if s.get("range") else "",
+            "“This”, “here” in the person's words mean the selected layer, the open slide, the playhead or the range.") if x)
+
+    def list_projects(self):
+        try: root = self.library(ask(cmd="state"))
+        except Closed: root = self.library()
+        out = [(os.path.getmtime(p), os.path.basename(os.path.dirname(p))) for p in glob.glob(os.path.join(glob.escape(root), "*", "scene.yaml"))]
+        return "\n".join([f"Library: {root}", *(f"{time.strftime('%Y-%m-%d', time.localtime(t))}  {n}" for t, n in sorted(out, reverse=True))])
+
+    def open_project(self, name):
+        ensure_app(); s = ask(cmd="open", name=name); return f"Open: {s['name']}. " + self.read_scene()
+
+    def create_project(self, name, width=1920, height=1080):
+        ensure_app(); s = ask(cmd="create", name=name, width=width, height=height); self.know(s)
+        return f"Made and opened: {s['name']} ({s['dir']}), {_num(width)}x{_num(height)}, empty"
+
+    def read_scene(self, at=None, key=None, deep=False, project=None):
+        spec, folder, s = self.scene(project)
+        if s: self.know(s)
+        if not at and not key and not deep:
+            top = {k: v for k, v in spec.items() if k not in ("layers", "shared")}
+            return f"{text(top)}\nlayers (the first lies lowest; at: their names or numbers):\n{outline(spec)}" + (f"\nshared slides: {', '.join(spec['shared'])}" if spec.get("shared") else "")
+        d = find(spec, at or [])[0]
+        if key:
+            k = _keys(key); d = _owner(spec, at or [], k)[0]
+            for x in k: d = _step(d, x)
+            return text(d)
+        if deep: return text(d)
+        more = ""
+        if d is spec or d.get("type") == "slide": more = f"\nlayers:\n{outline(spec, d, 1)}"
+        if d.get("use") is not None: d = {**{k: v for k, v in holder(d, spec).items() if k != "layers"}, **d}; more += "\n(a linked copy: a change in its content changes every copy)"
+        return text({k: v for k, v in d.items() if k not in ("layers", "shared")}) + more
+
+    def edit_scene(self, summary, operations, check_only=False):
+        if not str(summary).strip(): raise Say("`summary` is what the person reads about this change, it cannot be empty")
+        if not isinstance(operations, list) or not operations: raise Say("`operations` is a list with at least one operation")
+        by_number = any(isinstance(x, int) for o in operations if isinstance(o, dict) for k in ("at", "to") for x in (o.get(k) if isinstance(o.get(k), list) else [o.get(k)]))
+        for _ in range(4):
+            spec, s = self.live(); now = (s.get("dir"), s["revision"])
+            if self.seen is None or self.seen[0] != now[0]: raise Say(f"The open project is “{s['name']}” and you have not read it. `read_scene` first")
+            if by_number and self.seen != now: raise Say("The person changed the project since you read it, so numbers of layers may be others now. `read_scene` again, or use names")
+            before = self.found(spec, now[0], now[1]); after = json.loads(json.dumps(spec)); way = change(after, operations)
+            if after == spec: return "Nothing changes: it is already like that"
+            got = self.found(after, now[0]); had = Counter((x["level"], x["text"]) for x in before); new = []
+            for x in got:
+                if had[(x["level"], x["text"])] > 0: had[(x["level"], x["text"])] -= 1
+                else: new.append(x)
+            if any(x["level"] == "error" for x in new): raise Say("Nothing was changed, because of new errors:\n" + check.report(new))
+            tail = "\nTo know:\n" + check.report(new) if new else ""
+            if check_only: return "It would work, nothing was changed yet" + tail
+            r = ask(cmd="apply", project=after, revision=now[1], summary=str(summary).strip(), agent=self.name, place=way)
+            if r.get("changed"): continue      # the person was quicker
+            other = self.seen != now; self.know(r)
+            return "Done, as one step of undo." + (" The person had changed something since you read the project, their change is kept." if other else "") + " `look` at it." + tail
+        raise Say("The person is changing the project right now. Try again in a moment")
+
+    def undo(self): s = ask(cmd="undo"); self.know(s); return "Your last change is taken back"
+
+    def show(self, slide=None, time=None, layer=None):
+        for _ in range(4):
+            spec, s = self.live(); way = find(spec, slide or [])[2]
+            if way and find(spec, slide)[0].get("type") != "slide": raise Say("`slide` leads to a layer that is not a slide")
+            pick = None if layer is None else find(spec, [*(slide or []), layer])[2][-1]
+            r = ask(cmd="show", slide=way, revision=s["revision"], **({} if time is None else {"time": time}), **({} if pick is None else {"select": pick}))
+            if not r.get("changed"): return self.status()
+        raise Say("The person is changing the project right now. Try again in a moment")
+
+    def look(self, times=None, start=None, end=None, count=None, slide=None, project=None):
+        from PIL import Image, ImageDraw, ImageFont
+        from motion.scene import Scene
+        from motion import slides
+        spec, folder, s = self.scene(project); key = (folder, json.dumps(spec, sort_keys=True))
+        if not self.built or self.built[0] != key: self.built = (key, Scene(json.loads(key[1]), folder))
+        sc, inner, zero, length = self.built[1], None, 0.0, self.built[1].duration; inner = sc.spec
+        for i in find(spec, slide or [])[2]:      # the slide's own time, as a time of the project
+            l = inner["layers"][i]
+            if l.get("type") != "slide": raise Say("`slide` leads to a layer that is not a slide")
+            first = float(l.get("from") or 0.0); zero += float(l["start"]) - first; length = first + float(l["duration"])
+            inner = Scene(slides.inner(l, inner), folder).spec
+        if times is None:
+            if start is None and end is None and count is None and s and not slide: times = [s["time"] + self._origin(sc, s)]
+            else:
+                a, b, n = start or 0.0, length if end is None else end, max(2, min(int(count or 6), 12)); times = [a + (b - a) * (i + 0.5) / n for i in range(n)]
+        if not isinstance(times, list): times = [times]
+        if not 1 <= len(times) <= 12: raise Say("1 to 12 moments at once")
+        w = 1280 if len(times) == 1 else 640 if len(times) < 5 else 480; k = min(1.0, w / sc.w, (1100 if len(times) == 1 else 640) / sc.h)
+        pics = []
+        for t in times:
+            f = sc.render(max(0.0, float(t) + zero), scale=k); bg = Image.new("RGBA", f.size, spec.get("preview_bg") or "#2B2F3A"); bg.alpha_composite(f); pics.append(bg.convert("RGB"))
+        if len(pics) == 1: sheet = pics[0]
+        else:
+            cols = min(len(pics), 3 if sc.w >= sc.h else 4); pw, ph = pics[0].size; font = ImageFont.load_default(16)
+            sheet = Image.new("RGB", (cols * (pw + 6) - 6, -(-len(pics) // cols) * (ph + 26)), "#111")
+            for i, (p, t) in enumerate(zip(pics, times)):
+                x, y = i % cols * (pw + 6), i // cols * (ph + 26); sheet.paste(p, (x, y + 22)); ImageDraw.Draw(sheet).text((x + 4, y + 1), f"{t:.2f} s", "white", font)
+        b = io.BytesIO(); sheet.save(b, "JPEG", quality=88)
+        note = "Frames at " + ", ".join(f"{t:.2f}" for t in times) + " s of " + ("the slide" if slide else "the project") + (", in the whole picture" if slide else "")
+        return [{"type": "text", "text": note + "".join(f"\nnote: {x}" for x in sc.warnings[:8])}, {"type": "image", "data": base64.b64encode(b.getvalue()).decode(), "mimeType": "image/jpeg"}]
+
+    @staticmethod
+    def _origin(sc, s):
+        """Where time 0 of the slide that is open in the app is on the project's timeline."""
+        from motion import slides
+        from motion.scene import Scene
+        inner, zero = sc.spec, 0.0
+        for o in s["slide"]:
+            l = inner["layers"][o["index"]]; zero += float(l["start"]) - float(l.get("from") or 0.0)
+            if o is not s["slide"][-1]: inner = Scene(slides.inner(l, inner), sc.args[1]).spec
+        return zero
+
+    def check(self, project=None):
+        spec, folder, s = self.scene(project); return check.report(self.found(spec, folder, s and s["revision"]))
+
+    def add_files(self, files):
+        s = ask(cmd="state"); d = s.get("dir")
+        if not s["open"] or not d: raise Say("No project is open in WeMotion")
+        paths = [os.path.abspath(os.path.expanduser(f)) for f in files]
+        for f in paths:
+            if not os.path.isfile(f): raise Say(f"There is no file {f}")
+        os.makedirs(os.path.join(d, "assets"), exist_ok=True); return "\n".join(f"src: {self._copy(f, d)}" for f in paths)
+
+    @staticmethod
+    def _copy(f, d):
+        import filecmp
+        if os.path.realpath(f).startswith(os.path.realpath(d) + os.sep): return os.path.relpath(os.path.realpath(f), os.path.realpath(d))
+        stem, ext = os.path.splitext(os.path.basename(f)); n = 1
+        while os.path.exists(to := os.path.join(d, "assets", stem + (f" {n}" if n > 1 else "") + ext)):
+            if filecmp.cmp(f, to, shallow=False): break
+            n += 1
+        else: shutil.copyfile(f, to)
+        return os.path.relpath(to, d)
+
+    def add_song(self, word_timing_file=None, audio=None, name=None):
+        from motion import music
+        s = ask(cmd="state"); d = s.get("dir")
+        if not s["open"] or not d: raise Say("No project is open in WeMotion")
+        if name and (name != os.path.basename(name) or name.startswith(".")): raise Say("`name` is a plain folder name")
+        if word_timing_file:
+            with open(os.path.expanduser(word_timing_file), encoding="utf-8") as f: w = json.load(f)
+            if not name and os.path.exists(os.path.join(d, "music", "song.json")): raise Say("The project has a song already. Give this one a `name`, a folder of its own")
+            block = music.import_song(d, w, name=name)
+        elif audio:
+            p = os.path.abspath(os.path.expanduser(audio))
+            if not os.path.isfile(p): raise Say(f"There is no file {p}")
+            block = music.bring({"audio": p}, d)
+        else: raise Say("Give `word_timing_file` or `audio`")
+        return "The files are in the project. Now set this as `music` of the project or of a slide with edit_scene:\n" + json.dumps({k: v for k, v in block.items() if v is not None}, ensure_ascii=False)
+
+    def catalog(self, search=None):
+        from motion import effects, shapes, tools
+        c = tools.catalog(); every = []
+        def put(kind, l): every.extend((kind, x["name"], x.get("doc") or x.get("description") or "", x) for x in l)
+        for k, kind in (("enter", "preset of in / out"), ("idle", "preset of idle"), ("react", "react"), ("transitions", "transition"), ("edges", "edge"), ("svg_behaviors", "svg behaviour")): put(kind, c[k])
+        for k, l in c["collage"].items(): put(f"collage {k}", l)
+        put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())
+        for k in ("panels", "carousel", "relay"): every.append((f"settings of", k, "", c[k]))
+        if not search:
+            by = {}
+            for kind, n, *_ in every: by.setdefault(kind, []).append(n)
+            return "\n".join([*(f"{k}: {', '.join(v)}" for k, v in by.items()), f"easings: {', '.join(c['easings'])}", f"fonts: {len(c['fonts'])}, search for a name",
+                              "`search` with a name gives its settings"])
+        q = search.lower().strip(); hits = [e for e in every if q == e[1].lower()] or [e for e in every if q in f"{e[0]} {e[1]} {e[2]}".lower()]
+        fonts = [f for f in c["fonts"] if q in f.lower()]
+        if not hits and not fonts: raise Say(f"Nothing is called “{search}”. Without `search` you get all names")
+        out = [f"{kind} {n}: {doc}\n{json.dumps({k: v for k, v in x.items() if k not in ('name', 'doc', 'description', 'path', 'builtin', 'label')}, ensure_ascii=False)}" if len(hits) <= 8 else f"{kind} {n}: {doc}" for kind, n, doc, x in hits[:60]]
+        return "\n".join(out + (["fonts: " + ", ".join(fonts[:60])] if fonts else []))
+
+    def guide(self, topic=None):
+        def read(p):
+            with open(p, encoding="utf-8") as f: return f.read()
+        moves = next(iter(glob.glob(os.path.expanduser("~/Library/CloudStorage/GoogleDrive-*/My Drive/WeVault/Tools/WeMotion/Design Moves"))), None)
+        notes = {os.path.splitext(os.path.basename(p))[0]: p for p in glob.glob(os.path.join(glob.escape(moves), "*.md"))} if moves else {}
+        parts, at = {}, None
+        for line in read(os.path.join(ROOT, "README.md")).split("\n"):
+            if line.startswith(("## ", "### ")): at = line.lstrip("# "); parts[at] = []
+            if at: parts[at].append(line)
+        if not topic: return read(os.path.join(ROOT, "AGENTS.md")) + "\n\n## More, by `topic`\nManual: " + "; ".join(parts) + "\nDesign moves (ideas that worked): " + ("; ".join(sorted(notes)) or "the knowledge base is not on this computer")
+        q = topic.lower().strip()
+        for pool in (notes, parts):
+            hit = next((k for k in pool if k.lower() == q), None) or next((k for k in pool if q in k.lower()), None)
+            if hit: return read(pool[hit]) if pool is notes else "\n".join(pool[hit])
+        raise Say(f"There is no topic “{topic}”. Without `topic` you get the page with the list")
+
+    def reviews(self, project=None):
+        try: root = self.library(ask(cmd="state"))
+        except Closed: root = self.library()
+        return reviews.one(project, root) if project else reviews.listing(root)
+
+
+# --- what the agent is offered
+
+def _t(name, doc, props=None, need=(), read=True):
+    return {"name": name, "description": doc, "inputSchema": {"type": "object", "properties": props or {}, "required": list(need), "additionalProperties": False},
+            "annotations": {"readOnlyHint": read, "destructiveHint": False, "openWorldHint": False}}
+
+
+STR, NUM_, INT, BOOL = ({"type": t} for t in ("string", "number", "integer", "boolean"))
+AT = {"type": "array", "items": {"type": ["string", "integer"]}, "description": "Way to a layer: names or numbers of layers from the project down, e.g. [\"Trio\", \"Girl\"]. [] = the project"}
+WHICH = {**STR, "description": "Another project of the library, read from its file. Leave it out for the open one"}
+TOOLS = [
+    _t("status", "What is open in WeMotion right now: project, slide, selected layers, playhead, marked range. Ask it when the person says “this”, “here”, “selected”."),
+    _t("guide", "How to work in WeMotion: one page without `topic`; with it a chapter of the manual or a design move, by the names on that page.", {"topic": STR}),
+    _t("list_projects", "Names of the projects in the library, the newest first."),
+    _t("open_project", "Opens a project in the app (starts the app when needed). It takes the person away from what they have open: only when they asked for this project.", {"name": STR}, ["name"], False),
+    _t("create_project", "Makes an empty project in the library and opens it in the app.", {"name": STR, "width": INT, "height": INT}, ["name"], False),
+    _t("read_scene", "The live scene. Without arguments: settings and an outline of all layers. With `at`: all settings of one layer. With `key`: one value, e.g. \"effects.0\". `deep`: everything inside too, long.",
+       {"at": AT, "key": STR, "deep": BOOL, "project": WHICH}),
+    _t("edit_scene", "Changes the open project, all operations together as one step of undo that the person sees. Each has `op`:\n"
+       "set {at, key, value}: key is a path with dots (\"position\", \"in.preset\", \"effects.0.color\", \"effects.+\" = one more in a list)\n"
+       "remove {at, key}: a setting; remove {at}: the layer\n"
+       "add {at, layer, index}: a new layer into the slide `at` ([] = the project); index 0 = lowest, left out = on top\n"
+       "move {at, index, to}: another place in the list, or into the slide `to`\n"
+       "It is checked first: with a new error nothing is changed. Keep one idea per call.",
+       {"summary": {**STR, "description": "One short sentence for the person: what changes and why, in their language"},
+        "operations": {"type": "array", "items": {"type": "object", "properties": {"op": {"enum": ["set", "remove", "add", "move"]}, "at": AT, "key": STR, "value": {}, "layer": {"type": "object"}, "index": INT, "to": AT}, "required": ["op"]}},
+        "check_only": {**BOOL, "description": "Only say whether it would work"}}, ["summary", "operations"], False),
+    _t("look", "Frames of the live scene as a picture. `times`: one moment large, or up to 12 on a sheet; or `count` frames between `start` and `end`. Without anything: where the playhead is. "
+       "With `slide` the seconds are of that slide, the picture is still the whole one.", {"times": {"type": "array", "items": NUM_}, "start": NUM_, "end": NUM_, "count": INT, "slide": AT, "project": WHICH}),
+    _t("show", "Takes the person to a place in the app: opens a slide, sets the playhead, selects a layer in it. Changes nothing in the project.", {"slide": AT, "time": NUM_, "layer": {"type": ["string", "integer"]}}, (), False),
+    _t("undo", "Takes back your last change. The person's own changes are never taken back.", read=False),
+    _t("check", "What is wrong in the scene: misspelled settings, unknown names, missing files and fonts.", {"project": WHICH}),
+    _t("add_files", "Copies pictures, clips or SVG files into the open project and gives the `src` for a layer. Large clips can also be used with their full path, without a copy.",
+       {"files": {"type": "array", "items": STR, "description": "Full paths"}}, ["files"], False),
+    _t("add_song", "Brings a song into the open project and finds its beats. `word_timing_file`: the JSON answer of WeSuno's get_word_timing saved as a file (words and sound); `audio`: only a sound file. Gives the `music` block to set.",
+       {"word_timing_file": STR, "audio": STR, "name": {**STR, "description": "Folder name for a second song"}}, (), False),
+    _t("catalog", "Every name that exists: presets, transitions, effects, edges, shapes, looks, fonts. Without `search` only names; with it the settings of what matches.", {"search": STR}),
+    _t("reviews", "Stars and notes the person gave to finished projects. Only when they ask what worked before: first the list, then one `project`.", {"project": STR}),
+]
+NAMES = {t["name"]: t for t in TOOLS}
+
+
+def call(agent, name, args):
+    tool = NAMES.get(name)
+    try:
+        if not tool: raise Say(f"There is no tool “{name}”")
+        extra = set(args) - set(tool["inputSchema"]["properties"]); less = [k for k in tool["inputSchema"]["required"] if k not in args]
+        if extra or less: raise Say(f"{name}: " + "; ".join(x for x in (f"unknown {sorted(extra)}" if extra else "", f"needs {less}" if less else "") if x))
+        r = getattr(agent, name)(**args); return {"content": r if isinstance(r, list) else [{"type": "text", "text": r}]}
+    except Say as e: return {"content": [{"type": "text", "text": str(e)}], "isError": True}
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        return {"content": [{"type": "text", "text": f"{type(e).__name__}: {e}"}], "isError": True}
+
+
+def answer(agent, m):
+    """The reply to one message, None when it needs none."""
+    if not isinstance(m, dict): return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "not a request"}}
+    way, p, i = m.get("method"), m.get("params") or {}, m.get("id")
+    if i is None or way is None: return None
+    if way == "initialize":
+        who = p.get("clientInfo") or {}; agent.name = who.get("title") or {"claude-code": "Claude", "codex-mcp-client": "Codex"}.get(who.get("name"), who.get("name")) or "Agent"
+        r = {"protocolVersion": p.get("protocolVersion") or "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "wemotion", "version": "1"}, "instructions": INSTRUCTIONS}
+    elif way == "ping": r = {}
+    elif way == "tools/list": r = {"tools": TOOLS}
+    elif way == "tools/call": r = call(agent, p.get("name"), p.get("arguments") or {})
+    else: return {"jsonrpc": "2.0", "id": i, "error": {"code": -32601, "message": f"unknown method {way}"}}
+    return {"jsonrpc": "2.0", "id": i, "result": r}
+
+
+def main():
+    os.environ.setdefault("WEMOTION_LOOKS", looks.user_dir())
+    out, sys.stdout = sys.stdout, sys.stderr       # what the engine prints must not get between the messages
+    agent = Agent()
+    for line in sys.stdin:
+        if not line.strip(): continue
+        try: m = json.loads(line)
+        except ValueError: r = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "not JSON"}}
+        else: r = answer(agent, m)
+        if r is not None: out.write(json.dumps(r, ensure_ascii=False) + "\n"); out.flush()
+
+
+if __name__ == "__main__": main()

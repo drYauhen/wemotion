@@ -148,6 +148,18 @@ final class WindowTests: XCTestCase {
         try await pause(1.5); try shot("review-library")
     }
 
+    /// Needs "Zones Demo". What an agent changes is seen, said in words and saved, and Show leads to it.
+    func testAgent() async throws {
+        try await open("Zones Demo"); let m = model!, start = m.project
+        let i = try XCTUnwrap(m.scene.layers.firstIndex { $0.title == "Three panels" })
+        var p = m.project; p.layers[i].d["panels"] = .object(["gap": .number(70), "margin": .number(60)])
+        m.agentApply(SceneDoc(json: p.json), by: "Codex", summary: "More air between the three panels, so each picture reads on its own", place: [i]); m.time = m.scene.starts[i]! + 3
+        try await pause(3); try shot("agent-banner"); XCTAssertFalse(m.isDirty)       // saved by itself
+        try m.agentShow([i], time: nil, select: 0); try await until { m.waiting == nil }; XCTAssertEqual(m.pathNames.last, "Three panels")
+        m.undo(); XCTAssertEqual(m.project, start); try await pause(3); XCTAssertFalse(m.isDirty)
+        window.contentView = NSHostingView(rootView: AgentLog().environmentObject(m)); window.setContentSize(NSSize(width: 380, height: 160)); try await pause(0.5); try shot("agent-log")
+    }
+
     func testEditSaveReopen() async throws {
         try await open("Slides Demo")
         model.time = 46; try await pause(3); try shot("demo-root")

@@ -14,6 +14,8 @@ struct ContentView: View {
         }
         .overlay { if let w = model.waiting { WaitCover(text: w).transition(.opacity) } }
         .animation(.easeOut(duration: 0.15), value: model.waiting == nil)
+        .overlay(alignment: .top) { if let c = model.agentNews { AgentBanner(change: c).transition(.move(edge: .top).combined(with: .opacity)) } }
+        .animation(.easeOut(duration: 0.2), value: model.agentNews)
         .navigationTitle(model.title)
         .sheet(isPresented: $model.showNewProject) { NewProjectSheet() }
         .sheet(isPresented: $model.showTemplates) { TemplatePicker() }
@@ -57,6 +59,7 @@ struct EditorView: View {
     @EnvironmentObject var model: AppModel
     @State private var showInspector = true
     @State private var showReview = false
+    @State private var showAgentLog = false
 
     var body: some View {
         NavigationSplitView {
@@ -94,6 +97,10 @@ struct EditorView: View {
                 Button { model.undoCommand(redo: true) } label: { Label("Redo", systemImage: "arrow.uturn.forward") }.disabled(!model.canRedo).help("Redo (⇧⌘Z)")
                 if model.projectDir == nil {
                     Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
+                }
+                if !model.agentChanges.isEmpty {
+                    Button { showAgentLog.toggle() } label: { Label("Changed by Agents", systemImage: "ellipsis.bubble") }.help("What agents changed here")
+                        .popover(isPresented: $showAgentLog) { AgentLog() }
                 }
                 if let dir = model.projectDir {
                     Button { showReview.toggle() } label: { Label("Stars and Notes", systemImage: "star") }.help("Stars and notes: what worked in this project and what did not")

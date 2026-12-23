@@ -18,6 +18,7 @@ struct EditStep {
     var path: String?       // the one text or number that changed, nil = something else
     var at: Date
     var dragged: Bool       // made with the mouse held down
+    var agent: String?      // the agent that made it, nil = a person
 }
 
 struct EditHistory {
@@ -25,7 +26,7 @@ struct EditHistory {
     private(set) var done: [EditStep] = [], undone: [EditStep] = []
     private var open = false      // the last step can still take in the next edit
 
-    mutating func record(_ before: EditState, _ after: EditState, mouseDown: Bool, together: Bool = false, at now: Date = Date()) {
+    mutating func record(_ before: EditState, _ after: EditState, mouseDown: Bool, together: Bool = false, agent: String? = nil, at now: Date = Date()) {
         guard before.project != after.project else { return }
         undone = []
         let path = mouseDown ? nil : Self.changed(.object(before.project.json), .object(after.project.json))
@@ -34,7 +35,7 @@ struct EditHistory {
             if last.before.project == after.project { done.removeLast(); open = false }   // dragged back to where it was
             return
         }
-        done.append(EditStep(before: before, after: after, path: path, at: now, dragged: mouseDown)); open = true
+        done.append(EditStep(before: before, after: after, path: path, at: now, dragged: mouseDown, agent: agent)); open = true
         if done.count > Self.limit { done.removeFirst() }
     }
 

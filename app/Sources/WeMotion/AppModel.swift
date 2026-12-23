@@ -7,7 +7,12 @@ import UniformTypeIdentifiers
 @MainActor
 final class AppModel: ObservableObject {
     /// The whole project: the root slide with everything in it.
-    @Published var project = SceneDoc.blank()
+    @Published var project = SceneDoc.blank() { didSet { if project != oldValue { revision += 1 } } }
+    /// Counts the changes of `project`, so an agent notices that a person was quicker (Agent.swift).
+    private(set) var revision = 0
+    var agentDoor: AgentDoor?
+    @Published var agentChanges: [AgentChange] = []
+    @Published var agentNews: AgentChange?
     @Published private(set) var savedProject = SceneDoc.blank()
     /// The slides around the open one, from the root down. Empty = the root itself is open.
     @Published private(set) var trail: [Opened] = []
@@ -192,7 +197,7 @@ final class AppModel: ObservableObject {
     private var opened = 0
     /// False between closing one project and opening the next. The old one must not be drawn then: its folder is gone,
     /// so all its pictures would come out as red "missing" frames.
-    private var docOpen = false
+    private(set) var docOpen = false
     private var playTask: Task<Void, Never>?
     var dragOrigin: [Double]?
     var resizeOrigin: Dict?
@@ -256,6 +261,14 @@ final class AppModel: ObservableObject {
         timelineZoom = 1; timelineScroll = 0
     }
 
+    /// Another version of what is open, with the same slides around it (Agent.swift).
+    func replaceOpen(_ s: SceneDoc, trail t: [Opened]) {
+        syncing = true; trail = t; scene = settled(s); syncing = false
+    }
+    func recordAgent(_ before: EditState, _ who: String) { history.record(before, editState, mouseDown: false, agent: who); history.close() }
+    /// The project with the open slide written back into it.
+    func foldedUp() -> SceneDoc { commit(); return project }
+
     private func commit() {
         var s = scene
         for i in trail.indices.reversed() {
@@ -265,7 +278,7 @@ final class AppModel: ObservableObject {
         if project != s { project = s }
     }
 
-    private var editState: EditState { EditState(project: project, trail: trail, scene: scene, selected: selected, time: time) }
+    var editState: EditState { EditState(project: project, trail: trail, scene: scene, selected: selected, time: time) }
     private func record(_ before: EditState) {
         guard before.project != project else { return }
         history.record(before, editState, mouseDown: mouseDown(), together: sameCommand)
