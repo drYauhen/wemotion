@@ -49,16 +49,26 @@ final class AppModel: ObservableObject {
     @Published var scene = SceneDoc.blank() {
         didSet {
             guard !syncing else { return }
+            let before = EditState(project: project, trail: trail, scene: oldValue, selected: selected, time: time)
             // slides follow the marks they are pinned to and keep their rows on the timeline
             let s = settled(scene).keepingRows(of: rowsOrigin ?? oldValue)
             if s != scene { syncing = true; scene = s; syncing = false }
             commit()
+            record(before)
         }
     }
     /// Selected layers. `selection` is the one the inspector shows, when exactly one is selected.
     @Published var selected: Set<Layer.ID> = [] {
         didSet { if selected != oldValue { selectedRegion = nil } }
     }
+    /// Steps to undo and redo (Undo.swift). They belong to the open project and are gone when it is closed.
+    @Published var history = EditHistory()
+    var mouseMonitor: Any?
+    /// Edits made in one go belong to one command, so they are one step. Tests make many edits in one go and turn it off.
+    var joinsCommand = true
+    private var sameCommand = false
+    /// Whether the mouse button is held; tests set their own.
+    var mouseDown: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
     var selection: Layer.ID? {
         get { selected.count == 1 ? selected.first : nil }
         set { selected = newValue.map { [$0] } ?? [] }
@@ -210,6 +220,7 @@ final class AppModel: ObservableObject {
         project = p; savedProject = p
         projectDir = dir; fileURL = file
         docOpen = true
+        history = EditHistory()
         previewImage = nil; previewError = nil; warnings = []
         show(p, trail: [])
         // several slides are seen in time; a single picture is composed at rest
@@ -221,6 +232,7 @@ final class AppModel: ObservableObject {
         docOpen = false; opened += 1; waiting = nil
         thumbTask?.cancel(); thumbsPending = []
         projectDir = nil
+        history = EditHistory()
     }
 
     /// Opens a slide of the project without counting it as an edit.
@@ -242,6 +254,33 @@ final class AppModel: ObservableObject {
             s = trail[i].doc
         }
         if project != s { project = s }
+    }
+
+    private var editState: EditState { EditState(project: project, trail: trail, scene: scene, selected: selected, time: time) }
+    private func record(_ before: EditState) {
+        guard before.project != project else { return }
+        history.record(before, editState, mouseDown: mouseDown(), together: sameCommand)
+        guard joinsCommand, !sameCommand else { return }
+        sameCommand = true
+        DispatchQueue.main.async { self.sameCommand = false }
+    }
+
+    /// Back to how it was at a step. When that was in another slide, that slide is opened.
+    func restore(_ s: EditState) {
+        playing = false
+        if s.trail.map(\.id) == trail.map(\.id) {
+            syncing = true
+            trail = s.trail; scene = s.scene
+            syncing = false
+            time = min(time, scene.duration)
+        } else {
+            if mode == .video { mode = .animate }
+            show(s.scene, trail: s.trail)
+            time = s.time.clamped(0, scene.duration)
+        }
+        project = s.project
+        selected = s.selected.intersection(scene.layers.map(\.id))
+        schedulePreview(); refreshSlideThumbs()
     }
 
     /// Where time 0 of the open slide is on the project's timeline.
@@ -410,7 +449,9 @@ final class AppModel: ObservableObject {
         Binding(get: { [weak self] in self?.openLayer?.d ?? [:] },
                 set: { [weak self] v in
                     guard let self, let n = self.trail.indices.last, let i = self.trail[n].doc.layers.firstIndex(where: { $0.id == self.trail[n].id }) else { return }
+                    let before = self.editState
                     self.trail[n].doc.layers[i].d = v
+                    self.commit(); self.record(before)
                 })
     }
 
@@ -473,8 +514,8 @@ final class AppModel: ObservableObject {
     func deleteSelected() {
         guard !selected.isEmpty else { return }
         let gone = selected
-        selected = []
         scene.layers.removeAll { gone.contains($0.id) }
+        selected = []      // after the edit: undo selects them again
     }
 
     func duplicateSelected() {

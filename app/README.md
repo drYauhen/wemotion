@@ -107,6 +107,9 @@ Dropping images on the Projects grid starts a new Image project with them.
 - Open/save YAML scenes (⌘O / ⌘S / ⇧⌘S), new scene ⌘N.
 - Layers: text, image, shape. Drop a PNG on the window to add it as a layer.
 - Reorder layers by dragging in the list (top = frontmost), duplicate ⌘D, delete ⌫.
+- **Undo** ⌘Z, **redo** ⇧⌘Z, also in the toolbar: everything that changes the project, up to 300 steps back. One drag is one step, so is typing
+  in one field without a pause. A step made inside another slide opens that slide. The steps are gone when the project is closed.
+  In code nothing has to be done for a new kind of edit: whatever goes through `AppModel.scene` can be undone (`Undo.swift`).
 - Layer inspector: text, font, size, animate by characters/words/lines, color or gradient, stroke, shadow.
 - Animation: In, Idle and Out — a preset from the list, timing, easing and preset parameters
   (the list comes from `motion/presets.py`; a new preset shows up after Restart Engine).
