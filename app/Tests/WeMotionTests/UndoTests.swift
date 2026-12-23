@@ -27,8 +27,8 @@ final class UndoTests: XCTestCase {
         m.undo()                                           // goes to where it was done
         XCTAssertEqual(m.trail.map(\.id), [a]); XCTAssertEqual(m.scene.layers.count, 1); XCTAssertTrue(m.scene.zones.isEmpty)
         m.undo(); XCTAssertEqual(m.project, start); XCTAssertTrue(m.scene.layers.isEmpty)
-        m.redo(); m.redo(); XCTAssertEqual(m.scene.zones.map(\.name), ["Left"]); XCTAssertEqual(m.project.opened(m.project.layers[0]).zones.count, 1)
-        m.closeSlides(to: 0); m.scene.layers.remove(at: 1); XCTAssertEqual(m.project.opened(m.project.layers[0]).layers.count, 1)
+        m.redo(); m.redo(); XCTAssertEqual(m.scene.zones.map(\.title), ["Left"]); XCTAssertEqual(m.project.opened(m.project.layers[0]).zones.count, 1)
+        m.closeSlides(to: 0); m.scene.layers.remove(at: 1); XCTAssertEqual(m.project.opened(m.project.layers[0]).layers.count, 2)
     }
 
     func testSettingsOfTheOpenSlidesPlace() {

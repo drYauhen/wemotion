@@ -151,6 +151,12 @@ extension CGRect {
 }
 
 extension AppModel {
+    /// Typing in the inspector ends, so that Delete means the zone.
+    func pickZone(_ id: Layer.ID) {
+        if let w = NSApp?.keyWindow, w.firstResponder is NSText { w.makeFirstResponder(nil) }
+        if selection != id { selection = id }
+    }
+
     func addZone(_ kind: ZoneKind) {
         playing = false
         var s = scene; let id = s.addZone(kind, at: time); scene = s; selection = id
@@ -274,12 +280,12 @@ struct ZoneBlock: View {
         .simultaneousGesture(TapGesture().onEnded {
             if NSEvent.modifierFlags.contains(.command) || NSEvent.modifierFlags.contains(.shift) {
                 if model.selected.contains(zone.id) { model.selected.remove(zone.id) } else { model.selected.insert(zone.id) }
-            } else { model.selected = [zone.id] }
+            } else { model.pickZone(zone.id) }
         })
         .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("zones"))
             .onChanged { v in
                 if origin == nil {
-                    origin = model.scene; model.selected = [zone.id]
+                    origin = model.scene; model.pickZone(zone.id)
                     let x = v.startLocation.x - CGFloat(s.start * pps)
                     kind = !isEdge(x, w) ? .move : x < w / 2 ? .trimStart : .trimEnd
                 }
@@ -300,6 +306,7 @@ struct ZoneSection: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
     @State private var name = ""
+    @State private var id: Layer.ID?
     @FocusState private var naming: Bool
 
     private var zone: Layer { Layer(d: d) }
@@ -314,7 +321,7 @@ struct ZoneSection: View {
             TextField("Name", text: $name).focused($naming)
                 .onSubmit { rename() }
                 .onChange(of: naming) { _, on in if !on { rename() } }
-                .onAppear { name = zone.title }
+                .onAppear { name = zone.title; id = model.selection }
                 .onChange(of: d["name"]) { _, _ in name = zone.title }
             Picker("Takes", selection: Binding(get: { zone.zoneOnly }, set: { v in change { $0.zoneOnly = v } })) {
                 Text("all lines while it is on").tag(false)
@@ -345,8 +352,8 @@ struct ZoneSection: View {
     }
 
     private func rename() {
-        if let id = model.selection { model.renameZone(id, name) }
-        name = zone.title
+        if let id { model.renameZone(id, name) }
+        if model.selection == id { name = zone.title }
     }
 }
 
@@ -391,7 +398,7 @@ private struct ZoneFrame: View {
                 .frame(width: r.width, height: r.height).contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("canvas"))
                     .onChanged { v in
-                        if wasSelected == nil { wasSelected = selected; if model.selection != zone.id { model.selection = zone.id } }
+                        if wasSelected == nil { wasSelected = selected; model.pickZone(zone.id) }
                         guard hypot(v.translation.width, v.translation.height) > 2 || start != nil else { return }
                         drag(b) { $0.moved(v.translation.width / size.width, v.translation.height / size.height) }
                     }
@@ -406,7 +413,7 @@ private struct ZoneFrame: View {
                 .frame(width: 12, height: 12).frame(width: 20, height: 20).contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("canvas"))
                     .onChanged { v in
-                        if model.selection != zone.id { model.selection = zone.id }
+                        model.pickZone(zone.id)
                         drag(b) { $0.grown(v.translation.width / size.width, v.translation.height / size.height) }
                     }
                     .onEnded { _ in start = nil })

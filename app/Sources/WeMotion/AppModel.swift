@@ -63,7 +63,7 @@ final class AppModel: ObservableObject {
     }
     /// Steps to undo and redo (Undo.swift). They belong to the open project and are gone when it is closed.
     @Published var history = EditHistory()
-    var mouseMonitor: Any?
+    var eventMonitor: Any?
     /// Edits made in one go belong to one command, so they are one step. Tests make many edits in one go and turn it off.
     var joinsCommand = true
     private var sameCommand = false
@@ -460,7 +460,7 @@ final class AppModel: ObservableObject {
     /// Changes the slides around the open one.
     func editAround(_ f: (inout SceneDoc) -> Void) {
         var now = trail; for n in now.indices { f(&now[n].doc) }
-        if now != trail { trail = now; commit() }
+        if now != trail { let before = editState; trail = now; commit(); record(before) }
     }
 
     func layerBinding(_ id: Layer.ID) -> Binding<Dict> {

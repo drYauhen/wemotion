@@ -68,23 +68,25 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(d["divider"], .string("Dancer"))
     }
 
-    /// Needs "Zones Demo": a slide with a zone, one with panels, one with titles.
+    /// Needs "Zones Demo": zones of the project and one inside a slide.
     func testZones() async throws {
-        try await open("Zones Demo")
-        XCTAssertFalse(model.isDirty); XCTAssertEqual(model.scene.allZoneNames, ["Left", "panel 1", "panel 2", "panel 3", "Titles"])
-        let half = try XCTUnwrap(model.scene.layers.first).id
-        model.mode = .edit; model.selection = half; model.time = 10; try await pause(3); try shot("zones-slide")
-        model.openSlide(half); try await pause(3); try shot("zones-inside"); model.closeSlides(to: 0)
-        model.selection = model.scene.layers[1].id; model.time = 16; try await pause(3); try shot("zones-panels")
+        try await open("Zones Demo"); model.watchEvents()
+        XCTAssertFalse(model.isDirty); let m = model!, start = m.project
+        let left = try XCTUnwrap(m.scene.zones.first { $0.title == "Left" }).id
+        m.showZones = true; m.mode = .animate; m.time = 10; try await pause(3); try shot("zones-lane")
+        m.selection = left; try await pause(1); try shot("zones-selected")
+        m.showZones = false; m.selection = nil; try await pause(1); try shot("zones-eye-off"); m.showZones = true
         // moved: the words go with it
-        let id = try XCTUnwrap(model.lyricsLayerID); model.selection = nil; model.time = 5; try await pause(2)
-        model.inside(half) { $0.setZone(Zone(name: "Left", box: CGRect(x: 0.01, y: 0.5, width: 0.3, height: 0.45), size: 1)) }
-        model.selection = half; try await pause(3); try shot("zones-moved"); XCTAssertTrue(model.warnings.isEmpty)
-        var d = model.layerBinding(id).wrappedValue; LinePlace.setZone(&d, "sections", "Verse 1", "Titles"); LinePlace.setSize(&d, "lines", "L2", 0.7)
-        model.layerBinding(id).wrappedValue = d; model.selection = id; try await pause(3); try shot("zones-lyrics")
-        window.contentView = NSHostingView(rootView: Form { PlaceSection(d: model.layerBinding(id)); ZonesSection(layer: model.scene.layers[0]); ZonesSection(layer: model.scene.layers[1]) }.formStyle(.grouped).environmentObject(model).frame(width: 340, height: 900))
-        window.setContentSize(NSSize(width: 340, height: 900)); try await pause(2); try shot("zones-form")
-        window.contentView = NSHostingView(rootView: CastBrowser().environmentObject(model).frame(width: 960, height: 900))
+        m.selection = left; m.scene.layers[m.selectedIndex!].zoneBox = CGRect(x: 0.01, y: 0.5, width: 0.3, height: 0.45)
+        try await pause(3); try shot("zones-moved"); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
+        m.time = 5; m.splitZone(left); m.addZone(.titles); try await pause(2); try shot("zones-stacked")
+        m.scene.layers[m.selectedIndex!].zoneOnly = true; try await pause(1)
+        while m.canUndo { m.undo() }
+        XCTAssertTrue(m.project == start)
+        let id = try XCTUnwrap(m.lyricsLayerID); m.selection = id; m.time = 5; try await pause(3); try shot("zones-lyrics")
+        window.contentView = NSHostingView(rootView: Form { PlaceSection(d: m.layerBinding(id)); ZoneSection(d: m.layerBinding(left)) }.formStyle(.grouped).environmentObject(m).frame(width: 340, height: 900))
+        m.selection = left; window.setContentSize(NSSize(width: 340, height: 900)); try await pause(2); try shot("zones-form")
+        window.contentView = NSHostingView(rootView: CastBrowser().environmentObject(m).frame(width: 960, height: 900))
         window.setContentSize(NSSize(width: 960, height: 900)); try await pause(5); try shot("zones-words")
     }
 
@@ -467,7 +469,7 @@ final class WindowTests: XCTestCase {
 
     /// Needs "Slides Demo". The slide is saved away and comes back, in the file too.
     func testUndoInTheWindow() async throws {
-        try await open("Slides Demo"); model.watchMouse()
+        try await open("Slides Demo"); model.watchEvents()
         try await until(90) { self.model.waiting == nil }
         let m = model!, start = m.project, i = try XCTUnwrap(m.scene.layers.firstIndex(where: \.isSlide)), id = m.scene.layers[i].id
         for wait in [0.3, 0.85, 1.0, 1.5] {      // before, while and after the change is written

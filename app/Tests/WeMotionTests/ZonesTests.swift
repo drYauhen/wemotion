@@ -2,36 +2,80 @@ import XCTest
 @testable import WeMotion
 
 final class ZonesTests: XCTestCase {
-    func testZonesOfASlide() {
-        var s = SceneDoc.blank(); let before = s
-        s.addZone(.left); XCTAssertEqual(s.textZone, "Left")
-        s.addZone(.titles); s.addZone(.left); XCTAssertEqual(s.zones.map(\.name), ["Left", "Left 2", "Titles"]); XCTAssertEqual(s.textZone, "Left")
-        XCTAssertEqual(s.zones.last?.size, 0.5)
-        s.renameZone("Left", "Titles"); XCTAssertEqual(s.textZone, "Left")       // taken
-        s.renameZone("Left", "Side"); XCTAssertEqual(s.textZone, "Side"); XCTAssertEqual(s.zones.first { $0.name == "Side" }?.box, ZoneKind.left.box)
-        for z in s.zones { s.removeZone(z.name) }
-        XCTAssertEqual(s, before)
+    private func slides(_ n: Int = 2) -> SceneDoc {
+        var s = SceneDoc.blank(); s.props["duration"] = .number(20)
+        s.layers = (0..<n).map { var l = Layer.slide("S\($0)", duration: 10); l.setStart(Double($0) * 10); return l } + [Layer(d: ["type": .string("lyrics")])]
+        return s
+    }
+    private func spans(_ s: SceneDoc) -> [[Double]] { s.zones.map { let a = $0.zoneSpan(s.duration); return [a.start, a.end] } }
+
+    func testNewZones() {
+        var s = slides()
+        s.addZone(.left); XCTAssertNil(s.zones[0].d["start"]); XCTAssertNil(s.zones[0].d["duration"])       // the whole time
+        s.addZone(.titles, at: 12); s.addZone(.left, at: 4); s.addZone(.free, at: 19.9)
+        XCTAssertEqual(s.zones.map(\.title), ["Left", "Titles", "Left 2", "Zone"])
+        XCTAssertEqual(spans(s), [[0, 20], [12, 20], [4, 12], [0, 4]]); XCTAssertEqual(s.zones[1].zoneSize, 0.5)
+        XCTAssertEqual(s.zones.map { s.zoneRows[$0.id] }, [1, 0, 0, 0])     // the oldest lies lowest
     }
 
-    func testPanelsAreZonesAndNamesAreFoundInside() {
-        var trio = SceneDoc.blank(); trio.arrange("panels"); trio.addPanels((1...3).map { Layer.slide("P\($0)", duration: 4) })
-        XCTAssertEqual(trio.zones.map(\.name), ["panel 1", "panel 2", "panel 3"])
-        trio.setZone(Zone(name: "panel 2", box: nil, size: 0.7)); XCTAssertEqual(trio.zones[1].size, 0.7); XCTAssertNil(trio.zones[1].box)
-        trio.setZone(Zone(name: "panel 2", box: nil, size: 1)); XCTAssertNil(trio.props["zones"])
-        trio.addZone(.right); trio.textZone = "panel 1"
+    func testSplit() {
+        var s = slides(); let id = s.addZone(.left)
+        XCTAssertNil(s.splitZone(id, at: 0)); XCTAssertNotNil(s.splitZone(id, at: 8))
+        XCTAssertEqual(spans(s), [[0, 8], [8, 20]]); XCTAssertEqual(s.zones.map(\.title), ["Left", "Left"]); XCTAssertNil(s.zones[1].d["duration"])
+        XCTAssertNil(s.splitZone(s.layers[0].id, at: 5))
+    }
+
+    func testZonesStayAfterTheLayers() {
+        var s = slides(); s.addZone(.left); s.layers.append(.slide("New", duration: 2)); let t = s.zonesLast()
+        XCTAssertEqual(t.layers.map(\.type), ["slide", "slide", "lyrics", "slide", "zone"]); XCTAssertEqual(t.zonesLast(), t)
+        XCTAssertEqual(s.topOfSlides, 2)
+    }
+
+    func testNamesAndRenaming() {
+        var trio = SceneDoc.blank(); trio.arrange("panels"); trio.addPanels((1...3).map { Layer.slide("P\($0)", duration: 4) }); trio.addZone(.right)
         var root = SceneDoc.blank(); root.layers = [.slide("Trio", duration: 4)]
-        root.put(trio, into: root.layers[0].id)
-        XCTAssertEqual(root.opened(root.layers[0]).textZone, "panel 1")
-        XCTAssertEqual(root.allZoneNames, ["panel 1", "panel 2", "panel 3", "Right"])
+        root.put(trio, into: root.layers[0].id); root.addZone(.left)
+        XCTAssertEqual(root.allZoneNames, ["Left", "panel 1", "panel 2", "panel 3", "Right"]); XCTAssertEqual(root.zoneCount("Right"), 1)
+        var d: Dict = ["type": .string("lyrics")]; LinePlace.setZone(&d, "lines", "L4", "Right"); LinePlace.setZone(&d, "sections", "verse", "Left")
+        root.layers.append(Layer(d: d)); root.sendLines(from: "Right", to: "Side")
+        XCTAssertEqual(LinePlace.zone(root.layers.last!.d, "lines", "L4"), "Side"); XCTAssertEqual(LinePlace.zone(root.layers.last!.d, "sections", "verse"), "Left")
+    }
+
+    @MainActor func testInTheApp() {
+        let m = AppModel(); m.screen = .editor; m.joinsCommand = false; m.mouseDown = { false }; m.scene = slides(); m.time = 0
+        m.addZone(.left); let z = m.selection!, s0 = m.scene
+        XCTAssertEqual(m.scene.layers.last?.id, z)
+        // the lane: an edge sticks to the end of a slide, the zone cannot leave the timeline
+        m.dragZone(z, .trimEnd, by: -9.9, from: s0, snap: 0.2); XCTAssertEqual(spans(m.scene), [[0, 10]])
+        m.dragZone(z, .move, by: 9.95, from: m.scene, snap: 0.2); XCTAssertEqual(spans(m.scene), [[10, 20]])
+        m.dragZone(z, .move, by: 5, from: m.scene, snap: 0.2); XCTAssertEqual(spans(m.scene), [[10, 20]])
+        m.dragZone(z, .trimStart, by: 3, from: m.scene, snap: 0.2); XCTAssertEqual(spans(m.scene), [[13, 20]])
+        m.time = 15; m.splitZone(z); XCTAssertEqual(spans(m.scene), [[13, 15], [15, 20]])
+        // lines follow a new name only when no zone keeps the old one
+        let ly = m.scene.layers.first { $0.type == "lyrics" }!.id
+        LinePlace.setZone(&m.layerBinding(ly).wrappedValue, "sections", "verse", "Left")
+        m.renameZone(z, "Side"); XCTAssertEqual(LinePlace.zone(m.layerBinding(ly).wrappedValue, "sections", "verse"), "Left")
+        m.renameZone(m.scene.zones[1].id, "Low"); XCTAssertEqual(LinePlace.zone(m.layerBinding(ly).wrappedValue, "sections", "verse"), "Low")
+        // delete and back
+        let full = m.scene; m.selection = z; m.deleteSelected(); XCTAssertEqual(m.scene.zones.count, 1)
+        m.undo(); XCTAssertEqual(m.scene, full); XCTAssertEqual(m.selection, z)
+        // new things go under the zones; a slide is not put between them
+        m.selection = nil; m.addText(); XCTAssertTrue(m.scene.layers.last!.isZone); m.addBlankSlide(); XCTAssertEqual(m.scene.layers.map(\.type), ["slide", "slide", "slide", "lyrics", "text", "zone", "zone"])
+        // a zone goes into a slide and comes out again at the same time
+        m.scene = slides(); m.time = 4; m.addZone(.left); m.selected = [m.scene.layers[0].id, m.scene.zones[0].id]; m.makeSlide()
+        XCTAssertTrue(m.scene.zones.isEmpty); XCTAssertEqual(m.scene.layers.map(\.type), ["slide", "slide", "lyrics"])
+        let boxed = m.selection!; XCTAssertEqual(m.scene.allZoneNames, ["Left"])
+        // renamed inside a slide: the lyrics around it follow
+        LinePlace.setZone(&m.layerBinding(m.scene.layers.last!.id).wrappedValue, "lines", "L1", "Left")
+        m.openSlide(boxed); m.renameZone(m.scene.zones[0].id, "Mine"); m.closeSlides(to: 0)
+        XCTAssertEqual(LinePlace.zone(m.scene.layers.last { $0.type == "lyrics" }!.d, "lines", "L1"), "Mine")
+        m.unpackSlide(boxed); XCTAssertEqual(spans(m.scene), [[4, 20]])
     }
 
     func testMouse() {
         let b = CGRect(x: 0.5, y: 0.1, width: 0.4, height: 0.5)
         XCTAssertEqual(b.moved(0.5, -0.5).minX, 0.6, accuracy: 1e-9); XCTAssertEqual(b.moved(0.5, -0.5).minY, 0)
         XCTAssertEqual(b.grown(1, -1).width, 0.5, accuracy: 1e-9); XCTAssertEqual(b.grown(1, -1).height, 0.04)
-        var s = SceneDoc.blank(); s.layers = [.slide("A", duration: 4)]
-        s.layers[0].d["scale"] = .number(0.5); s.layers[0].d["position"] = .array([.number(1440), .number(270)])
-        XCTAssertEqual(s.canvasPlace(s.layers[0])?.origin, CGPoint(x: 960, y: 0)); XCTAssertEqual(s.canvasPlace(s.layers[0])?.scale, 0.5)
     }
 
     func testSectionsAndLines() {

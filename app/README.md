@@ -77,9 +77,13 @@ every level: layers, timeline, inspector.
 - Lyrics that should run over the whole clip are a layer of the project above the slides.
 - **Lines around a figure**: Lyrics inspector → How lines are shown → around a figure, and the figure in the middle (a layer of the slide). In Words &
   Roles a line of its own can be set, and a click between two words moves the place where the figure divides it.
-- **Text Zones** in the inspector of a slide, of the open slide and of the project: Add Zone puts a rectangle on the canvas (Edit mode), drag it to move, its
-  corner to resize; a click goes to what lies under it. *Lyrics go to* says where all lines stand while the slide is on. Panels are zones by themselves.
-  Lyrics inspector → **Where lines stand** gives a zone and a size to all verses or only to Verse 1; the small rectangle before a line in Words & Roles does it for that line.
+- **Zones** say where lyric lines stand. + → Zone for Lyrics puts one from the playhead to the end (or to the next zone) of what is open: in a slide it belongs to
+  the slide, in the project it can lie above several slides. A zone is a layer that is not drawn: undo, Delete, ⌘D work as for all layers.
+  - Zones have a lane of their own under the marks: drag to move, an edge to trim, right-click → Split at Playhead. Zones that are on at the same time stand one
+    under the other, the highest takes the lines. The eye shows or hides their frames on the canvas; lines go to them either way.
+  - On the canvas drag the frame to move it, the corner to resize it; one more click on a selected zone goes to what lies under it.
+  - Inspector: name, text size, time, place, and whether the zone takes all lines while it is on or only those sent to it. Panels are zones for sent lines.
+  - Lyrics inspector → **Where lines stand** sends all lines, all verses or only Verse 1 to a zone and gives them a size; the small rectangle before a line in Words & Roles does it for that line.
 - **Video and timeline stay in sync**: in Video mode the red playhead follows the playing video, and clicking or
   dragging on a timeline seeks the video. Render in an open slide's window still exports the whole project.
 - **Markers** (⇧⌘M) belong to the slide that is open and keep their time inside it. They don't affect renders.
@@ -106,7 +110,7 @@ Dropping images on the Projects grid starts a new Image project with them.
 ## What it does (v0.5)
 - Open/save YAML scenes (⌘O / ⌘S / ⇧⌘S), new scene ⌘N.
 - Layers: text, image, shape. Drop a PNG on the window to add it as a layer.
-- Reorder layers by dragging in the list (top = frontmost), duplicate ⌘D, delete ⌫.
+- Reorder layers by dragging in the list (top = frontmost), duplicate ⌘D, delete ⌫ (also after a click on the timeline or the canvas).
 - **Undo** ⌘Z, **redo** ⇧⌘Z, also in the toolbar: everything that changes the project, up to 300 steps back. One drag is one step, so is typing
   in one field without a pause. A step made inside another slide opens that slide. The steps are gone when the project is closed.
   In code nothing has to be done for a new kind of edit: whatever goes through `AppModel.scene` can be undone (`Undo.swift`).

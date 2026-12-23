@@ -11,7 +11,7 @@ struct WeMotionApp: App {
             ContentView()
                 .environmentObject(model)
                 .frame(minWidth: 1000, minHeight: 640)
-                .onAppear { delegate.model = model; model.watchMouse() }
+                .onAppear { delegate.model = model; model.watchEvents() }
         }
         .commands {
             CommandGroup(replacing: .newItem) {

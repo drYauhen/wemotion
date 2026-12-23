@@ -86,12 +86,19 @@ extension AppModel {
         DispatchQueue.main.async { again ? self.redo() : self.undo() }
     }
 
-    /// Watches the mouse, so that one press is one step.
-    func watchMouse() {
-        guard mouseMonitor == nil else { return }
-        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] e in
-            MainActor.assumeIsolated { self?.history.close() }
-            return e
+    /// Watches the mouse, so that one press is one step, and the Delete key, so that it removes what is selected wherever it was
+    /// clicked: in the list, on the timeline or on the canvas.
+    func watchEvents() {
+        guard eventMonitor == nil else { return }
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .keyDown]) { [weak self] e in
+            MainActor.assumeIsolated {
+                guard let self else { return e }
+                if e.type != .keyDown { self.history.close(); return e }
+                let plain = e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+                guard plain, e.keyCode == 51 || e.keyCode == 117, self.screen == .editor, !self.selected.isEmpty, NSApp.modalWindow == nil,
+                      let w = e.window, w.sheetParent == nil, w.attachedSheet == nil, !(w.firstResponder is NSText) else { return e }
+                self.deleteSelected(); return nil
+            }
         }
     }
 }
