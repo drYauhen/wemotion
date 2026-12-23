@@ -47,6 +47,9 @@ The engine leaves out what it does not know, so a misspelled key renders without
 the nearest right name, notes for what only looks odd; exit code 1 when there are errors, `--json` for programs. Presets, effects and edges are
 taken from their own lists; a new fixed key of a layer is added in `motion/check.py`, too. Checks: `tests/test_check.py`.
 
+`--reviews` prints the stars and notes of finished projects (`review.json` beside a scene, written in the app), one line each; `--reviews "Name"`
+the notes of one. Code: `motion/reviews.py`; checks: `tests/test_reviews.py`.
+
 ## Formats
 - `mov` — ProRes 4444 with alpha. The main format for CapCut (Mac), Final Cut, DaVinci, Premiere.
 - `webm` — VP9 with alpha. Small; Blender, OBS, browsers.

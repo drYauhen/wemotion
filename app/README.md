@@ -22,10 +22,15 @@ Storage: one library folder, `~/Documents/WeMotion Projects` by default (More �
       thumb.png     library thumbnail, refreshed on every save
       assets/       images you drop in are copied here, so moving or deleting the originals breaks nothing
       renders/      default render output
+      review.json   stars and notes, when there are any
 
 Projects save automatically a moment after each change. An image that is missing renders as a red placeholder
 and the preview shows a warning. Loose scene files still open (⌘O); More → Import Scene File… turns one into a project.
 On first launch the demo scenes from `scenes/` are imported as sample projects.
+
+**Stars and Notes** (the star in the toolbar, or a right click on a project): 0 to 5 stars, a line on what is special, and notes: worked well,
+done for the first time, did not work. A note is about the project, a slide, or a moment or range of it; a click on its place goes there. They lie in
+`review.json`, not in the scene, so undo and renders do not know of them; a duplicate begins without. Code: `Review.swift`.
 
 ## Slides
 A project is a slide, and a slide can hold other slides, like compound clips in a video editor. The window is the same at

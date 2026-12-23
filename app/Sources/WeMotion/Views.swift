@@ -56,6 +56,7 @@ struct WaitCover: View {
 struct EditorView: View {
     @EnvironmentObject var model: AppModel
     @State private var showInspector = true
+    @State private var showReview = false
 
     var body: some View {
         NavigationSplitView {
@@ -93,6 +94,10 @@ struct EditorView: View {
                 Button { model.undoCommand(redo: true) } label: { Label("Redo", systemImage: "arrow.uturn.forward") }.disabled(!model.canRedo).help("Redo (⇧⌘Z)")
                 if model.projectDir == nil {
                     Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
+                }
+                if let dir = model.projectDir {
+                    Button { showReview.toggle() } label: { Label("Stars and Notes", systemImage: "star") }.help("Stars and notes: what worked in this project and what did not")
+                        .popover(isPresented: $showReview) { ReviewView(dir: dir, inEditor: true) }
                 }
                 Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
             }

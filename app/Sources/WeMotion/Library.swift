@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 //     thumb.png      thumbnail for the library grid (written on every save)
 //     assets/        images dropped into the project are copied here, so nothing breaks if originals move
 //     renders/       default render output
+//     review.json    stars and notes (Review.swift), only when there are any
 // A missing asset renders as a red placeholder instead of failing the scene.
 
 struct ProjectInfo: Identifiable, Equatable {
@@ -18,10 +19,11 @@ struct ProjectInfo: Identifiable, Equatable {
     let modified: Date
     let thumb: NSImage?
     var thumbDate: Date?
+    var review = Review()
     var name: String { url.lastPathComponent }
     var sceneURL: URL { url.appendingPathComponent("scene.yaml") }
 
-    static func == (a: ProjectInfo, b: ProjectInfo) -> Bool { a.url == b.url && a.modified == b.modified && a.thumbDate == b.thumbDate }
+    static func == (a: ProjectInfo, b: ProjectInfo) -> Bool { a.url == b.url && a.modified == b.modified && a.thumbDate == b.thumbDate && a.review == b.review }
 }
 
 enum ProjectKind: String, CaseIterable, Identifiable {
@@ -85,9 +87,14 @@ extension AppModel {
             let thumbURL = d.appendingPathComponent("thumb.png")
             let thumb = (try? Data(contentsOf: thumbURL)).flatMap { NSImage(data: $0) }
             return ProjectInfo(url: d, modified: attrs[.modificationDate] as? Date ?? .distantPast, thumb: thumb,
-                               thumbDate: (try? fm.attributesOfItem(atPath: thumbURL.path))?[.modificationDate] as? Date)
+                               thumbDate: (try? fm.attributesOfItem(atPath: thumbURL.path))?[.modificationDate] as? Date,
+                               review: Review.load(d) ?? Review())
         }
         .sorted { $0.modified > $1.modified }
+    }
+
+    func refreshStars(of dir: URL) {
+        if let i = projects.firstIndex(where: { $0.url.standardizedFileURL == dir.standardizedFileURL }) { projects[i].review = Review.load(dir) ?? Review() }
     }
 
     func chooseLibraryDir() {
@@ -344,7 +351,10 @@ extension AppModel {
 
     func duplicateProject(_ p: ProjectInfo) {
         let dest = uniqueProjectURL(p.name + " copy")
-        do { try fm.copyItem(at: p.url, to: dest) } catch { alert("Couldn't duplicate", error.localizedDescription) }
+        do {
+            try fm.copyItem(at: p.url, to: dest)
+            try? fm.removeItem(at: Review.file(dest))   // stars and notes belong to the finished work, a copy begins without them
+        } catch { alert("Couldn't duplicate", error.localizedDescription) }
         refreshProjects()
     }
 
@@ -437,6 +447,7 @@ struct ProjectCard: View {
     let project: ProjectInfo
     @EnvironmentObject var model: AppModel
     @State private var hover = false
+    @State private var reviewing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -452,13 +463,22 @@ struct ProjectCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(hover ? Color.accentColor : Color.clear, lineWidth: 3))
             Text(project.name).font(.headline).lineLimit(1)
-            Text(project.modified.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text(project.modified.formatted(.relative(presentation: .named)))
+                Spacer()
+                if !project.review.notes.isEmpty { Label("\(project.review.notes.count)", systemImage: "note.text").labelStyle(.titleAndIcon) }
+                if project.review.stars != nil { StarRow(stars: project.review.stars) }
+            }
+            .font(.caption).foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture { model.openProject(project) }
+        .help(project.review.summary)
+        .sheet(isPresented: $reviewing) { ReviewView(dir: project.url) { reviewing = false } }
         .contextMenu {
             Button("Open") { model.openProject(project) }
+            Button("Stars and Notes…") { reviewing = true }
             Button("Rename…") { model.renameProject(project) }
             Button("Duplicate") { model.duplicateProject(project) }
             Button("Show in Finder") { model.revealProject(project) }

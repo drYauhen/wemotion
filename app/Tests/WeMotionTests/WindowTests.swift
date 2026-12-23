@@ -127,6 +127,27 @@ final class WindowTests: XCTestCase {
         try shot("poses-order")
     }
 
+    /// Needs "Zones Demo". Stars and notes: beside the scene, which stays as it is.
+    func testReview() async throws {
+        try await open("Zones Demo"); let m = model!, dir = m.projectDir!, before = m.project
+        let trio = try XCTUnwrap(m.scene.layers.first { $0.title == "Three panels" }), a = m.scene.starts[m.scene.layers.firstIndex { $0.id == trio.id }!]!
+        m.selection = trio.id; XCTAssertEqual(m.notedSlide, ["Three panels"])
+        var r = Review(); r.stars = 4; r.summary = "She walks from panel to panel, the lines take turns with her"
+        r.notes = [.init(kind: .first, text: "The girl crosses three panels, never done before", slide: ["Three panels"]),
+                   .init(kind: .bad, text: "The title is too small here", slide: ["Three panels", "Pink"], from: 2), .init(kind: .good, text: "Paper and torn edges go well together")]
+        try r.save(dir); m.refreshStars(of: dir)
+        m.show(r.notes[0]); XCTAssertEqual(m.selection, trio.id); XCTAssertEqual(m.time, a, accuracy: 0.01)
+        m.show(r.notes[1]); XCTAssertEqual(m.pathNames.suffix(2), ["Three panels", "Pink"]); XCTAssertEqual(m.time, 2, accuracy: 0.01)
+        m.show(.init(text: "gone", slide: ["No such slide"], from: 1)); XCTAssertEqual(m.pathNames.count, 1)
+        m.selection = trio.id; XCTAssertTrue(m.project == before); XCTAssertFalse(m.isDirty)
+        window.contentView = NSHostingView(rootView: ReviewView(dir: dir, inEditor: true).environmentObject(m)); window.setContentSize(NSSize(width: 460, height: 460))
+        try await pause(1.5); try shot("review-notes")
+        m.showLibrary(); try await until { m.screen == .library }
+        XCTAssertEqual(m.projects.first { $0.name == "Zones Demo" }?.review.stars, 4)
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(m).frame(width: 1100, height: 500)); window.setContentSize(NSSize(width: 1100, height: 500))
+        try await pause(1.5); try shot("review-library")
+    }
+
     func testEditSaveReopen() async throws {
         try await open("Slides Demo")
         model.time = 46; try await pause(3); try shot("demo-root")

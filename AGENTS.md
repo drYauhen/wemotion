@@ -97,8 +97,14 @@ Positions are pixels of the canvas, the middle of the thing. Times are seconds o
 `WeVault` is Eugene's knowledge base: `~/Library/CloudStorage/GoogleDrive-*/My Drive/WeVault`. Its `AGENTS.md` says how to write there.
 
 **Older projects are not a reading list.** Do not open them to "get the style": it costs a lot and copies yesterday. Open one when Eugene asks,
-or when a design move names it as its example.
+or when a design move names it as its example. When he asks what worked before, begin with the list of stars and notes, one line a project,
+then the notes of one project, and only then its scene:
+
+    .venv/bin/python -m motion --reviews
+    .venv/bin/python -m motion --reviews "Zones Demo"
 
 ## When the work is done
 - Tell Eugene what was made, which file it is, and what you are not happy with.
+- The stars are his. He gives them in the app (**Stars and Notes**), with notes on what worked, what was new and what did not come out. When he
+  tells you such a thing in words, offer to write it down as a note in the project's `review.json` (form: `motion/reviews.py`).
 - A new trick that he liked goes into the Design Moves as a short note. Something the program could not do: say so, it is a wish for the program.

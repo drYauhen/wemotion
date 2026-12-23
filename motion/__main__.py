@@ -2,6 +2,8 @@
          python -m motion scenes/plop.yaml --still 1.2   # one PNG frame for a quick check
          python -m motion scenes/plop.yaml --check       # what is wrong in the file: misspelled keys, missing files (--json for programs)
 
+         python -m motion --reviews ["Project"]          # stars and notes of finished projects: the list, or one project
+
 Helper modes for the GUI shell (app/):
          python -m motion --catalog                # JSON: presets, their params, easings, fonts
          python -m motion scene.yaml --to-json     # the scene as JSON on stdout
@@ -26,6 +28,7 @@ def main():
     ap.add_argument("--catalog", action="store_true")
     ap.add_argument("--check", action="store_true", help="say what is wrong in the scene and stop; exit code 1 when there are errors")
     ap.add_argument("--json", action="store_true", help="with --check: the findings as JSON")
+    ap.add_argument("--reviews", nargs="?", const="", metavar="PROJECT", help="stars and notes of the projects in the library, one line each, or all notes of one")
     ap.add_argument("--to-json", action="store_true")
     ap.add_argument("--save-yaml", metavar="PATH")
     ap.add_argument("--serve", action="store_true")
@@ -35,6 +38,9 @@ def main():
     if a.catalog: print(json.dumps(tools.catalog(), ensure_ascii=False)); return
     if a.serve: tools.serve(); return
     os.environ.setdefault("WEMOTION_LOOKS", looks.user_dir())   # the user's own effects and shapes lie beside the looks
+    if a.reviews is not None:
+        from . import reviews
+        print(reviews.one(a.reviews) if a.reviews else reviews.listing()); return
     if not a.scene: ap.error("a scene file is required")
     spec = load(a.scene); name = os.path.splitext(os.path.basename(a.scene))[0]
     if a.to_json: print(json.dumps(spec, ensure_ascii=False)); return
