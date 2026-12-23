@@ -760,6 +760,10 @@ class Scene:
         for l in self.layers:
             if l.units and isinstance(l.units[0].sprite, bubble.BubbleSprite): l.units[0].sprite.meet(self, lambda m: Layer._warn(spec, m))
         self.camera = arrange.camera(self, lambda m: Layer._warn(spec, m))
+        for l in self.layers if self.camera else ():
+            if l.anim_out or not l.units or not getattr(l.units[0].sprite, "way", None): continue      # a bubble goes when the camera leaves its panel
+            at = self.camera.leaves(arrange.numbers(self, l.units[0].sprite.way), l.start + float((l.anim_in or {}).get("delay") or 0))
+            if at is not None: l.anim_out = {"preset": "pop", "at": at - l.start, "duration": 0.3}
         self._found = None
         self._share_effects(spec.get("inside_effects"))
         self.warnings = spec["_warnings"]
@@ -866,6 +870,7 @@ class Scene:
     def render(self, t, rest=False, scale=1.0):
         """rest=True draws every layer at rest (no animation) — the editor's composition view.
         scale < 1 renders a smaller frame (draft previews): sprites are drawn straight at that size."""
+        if self.camera: self.camera.hold(None if rest else t)
         z, near = self.camera.at(t) if self.camera and not rest else (1.0, None)
         if z > 1.001:
             with graphics.closer(math.ceil(z * 4) / 4): return self._render(t, rest, scale, near)

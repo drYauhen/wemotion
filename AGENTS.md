@@ -56,7 +56,8 @@ language that says what and why: he learns from it. Rendering stays with the com
 1. Write the **script** first, all of it, into `script:` of the project: scenes, what happens, lines with an `id`. Read it as a book before you draw.
 2. A page is a slide with Panels, a panel is a slide with a picture or a clip. Name the slides, the camera and the bubbles go by names.
 3. `find_mouths` on each picture where somebody speaks, look which mouth is whose, set the points under clear names (`nova mouth`).
-4. A line is a text layer with `line: <id>` and `bubble: {to, point}`, never a copy of the words. Put it in, then `bubble_spot`, then `look`.
+4. A line is a text layer with `line: <id>` and `bubble: {to, point}`, never a copy of the words. Put it into the slide of the page, over the
+   panels (`to: [Bar, Nova]`), then `bubble_spot`, then `look`. With `frame: true` and `dim: 0.45` in the camera the panel that speaks leads.
 5. Look at every bubble while the camera is on it: is it whole, off the faces, and is the first line read first (higher, or more to the left)?
    Leave time to read: about 0.4 s a word, and never less than 1.5 s.
 

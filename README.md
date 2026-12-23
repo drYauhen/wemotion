@@ -412,6 +412,13 @@ panels:
       - {to: page, at: 21.6, time: 1.4}          # the whole page again
 ```
 
+`frame: true` keeps the whole frame of that panel on the screen: the sides that would be cut off move in at the speed of the camera. The picture stays where
+it is, a frame never gets larger than its panel. `dim: 0.45` makes the other panels darker meanwhile.
+
+**Bubbles over the page.** A bubble can lie in the slide of the page, after the panels, instead of inside one: `to: [Bar, Nova]`. Then it may cross the
+frame and lie on a dimmed neighbour, away from the figure. Its positions and sizes are those of the page. When the camera leaves its panel it goes back
+into the mouth, if it has no `out` of its own; a caption does so with `to: Bar`. A bubble inside a panel is cut off by it, and pushed along when its frame moves in.
+
 `close` (0 to 1) says how close it comes to a panel of another form than the screen: 0 shows all of it, 1 fills the screen. Before the first stop the
 whole page is seen. Code: `motion/script.py`, `motion/bubble.py`, `motion/arrange.py`; checks: `tests/test_comic.py`.
 

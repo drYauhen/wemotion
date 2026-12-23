@@ -68,6 +68,31 @@ def test_camera():
     s["layers"][0]["panels"]["camera"].update(close=1, stops=[{"to": "Right", "at": 1, "focus": [0.5, 0.7]}]); big = (np.abs(np.asarray(Scene(s).render(2.5))[:, :, :3].astype(int) - (0x30, 0xC0, 0x30)).sum(2) < 40).sum(); assert big > 1.5 * b, (big, b)      # the panel fills the frame
 
 
+def test_frame():
+    """The panel the camera is on keeps its frame on the screen, its picture stays where it is, a bubble is pushed along and stays whole."""
+    s = page({"time": 1, "close": 1, "stops": [{"to": "Right", "at": 1, "focus": [0.5, 0.5]}, {"to": "page", "at": 3}]}); o = s["layers"][0]["panels"]; o["edge"] = {"kind": "line", "params": {"width": 6, "color": "#0000FF"}}
+    rim = lambda im: [(np.abs(np.asarray(x)[..., :3].astype(int) - (0, 0, 255)).sum(-1) < 60).any(1).mean() for x in (np.asarray(im)[:60], np.asarray(im)[-60:])]
+    cut = Scene(s); o["camera"]["frame"] = True; assert errors(s) == [], errors(s); sc = Scene(s)
+    blue = lambda sc, t: (np.abs(np.asarray(sc.render(t))[:, :, :3].astype(int) - (0, 0, 255)).sum(2) < 60)
+    full = lambda b, half: b[half].sum(1).max() > 150      # a line from side to side
+    top, bottom = slice(0, sc.h // 4), slice(-sc.h // 4, None)
+    assert not (full(blue(cut, 2.5), top) and full(blue(cut, 2.5), bottom))
+    for t in np.arange(1, 4.2, 0.2): b = blue(sc, float(t)); assert full(b, slice(0, sc.h // 2)) and full(b, slice(sc.h // 2, None)), t
+    assert np.array_equal(np.asarray(sc.render(4.5)), np.asarray(cut.render(4.5)))      # nothing is left of it
+
+
+def test_bubble_of_the_page():
+    """It lies over the panels, may cross a frame, and goes when the camera leaves its panel; the other panels are dimmed."""
+    s = page({"time": 1, "dim": 0.5, "stops": [{"to": "Left", "at": 0.5}, {"to": "Right", "at": 3}]}); ls = s["layers"][0]["layers"]; b = ls[0]["layers"].pop(); ls.append(b)
+    b.update(position=[330, 150], size=20, bubble={"to": ["Left", "Nova"], "point": "mouth", "color": "#FF00FF"}); assert errors(s) == [], errors(s)
+    sc = Scene(s); assert not sc.warnings, sc.warnings
+    pink = lambda t: (np.abs(np.asarray(sc.render(t))[:, :, :3].astype(int) - (255, 0, 255)).sum(2) < 60).sum()
+    assert pink(2.5) > 2000 and pink(3.5) == 0 and pink(5.5) == 0
+    panels = lambda t: (sc.render(t), [l.units[0].sprite.shade for l in sc.layers[0].units[0].sprite.scene.layers[:3]])[1]
+    assert panels(0) == [1, 1, 1] and np.allclose(panels(2.5), [1, 0.5, 0.5]) and np.allclose(panels(5), [0.5, 0.5, 1])
+    x, y = tools.bubble_spot(s, [0, 3], 2.5); assert 0 < x < 960 and 0 < y < 540
+
+
 def test_spot():
     s = page(); x, y = tools.bubble_spot(s, [0, 0, 2], 1.0); inner = Scene(s).layers[0].units[0].sprite.scene; b = inner.layers[0].units[0].sprite.scene.layers[2].units[0].sprite.body
     assert 0 < x - b[2] / 2 and x + b[2] / 2 < 600 and not (140 < x < 260 and 420 < y < 580), (x, y)       # inside, not on Nova

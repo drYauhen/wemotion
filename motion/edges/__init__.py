@@ -48,6 +48,19 @@ class Made:
         small = lambda x: x and x.resize(to, Image.LANCZOS if k > 0.3 else Image.BILINEAR)
         return Made(size, pad, small(self.share), small(self.sheet), self.back, small(self.mask))
 
+    def shorter(self, size):
+        """The same for a smaller part of the picture: the corners stay as they are, what is missing is taken out of the middle of the sides."""
+        def cut(x):
+            if x is None: return None
+            a = np.asarray(x)
+            for axis, n in ((0, size[1]), (1, size[0])):
+                n += 2 * self.pad; one = n // 2; many = a.shape[axis]
+                a = np.concatenate([np.take(a, range(one), axis), np.take(a, range(many - (n - one), many), axis)], axis)
+            return Image.fromarray(a)
+        return Made(size, self.pad, cut(self.share), cut(self.sheet), self.back, cut(self.mask))
+
+    def only_hole(self): return Made(self.size, self.pad, None, None, None, self.hole)
+
     @property
     def hole(self):
         """Where the picture itself is seen."""

@@ -210,7 +210,7 @@ class Reader:
         if not isinstance(o, dict): return
         schema = {n: p.to_json() for n, p in presets.SCHEMA["camera"].items()}
         for k in o:
-            if k not in schema and k != "stops": self.error(where, f"unknown setting `{k}`{nearest(k, [*schema, 'stops'])}")
+            if k not in schema and k not in ("stops", "frame"): self.error(where, f"unknown setting `{k}`{nearest(k, [*schema, 'stops', 'frame'])}")
         self.params({k: v for k, v in o.items() if k in schema}, schema, where)
         for i, s in enumerate(o.get("stops") or []):
             w = [*where, f"stops[{i}]"]

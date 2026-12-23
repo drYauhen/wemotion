@@ -83,18 +83,20 @@ def _along(src, crop, layer):
     return {_name(i): _at(w[0][1]) if len(w) == 1 and not held else [{"pose": round(t, 3), "at": _at(at)} for t, at, _ in w] for i, w in enumerate(ways)}
 
 
-def spot(img, size, to=None, taken=(), mouths=()):
+def spot(img, size, to=None, taken=(), mouths=(), main=None):
     """The middle of a free place of `size` (w, h) in a picture without the bubble, near `to` (the mouth) but not on faces, on the main
     figure as little as possible and not on what is `taken` ([x, y, w, h]), nor with a tail across it. `mouths`: known ones, of faces that are
-    not found in this very frame. Everything in pixels of the picture."""
+    not found in this very frame. `main`: the panel [x, y, w, h] it is about; around it, over the frame and dimmed neighbours, all is free.
+    Everything in pixels of the picture."""
     import cv2
     W, H = img.size; k = 320 / max(W, H); w, h = max(2, round(W * k)), max(2, round(H * k))
     cost = np.zeros((h, w), np.float32); d = cache.folder("tmp", f"spot-{os.getpid()}")
     try:
-        p = os.path.join(d, "a.png"); flat = Image.new("RGBA", img.size, "#808080"); flat.alpha_composite(img.convert("RGBA")); flat.convert("RGB").save(p)
-        cost += np.asarray(masks.lift([(p, p + ".png")]) or Image.open(p + ".png").convert("L").resize((w, h)), np.float32) / 255 * 0.6
+        p = os.path.join(d, "a.png"); flat = Image.new("RGBA", img.size, "#808080"); flat.alpha_composite(img.convert("RGBA")); a, b, c, e = (0, 0, W, H) if main is None else (max(0, round(main[0])), max(0, round(main[1])), min(W, round(main[0] + main[2])), min(H, round(main[1] + main[3])))
+        flat.crop((a, b, c, e)).convert("RGB").save(p); masks.lift([(p, p + ".png")]); own = Image.new("L", img.size); own.paste(Image.open(p + ".png").convert("L").resize((c - a, e - b)), (a, b))
+        cost += np.asarray(own.resize((w, h)), np.float32) / 255 * (0.6 if main is None else 1.5)
         for f in look([p])[0]:
-            x, y, fw, fh = f["box"]; g = 0.2 * fw       # with its hair
+            x, y, fw, fh = f["box"]; x, y, fw, fh = (a + x * (c - a)) / W, (b + y * (e - b)) / H, fw * (c - a) / W, fh * (e - b) / H; g = 0.2 * fw       # with its hair
             cost[max(0, int((y - fh * 0.35) * h)):int((y + fh * 1.1) * h) + 1, max(0, int((x - g) * w)):int((x + fw + g) * w) + 1] = 12
     finally: shutil.rmtree(d, ignore_errors=True)
     r = 0.07 * max(W, H)

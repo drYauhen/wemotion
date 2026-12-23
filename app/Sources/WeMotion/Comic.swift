@@ -187,6 +187,8 @@ struct CameraFields: View {
             }
             .help("It begins with the whole page and leaves for the panel at this moment")
             SliderField(label: "Room around a panel", value: c.num("room", 0.03), range: 0...0.5, help: "How much of its neighbours is seen")
+            Toggle("Frame stays on the screen", isOn: Binding(get: { c.wrappedValue["frame"] == .bool(true) }, set: { c.wrappedValue["frame"] = $0 ? .bool(true) : nil })).help("The sides of the panel that would be cut off move in. Its picture stays where it is")
+            SliderField(label: "Dim the other panels", value: c.num("dim", 0), range: 0...1, help: "While the camera is on one of them")
         }
     }
 

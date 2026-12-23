@@ -227,6 +227,7 @@ class ViewSprite(MovingSprite):
     def __init__(self, slide, edge=None, window=None, still=False):
         self.slide, self.made, self.window, self.shade, self.bare = slide, edge, window, 1.0, False
         self.still, self.kept = still, None
+        self.inset = None     # how far each side is moved in: left, top, right, bottom, parts of the window (the camera of a page, motion/arrange.py)
         self.pad = p = edge.pad if edge else 0
         w, h = (window[2] - window[0], window[3] - window[1]) if window else slide.size
         size = (w + 2 * p, h + 2 * p)
@@ -242,15 +243,27 @@ class ViewSprite(MovingSprite):
     def time(self, t): return self.slide.time(t)
     def play_on(self, seconds): self.slide.play_on(seconds)
 
+    def _moved_in(self, im, made):
+        """The picture with its edge around a smaller part of it, everything where it was."""
+        w, h = im.size; l, u, r, d = self.inset; box = (round(l * w), round(u * h), w - round(r * w), h - round(d * h)); size = (box[2] - box[0], box[3] - box[1])
+        p = 0
+        if made: made = made if made.size == im.size else made.sized(im.size); p = made.pad; made = made.shorter(size)
+        part = im.crop(box); part = made.put(part) if made else part
+        out = Image.new(part.mode, (w + 2 * p, h + 2 * p)); out.paste(part, box[:2]); return out
+
     def at(self, t, rest=False):
+        w, k = self.window or (0, 0, *self.slide.size), self.slide.k      # what is seen of the slide, on its own canvas: without and with the sides moved in
+        whole = [v / k for v in w]; l, u, r, d = self.inset or (0.0,) * 4; W, H = whole[2] - whole[0], whole[3] - whole[1]
+        self.slide.scene.seen = (whole, [whole[0] + l * W, whole[1] + u * H, whole[2] - r * W, whole[3] - d * H]) if self.inset and not rest else None
         if self.bare:   # only where the slide is seen: for a figure that goes behind the edges
             hole = self.made.hole if self.made else Image.new("L", self.size, 255)
+            if self.inset: hole = self._moved_in(Image.new("RGBA", [v - 2 * self.pad for v in self.size], "white"), self.made and self.made.only_hole()).getchannel("A")
             self.img = Image.merge("RGBA", (hole, hole, hole, hole)); return
         im = self.kept[1] if self.kept and self.kept[0] == (detail(), zoom()) else None
         if im is None:
             self.slide.at(t, rest); im, (w, _) = self.slide.pixels()
             if self.window: im = im.crop([round(v * im.width / w) for v in self.window])
-            im = self.made.put(im) if self.made else im
+            im = self._moved_in(im, self.made) if self.inset else self.made.put(im) if self.made else im
             if self.still: self.kept = ((detail(), zoom()), im)
         if self.shade < 0.999 and not rest: im = im.point([round(v * self.shade) for v in range(256)] * 3 + list(range(256)))
         self.show(im)

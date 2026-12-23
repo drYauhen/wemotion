@@ -239,10 +239,16 @@ def bubble_spot(spec, way, t=None, base=None):
     others = [o for o in sc.layers if o is not L and o.units and isinstance(o.units[0].sprite, BubbleSprite)]
     seen = [o for o in others if o.state(o.units[0], t).get("opacity", 1) > 0.01]; taken = [b for o in seen for b in o.units[0].sprite.covers(t)]
     hide = {id(L), *map(id, others)}; sc.order = [i for i in sc.order if id(sc.layers[i]) not in hide]
+    main = None
+    if sc.camera and sp.way:      # a bubble of the page: what the camera sees, and the panel of the one who speaks
+        from . import arrange
+        from .bubble import rect
+        z, x, y, sides, _ = sc.camera.view(t); box = [x - sc.w / z / 2, y - sc.h / z / 2, x + sc.w / z / 2, y + sc.h / z / 2]
+        if len(sp.way) > 1: a, b, w, h = rect(sc, sp.way[:-1]); l, u, r, d = sides.get(arrange.numbers(sc, sp.way[:-1]), (0,) * 4); main = [a + l * w, b + u * h, w * (1 - l - r), h * (1 - u - d)]
     sc.camera = None; tip = sp.aim(t, False); x, y = [max(0, math.floor(v)) for v in box[:2]]; img = sc.render(t)
     img = img.crop((x, y, min(sc.w, math.ceil(box[2])), min(sc.h, math.ceil(box[3]))))
     known = [p for o in sc.layers if o.units and o.spec.get("name") for n in o.spec.get("points") or {} if n.startswith("mouth") and (p := where(sc, [o.spec["name"]], n, t))]
-    px, py = faces.spot(img, sp.body[2:], tip and (tip[0] - x, tip[1] - y), [[a - x, b - y, w, h] for a, b, w, h in taken], [(a - x, b - y) for a, b in known])
+    px, py = faces.spot(img, sp.body[2:], tip and (tip[0] - x, tip[1] - y), [[a - x, b - y, w, h] for a, b, w, h in taken], [(a - x, b - y) for a, b in known], main and [main[0] - x, main[1] - y, *main[2:]])
     return [px + x, py + y]
 
 

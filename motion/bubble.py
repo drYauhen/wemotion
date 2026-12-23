@@ -5,7 +5,7 @@
       position: [620, 240]             # the middle of the bubble
       size: 46
       bubble:
-        kind: speech                   # speech | thought | shout | whisper | caption (a box of the storyteller, no tail)
+        kind: speech                   # speech | thought | shout | whisper | caption (a box of the storyteller, no tail; `to` = the panel it goes with)
         to: Nova                       # whose words: a layer of this slide or of one in it; [Bar, Nova] = the one in the slide Bar
         point: mouth                   # a point of that layer (motion/points.py); [x, y] = a place on this canvas, without `to`
         width: 420                     # the longest row, px; without it the bubble finds a good form by itself
@@ -13,7 +13,7 @@
         line: 5
         line_color: "#1B1714"
         padding: 26
-        reach: 0.8                     # how far the tail goes towards the point, 1 = all the way
+        reach: 0.8                     # how far the tail goes towards the point, 1 = all the way; a long tail ends about a letter before it
       in: {preset: pop, duration: 0.3}
 
 The end of the tail follows the point: through poses, a moving clip, a moving figure and slides around it. The bubble grows out of
@@ -81,7 +81,7 @@ class BubbleSprite(MovingSprite):
             return min(max(float(v), d.min), d.max) if isinstance(d.default, (int, float)) else v
         self.kind, self.line, self.pad, self.reach = get("kind"), get("line"), get("padding"), get("reach")
         self.fill, self.ink, self.seed = rgba(get("color")), rgba(get("line_color")), s.get("seed", 1)
-        text = script.words(s, scene, lambda m: layer._warn(scene, m)); size = float(s.get("size", 46)); lh = size * s.get("line_height", 1.12)
+        text = script.words(s, scene, lambda m: layer._warn(scene, m)); size = float(s.get("size", 46)); self.near = size * 0.75; lh = size * s.get("line_height", 1.12)
         name = s.get("font") or font_name(); one = load_font(name, 100)
         width = get("width"); rs = rows(text, _Scaled(one, size / 100), width, lh); fine = load_font(name, round(size * FINE)); asc, desc = fine.getmetrics()
         tw = max(fine.getlength(r) for r in rs) / FINE; th = lh * (len(rs) - 1) + (asc + desc) / FINE * 0.82
@@ -92,7 +92,7 @@ class BubbleSprite(MovingSprite):
         self.mid = tuple(float(v) for v in s.get("position", [scene["width"] / 2, scene["height"] / 2]))
         self.shape = self._shape(); m = np.abs(self.shape).max(0) + self.line; self.out = (float(m[0]), float(m[1]))
         self.body = [self.mid[0] - self.out[0], self.mid[1] - self.out[1], 2 * self.out[0], 2 * self.out[1]]
-        self.own = s.get("pivot"); self.way = None; self.tip, self._drawn = None, {}
+        self.home = self.mid; self.own = s.get("pivot"); self.way = None; self.tip, self._drawn = None, {}
         super().__init__((1, 1), (0, 0), (0, 0)); self._put(None)
 
     def _shape(self):
@@ -113,7 +113,7 @@ class BubbleSprite(MovingSprite):
     def meet(self, scene, warn):
         """Told by the finished slide: who is in it."""
         self.scene, self.way = scene, None; to, p = self.o.get("to"), self.o.get("point")
-        if to is None or self.kind == "caption": return
+        if to is None: return
         self.way = way(scene, to)
         if self.way is None: warn(f"Bubble: there is no layer “{to if isinstance(to, str) else ' > '.join(map(str, to))}” to point at"); return
         L = at_end(scene, self.way)
@@ -132,8 +132,16 @@ class BubbleSprite(MovingSprite):
         tip = self.aim(t, False); end = self._end((tip[0] - self.mid[0], tip[1] - self.mid[1])) if tip else None; r = 14
         return [self.body, *([self.mid[0] + end[0] * k - r, self.mid[1] + end[1] * k - r, 2 * r, 2 * r] for k in (np.linspace(0.3, 1, 9) if end is not None else ()))]
 
+    def _pushed(self):
+        """Where the bubble stands when the frame of its panel moves in: it is pushed along and stays whole."""
+        seen = getattr(self.scene, "seen", None); x, y = self.home
+        if not seen: return self.home
+        room = 14; (a0, b0, c0, d0), (a, b, c, d) = seen; w, h = self.out
+        by = lambda lo0, lo, hi0, hi, m, r: (max(lo + room - (m - r), 0) - max(lo0 + room - (m - r), 0)) - (max(m + r + room - hi, 0) - max(m + r + room - hi0, 0))
+        return x + by(a0, a, c0, c, x, w), y + by(b0, b, d0, d, y, h)
+
     def at(self, t, rest=False):
-        now = t + self.layer.start; tip = self.aim(now, rest)
+        self.mid = self.home if rest else self._pushed(); now = t + self.layer.start; tip = self.aim(now, rest)
         if tip and not rest:        # a bubble that sways or is moved keeps the end of its tail at the mouth
             u = self.layer.units[0]; st = self.layer.state(u, now); m = self.layer.move_matrix(now)[0]
             if m:
@@ -145,8 +153,8 @@ class BubbleSprite(MovingSprite):
 
     def _put(self, tip):
         if tip is not None: tip = (round(tip[0] - self.mid[0]), round(tip[1] - self.mid[1]))
-        if self.tip == (tip,): return
-        self.tip = (tip,); end = self._end(tip)
+        if self.tip == (tip, self.mid): return
+        self.tip = (tip, self.mid); end = self._end(tip)
         x0, y0, x1, y1 = -self.out[0], -self.out[1], self.out[0], self.out[1]
         if end is not None: x0, y0, x1, y1 = min(x0, end[0] - 12), min(y0, end[1] - 12), max(x1, end[0] + 12), max(y1, end[1] + 12)
         x0, y0, x1, y1 = math.floor(x0) - 3, math.floor(y0) - 3, math.ceil(x1) + 3, math.ceil(y1) + 3
@@ -165,7 +173,7 @@ class BubbleSprite(MovingSprite):
         if far < 1: return None
         d = np.array(tip) / far; edge = 1 / ((abs(d[0]) / self.rx) ** 2.5 + (abs(d[1]) / self.ry) ** 2.5) ** 0.4
         if far < edge + 14: return None
-        return d * (edge + (far - edge) * self.reach)
+        return d * (far - min((far - edge) * (1 - self.reach), self.near * (1 - self.reach) / 0.2))
 
     def _draw(self, zero, end):
         q = FINE; img = Image.new("RGBA", (self.size[0] * q, self.size[1] * q), self.ink[:3] + (0,)); d = ImageDraw.Draw(img); w = self.line
