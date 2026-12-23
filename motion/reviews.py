@@ -10,7 +10,7 @@ Reading all projects costs a lot, so there is a list, one line each, and the not
     python -m motion --reviews                    all projects that have a review, the best first
     python -m motion --reviews "Too High to Cry"  the notes of one"""
 import json, os
-from . import looks
+from . import looks, workspaces
 
 KINDS = {"good": "worked", "first": "first time", "bad": "did not work"}
 
@@ -29,10 +29,10 @@ def _stars(d): return f"{d['stars']}/5" if isinstance(d.get("stars"), int) else 
 def _notes(d): return [n for n in d.get("notes") or [] if isinstance(n, dict) and n.get("text")]
 
 
-def listing(root=None):
-    root = root or library(); out = []
+def listing(root=None, without=()):
+    root = root or library(); out = []; left = workspaces.inside(root, without)
     for name in sorted(os.listdir(root)) if os.path.isdir(root) else ():
-        d = load(os.path.join(root, name))
+        d = None if workspaces.same(name) in left else load(os.path.join(root, name))
         if not d: continue
         count = [f"{k} {v}" for k, v in ((t, sum(n.get("kind") == key for n in _notes(d))) for key, t in KINDS.items()) if v]
         out.append((-(d["stars"] if isinstance(d.get("stars"), int) else -1), f"{_stars(d):4} {name}" + (f": {d['summary']}" if d.get("summary") else "") + (f"  ({', '.join(count)})" if count else "")))

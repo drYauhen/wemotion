@@ -55,6 +55,22 @@ final class WindowTests: XCTestCase {
         }
     }
 
+    /// Any library with a few projects.
+    func testWorkspaces() async throws {
+        let m = model!; m.showWorkspaces = true; m.openWorkspace = nil
+        let names = m.projects.prefix(5).map(\.name)
+        names.forEach { m.move($0, to: "Tests") }; m.changeWorkspaces { $0.put("nobody", in: "Songs"); $0.put("nobody", in: nil) }
+        XCTAssertEqual(Workspaces.load(m.libraryDir)?.workspaces.first?.projects, Array(names))
+        try await pause(1); try shot("workspaces-top")
+        m.openWorkspace = "Tests"; try await pause(1); try shot("workspaces-inside")
+        m.duplicateProject(try XCTUnwrap(m.projects.first { $0.name == names[0] })); XCTAssertEqual(m.workspaces.holding(names[0] + " copy"), "Tests")
+        m.trashProject(try XCTUnwrap(m.projects.first { $0.name == names[0] + " copy" })); XCTAssertNil(m.workspaces.holding(names[0] + " copy"))
+        m.createProject(name: "Made in Tests", kind: .blank, width: 640, height: 360, workspace: m.inWorkspace)
+        try await until { m.projectDir?.lastPathComponent == "Made in Tests" }; try await pause(2); m.showLibrary()
+        try await until { m.screen == .library }; XCTAssertEqual(m.workspaces.holding("Made in Tests"), "Tests"); XCTAssertEqual(m.openWorkspace, "Tests")
+        m.showWorkspaces = false; try await pause(1); try shot("workspaces-off"); m.showWorkspaces = true
+    }
+
     /// Needs "Around Demo": a song, a layer named Dancer and lines around it.
     func testLinesAroundAFigure() async throws {
         try await open("Around Demo")
@@ -157,7 +173,7 @@ final class WindowTests: XCTestCase {
         try await pause(3); try shot("agent-banner"); XCTAssertFalse(m.isDirty)       // saved by itself
         try m.agentShow([i], time: nil, select: 0); try await until { m.waiting == nil }; XCTAssertEqual(m.pathNames.last, "Three panels")
         m.undo(); XCTAssertEqual(m.project, start); try await pause(3); XCTAssertFalse(m.isDirty)
-        window.contentView = NSHostingView(rootView: AgentLog().environmentObject(m)); window.setContentSize(NSSize(width: 380, height: 160)); try await pause(0.5); try shot("agent-log")
+        window.contentView = NSHostingView(rootView: AgentLog().environmentObject(m)); window.setContentSize(NSSize(width: 380, height: 160)); try await pause(0.5); try shot("agent-log"); XCTAssertEqual(m.agentChanges.count, 1)
     }
 
     func testEditSaveReopen() async throws {

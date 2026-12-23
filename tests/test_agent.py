@@ -49,6 +49,8 @@ def test_operations():
     fails(lambda: change(s, [{"op": "set", "at": ["Nobody"], "key": "size", "value": 1}]), "Trio")
     fails(lambda: change(s, [{"op": "set", "at": [], "key": "layers", "value": []}]), "`at`")
     fails(lambda: change(s, [{"op": "remove", "at": []}]), "needs `at`"); fails(lambda: change(s, [{"op": "remove", "at": [], "key": "nothing"}]), "nothing")
+    change(s, [{"op": "set", "at": ["1", "0"], "key": "position", "value": "[10, 20]"}, {"op": "set", "at": ["1", "0"], "key": "size", "value": "90"}, {"op": "set", "at": ["1", "0"], "key": "text", "value": "1984"}])
+    assert [s["layers"][1]["layers"][0][k] for k in ("position", "size", "text")] == [[10, 20], 90, "1984"]      # from programs that send text only
 
 
 def test_editing():

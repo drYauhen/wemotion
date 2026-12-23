@@ -28,6 +28,11 @@ Projects save automatically a moment after each change. An image that is missing
 and the preview shows a warning. Loose scene files still open (⌘O); More → Import Scene File… turns one into a project.
 On first launch the demo scenes from `scenes/` are imported as sample projects.
 
+**Workspaces** are folders of the list: click one to open it, drag a project onto it, or right-click a project → Move to Workspace. A project is in one or
+in none; a new one goes where you are. New Workspace… is in the More menu, Rename and Delete behind the three dots (the projects stay).
+The folder button in the toolbar switches them off: one list of everything. Search looks everywhere. They are names in `workspaces.json` of the library,
+the project folders do not move. **Tests** is for experiments and work on the program. Code: `Workspaces.swift`.
+
 **Stars and Notes** (the star in the toolbar, or a right click on a project): 0 to 5 stars, a line on what is special, and notes: worked well,
 done for the first time, did not work. A note is about the project, a slide, or a moment or range of it; a click on its place goes there. They lie in
 `review.json`, not in the scene, so undo and renders do not know of them; a duplicate begins without. Code: `Review.swift`.

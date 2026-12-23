@@ -156,6 +156,10 @@ final class AppModel: ObservableObject {
     @Published var screen: Screen = .library
     @Published var projectDir: URL?
     @Published var projects: [ProjectInfo] = []
+    @Published var workspaces = Workspaces()
+    @Published var showWorkspaces = UserDefaults.standard.object(forKey: "showWorkspaces") as? Bool ?? true { didSet { UserDefaults.standard.set(showWorkspaces, forKey: "showWorkspaces") } }
+    /// The workspace that is open in the list, nil = the top.
+    @Published var openWorkspace: String?
     @Published var libraryDir: URL { didSet { EnginePaths.looksDir = libraryDir.appendingPathComponent("Looks").path } }
     // look library
     @Published var showLooks = false

@@ -11,7 +11,7 @@ from collections import Counter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if not __package__: sys.path[0] = ROOT      # started as a file: `motion` is found, and its modules do not hide others
-from motion import check, looks, reviews    # noqa: E402
+from motion import check, looks, reviews, workspaces    # noqa: E402
 from motion.scene import load               # noqa: E402
 
 SOCKET = os.environ.get("WEMOTION_SOCKET") or os.path.expanduser("~/Library/Application Support/WeMotion/agent.sock")
@@ -88,6 +88,7 @@ def find(spec, at):
             i = step
         else:
             hits = [i for i, l in enumerate(ls) if step in (l.get("name"), title(l))]
+            if not hits and step.isdigit() and int(step) < len(ls): hits = [int(step)]
             if not hits: raise Say(f"There is no layer “{step}” in {at[:n] or 'the project'}. There are: " + ", ".join(f"{i} {title(l)}" for i, l in enumerate(ls)))
             if len(hits) > 1: raise Say(f"“{step}” is there more than once in {at[:n] or 'the project'}: layers {hits}. Use the number")
             i = hits[0]
@@ -99,6 +100,13 @@ def _keys(key):
     if isinstance(key, str): key = key.split(".")
     if not key or not all(isinstance(k, (str, int)) and k != "" for k in key): raise Say(f"not a key: {key!r}")
     return [int(k) if isinstance(k, str) and k.isdigit() else k for k in key]
+
+
+def _plain(v, key=None):
+    """Some programs hand every free value over as text: `"[960, 540]"`, `"120"`. What is meant as words stays."""
+    if not isinstance(v, str) or key in ("text", "name", "src", "font", "use", "section"): return v
+    try: return json.loads(v)
+    except ValueError: return v
 
 
 def _step(d, k, make=None):
@@ -143,7 +151,7 @@ def change(spec, ops):
                 if "value" not in o: raise Say("needs `value`")
                 k = _keys(o.get("key"))
                 if k[0] == "layers": raise Say("layers are reached with `at`, and come with `add`")
-                d, way = _owner(spec, at, k); _put(d, k, o["value"])
+                d, way = _owner(spec, at, k); _put(d, k, _plain(o["value"], k[-1]))
             elif op == "remove" and o.get("key"):
                 k = _keys(o["key"])
                 if k[0] == "layers": raise Say("a layer is removed with `at`, without `key`")
@@ -152,7 +160,7 @@ def change(spec, ops):
                 if not at: raise Say("needs `at`, the layer to remove")
                 _, ls, way = find(spec, at); del ls[way[-1]]; way = []
             elif op == "add":
-                l = o.get("layer")
+                l = _plain(o.get("layer"))
                 if not isinstance(l, dict): raise Say("needs `layer`")
                 way = _insert(spec, at, l, o.get("index"))
             elif op == "move":
@@ -271,18 +279,18 @@ class Agent:
             f"Marked range: {_num(round(s['range'][0], 2))}-{_num(round(s['range'][1], 2))} s" if s.get("range") else "",
             "“This”, “here” in the person's words mean the selected layer, the open slide, the playhead or the range.") if x)
 
-    def list_projects(self):
+    def list_projects(self, without=()):
         try: root = self.library(ask(cmd="state"))
         except Closed: root = self.library()
-        out = [(os.path.getmtime(p), os.path.basename(os.path.dirname(p))) for p in glob.glob(os.path.join(glob.escape(root), "*", "scene.yaml"))]
-        return "\n".join([f"Library: {root}", *(f"{time.strftime('%Y-%m-%d', time.localtime(t))}  {n}" for t, n in sorted(out, reverse=True))])
+        return f"Library: {root} (a name with / is a workspace, its projects follow)\n{workspaces.listing(root, without)}"
 
     def open_project(self, name):
         ensure_app(); s = ask(cmd="open", name=name); return f"Open: {s['name']}. " + self.read_scene()
 
-    def create_project(self, name, width=1920, height=1080):
+    def create_project(self, name, width=1920, height=1080, workspace=None):
         ensure_app(); s = ask(cmd="create", name=name, width=width, height=height); self.know(s)
-        return f"Made and opened: {s['name']} ({s['dir']}), {_num(width)}x{_num(height)}, empty"
+        put = "\n" + workspaces.put(self.library(s), os.path.basename(s["dir"]), workspace) if workspace else ""
+        return f"Made and opened: {s['name']} ({s['dir']}), {_num(width)}x{_num(height)}, empty" + put
 
     def read_scene(self, at=None, key=None, deep=False, project=None):
         spec, folder, s = self.scene(project)
@@ -304,7 +312,7 @@ class Agent:
     def edit_scene(self, summary, operations, check_only=False):
         if not str(summary).strip(): raise Say("`summary` is what the person reads about this change, it cannot be empty")
         if not isinstance(operations, list) or not operations: raise Say("`operations` is a list with at least one operation")
-        by_number = any(isinstance(x, int) for o in operations if isinstance(o, dict) for k in ("at", "to") for x in (o.get(k) if isinstance(o.get(k), list) else [o.get(k)]))
+        by_number = any(isinstance(x, int) or str(x).isdigit() for o in operations if isinstance(o, dict) for k in ("at", "to") for x in (o.get(k) if isinstance(o.get(k), list) else [o.get(k)]))
         for _ in range(4):
             spec, s = self.live(); now = (s.get("dir"), s["revision"])
             if self.seen is None or self.seen[0] != now[0]: raise Say(f"The open project is “{s['name']}” and you have not read it. `read_scene` first")
@@ -451,10 +459,10 @@ class Agent:
             if hit: return read(pool[hit]) if pool is notes else "\n".join(pool[hit])
         raise Say(f"There is no topic “{topic}”. Without `topic` you get the page with the list")
 
-    def reviews(self, project=None):
+    def reviews(self, project=None, without=()):
         try: root = self.library(ask(cmd="state"))
         except Closed: root = self.library()
-        return reviews.one(project, root) if project else reviews.listing(root)
+        return reviews.one(project, root) if project else reviews.listing(root, without)
 
 
 # --- what the agent is offered
@@ -467,12 +475,13 @@ def _t(name, doc, props=None, need=(), read=True):
 STR, NUM_, INT, BOOL = ({"type": t} for t in ("string", "number", "integer", "boolean"))
 AT = {"type": "array", "items": {"type": ["string", "integer"]}, "description": "Way to a layer: names or numbers of layers from the project down, e.g. [\"Trio\", \"Girl\"]. [] = the project"}
 WHICH = {**STR, "description": "Another project of the library, read from its file. Leave it out for the open one"}
+WITHOUT = {"type": "array", "items": STR, "description": "Workspaces to leave out, e.g. [\"Tests\"]"}
 TOOLS = [
     _t("status", "What is open in WeMotion right now: project, slide, selected layers, playhead, marked range. Ask it when the person says “this”, “here”, “selected”."),
     _t("guide", "How to work in WeMotion: one page without `topic`; with it a chapter of the manual or a design move, by the names on that page.", {"topic": STR}),
-    _t("list_projects", "Names of the projects in the library, the newest first."),
+    _t("list_projects", "Names of the projects in the library, by workspaces (folders of the list).", {"without": WITHOUT}),
     _t("open_project", "Opens a project in the app (starts the app when needed). It takes the person away from what they have open: only when they asked for this project.", {"name": STR}, ["name"], False),
-    _t("create_project", "Makes an empty project in the library and opens it in the app.", {"name": STR, "width": INT, "height": INT}, ["name"], False),
+    _t("create_project", "Makes an empty project in the library and opens it in the app.", {"name": STR, "width": INT, "height": INT, "workspace": {**STR, "description": "Folder of the project list; Tests for experiments"}}, ["name"], False),
     _t("read_scene", "The live scene. Without arguments: settings and an outline of all layers. With `at`: all settings of one layer. With `key`: one value, e.g. \"effects.0\". `deep`: everything inside too, long.",
        {"at": AT, "key": STR, "deep": BOOL, "project": WHICH}),
     _t("edit_scene", "Changes the open project, all operations together as one step of undo that the person sees. Each has `op`:\n"
@@ -482,7 +491,7 @@ TOOLS = [
        "move {at, index, to}: another place in the list, or into the slide `to`\n"
        "It is checked first: with a new error nothing is changed. Keep one idea per call.",
        {"summary": {**STR, "description": "One short sentence for the person: what changes and why, in their language"},
-        "operations": {"type": "array", "items": {"type": "object", "properties": {"op": {"enum": ["set", "remove", "add", "move"]}, "at": AT, "key": STR, "value": {}, "layer": {"type": "object"}, "index": INT, "to": AT}, "required": ["op"]}},
+        "operations": {"type": "array", "items": {"type": "object", "properties": {"op": {"enum": ["set", "remove", "add", "move"]}, "at": AT, "key": STR, "value": {"type": ["string", "number", "boolean", "object", "array", "null"]}, "layer": {"type": "object"}, "index": INT, "to": AT}, "required": ["op"]}},
         "check_only": {**BOOL, "description": "Only say whether it would work"}}, ["summary", "operations"], False),
     _t("look", "Frames of the live scene as a picture. `times`: one moment large, or up to 12 on a sheet; or `count` frames between `start` and `end`. Without anything: where the playhead is. "
        "With `slide` the seconds are of that slide, the picture is still the whole one.", {"times": {"type": "array", "items": NUM_}, "start": NUM_, "end": NUM_, "count": INT, "slide": AT, "project": WHICH}),
@@ -494,7 +503,7 @@ TOOLS = [
     _t("add_song", "Brings a song into the open project and finds its beats. `word_timing_file`: the JSON answer of WeSuno's get_word_timing saved as a file (words and sound); `audio`: only a sound file. Gives the `music` block to set.",
        {"word_timing_file": STR, "audio": STR, "name": {**STR, "description": "Folder name for a second song"}}, (), False),
     _t("catalog", "Every name that exists: presets, transitions, effects, edges, shapes, looks, fonts. Without `search` only names; with it the settings of what matches.", {"search": STR}),
-    _t("reviews", "Stars and notes the person gave to finished projects. Only when they ask what worked before: first the list, then one `project`.", {"project": STR}),
+    _t("reviews", "Stars and notes the person gave to finished projects. Only when they ask what worked before: first the list (without the workspace Tests), then one `project`.", {"project": STR, "without": WITHOUT}),
 ]
 NAMES = {t["name"]: t for t in TOOLS}
 
