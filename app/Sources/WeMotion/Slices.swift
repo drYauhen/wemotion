@@ -84,32 +84,23 @@ func regionName(_ i: Int, rows: Int, cols: Int) -> String {
 
 // MARK: - Inspector
 
-struct SlicesSection: View {
+struct SlicesFields: View {
     @Binding var d: Dict
 
     var body: some View {
-        Section {
-            ForEach(Array(d.wrappedGuides(.h).enumerated()), id: \.offset) { i, _ in
-                GuideRow(label: "Horizontal \(i + 1)", axis: .h, index: i, d: $d)
-            }
-            ForEach(Array(d.wrappedGuides(.v).enumerated()), id: \.offset) { i, _ in
-                GuideRow(label: "Vertical \(i + 1)", axis: .v, index: i, d: $d)
-            }
-            HStack {
-                Button("Add Horizontal") { $d.addGuide(.h) }
-                Button("Add Vertical") { $d.addGuide(.v) }
-            }
-            if $d.regionCount > 0 {
-                Text("\($d.regionCount) regions. Click a region on the canvas (or its row in the timeline) to give it its own animation.")
-                    .font(.caption).foregroundStyle(.secondary)
-                RegionButtons(d: $d)
-            } else {
-                Text("Guides cut the image into regions that animate separately — e.g. the top flies in from the right, the bottom from the left. Drag guides in the preview.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        } header: {
-            Text("Slices")
+        ForEach(Array(d.wrappedGuides(.h).enumerated()), id: \.offset) { i, _ in
+            GuideRow(label: "Horizontal \(i + 1)", axis: .h, index: i, d: $d)
         }
+        ForEach(Array(d.wrappedGuides(.v).enumerated()), id: \.offset) { i, _ in
+            GuideRow(label: "Vertical \(i + 1)", axis: .v, index: i, d: $d)
+        }
+        HStack {
+            Button("Add Horizontal") { $d.addGuide(.h) }
+            Button("Add Vertical") { $d.addGuide(.v) }
+        }
+        Text("\($d.regionCount) regions. Click a region on the canvas (or its row in the timeline) to give it its own animation. Drag guides in the preview.")
+            .font(.caption).foregroundStyle(.secondary)
+        RegionButtons(d: $d)
     }
 }
 

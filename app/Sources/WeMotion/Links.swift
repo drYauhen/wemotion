@@ -6,7 +6,7 @@ import SwiftUI
 
 extension SceneDoc {
     /// What the places of a shared slide have in common.
-    static let contentKeys = ["layers", "markers", "size", "panels", "carousel", "relay", "inside_effects", "music", "styles"]
+    static let contentKeys = ["layers", "markers", "size", "panels", "carousel", "relay", "inside_effects", "music", "styles", AddOn.insideOff]
 
     var sharedSlides: Dict {
         get { props["shared"]?.object ?? [:] }
@@ -171,36 +171,32 @@ struct SlideContentRows: View {
 }
 
 /// The slide repeated in an endless running row (StripSprite in motion/slides.py). It belongs to the place, not to the content.
-struct StripSection: View {
+struct StripFields: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
 
+    static func start(_ s: Subject) {
+        s.place.wrappedValue["strip"] = .object(["direction": .string("left"), "speed": .number(150), "gap": .number(40)])
+        // a full-screen slide would be one figure per screen: cut it to the figure first
+        if let l = s.layer, s.model.scene.content(l).d["size"] == nil { s.model.fitSlide(l.id) }
+    }
+
     var body: some View {
-        Section("Running Strip") {
-            Toggle("Repeat in a running row", isOn: Binding(get: { d["strip"] != nil }, set: { on in
-                d["strip"] = on ? .object(["direction": .string("left"), "speed": .number(150), "gap": .number(40)]) : nil
-                // a full-screen slide would be one figure per screen: cut it to the figure first
-                if on, let id = model.selection, model.scene.content(Layer(d: d)).d["size"] == nil { model.fitSlide(id) }
-            }))
-            .help("The same figure again and again across the screen. Only what is in view is drawn, the row never ends.")
-            if d["strip"] != nil {
-                let o = $d.obj("strip"), rows = o.wrappedValue["rows"]?.double ?? 1
-                Picker("Runs", selection: o.str("direction", "left")) {
-                    ForEach(["left", "right", "up", "down"], id: \.self) { Text($0).tag($0) }
-                }
-                NumField(label: "Speed, px a second", value: o.num("speed", 150))
-                NumField(label: "Gap between figures, px", value: o.num("gap", 40))
-                NumField(label: "Each one ahead by, s", value: o.num("offset", 0))
-                    .help("0: all move as one. More: every figure is a little ahead of the one before it, a wave runs through the row.")
-                NumField(label: "Rows", value: o.num("rows", 1))
-                if rows > 1 {
-                    NumField(label: "Gap between rows, px", value: o.num("row_gap", 20))
-                    Toggle("Every other row runs back", isOn: flag(o, "counter"))
-                    Toggle("Every other row half a step aside", isOn: flag(o, "stagger"))
-                }
-                if model.fittingSlide { ProgressView("Finding the figure…").controlSize(.small) }
-            }
+        let o = $d.obj("strip"), rows = o.wrappedValue["rows"]?.double ?? 1
+        Picker("Runs", selection: o.str("direction", "left")) {
+            ForEach(["left", "right", "up", "down"], id: \.self) { Text($0).tag($0) }
         }
+        NumField(label: "Speed, px a second", value: o.num("speed", 150))
+        NumField(label: "Gap between figures, px", value: o.num("gap", 40))
+        NumField(label: "Each one ahead by, s", value: o.num("offset", 0))
+            .help("0: all move as one. More: every figure is a little ahead of the one before it, a wave runs through the row.")
+        NumField(label: "Rows", value: o.num("rows", 1))
+        if rows > 1 {
+            NumField(label: "Gap between rows, px", value: o.num("row_gap", 20))
+            Toggle("Every other row runs back", isOn: flag(o, "counter"))
+            Toggle("Every other row half a step aside", isOn: flag(o, "stagger"))
+        }
+        if model.fittingSlide { ProgressView("Finding the figure…").controlSize(.small) }
     }
 
     private func flag(_ o: Binding<Dict>, _ k: String) -> Binding<Bool> {

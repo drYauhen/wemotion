@@ -73,19 +73,17 @@ extension AppModel {
     }
 }
 
-struct PointsSection: View {
+struct PointsFields: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
     @State private var open = false
 
     var body: some View {
         let names = FigurePoints.names(d)
-        Section("Points") {
-            LabeledContent(names.isEmpty ? "A hand, a heel, a microphone" : names.joined(separator: ", ")) {
-                Button("Place Points…") { open = true }
-            }
-            .help("Places on the figure with names. Effects can start there or turn around them: Sparks, Fly off; Bounce, Moves around.")
+        LabeledContent(names.isEmpty ? "A hand, a heel, a microphone" : names.joined(separator: ", ")) {
+            Button("Place Points…") { open = true }
         }
+        .help("Places on the figure with names. Effects can start there or turn around them: Sparks, Fly off; Bounce, Moves around.")
         .sheet(isPresented: $open) { PointsEditor(d: $d).environmentObject(model) }
     }
 }

@@ -60,32 +60,30 @@ extension AppModel {
     }
 }
 
-struct FiguresSection: View {
+struct FigureFields: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         let on = !FigureSheet.windows(d).isEmpty
-        Section("Poses in the Picture") {
-            if on {
-                if model.scene.behavior == "relay", d["in_relay"]?.string != "still" {
-                    Text("When each pose is seen: the settings of the relay.").font(.caption).foregroundStyle(.secondary)
-                } else {
-                    PoseRhythm(d: $d)
-                    Picker("After the last pose", selection: $d.str("end", "loop")) {
-                        Text("start again").tag("loop"); Text("play back and forth").tag("bounce")
-                        Text("hold the last pose").tag("hold"); Text("disappear").tag("hide")
-                    }
-                }
-                FigureStrip(d: $d)
+        if on {
+            if model.scene.behavior == "relay", d["in_relay"]?.string != "still" {
+                Text("When each pose is seen: the settings of the relay.").font(.caption).foregroundStyle(.secondary)
             } else {
-                HStack {
-                    Button("Find Poses") { if let id = model.selection { model.findFigures(id) } }.disabled(model.findingPoses)
-                    if model.findingPoses { ProgressView().controlSize(.small) }
+                PoseRhythm(d: $d)
+                Picker("After the last pose", selection: $d.str("end", "loop")) {
+                    Text("start again").tag("loop"); Text("play back and forth").tag("bounce")
+                    Text("hold the last pose").tag("hold"); Text("disappear").tag("hide")
                 }
-                Text("For one picture with the same figure in several poses side by side. They are shown one after another on one spot, evenly or on the beat.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
+            FigureStrip(d: $d)
+        } else {
+            HStack {
+                Button("Find Poses") { if let id = model.selection { model.findFigures(id) } }.disabled(model.findingPoses)
+                if model.findingPoses { ProgressView().controlSize(.small) }
+            }
+            Text("For one picture with the same figure in several poses side by side. They are shown one after another on one spot, evenly or on the beat.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -106,8 +104,6 @@ private struct FigureStrip: View {
                 if model.findingPoses { ProgressView().controlSize(.small) }
                 Button("Find Again") { open = nil; if let id = model.selection { model.findFigures(id) } }
                     .disabled(model.findingPoses).help("All the poses of the picture again, in their own order")
-                Button("Whole Picture") { open = nil; d["figures"] = nil; d["poses"] = nil; d["pose_beats"] = nil; d["end"] = nil }
-                    .help("Back to an ordinary picture")
             }
             ScrollView(.horizontal) {
                 HStack(spacing: 4) {

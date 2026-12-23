@@ -85,10 +85,9 @@ extension AppModel {
         }
         let k = svg ? min(w * 0.8 / px, h * 0.8 / py) : min(1, w * 0.8 / px, h * 0.8 / py)
         let src = projectDir != nil ? ((try? copyAsset(u)) ?? u.path) : relativePath(u)
-        var d: Dict = ["type": .string(svg ? "svg" : "image"), "src": .string(src), "width": .number((px * k).rounded()),
+        let d: Dict = ["type": .string(svg ? "svg" : "image"), "src": .string(src), "width": .number((px * k).rounded()),
                        "position": .array([.number((w / 2).rounded()), .number((h / 2).rounded())]),
                        "in": .object(["preset": .string("pop"), "duration": .number(0.5)])]
-        if svg { d["animate"] = .array([]) }
         return Layer(d: d)
     }
 
@@ -125,15 +124,14 @@ struct SvgSection: View {
                 }
             }
             NumField(label: "Width, px", value: $d.num("width", 800))
-            Text("Vector: any width stays sharp. The In / Idle / Out below move the whole SVG; the tracks under Elements animate parts inside it.")
+            Text("Vector: any width stays sharp. In, Idle and Out move the whole SVG; Elements, under + Add, move parts inside it.")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        SvgTracksSection(d: $d)
     }
 }
 
 /// The `animate` list: each entry is a behaviour (bounce, spin...) or a keyframe track on the elements a selector matches.
-struct SvgTracksSection: View {
+struct SvgTrackFields: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
 
@@ -141,20 +139,18 @@ struct SvgTracksSection: View {
 
     var body: some View {
         let info = model.svgInfo(d["src"]?.string ?? "")
-        Section {
-            if tracks.isEmpty {
-                Text("No element animation yet. Add a track and pick an element by its id or class.")
-                    .font(.caption).foregroundStyle(.secondary)
+        if tracks.isEmpty {
+            Text("No element animation yet. Add a track and pick an element by its id or class.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        ForEach(tracks.indices, id: \.self) { i in
+            SvgTrackRow(index: i, track: track(i), targets: info.targets) { remove(i) }
+        }
+        Menu("Add Track") {
+            ForEach(model.catalog.svgBehaviors) { b in
+                Button(b.name) { add(b.name, target: info.targets.first ?? "*") }
             }
-            ForEach(tracks.indices, id: \.self) { i in
-                SvgTrackRow(index: i, track: track(i), targets: info.targets) { remove(i) }
-            }
-            Menu("Add Track") {
-                ForEach(model.catalog.svgBehaviors) { b in
-                    Button(b.name) { add(b.name, target: info.targets.first ?? "*") }
-                }
-            }
-        } header: { Text("Elements") }
+        }
     }
 
     private func track(_ i: Int) -> Binding<Dict> {

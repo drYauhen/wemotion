@@ -54,6 +54,7 @@ enum EffectSets {
         var d = d
         for r in (d["inside_effects"]?.array ?? []).compactMap(\.object) { for k in behaviors where d[k] != nil { if let b = behavior(k, of: r, sets) { d[k] = .object(b) } } }
         for k in ["effects", "inside_effects"] { if let a = d[k]?.array { d[k] = .array(unfolded(a, sets)) } }
+        for k in [AddOn.off, AddOn.insideOff] { if let o = d[k]?.object { d[k] = .object(detached(o, sets)) } }
         return d
     }
 
@@ -68,6 +69,7 @@ enum EffectSets {
         var out: [String: Int] = [:]
         func walk(_ d: Dict) {
             for k in ["effects", "inside_effects"] { for e in d[k]?.array ?? [] { if let n = e.object?["set"]?.string { out[n, default: 0] += 1 } } }
+            for k in [AddOn.off, AddOn.insideOff] { if let o = d[k]?.object { walk(o) } }
             for l in d["layers"]?.array ?? [] { if let o = l.object { walk(o) } }
         }
         walk(project); for s in (project["shared"]?.object ?? [:]).values { walk(s.object ?? [:]) }

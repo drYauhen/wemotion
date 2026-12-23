@@ -266,6 +266,29 @@ final class WindowTests: XCTestCase {
         try await open("Edges Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
     }
 
+    /// Needs "Edges Demo": what was added is on the panel, everything else under + Add, and the eye changes the picture.
+    func testAddOns() async throws {
+        try await open("Edges Demo"); model.mode = .animate; let m = model!
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(m).frame(width: 1440, height: 1300))
+        window.setContentSize(NSSize(width: 1440, height: 1300)); try await until { !EffectCatalog.shared.effects.isEmpty }
+        m.selected = []; try await pause(1); try shot("addons-project")
+        m.selected = [m.scene.layers[0].id]; try await pause(1); try shot("addons-slide")
+        m.openSlide(m.scene.layers[0].id); m.time = 3; let id = m.scene.layers[6].id
+        m.selected = [m.scene.layers[0].id]; try await pause(2); try shot("addons-background")
+        m.selected = [id]; try await pause(2); try shot("addons-figure")
+        let edge = try XCTUnwrap(AddOn.all.first { $0.id == "edge" }), before = m.previewImage
+        edge.turn(false, Subject(m, layer: id)); try await pause(2); try shot("addons-edge-off"); XCTAssertFalse(before === m.previewImage)
+        m.undo(); try await pause(1)
+        m.addText(); try await pause(1)
+        for k in ["stroke", "shadow", "idle", "effects"] { let a = AddOn.all.first { $0.id == k }!, s = Subject(m, layer: m.selection); a.add(a.offers(s)[0], to: s) }
+        try await pause(2); try shot("addons-text"); XCTAssertTrue(m.warnings.isEmpty); XCTAssertNil(m.previewError)
+        m.closeSlides(to: 0); m.openSlide(m.scene.layers[1].id); m.selected = [try XCTUnwrap(m.scene.layers.first { $0.type == "video" }).id]; try await pause(2); try shot("addons-video")
+        let video = m.selection
+        while m.canUndo { m.undo() }
+        try await until { !m.isDirty }
+        window.contentView = NSHostingView(rootView: AddList(layer: video) {}.environmentObject(m)); window.setContentSize(NSSize(width: 330, height: 480)); try await pause(1); try shot("addons-list")
+    }
+
     /// Needs "Three Songs Demo": three slides with songs of their own, no song in the project.
     func testSongs() async throws {
         try await open("Three Songs Demo"); model.marksExpanded = true

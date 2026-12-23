@@ -119,8 +119,8 @@ extension AppModel {
 
 private enum SongCache { static var sections: [String: [SongSection]] = [:] }
 
-/// "Song" in the inspector of a slide, of the open slide and of the project.
-struct SongInspector: View {
+/// The song of a slide, of the open slide or of the project. Just added, it waits for one to be chosen.
+struct SongFields: View {
     var layer: Layer?   // nil: what is open now
     @EnvironmentObject var model: AppModel
     @State private var songs: [SongFile] = []
@@ -135,39 +135,36 @@ struct SongInspector: View {
     }
 
     var body: some View {
-        Section("Song") {
-            LabeledContent(own == nil ? "Heard here" : isProject ? "Song" : "Its own song", value: own.map(SongFile.name) ?? around)
-            Menu(own == nil ? (isProject ? "Choose Song" : "Give It a Song of Its Own") : "Change Song") {
-                ForEach(songs) { s in
-                    Button(SongFile.name(s.block) + (s.hasWords ? "" : " (no words)")) { Task { await model.putSong(s, on: layer?.id) } }
-                }
-                if !songs.isEmpty { Divider() }
-                Button("Sound File…") { model.chooseSongFile(for: layer?.id) }
+        LabeledContent(own == nil ? "Heard here" : isProject ? "Song" : "Its own song", value: own.map(SongFile.name) ?? around)
+            .task { songs = await model.librarySongs() }
+        Menu(own == nil ? (isProject ? "Choose Song" : "Give It a Song of Its Own") : "Change Song") {
+            ForEach(songs) { s in
+                Button(SongFile.name(s.block) + (s.hasWords ? "" : " (no words)")) { Task { await model.putSong(s, on: layer?.id) } }
             }
-            .disabled(model.fetchingSong)
-            .help("Songs of your other projects come with their words, sections and beats. A new sound file has only beats.")
-            if model.fetchingSong { ProgressView("Listening to the song…").controlSize(.small) }
-            if let m = own {
-                NumField(label: isProject ? "Project begins at, s of the song" : "Slide begins at, s of the song", value: Binding(
-                    get: { from(m) }, set: { begin(m, at: $0) }))
-                    .help("Which moment of the song is heard at time 0")
-                let secs = model.sections(of: m)
-                if !secs.isEmpty {
-                    Menu("Begin at a Section") {
-                        ForEach(secs) { s in
-                            let t = s.start - (m["offset"]?.double ?? 0)
-                            Button("\(s.name) · \(clock(t))") { begin(m, at: t) }
-                        }
+            if !songs.isEmpty { Divider() }
+            Button("Sound File…") { model.chooseSongFile(for: layer?.id) }
+        }
+        .disabled(model.fetchingSong)
+        .help("Songs of your other projects come with their words, sections and beats. A new sound file has only beats.")
+        if model.fetchingSong { ProgressView("Listening to the song…").controlSize(.small) }
+        if let m = own {
+            NumField(label: isProject ? "Project begins at, s of the song" : "Slide begins at, s of the song", value: Binding(
+                get: { from(m) }, set: { begin(m, at: $0) }))
+                .help("Which moment of the song is heard at time 0")
+            let secs = model.sections(of: m)
+            if !secs.isEmpty {
+                Menu("Begin at a Section") {
+                    ForEach(secs) { s in
+                        let t = s.start - (m["offset"]?.double ?? 0)
+                        Button("\(s.name) · \(clock(t))") { begin(m, at: t) }
                     }
                 }
-                Button(!(layer == nil ? model.hearsAround : model.musicBlock != nil) ? "Remove Song" : "Remove, Hear the One Around", role: .destructive) { model.setSong(nil, on: layer?.id) }
-            }
-            if !isProject, own != nil {
-                Text("Words, beats and sections inside this slide come from this song. It replaces any song around while the slide is on screen.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .task { songs = await model.librarySongs() }
+        if !isProject, own != nil {
+            Text("Words, beats and sections inside this slide come from this song. It replaces any song around while the slide is on screen.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private func from(_ m: Dict) -> Double { let o = m["offset"]?.double ?? 0; return o == 0 ? 0 : -o }

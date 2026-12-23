@@ -44,8 +44,7 @@ struct SceneInspector: View {
             }
             ColorPicker("Preview background", selection: p.color("preview_bg", "#2B2F3A"), supportsOpacity: false)
         }
-        SongInspector()
-        BehaviorSection()
+        AddOnSections()
         Section("File") {
             Text(model.fileURL?.path ?? "not saved").font(.caption).textSelection(.enabled)
             Text("Layers: \(model.scene.layers.count)").foregroundStyle(.secondary)
@@ -72,72 +71,55 @@ struct LayerInspector: View {
     @EnvironmentObject var model: AppModel
 
     var type: String { d["type"]?.string ?? "" }
-    private var sheet: Bool { !FigureSheet.windows(d).isEmpty }   // poses from one picture
 
     var body: some View {
-        if type == "image", !sheet, let r = model.selectedRegion, r < $d.regionCount {
+        if type == "image", FigureSheet.windows(d).isEmpty, let r = model.selectedRegion, r < $d.regionCount {
             RegionInspector(index: r, d: $d)
         } else {
-            layerBody
+            own
+            AddOnSections(layer: model.selection)
         }
     }
 
-    @ViewBuilder private var layerBody: some View {
+    /// What it cannot be without. Everything else is added (AddOns.swift).
+    @ViewBuilder private var own: some View {
         switch type {
-        case "text": TextSection(d: $d)
+        case "text": TextSection(d: $d); FillSection(d: $d)
         case "image": ImageSection(d: $d)
         case "video": VideoSection(d: $d)
         case "svg": SvgSection(d: $d)
-        case "shape": ShapeSection(d: $d)
+        case "shape": ShapeSection(d: $d); FillSection(d: $d)
         case "lyrics": LyricsSection(d: $d)
         case "slide": SlideSection(d: $d)
         case "flight": FlightSection(d: $d)
         case "zone": ZoneSection(d: $d)
         default: Text("Unknown layer type: \(type)")
         }
-        if type == "flight" || type == "lyrics" { EffectsSection(d: $d) } else if type != "zone" { otherSections }
-    }
-
-    @ViewBuilder private var otherSections: some View {
         if type == "slide", let i = model.selectedIndex { PlacesSection(index: i) }
-        let panel = model.scene.props["panels"] != nil && type == "slide" && d["in_panels"] == nil
-        let screen = model.scene.behavior == "carousel" && type == "slide" && d["in_carousel"] == nil
-        if model.scene.props["panels"] != nil { InPanelsSection(id: model.selection, d: $d) }
-        if model.scene.behavior == "carousel", type == "slide" { InCarouselSection(d: $d) }
-        if model.scene.behavior == "relay" { InRelaySection(d: $d) }
-        if model.insideCollage { ElementSection(d: $d) }
-        if type == "slide", let i = model.selectedIndex { SongInspector(layer: model.scene.layers[i]); BehaviorSection(layer: model.scene.layers[i]) }
-        if type == "image" { FiguresSection(d: $d) }
-        if FigurePoints.kinds.contains(type) { PointsSection(d: $d) }
-        if type == "image" || type == "video" { CutoutSection(d: $d) }
-        if type != "text" { EdgeSection(none: panel && model.scene.props["panels"]?.object?["edge"] != nil ? "as the others" : "none", d: $d) }
-        if !panel { ShadowSection(d: $d) }
-        if type == "image", !sheet { PiecesSection(d: $d) }
-        if type == "image", !sheet, d["pieces"] == nil { SlicesSection(d: $d) }
-        if type == "image" || type == "video", !sheet { Section("Poses") { PoseRhythm(d: $d) } }   // else it stands with the poses
-        if type == "slide", !panel, !screen { StripSection(d: $d) }
-        if type == "slide", !screen { AnimEditor(title: "Transition from the slide before", key: "transition", kind: .transition, d: $d) }
-        EffectsSection(d: $d)
-        if !["image", "svg", "video", "slide"].contains(type) { FillSection(d: $d) }
-        if type == "text" { StrokeShadowSection(d: $d) }
-        if !panel { Section("Position") {
-            let c = [(model.scene.width / 2).rounded(), (model.scene.height / 2).rounded()]
+        if !["flight", "lyrics", "zone"].contains(type) {
+            if !(model.scene.layers.first { $0.id == model.selection }.map(model.scene.isPanel) ?? false) { PositionSection(d: $d) }
+            // its part in the behavior of the slide around it
+            if model.scene.props["panels"] != nil { InPanelsSection(id: model.selection, d: $d) }
+            if model.scene.behavior == "carousel", type == "slide" { InCarouselSection(d: $d) }
+            if model.scene.behavior == "relay" { InRelaySection(d: $d) }
+            if model.insideCollage { ElementSection(d: $d) }
+        }
+    }
+}
+
+struct PositionSection: View {
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let c = [(model.scene.width / 2).rounded(), (model.scene.height / 2).rounded()]
+        Section("Position") {
             NumField(label: "Center X", value: $d.item("position", 0, c))
             NumField(label: "Center Y", value: $d.item("position", 1, c))
-            if type == "slide" { NumField(label: "Scale", value: $d.num("scale", 1)) }
+            if d["type"]?.string == "slide" { NumField(label: "Scale", value: $d.num("scale", 1)) }
             else { NumField(label: "Layer start, s", value: $d.num("start", 0)) }
             Button("Center") { d["position"] = .array(c.map { .number($0) }) }
-        } }
-        let sliced = type == "image" && !sheet && d["pieces"] == nil && $d.regionCount > 0
-        let taken = model.scene.behavior == "relay" && d["in_relay"]?.string != "still"
-        if taken {
-            Section("In, Idle, Out") { Text("Not used here: the relay brings the layer in and takes it away.").font(.caption).foregroundStyle(.secondary) }
-        } else {
-        AnimEditor(title: sliced ? "In — all regions" : "In", key: "in", kind: .enter, d: $d)
-        AnimEditor(title: sliced ? "Idle — all regions" : "Idle", key: "idle", kind: .idle, d: $d)
-        AnimEditor(title: sliced ? "Out — all regions" : "Out", key: "out", kind: .out, d: $d)
         }
-        if Layer(d: d).canBePlace { TemplateSection(d: $d) }
     }
 }
 
@@ -164,9 +146,9 @@ struct RegionInspector: View {
                 .font(.caption).foregroundStyle(.secondary)
         } header: { Text("Region") }
         let r = $d.region(index)
-        AnimEditor(title: "In", key: "in", kind: .enter, d: r, inheritable: true)
-        AnimEditor(title: "Idle", key: "idle", kind: .idle, d: r, inheritable: true)
-        AnimEditor(title: "Out", key: "out", kind: .out, d: r, inheritable: true)
+        Section("In") { AnimFields(key: "in", kind: .enter, d: r, inheritable: true) }
+        Section("Idle") { AnimFields(key: "idle", kind: .idle, d: r, inheritable: true) }
+        Section("Out") { AnimFields(key: "out", kind: .out, d: r, inheritable: true) }
     }
 }
 
@@ -220,7 +202,7 @@ struct ImageSection: View {
                     let p = NSOpenPanel(); p.allowedContentTypes = [.image]
                     if p.runModal() == .OK, let u = p.url { 
                         if d["place"] != nil, let i = model.selectedIndex { model.fillPlace([i], with: u) }
-                        else { d["src"] = .string(model.relativePath(u)); d["figures"] = nil; d["crop"] = nil }
+                        else { d["src"] = .string(model.relativePath(u)); d["figures"] = nil; d["crop"] = nil; AddOn.forget("figures", &d) }
                     }
                 }
             }
@@ -350,38 +332,32 @@ struct FillSection: View {
     }
 }
 
-struct StrokeShadowSection: View {
+struct StrokeFields: View {
     @Binding var d: Dict
 
     var body: some View {
-        Section("Stroke") {
-            Toggle("Stroke", isOn: $d.has("stroke") { .object(["width": .number(8), "color": .string("#1B1B2F")]) })
-            if d["stroke"] != nil {
-                NumField(label: "Width", value: $d.obj("stroke").num("width", 8))
-                ColorPicker("Stroke color", selection: $d.obj("stroke").color("color", "#000000"), supportsOpacity: false)
-            }
-        }
-        Section("Shadow") {
-            Toggle("Shadow", isOn: $d.has("shadow") {
-                .object(["offset": .array([.number(8), .number(10)]), "blur": .number(6), "opacity": .number(0.5), "color": .string("#000000")])
-            })
-            if d["shadow"] != nil {
-                let s = $d.obj("shadow")
-                NumField(label: "Offset X", value: s.item("offset", 0, [6, 8]))
-                NumField(label: "Offset Y", value: s.item("offset", 1, [6, 8]))
-                NumField(label: "Blur", value: s.num("blur", 0))
-                NumField(label: "Opacity 0…1", value: s.num("opacity", 0.6))
-                ColorPicker("Shadow color", selection: s.color("color", "#000000"), supportsOpacity: false)
-            }
-        }
+        NumField(label: "Width", value: $d.obj("stroke").num("width", 8))
+        ColorPicker("Color", selection: $d.obj("stroke").color("color", "#000000"), supportsOpacity: false)
+    }
+}
+
+struct LetterShadowFields: View {
+    @Binding var d: Dict
+
+    var body: some View {
+        let s = $d.obj("shadow")
+        NumField(label: "Offset X", value: s.item("offset", 0, [6, 8]))
+        NumField(label: "Offset Y", value: s.item("offset", 1, [6, 8]))
+        NumField(label: "Blur", value: s.num("blur", 0))
+        NumField(label: "Opacity 0…1", value: s.num("opacity", 0.6))
+        ColorPicker("Color", selection: s.color("color", "#000000"), supportsOpacity: false)
     }
 }
 
 // MARK: - Animation
 
-struct AnimEditor: View {
+struct AnimFields: View {
     enum Kind { case enter, idle, out, transition }
-    let title: String
     let key: String
     let kind: Kind
     @Binding var d: Dict
@@ -390,7 +366,8 @@ struct AnimEditor: View {
     @EnvironmentObject var model: AppModel
 
     private static let off = "__none__"
-    private var presets: [PresetInfo] { kind == .transition ? model.catalog.transitions : kind == .idle ? model.catalog.idle : model.catalog.enter }
+    private static func presets(_ kind: Kind, _ model: AppModel) -> [PresetInfo] { kind == .transition ? model.catalog.transitions : kind == .idle ? model.catalog.idle : model.catalog.enter }
+    private var presets: [PresetInfo] { Self.presets(kind, model) }
     private var current: String {
         guard let a = d[key] else { return "" }
         return a.object?["preset"]?.string ?? (inheritable ? Self.off : "")
@@ -400,66 +377,68 @@ struct AnimEditor: View {
     private var info: PresetInfo? { presets.first { $0.name == current } }
 
     var body: some View {
-        Section(title) {
-            Picker("Preset", selection: Binding(get: { current }, set: setPreset)) {
-                if inheritable {
-                    Text("Same as layer").tag("")
-                    Text("None").tag(Self.off)
-                } else {
-                    Text("None").tag("")
-                }
-                ForEach(presets) { p in Text(p.name).tag(p.name) }
+        Picker("Preset", selection: Binding(get: { current }, set: setPreset)) {
+            if inheritable {
+                Text("Same as layer").tag("")
+                Text("None").tag(Self.off)
+            } else if current.isEmpty { Text(d[key]?.object?["style"]?.string ?? "—").tag("") }
+            ForEach(presets) { p in Text(p.name).tag(p.name) }
+        }
+        if let info {
+            if !info.doc.isEmpty { Text(info.doc).font(.caption).foregroundStyle(.secondary) }
+            let a = $d.obj(key)
+            if kind == .out && !isSlide {
+                NumField(label: "Starts at, s", value: a.num("at", max(model.scene.duration - 0.5, 0)))
             }
-            if let info {
-                if !info.doc.isEmpty { Text(info.doc).font(.caption).foregroundStyle(.secondary) }
-                let a = $d.obj(key)
-                if kind == .out && !isSlide {
-                    NumField(label: "Starts at, s", value: a.num("at", max(model.scene.duration - 0.5, 0)))
+            if current == "appear" {   // a moment, not a motion: no duration, no easing
+                if !inheritable { NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05)) }
+            } else if kind != .idle {
+                NumField(label: "Duration, s", value: a.num("duration", info.duration ?? (kind == .out ? 0.4 : 0.6)))
+                if !inheritable && kind != .transition {
+                    NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05))
                 }
-                if current == "appear" {   // a moment, not a motion: no duration, no easing
-                    if !inheritable { NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05)) }
-                } else if kind != .idle {
-                    NumField(label: "Duration, s", value: a.num("duration", info.duration ?? (kind == .out ? 0.4 : 0.6)))
-                    if !inheritable && kind != .transition {
-                        NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05))
-                    }
-                    Picker("Easing", selection: a.str("easing", kind == .out ? info.outEasing : info.easing)) {
-                        ForEach(model.catalog.easings, id: \.self) { Text($0).tag($0) }
-                    }
+                Picker("Easing", selection: a.str("easing", kind == .out ? info.outEasing : info.easing)) {
+                    ForEach(model.catalog.easings, id: \.self) { Text($0).tag($0) }
                 }
-                if kind == .enter {
-                    NumField(label: "Delay, s", value: a.num("delay", 0))
+            }
+            if kind == .enter {
+                NumField(label: "Delay, s", value: a.num("delay", 0))
+            }
+            if kind == .enter && !inheritable {
+                Picker("Order", selection: a.str("order", "forward")) {
+                    Text("forward").tag("forward"); Text("reverse").tag("reverse")
+                    Text("from center").tag("center"); Text("random").tag("random")
                 }
-                if kind == .enter && !inheritable {
-                    Picker("Order", selection: a.str("order", "forward")) {
-                        Text("forward").tag("forward"); Text("reverse").tag("reverse")
-                        Text("from center").tag("center"); Text("random").tag("random")
-                    }
-                }
-                if current == "shapes" { ShapesParams(info: info, params: a.obj("params")) }
-                else {
-                    ForEach(info.params, id: \.key) { p in
-                        ParamField(key: p.key, def: p.value, params: a.obj("params"), choices: info.choices[p.key] ?? [])
-                    }
+            }
+            if current == "shapes" { ShapesParams(info: info, params: a.obj("params")) }
+            else {
+                ForEach(info.params, id: \.key) { p in
+                    ParamField(key: p.key, def: p.value, params: a.obj("params"), choices: info.choices[p.key] ?? [])
                 }
             }
         }
     }
 
     private func setPreset(_ name: String) {
-        if name.isEmpty { d[key] = nil; return }
-        if name == Self.off { d[key] = .object([:]); return }
+        if name.isEmpty { d[key] = nil } else if name == Self.off { d[key] = .object([:]) } else { Self.set(name, key, kind, &d, model) }
+    }
+
+    static func set(_ name: String, _ key: String, _ kind: Kind, s: Subject) { set(name, key, kind, &s.place.wrappedValue, s.model) }
+
+    /// Another preset keeps the settings both have.
+    static func set(_ name: String, _ key: String, _ kind: Kind, _ d: inout Dict, _ model: AppModel) {
+        let info = presets(kind, model).first { $0.name == name }
         var a = d[key]?.object ?? [:]
         a["preset"] = .string(name)
         // drop parameters the new preset doesn't have
-        let known = Set(presets.first { $0.name == name }?.params.map { $0.key } ?? [])
+        let known = Set(info?.params.map { $0.key } ?? [])
         if var ps = a["params"]?.object {
             ps = ps.filter { known.contains($0.key) }
             a["params"] = ps.isEmpty ? nil : .object(ps)
         }
         if kind != .idle { a["easing"] = nil }
-        if kind == .out && !isSlide && a["at"] == nil {   // early enough to be over at the end
-            let long = max(presets.first { $0.name == name }?.duration ?? 0, 0.5)
+        if kind == .out && d["type"]?.string != "slide" && a["at"] == nil {   // early enough to be over at the end
+            let long = max(info?.duration ?? 0, 0.5)
             a["at"] = .number(max((model.scene.duration - long) * 100, 0).rounded() / 100)
         }
         d[key] = .object(a)

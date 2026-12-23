@@ -30,14 +30,14 @@ struct EdgeInfo: Identifiable {
 /// The choice of an edge and its settings, in `d.edge`: of a layer, of all panels, of the pieces of a picture.
 struct EdgeFields: View {
     var label = "Edge"
-    var none = "none"
+    var none: String? = "none"      // nil: there is always one, it is taken away as a whole
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         let kind = d["edge"]?.object?["kind"]?.string ?? "", list = model.catalog.edges, info = list.first { $0.name == kind }
         Picker(label, selection: Binding(get: { kind }, set: { k in d["edge"] = list.first { $0.name == k }?.put(on: d["edge"]) })) {
-            Text(none).tag("")
+            if let none { Text(none).tag("") }
             if !kind.isEmpty, info == nil { Text("missing: \(kind)").tag(kind) }
             ForEach(list) { Text($0.title).tag($0.name) }
         }
@@ -60,44 +60,21 @@ struct EdgeFields: View {
     }
 }
 
-struct EdgeSection: View {
-    var title = "Edge"
-    var none = "none"
-    @Binding var d: Dict
-    var body: some View { Section(title) { EdgeFields(none: none, d: $d) } }
-}
-
 /// The shadow a thing throws on what lies below it. What is cut out or has an edge throws one unless told otherwise, a slide never does by itself.
-struct ShadowSection: View {
+struct ShadowFields: View {
     @Binding var d: Dict
 
-    private var usual: Bool { d["type"]?.string != "slide" && ["outline", "edge", "pieces"].contains { d[$0] != nil } }
-    private var kind: Binding<String> {
-        Binding(
-            get: {
-                if let o = d["ground_shadow"]?.object { return o["after"]?.string ?? "keep" }
-                return d["ground_shadow"] == nil && usual ? "keep" : "none"
-            },
-            set: { v in
-                if v == "none" { d["ground_shadow"] = usual ? .bool(false) : nil; return }
-                var o = d["ground_shadow"]?.object ?? [:]
-                o["after"] = .string(v); d["ground_shadow"] = .object(o)
-            })
-    }
+    static func usual(_ d: Dict) -> Bool { d["type"]?.string != "slide" && ["outline", "edge", "pieces"].contains { d[$0] != nil } }
 
     var body: some View {
-        Section("Shadow") {
-            Picker("Shadow below", selection: kind) {
-                Text("none").tag("none"); Text("stays, thin").tag("keep"); Text("fades out after landing").tag("fade")
-            }
-            .help("Soft and far away while the thing is in the air, thin when it lies on the picture. The paper_fall animation sets the height.")
-            if kind.wrappedValue != "none" {
-                let o = $d.obj("ground_shadow")
-                SliderField(label: "Darkness", value: o.num("rest", 0.4), range: 0...1)
-                SliderField(label: "In the air", value: o.num("air", 0.46), range: 0...1)
-                SliderField(label: "Distance", value: o.num("distance", 1), range: 0...3)
-                SliderField(label: "Softness", value: o.num("softness", 1), range: 0.2...3)
-            }
+        let o = $d.obj("ground_shadow")
+        Picker("On the ground", selection: o.str("after", "keep")) {
+            Text("stays, thin").tag("keep"); Text("fades out after landing").tag("fade")
         }
+        .help("Soft and far away while the thing is in the air, thin when it lies on the picture. The paper_fall animation sets the height.")
+        SliderField(label: "Darkness", value: o.num("rest", 0.4), range: 0...1)
+        SliderField(label: "In the air", value: o.num("air", 0.46), range: 0...1)
+        SliderField(label: "Distance", value: o.num("distance", 1), range: 0...3)
+        SliderField(label: "Softness", value: o.num("softness", 1), range: 0.2...3)
     }
 }

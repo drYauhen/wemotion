@@ -97,7 +97,7 @@ final class EffectCatalog: ObservableObject {
 
 /// The effects of a layer, one under another: each one is a block of its own settings with the moment it answers to.
 /// `inside`: the list of a slide or the project that goes to every layer in it (`inside_effects`).
-struct EffectsSection: View {
+struct EffectRows: View {
     var inside = false
     var of: Layer.ID? = nil   // with `inside`: the slide; nil: what is open
     @Binding var d: Dict
@@ -108,9 +108,9 @@ struct EffectsSection: View {
     private var key: String { inside ? "inside_effects" : "effects" }
     private var stack: [JSONValue] { d[key]?.array ?? [] }
     /// What the open slide gives to everything in it, this layer included.
-    private var given: [Dict] {
-        guard !inside, !["lyrics", "flight"].contains(d["type"]?.string ?? "") else { return [] }
-        return EffectSets.unfolded(model.scene.props["inside_effects"]?.array ?? [], sets).compactMap { $0.object }.filter { $0["off"] != .bool(true) }
+    static func given(_ d: Dict, _ model: AppModel) -> [Dict] {
+        guard !["lyrics", "flight"].contains(d["type"]?.string ?? "") else { return [] }
+        return EffectSets.unfolded(model.scene.props["inside_effects"]?.array ?? [], model.scene.effectSets).compactMap { $0.object }.filter { $0["off"] != .bool(true) }
     }
     private var has: Set<String>? {
         if inside, of == nil { return model.insideMoments }
@@ -123,6 +123,17 @@ struct EffectsSection: View {
     private var sets: Dict { list.sets }
     private var all: [Dict] { list.all }
     private var kind: String? { list.kind }
+
+    /// Each effect and each preset, for + Add.
+    static func offers(_ list: EffectList, _ has: Set<String>?) -> [AddOn.Choice] {
+        let catalog = EffectCatalog.shared, (fit, other) = Moments.sorted(catalog.effects, has)
+        func names(_ e: [Dict]) -> String { e.map { let n = $0["effect"]?.string ?? "?"; return catalog.info(n)?.title ?? n }.joined(separator: ", ") }
+        return (fit + other).map { fx in
+            .init(title: fx.title, help: (fx.misses(has).map { $0 + " · " } ?? "") + fx.description) { _ in list.write(list.stack + [.object(Moments.fresh(fx, has))]) }
+        } + list.sets.keys.sorted().filter { n in !list.stack.contains { $0.object?["set"] == .string(n) } }.map { n in
+            .init(title: n, help: "Set of this project: " + names(EffectSets.effects(list.sets[n]))) { _ in list.link(n) }
+        } + catalog.presets.filter { list.sets[$0.name] == nil }.map { p in .init(title: p.name, help: "Preset: " + names(p.effects)) { _ in list.bring(p) } }
+    }
 
     private func change(_ n: String, _ f: (inout [Dict]) -> Void) { open = []; list.change(n, f) }
 
@@ -151,89 +162,83 @@ struct EffectsSection: View {
     }
 
     var body: some View {
-        Section {
-            ForEach(given.filter { g in !all.contains { $0["effect"] == g["effect"] } }, id: \.self) { g in
-                let n = g["effect"]?.string ?? "?"
-                HStack {
-                    Toggle("", isOn: Binding(get: { true }, set: { _ in put(["effect": .string(n), "off": .bool(true)]) })).labelsHidden().controlSize(.mini)
-                    Text(catalog.info(n)?.title ?? n)
-                    Spacer()
-                    if let why = Moments.missing(g, usual: catalog.info(n)?.timing["when"]?.string ?? "always", has) { Text(why).font(.caption).foregroundStyle(.orange) }
-                    Button("Its Own Settings") { put(g); open.insert(stack.count - 1) }
-                        .controlSize(.small)
-                }
-                .help("Set for everything inside \(model.openName). Off: not on this layer.")
+        ForEach((inside ? [] : Self.given(d, model)).filter { g in !all.contains { $0["effect"] == g["effect"] } }, id: \.self) { g in
+            let n = g["effect"]?.string ?? "?"
+            HStack {
+                Toggle("", isOn: Binding(get: { true }, set: { _ in put(["effect": .string(n), "off": .bool(true)]) })).labelsHidden().controlSize(.mini)
+                Text(catalog.info(n)?.title ?? n)
+                Spacer()
+                if let why = Moments.missing(g, usual: catalog.info(n)?.timing["when"]?.string ?? "always", has) { Text(why).font(.caption).foregroundStyle(.orange) }
+                Button("Its Own Settings") { put(g); open.insert(stack.count - 1) }
+                    .controlSize(.small)
             }
-            if words, let own = box?.implied, !all.contains(where: { $0["effect"] == own["effect"] }) {
-                HStack {
-                    Toggle("", isOn: Binding(get: { true }, set: { _ in put(["effect": own["effect"] ?? .null, "off": .bool(true)]) })).labelsHidden().controlSize(.mini)
-                    Text("Bounce")
-                    Spacer()
-                    Text("words bob by themselves").font(.caption).foregroundStyle(.secondary)
-                    Button("Its Own Settings") { put(own); open.insert(stack.count - 1) }.controlSize(.small)
-                }
-                .help("Words bob a little on every beat. Off: they stand still. Its own settings: how, when and which words.")
-            }
-            ForEach(Array(stack.indices), id: \.self) { i in
-                if let n = stack[i].object?["set"]?.string {
-                    EffectSetRow(name: n, places: places[n] ?? 1, known: sets[n] != nil, detach: { open = []; list.takeOff(i, keep: true) },
-                                 save: { save(EffectSets.effects(of: stack[i].object ?? [:], sets).map { .object($0) }, name: n, kind.flatMap { k in EffectSets.behavior(k, of: stack[i].object ?? [:], sets).map { [k: .object($0)] } } ?? [:]) },
-                                 remove: { open = []; list.takeOff(i, keep: false) }) { choose { fx in change(n) { $0.append(Moments.fresh(fx, has)) } } }
-                    let rows = EffectSets.effects(of: stack[i].object ?? [:], sets)
-                    ForEach(Array(rows.indices), id: \.self) { j in
-                        let at = 1000 * (i + 1) + j, here = list.onlyHere(i, j)
-                        EffectRow(e: list.entry(i, j), info: catalog.info(rows[j]["effect"]?.string ?? ""), has: has, inside: inside, roles: roles, words: words, points: points, only: here,
-                                  expanded: Binding(get: { open.contains(at) }, set: { if $0 { open.insert(at) } else { open.remove(at) } }),
-                                  up: j > 0 && !here.wrappedValue ? { change(n) { $0.swapAt(j, j - 1) } } : nil,
-                                  down: j < rows.count - 1 && !here.wrappedValue ? { change(n) { $0.swapAt(j, j + 1) } } : nil,
-                                  remove: here.wrappedValue ? nil : { change(n) { $0.remove(at: j) } })
-                            .padding(.leading, 14)
-                    }
-                } else {
-                EffectRow(e: entry(i), info: catalog.info(stack[i].object?["effect"]?.string ?? ""), has: has, inside: inside, roles: roles, words: words, points: points,
-                          expanded: Binding(get: { open.contains(i) }, set: { if $0 { open.insert(i) } else { open.remove(i) } }),
-                          up: i > 0 ? { move(i, -1) } : nil, down: i < stack.count - 1 ? { move(i, 1) } : nil,
-                          remove: { remove(i) })
-                }
-            }
-            Menu("Add Effect") {
-                choose(add)
-                Divider()
-                Button("Reload Library") { catalog.load(model, force: true) }
-                if let dir = catalog.dir {
-                    Button("Open My Effects Folder") {
-                        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-                        NSWorkspace.shared.open(URL(fileURLWithPath: dir))
-                    }
-                }
-            }
-            Menu("Presets") {
-                if !sets.isEmpty {
-                    Section("In this project") {
-                        ForEach(sets.keys.sorted(), id: \.self) { n in
-                            Button { open = []; list.link(n) } label: { label(n, EffectSets.effects(sets[n]), places[n].map { $0 == 1 ? "1 place" : "\($0) places" } ?? "not used") }
-                                .disabled(stack.contains { $0.object?["set"] == .string(n) })
-                        }
-                    }
-                }
-                if !catalog.presets.isEmpty {
-                    Section("From the library") { ForEach(catalog.presets) { p in Button { open = []; list.bring(p) } label: { label(p.name, p.effects) } } }
-                }
-                Divider()
-                Button("Make a Linked Set of These Effects…") { makeSet() }.disabled(!stack.contains { $0.object?["set"] == nil })
-                Button("Save These Effects to the Library…") { save(all.map { .object($0) }, name: "", kind.map { [$0: .object(list.behaviorNow($0))] } ?? [:]) }.disabled(stack.isEmpty)
-                if sets.keys.contains(where: { places[$0] == nil }) { Button("Remove Unused Sets from the Project") { list.write(stack, sets: sets.filter { places[$0.key] != nil }) } }
-                let mine = catalog.presets.filter { !$0.builtin }
-                if !mine.isEmpty { Menu("Move from the Library to Trash") { ForEach(mine) { p in Button(p.name) { catalog.remove(p, model) } } } }
-            }
-            .help("Effects with their settings under a name. Inside a project a set is linked: change it in one place, it changes in all. From the library a project gets a copy, so other projects stay as they are.")
-        } header: {
-            Text(inside ? "Effects on Everything Inside" : "Effects")
-        } footer: {
-            if inside { Text("Each layer inside gets them, a background that fills the frame does not. A layer can switch one off or have its own.").font(.caption) }
-            else if !stack.isEmpty { Text("They add up, top to bottom. Beat timing follows the song's beats.").font(.caption) }
+            .help("Set for everything inside \(model.openName). Off: not on this layer.")
         }
-        .onAppear { catalog.load(model) }
+        if words, let own = box?.implied, !all.contains(where: { $0["effect"] == own["effect"] }) {
+            HStack {
+                Toggle("", isOn: Binding(get: { true }, set: { _ in put(["effect": own["effect"] ?? .null, "off": .bool(true)]) })).labelsHidden().controlSize(.mini)
+                Text("Bounce")
+                Spacer()
+                Text("words bob by themselves").font(.caption).foregroundStyle(.secondary)
+                Button("Its Own Settings") { put(own); open.insert(stack.count - 1) }.controlSize(.small)
+            }
+            .help("Words bob a little on every beat. Off: they stand still. Its own settings: how, when and which words.")
+        }
+        ForEach(Array(stack.indices), id: \.self) { i in
+            if let n = stack[i].object?["set"]?.string {
+                EffectSetRow(name: n, places: places[n] ?? 1, known: sets[n] != nil, detach: { open = []; list.takeOff(i, keep: true) },
+                             save: { save(EffectSets.effects(of: stack[i].object ?? [:], sets).map { .object($0) }, name: n, kind.flatMap { k in EffectSets.behavior(k, of: stack[i].object ?? [:], sets).map { [k: .object($0)] } } ?? [:]) },
+                             remove: { open = []; list.takeOff(i, keep: false) }) { choose { fx in change(n) { $0.append(Moments.fresh(fx, has)) } } }
+                let rows = EffectSets.effects(of: stack[i].object ?? [:], sets)
+                ForEach(Array(rows.indices), id: \.self) { j in
+                    let at = 1000 * (i + 1) + j, here = list.onlyHere(i, j)
+                    EffectRow(e: list.entry(i, j), info: catalog.info(rows[j]["effect"]?.string ?? ""), has: has, inside: inside, roles: roles, words: words, points: points, only: here,
+                              expanded: Binding(get: { open.contains(at) }, set: { if $0 { open.insert(at) } else { open.remove(at) } }),
+                              up: j > 0 && !here.wrappedValue ? { change(n) { $0.swapAt(j, j - 1) } } : nil,
+                              down: j < rows.count - 1 && !here.wrappedValue ? { change(n) { $0.swapAt(j, j + 1) } } : nil,
+                              remove: here.wrappedValue ? nil : { change(n) { $0.remove(at: j) } })
+                        .padding(.leading, 14)
+                }
+            } else {
+            EffectRow(e: entry(i), info: catalog.info(stack[i].object?["effect"]?.string ?? ""), has: has, inside: inside, roles: roles, words: words, points: points,
+                      expanded: Binding(get: { open.contains(i) }, set: { if $0 { open.insert(i) } else { open.remove(i) } }),
+                      up: i > 0 ? { move(i, -1) } : nil, down: i < stack.count - 1 ? { move(i, 1) } : nil,
+                      remove: { remove(i) })
+            }
+        }
+        Menu("Add Effect") {
+            choose(add)
+            Divider()
+            Button("Reload Library") { catalog.load(model, force: true) }
+            if let dir = catalog.dir {
+                Button("Open My Effects Folder") {
+                    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(URL(fileURLWithPath: dir))
+                }
+            }
+        }
+        Menu("Presets") {
+            if !sets.isEmpty {
+                Section("In this project") {
+                    ForEach(sets.keys.sorted(), id: \.self) { n in
+                        Button { open = []; list.link(n) } label: { label(n, EffectSets.effects(sets[n]), places[n].map { $0 == 1 ? "1 place" : "\($0) places" } ?? "not used") }
+                            .disabled(stack.contains { $0.object?["set"] == .string(n) })
+                    }
+                }
+            }
+            if !catalog.presets.isEmpty {
+                Section("From the library") { ForEach(catalog.presets) { p in Button { open = []; list.bring(p) } label: { label(p.name, p.effects) } } }
+            }
+            Divider()
+            Button("Make a Linked Set of These Effects…") { makeSet() }.disabled(!stack.contains { $0.object?["set"] == nil })
+            Button("Save These Effects to the Library…") { save(all.map { .object($0) }, name: "", kind.map { [$0: .object(list.behaviorNow($0))] } ?? [:]) }.disabled(stack.isEmpty)
+            if sets.keys.contains(where: { places[$0] == nil }) { Button("Remove Unused Sets from the Project") { list.write(stack, sets: sets.filter { places[$0.key] != nil }) } }
+            let mine = catalog.presets.filter { !$0.builtin }
+            if !mine.isEmpty { Menu("Move from the Library to Trash") { ForEach(mine) { p in Button(p.name) { catalog.remove(p, model) } } } }
+        }
+        .help("Effects with their settings under a name. Inside a project a set is linked: change it in one place, it changes in all. From the library a project gets a copy, so other projects stay as they are.")
+        if inside { Text("Each layer inside gets them, a background that fills the frame does not. A layer can switch one off or have its own.").font(.caption).foregroundStyle(.secondary) }
+        else if !stack.isEmpty { Text("They add up, top to bottom. Beat timing follows the song's beats.").font(.caption).foregroundStyle(.secondary) }
     }
 
     private var places: [String: Int] { EffectSets.places(model.project.json) }

@@ -100,6 +100,7 @@ struct VideoSection: View {
                     set: { d["to"] = Double($0.replacingOccurrences(of: ",", with: ".")).map { .number($0) } }), prompt: Text("end of the clip"))
                 .labelsHidden().multilineTextAlignment(.trailing).frame(width: 130)
             }
+            ClipPartRow(d: $d)
             SliderField(label: "Speed", value: $d.num("speed", 1), range: 0.1...3)
             Picker("At the end", selection: $d.str("end", "loop")) {
                 Text("start again").tag("loop"); Text("play back and forth").tag("bounce")
@@ -111,31 +112,25 @@ struct VideoSection: View {
 }
 
 /// Which shape a picture or a clip has: all of it, the figure in it or an outline of your own. The edge around it is chosen apart.
-struct CutoutSection: View {
+struct CutoutFields: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         let o = d["outline"]?.object, points = o?["points"]?.array ?? [], mask = o.map { $0["mask"]?.string ?? "auto" } ?? "full"
-        let sheet = !FigureSheet.windows(d).isEmpty   // its poses are cut out already
-        if !sheet || d["type"]?.string == "video" {
-            Section("Cut Out") {
-                if d["type"]?.string == "video" { ClipPartRow(d: $d) }
-                Picker("Shape", selection: Binding(get: { mask }, set: { v in
-                    if v == "points", points.count < 3 { if let id = model.selection { model.editOutline(id) } }
-                    else if v == "full", points.isEmpty { d["outline"] = nil }
-                    else { $d.obj("outline").wrappedValue["mask"] = .string(v) }
-                })) {
-                    Text("whole picture").tag("full"); Text("main figure").tag("auto"); Text("my points").tag("points")
-                }
-                .help("Main figure: found automatically, in a video in every frame. My points: an outline you drag in Edit mode.")
-                if model.findingOutline { ProgressView("Finding the figure…").controlSize(.small) }
-                if mask == "points" {
-                    Text("Drag the points in Edit mode. Click a small dot to add a point, right-click a point to remove it.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button("Start Again from the Main Figure") { if let id = model.selection { model.editOutline(id) } }
-                }
-            }
+        Picker("Shape", selection: Binding(get: { mask }, set: { v in
+            if v == "points", points.count < 3 { if let id = model.selection { model.editOutline(id) } }
+            else { $d.obj("outline").wrappedValue["mask"] = .string(v) }
+        })) {
+            if mask == "full" { Text("whole picture").tag("full") }
+            Text("main figure").tag("auto"); Text("my points").tag("points")
+        }
+        .help("Main figure: found automatically, in a video in every frame. My points: an outline you drag in Edit mode.")
+        if model.findingOutline { ProgressView("Finding the figure…").controlSize(.small) }
+        if mask == "points" {
+            Text("Drag the points in Edit mode. Click a small dot to add a point, right-click a point to remove it.")
+                .font(.caption).foregroundStyle(.secondary)
+            Button("Start Again from the Main Figure") { if let id = model.selection { model.editOutline(id) } }
         }
     }
 }
@@ -309,45 +304,40 @@ struct ClipPartEditor: View {
     }
 }
 
-struct PiecesSection: View {
+struct PiecesFields: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         let p = $d.obj("pieces")
-        Section("Pieces") {
-            Menu("Ready-made") {
-                Button("Burst away, like a mosaic") {
-                    d["pieces"] = pieces(["count": 34, "style": "mosaic", "rim": 3])
-                    let at = max(((model.scene.duration - 2.2) * 100).rounded() / 100, 0)
-                    d["out"] = .object(["preset": .string("shatter"), "at": .number(at)])
-                }
-                Button("Fly together into the picture") {
-                    d["pieces"] = pieces(["count": 26, "style": "torn", "rim": 7])
-                    d["in"] = .object(["preset": .string("paper_fall"), "duration": .number(0.7), "stagger": .number(0.08),
-                                       "order": .string("random"), "params": .object(["from": .string("around"), "distance": .number(1300)])])
-                }
-                Button("Torn photo, put back by hand") {
-                    d["pieces"] = pieces(["count": 11, "style": "torn", "rim": 8, "border": 30, "loose": 1])
-                    d["in"] = .object(["preset": .string("put_back"), "delay": .number(0.5), "stagger": .number(0.4)])
-                    d["poses"] = .number(12)
-                }
+        Menu("Ready-made") {
+            Button("Burst away, like a mosaic") {
+                d["pieces"] = pieces(["count": 34, "style": "mosaic", "rim": 3])
+                let at = max(((model.scene.duration - 2.2) * 100).rounded() / 100, 0)
+                d["out"] = .object(["preset": .string("shatter"), "at": .number(at)])
             }
-            .help("Sets the pieces and the In or Out animation. Everything can be changed afterwards.")
-            Toggle("Torn into pieces", isOn: $d.has("pieces") { .object(["count": .number(26), "style": .string("torn")]) })
-            if d["pieces"] != nil {
-                SliderField(label: "How many", value: Binding(get: { p.num("count", 26).wrappedValue }, set: { p.num("count", 26).wrappedValue = $0.rounded() }), range: 2...80)
-                Picker("Cut", selection: p.str("style", "torn")) { Text("torn by hand").tag("torn"); Text("mosaic, straight").tag("mosaic") }
-                EdgeFields(label: "Edge of a piece", none: "a white rim", d: p)
-                if p.wrappedValue["edge"] == nil { SliderField(label: "White rim, px", value: p.num("rim", 7), range: 0...30) }
-                SliderField(label: "Badly fitted", value: p.num("loose", 0), range: 0...3, help: "How far off the pieces lie from their exact place")
-                NumField(label: "Photo border, px", value: p.num("border", 0))
-                Toggle("Tears stay visible at rest", isOn: Binding(get: { p.wrappedValue["seams"] == .bool(true) },
-                                                                  set: { p.wrappedValue["seams"] = $0 ? .bool(true) : nil }))
-                NumField(label: "Seed", value: p.num("seed", 1))
-                Text("In and Out below move every piece on its own. Slices are not used while this is on.").font(.caption).foregroundStyle(.secondary)
+            Button("Fly together into the picture") {
+                d["pieces"] = pieces(["count": 26, "style": "torn", "rim": 7])
+                d["in"] = .object(["preset": .string("paper_fall"), "duration": .number(0.7), "stagger": .number(0.08),
+                                   "order": .string("random"), "params": .object(["from": .string("around"), "distance": .number(1300)])])
+            }
+            Button("Torn photo, put back by hand") {
+                d["pieces"] = pieces(["count": 11, "style": "torn", "rim": 8, "border": 30, "loose": 1])
+                d["in"] = .object(["preset": .string("put_back"), "delay": .number(0.5), "stagger": .number(0.4)])
+                d["poses"] = .number(12)
             }
         }
+        .help("Sets the pieces and the In or Out animation. Everything can be changed afterwards.")
+        SliderField(label: "How many", value: Binding(get: { p.num("count", 26).wrappedValue }, set: { p.num("count", 26).wrappedValue = $0.rounded() }), range: 2...80)
+        Picker("Cut", selection: p.str("style", "torn")) { Text("torn by hand").tag("torn"); Text("mosaic, straight").tag("mosaic") }
+        EdgeFields(label: "Edge of a piece", none: "a white rim", d: p)
+        if p.wrappedValue["edge"] == nil { SliderField(label: "White rim, px", value: p.num("rim", 7), range: 0...30) }
+        SliderField(label: "Badly fitted", value: p.num("loose", 0), range: 0...3, help: "How far off the pieces lie from their exact place")
+        NumField(label: "Photo border, px", value: p.num("border", 0))
+        Toggle("Tears stay visible at rest", isOn: Binding(get: { p.wrappedValue["seams"] == .bool(true) },
+                                                          set: { p.wrappedValue["seams"] = $0 ? .bool(true) : nil }))
+        NumField(label: "Seed", value: p.num("seed", 1))
+        Text("In and Out move every piece on its own. Slices are not used with it.").font(.caption).foregroundStyle(.secondary)
     }
 
     private func pieces(_ v: [String: Any]) -> JSONValue { .object(v.mapValues { JSONValue(any: $0) }) }

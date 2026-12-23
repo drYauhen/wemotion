@@ -18,6 +18,21 @@ See [app/README.md](app/README.md).
 
     ./app/build_app.sh --run
 
+### The inspector: what a thing is, and what was added to it
+On top is what a thing cannot be without: its file or text, size, place, time. Everything else is an add-on: it is on the panel only
+where it was added, and always found under **+ Add**, in groups and by search. The eye switches one off and keeps its settings, the cross
+takes it away; both are undone with ⌘Z. The rule is the same for pictures, videos, texts, slides and the project.
+
+All add-ons are one list, `AddOn.all` in `app/Sources/WeMotion/AddOns.swift`. **A new feature is one more entry there**: its name and
+group, what it fits, its keys in the file, what it begins with, and its rows. `AddOnTests` tries every entry on everything it fits.
+
+In the file an add-on is there when its keys are. What is switched off waits in `switched_off` of the layer, or in `inside_off` when it
+belongs to what is in a slide (its song, behavior, effects on everything inside). The engine does not look there.
+
+    - type: image
+      src: assets/girl.png
+      switched_off: {edge: {kind: torn}, ground_shadow: {}}
+
 ## Command line
     python3 -m motion scenes/plop.yaml                       # mov + webm + preview mp4 into ./out
     python3 -m motion scenes/plop.yaml -f mov,png            # ProRes 4444 + PNG sequence
@@ -378,7 +393,7 @@ A still picture with the same figure in several poses side by side can dance: th
       pose_beats: {every: beat}    # on the beats, with the settings above
       end: loop                    # loop | bounce | hold | hide
 
-In the editor: Poses in the Picture → Find Poses. The windows are placed by the middle of the body (head and feet) with the feet on
+In the editor: + Add → Poses in the Picture. The windows are placed by the middle of the body (head and feet) with the feet on
 one line, so a raised knee does not push the figure aside; faint haze in the transparent background is dropped. The figures must
 not touch each other. An `edge` goes around every pose. Code: `motion/figures.py`; checks: `tests/test_figures.py`.
 
@@ -400,7 +415,7 @@ params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, s
 **Several figures in one clip.** `crop` puts a frame around one of them: the cutout and the search for poses look only inside,
 a neighbour's hand that reaches in is left out. The frame's center stands at `position` and `width` stays the width of the whole
 clip, so figures from frames of one size follow each other on the same spot at the same scale. One file, any number of places.
-In the editor: Cut Out → Part of the clip → Choose. The figures are found over the whole clip and get frames of one size with
+In the editor: Video → Part of the clip → Choose. The figures are found over the whole clip and get frames of one size with
 their feet on one line (`figures` in `motion/video.py`).
 
 Frames and masks are unpacked by ffmpeg, only where needed, into `~/Library/Caches/WeMotion` (or `$WEMOTION_CACHE`;

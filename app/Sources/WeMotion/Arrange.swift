@@ -140,64 +140,52 @@ extension AppModel {
     }
 }
 
-/// "Behavior" in the inspector of a slide, of the open slide and of the project.
-struct BehaviorSection: View {
+/// How a slide, the open slide or the project places what is inside.
+struct BehaviorFields: View {
     var layer: Layer?   // nil: what is open now
+    let props: Binding<Dict>
     @EnvironmentObject var model: AppModel
 
-    /// The layer of the slide the section is about; nil for the project.
+    /// The project has no Collage: its slides follow each other, there is no moment when all of them come together.
+    static func kinds(project: Bool) -> [(String, String)] {
+        [("collage", "All the layers come together and burst as one"), ("panels", "The slides stand side by side, all at once"),
+         ("carousel", "Whole screens in a row that scrolls from one to the next"), ("relay", "One after another appears in its place and goes again")]
+            .filter { !project || $0.0 != "collage" }
+    }
+
+    /// The layer of the slide it is about; nil for the project.
     private var holder: Layer? { layer ?? model.openLayer }
     private var doc: SceneDoc { layer.map { model.scene.opened($0) } ?? model.scene }
     private func change(_ f: (inout SceneDoc) -> Void) {
         if let layer { model.inside(layer.id, f) } else { f(&model.scene) }
     }
-
-    private var props: Binding<Dict> {
-        Binding(get: { self.doc.props }, set: { v in change { s in for k in ["inside_effects", "effect_sets"] + EffectSets.behaviors { s.props[k] = v[k] } } })
-    }
     private var list: EffectList { EffectList(model: model, inside: true, of: layer?.id, d: props) }
 
     var body: some View {
-        let doc = doc, kind = doc.behavior.nonEmpty ?? (holder?.d["collage"] != nil ? "collage" : ""), project = layer == nil && holder == nil
-        Section(layer == nil ? "Behavior of \(model.openName)" : "Behavior") {
-            Picker("What is inside", selection: Binding(get: { kind }, set: { k in if k != kind { model.setBehavior(k, of: layer?.id) } })) {
-                Text("no behavior").tag("")
-                if !project { Text("Collage").tag("collage") }
-                Text("Panels").tag("panels"); Text("Carousel").tag("carousel"); Text("Relay").tag("relay")
-            }
-            if kind.isEmpty {
-                Text(about(project)).font(.caption).foregroundStyle(.secondary)
-            } else if kind == "collage" {
-                CollageFields(d: layer.map { model.layerBinding($0.id) } ?? model.openLayerBinding, length: holder?.slideDuration ?? 3)
-            } else {
-                if holder?.d["collage"] != nil {   // made before there was one list
-                    Text("This slide also moves as a Collage, and it is still drawn that way. A slide has one behavior now: choose Collage to keep only that, or").font(.caption).foregroundStyle(.secondary)
-                    Button("Remove the Collage Motion") { model.setBehavior(kind, of: layer?.id) }
-                }
-                if let i = list.linked(kind) {
-                    let r = doc.props["inside_effects"]?.array?[safe: i]?.object ?? [:]
-                    LabeledContent("Settings from the set", value: r["set"]?.string ?? "")
-                    Toggle("Only here", isOn: Binding(get: { r["own"]?.object?[kind] != nil }, set: { on in list.own(kind, i, on ? .object([:]) : nil) }))
-                        .help("On: what you change stays in this place. Off: as in the set, and a change is a change in all its places.")
-                }
-                let o = list.settings(kind)
-                if kind == "panels" { panels(o, doc) } else if kind == "relay" { relay(o) } else { carousel(o) }
-            }
+        let doc = doc, kind = doc.behavior.nonEmpty ?? (holder?.d["collage"] != nil ? "collage" : ""), kinds = Self.kinds(project: layer == nil && holder == nil)
+        Picker("What is inside", selection: Binding(get: { kind }, set: { k in if k != kind { model.setBehavior(k, of: layer?.id) } })) {
+            ForEach(kinds, id: \.0) { Text(SceneDoc.title($0.0)).tag($0.0) }
         }
-        if kind == "panels" {
-            EdgeSection(title: "Edge of the Panels",
-                         d: Binding(get: { self.doc.props["panels"]?.object ?? [:] }, set: { v in change { $0.props["panels"] = .object(v) } }))
+        .help(kinds.map { SceneDoc.title($0.0) + ": " + $0.1 + "." }.joined(separator: "\n"))
+        if kind == "collage" {
+            CollageFields(d: layer.map { model.layerBinding($0.id) } ?? model.openLayerBinding, length: holder?.slideDuration ?? 3)
+        } else if !kind.isEmpty {
+            if holder?.d["collage"] != nil {   // made before there was one list
+                Text("This slide also moves as a Collage, and it is still drawn that way. A slide has one behavior now: choose Collage to keep only that, or").font(.caption).foregroundStyle(.secondary)
+                Button("Remove the Collage Motion") { model.setBehavior(kind, of: layer?.id) }
+            }
+            if let i = list.linked(kind) {
+                let r = doc.props["inside_effects"]?.array?[safe: i]?.object ?? [:]
+                LabeledContent("Settings from the set", value: r["set"]?.string ?? "")
+                Toggle("Only here", isOn: Binding(get: { r["own"]?.object?[kind] != nil }, set: { on in list.own(kind, i, on ? .object([:]) : nil) }))
+                    .help("On: what you change stays in this place. Off: as in the set, and a change is a change in all its places.")
+            }
+            let o = list.settings(kind)
+            if kind == "panels" {
+                panels(o, doc)
+                EdgeFields(label: "Edge of the panels", d: Binding(get: { self.doc.props["panels"]?.object ?? [:] }, set: { v in change { $0.props["panels"] = .object(v) } }))
+            } else if kind == "relay" { relay(o) } else { carousel(o) }
         }
-        EffectsSection(inside: true, of: layer?.id, d: props)
-    }
-
-    private func about(_ project: Bool) -> String {
-        var s = "Everything inside lies as you put it, at its own time and place. "
-        if !project { s += "Collage: all the layers come together and burst as one. " }
-        s += "Panels: the slides stand side by side, all at once. Carousel: whole screens in a row that scrolls from one to the next. "
-        s += "Relay: one after another appears in its place and goes again."
-        if project { s += " Collage is only for slides: the slides of a project follow each other, there is no moment when all of them come together." }
-        return s
     }
 
     @ViewBuilder private func panels(_ o: Binding<Dict>, _ doc: SceneDoc) -> some View {
@@ -340,7 +328,7 @@ struct InRelaySection: View {
                 Text("is just there").tag("still")
             }
             if d["type"]?.string == "video", !clip {
-                Text("A video comes pose by pose once it has poses: Poses → Poses change → on the beat.").font(.caption).foregroundStyle(.secondary)
+                Text("A video comes pose by pose once it has poses: + Add → Stop Motion → on the beat.").font(.caption).foregroundStyle(.secondary)
             }
             ParentButton()
         }

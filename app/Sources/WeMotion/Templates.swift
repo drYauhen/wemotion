@@ -38,6 +38,7 @@ enum PlaceFit {
 
     static func clear(_ d: inout Dict) {
         for k in ofTheFile { d[k] = nil }
+        if var off = d[AddOn.off]?.object { clear(&off); d[AddOn.off] = off.isEmpty ? nil : .object(off) }
         if var c = d["outline"]?.object, c["points"] != nil || c["mask"]?.string == "points" {   // an outline drawn for that file
             c["points"] = nil; c["mask"] = .string("auto"); d["outline"] = .object(c)
         }
@@ -57,7 +58,6 @@ enum PlaceFit {
     static func fill(_ d: inout Dict, type: String, src: String, size s: CGSize, box: [Double]) {
         clear(&d)
         d["type"] = .string(type); d["src"] = .string(src); d["scale"] = nil
-        if type == "svg" { d["animate"] = .array([]) }
         let have = Double(s.width / s.height), want = box[0] / box[1]
         if d["outline"] != nil || type == "svg" { d["width"] = n(min(box[0], box[1] * have)); return }
         if have > want * 1.005 {
@@ -380,20 +380,15 @@ struct PlaceRow: View {
 }
 
 /// Of any layer that can be a place.
-struct TemplateSection: View {
+struct TemplateFields: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        Section("Template") {
-            Toggle("A place to fill", isOn: $d.has("place") { .object([:]) })
-                .help("In a template made from the slide around it this layer is empty, and another picture, video or text is put there")
-            if d["place"] != nil {
-                TextField("Name", text: $d.obj("place").str("name", ""), prompt: Text(Layer(d: d).title))
-                if let i = model.selectedIndex, d["type"]?.string != "text" { PlaceRow(place: Place(path: [i], layer: Layer(d: d))) }
-            }
-            if d["type"]?.string == "slide", let id = model.selection { Button("Save as Template…") { model.askSaveTemplate(id) } }
-        }
+        TextField("Name", text: $d.obj("place").str("name", ""), prompt: Text(Layer(d: d).title))
+            .help("In a template made from the slide around it this layer is empty, and another picture, video or text is put there")
+        if let i = model.selectedIndex, d["type"]?.string != "text" { PlaceRow(place: Place(path: [i], layer: Layer(d: d))) }
+        if d["type"]?.string == "slide", let id = model.selection { Button("Save as Template…") { model.askSaveTemplate(id) } }
     }
 }
 
