@@ -357,6 +357,10 @@ final class WindowTests: XCTestCase {
         for p in pics { let q = try XCTUnwrap(FigurePoints.place(points["hand"], p.pose)); XCTAssertTrue(p.box.contains(q)) }
         window.contentView = NSHostingView(rootView: PointsEditor(d: m.layerBinding(girl), chosen: "hand").environmentObject(m).background(Color(nsColor: .windowBackgroundColor)))
         window.setContentSize(NSSize(width: 816, height: 740)); try await pause(4); try shot("points-editor")
+        // a point that is nowhere yet, one that is only in another pose
+        let some = points.merging(["microphone": .array([]), "mouth": FigurePoints.put(nil, CGPoint(x: 0.3, y: 0.15), pics[1].pose, of: pics.compactMap(\.pose))]) { $1 }
+        m.scene.layers[1].d["points"] = .object(some); try await pause(1); try shot("points-list"); XCTAssertTrue(m.warnings.isEmpty)
+        XCTAssertFalse(FigurePoints.placed(some["microphone"])); XCTAssertTrue(FigurePoints.placed(some["mouth"]))
         // another place in one pose, the others stay
         m.scene.layers[1].d["points"] = .object(points.merging(["hand": FigurePoints.put(points["hand"], CGPoint(x: 0.1, y: 0.4), pics[0].pose, of: pics.compactMap(\.pose))]) { $1 })
         let now = try XCTUnwrap(m.scene.layers[1].d["points"]?.object); XCTAssertEqual(FigurePoints.place(now["hand"], pics[0].pose), CGPoint(x: 0.1, y: 0.4))

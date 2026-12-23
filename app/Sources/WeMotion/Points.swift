@@ -16,6 +16,9 @@ enum FigurePoints {
     }
     private static func value(_ p: CGPoint) -> JSONValue { .array([p.x, p.y].map { .number((Double($0) * 10000).rounded() / 10000) }) }
 
+    /// Whether the point was put anywhere at all; a new one is only a name.
+    static func placed(_ v: JSONValue?) -> Bool { v?.array?.isEmpty == false }
+
     static func same(_ a: JSONValue?, _ b: JSONValue?) -> Bool {
         let n = { (v: JSONValue?) in v?.array?.compactMap(\.double) ?? v?.double.map { [$0] } ?? [] }
         let x = n(a), y = n(b); return x.count == y.count && !x.isEmpty && zip(x, y).allSatisfy { abs($0 - $1) < 0.002 }
@@ -128,18 +131,22 @@ struct PointsEditor: View {
         guard let n = chosen else { return "Add a point, then click its place on the figure." }
         guard let p = now else { return " " }
         if FigurePoints.place(points[n], p.pose) != nil { return pictures.count > 1 ? "Drag “\(n)” or click its place. Every pose has its own." : "Drag “\(n)” or click its place." }
-        return points[n]?.array?.isEmpty == false ? "“\(n)” is not placed in this pose: it is taken from another one. Click its place." : "Click where “\(n)” is."
+        return FigurePoints.placed(points[n]) ? "“\(n)” is not placed in this pose: it is taken from another one. Click its place." : "Click where “\(n)” is."
     }
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Points").font(.headline)
             ForEach(names, id: \.self) { n in
+                let some = FigurePoints.placed(points[n]), here = some && (now == nil || FigurePoints.place(points[n], now?.pose) != nil)
                 HStack(spacing: 6) {
-                    Circle().fill(color(n)).frame(width: 9, height: 9)
-                    Text(n).lineLimit(1)
+                    Circle().fill(here ? color(n) : .clear)
+                        .overlay(Circle().strokeBorder(some ? color(n) : .secondary, style: StrokeStyle(lineWidth: 1.5, dash: some ? [] : [2.5, 2])))
+                        .frame(width: 10, height: 10)
+                    Text(n).lineLimit(1).foregroundStyle(some ? .primary : .tertiary)
                     Spacer()
-                    if pictures.count > 1 { Text("\(pictures.filter { FigurePoints.place(points[n], $0.pose) != nil }.count) of \(pictures.count)").font(.caption).foregroundStyle(.secondary) }
+                    if !some { Text("not placed").font(.caption).foregroundStyle(.secondary) }
+                    else if pictures.count > 1 { Text("\(pictures.filter { FigurePoints.place(points[n], $0.pose) != nil }.count) of \(pictures.count)").font(.caption).foregroundStyle(.secondary) }
                     Menu("") {
                         Button("Rename…") { rename(n) }
                         Button("Remove", role: .destructive) { change(n, to: nil) }
@@ -149,6 +156,7 @@ struct PointsEditor: View {
                 .padding(.horizontal, 8).padding(.vertical, 5)
                 .background(RoundedRectangle(cornerRadius: 6).fill(n == chosen ? Color.accentColor.opacity(0.22) : .clear))
                 .contentShape(Rectangle()).onTapGesture { chosen = n }
+                .help(!some ? "Not placed yet: choose it and click its place" : here ? "Placed in this pose" : "Not placed in this pose, only in others")
             }
             Button("Add Point…") { if let n = ask("Add a Point", "") { var o = points; o[n] = .array([]); d["points"] = .object(o); chosen = n } }
             Text("Left, right, top, bottom and middle are there by themselves.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
