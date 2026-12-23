@@ -646,6 +646,6 @@ final class WindowTests: XCTestCase {
         try await until(60) { !m.findingSpot }; XCTAssertNotEqual(m.scene.layers.last?.d["position"], first); m.mode = .animate; m.time = 22.6; try await pause(3); try shot("comic-added")
         XCTAssertNotNil(Script.places(m.project)["d7"]); m.undo(); if m.scene != was { m.undo() }; XCTAssertEqual(m.scene, was)
         let clip = try XCTUnwrap(m.scene.layers.first { $0.type == "video" }), p = await m.findMouths(clip.d); XCTAssertNotNil(p["mouth"]); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
-        w.close()
+        try await until { !m.isDirty }; w.close()      // the undo is in the file, too
     }
 }
