@@ -15,7 +15,7 @@ The compositor learns nothing new: units carry cues, reactions and a group.
       scroll: (in a section or line)       # giant row that scrolls instead of plates: see motion/scroll.py
       around: (in a section or line)       # the line stands on both sides of a figure: see motion/around.py
       divider: Dancer                      # that figure: the name of a layer next to this one
-      zone: Left (in a section or line)    # the line stands in that rectangle of the slide: see motion/zones.py
+      zone: Left (in a section or line)    # the line stands in that rectangle of the picture: see motion/zones.py
       size: 0.7 (in a section or line)     # plates of this size, 1 = as usual
       stair_words: [perfect]               # a line with 2+ of these becomes a staircase that slams down
       font: [Bowlby One, Arial Black]      # first one found is used

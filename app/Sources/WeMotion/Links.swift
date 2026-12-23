@@ -6,7 +6,7 @@ import SwiftUI
 
 extension SceneDoc {
     /// What the places of a shared slide have in common.
-    static let contentKeys = ["layers", "markers", "size", "panels", "carousel", "relay", "inside_effects", "music", "styles", "zones", "text_zone"]
+    static let contentKeys = ["layers", "markers", "size", "panels", "carousel", "relay", "inside_effects", "music", "styles"]
 
     var sharedSlides: Dict {
         get { props["shared"]?.object ?? [:] }
@@ -108,7 +108,7 @@ extension AppModel {
         find(project.layers.map { .object($0.d) } + project.sharedSlides.values.flatMap { $0.object?["layers"]?.array ?? [] })
         var l = Layer(d: ["type": .string("slide"), "name": .string(name), "use": .string(name), "duration": .number(length)])
         l.setStart(time)
-        scene.layers.insert(l, at: scene.layers.firstIndex { $0.type == "lyrics" } ?? scene.layers.count)
+        scene.layers.insert(l, at: scene.topOfSlides)
         selected = [l.id]
     }
 

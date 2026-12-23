@@ -563,6 +563,10 @@ class Layer:
         if frame or s.get("_row"): sprite = frames.ViewSprite(sprite, frames.make(frame, (sc.w, sc.h), k))
         return [Unit(sprite, 0)]
 
+    def build_zone(self, s, scene):
+        """Nothing to draw: it only says where lyric lines stand (motion/zones.py)."""
+        return []
+
     def build_shape(self, s, scene):
         w, h = s.get("size", [400, 40]); r = s.get("radius", 0)
         mask = Image.new("L", (w, h)); d = ImageDraw.Draw(mask)

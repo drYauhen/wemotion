@@ -420,6 +420,7 @@ struct TimelineStrip: View {
         let layers = model.scene.layers, groups = model.scene.slideGroups, at = model.scene.rows
         for i in layers.indices.reversed() {
             let l = layers[i]
+            if l.isZone { continue }   // they have a lane of their own
             if l.isSlide {   // neighbours in the list share rows (Rows.swift)
                 guard let g = groups.firstIndex(where: { $0.last == i }) else { continue }
                 let lanes = Dictionary(grouping: groups[g]) { at[$0] ?? 0 }.sorted { $0.key > $1.key }.map(\.value)
@@ -460,6 +461,12 @@ struct TimelineStrip: View {
                         .overlay(alignment: .topLeading) { range(w, view, shift, dur) }
                     Divider()
                 }
+                if !model.scene.zones.isEmpty {
+                    ZoneLane(width: w, duration: dur, labelWidth: labelWidth, view: view, shift: shift)
+                        .overlay(alignment: .topLeading) { playhead(w, view, shift, dur) }
+                        .overlay(alignment: .topLeading) { range(w, view, shift, dur) }
+                    Divider()
+                }
                 ScrollView(.vertical) {
                     VStack(spacing: 2) {
                         ForEach(rows) { row in
@@ -488,7 +495,8 @@ struct TimelineStrip: View {
             }
         }
         .frame(height: min(rows.reduce(0) { $0 + ($1.lanes.isEmpty ? rowHeight + 2 : (slideHeight + 2) * CGFloat($1.lanes.count)) } + 10 + TimeRuler.height + 2, 230)
-               + (model.marksExpanded ? CGFloat(MarkLayer.allCases.count) * (MarkLanes.laneHeight + 1) + 3 : 0))
+               + (model.marksExpanded ? CGFloat(MarkLayer.allCases.count) * (MarkLanes.laneHeight + 1) + 3 : 0)
+               + (model.scene.zones.isEmpty ? 0 : ZoneLane.height(model.scene) + 1))
         .background(Color(nsColor: .controlBackgroundColor))
         .onChange(of: model.time) { _, _ in model.followPlayhead() }
         .onChange(of: model.scene.duration) { _, _ in model.scrollTimeline(to: model.timelineScroll) }

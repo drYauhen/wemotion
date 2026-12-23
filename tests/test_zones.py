@@ -17,7 +17,11 @@ SONG = {"lines": [line(1, 1, "You packed your records and you took the car"), li
                   line(5, 21, "I fly so high!", section="Chorus")],
         "sections": [{"kind": "verse", "name": "Verse 1", "start_s": 0, "end_s": 10.9}, {"kind": "chorus", "name": "Chorus", "start_s": 11, "end_s": 15.9},
                      {"kind": "verse", "name": "Verse 2", "start_s": 16, "end_s": 20.9}, {"kind": "chorus", "name": "Chorus", "start_s": 21, "end_s": 30}]}
-LEFT = {"Left": {"box": [0, 0, 0.5, 1]}, "Low": {"box": [0.1, 0.8, 0.8, 0.2], "size": 0.5}}
+def zone(name, b, **k): return {"type": "zone", "name": name, "box": b, **k}
+
+
+LEFT, LOW = zone("Left", [0, 0, 0.5, 1]), zone("Low", [0.1, 0.8, 0.8, 0.2], size=0.5, only=True)
+HALF, FOOT = (0, 0, 960, 1080), (192, 864, 1536, 216)
 
 
 def slide(start, end, layers=(), **k): return {"type": "slide", "start": start, "duration": end - start, "layers": list(layers), **k}
@@ -43,25 +47,43 @@ def inside(b, z, slack=36):      # plates are laid a little askew and have a sha
 def high(sc, n): return max(u.sprite.img.height for u in units(sc, n))
 
 
-def test_the_design_decides():
-    sc = scene(slide(0, 5.9, zones=LEFT, text_zone="Left"), slide(5.9, 10.9, zones=LEFT), lyr={"sections": {"verse": {"angle": 0}}})
-    plain = scene(lyr={"sections": {"verse": {"angle": 0}}})
-    assert inside(box(sc, 1), (0, 0, 960, 1080)) and not inside(box(plain, 1), (0, 0, 960, 1080))
-    for n in (2, 3): assert box(sc, n) == box(plain, n)     # no "lines go here", or no slide: as usual
+def test_a_zone_takes_the_lines_of_its_time():
+    flat = {"sections": {"verse": {"angle": 0}}}; plain = scene(lyr=flat)
+    for sc in (scene({**LEFT, "start": 0, "duration": 5.9}, lyr=flat), scene(slide(0, 5.9, [LEFT]), slide(5.9, 10.9), lyr=flat)):
+        assert inside(box(sc, 1), HALF) and not inside(box(plain, 1), HALF)
+        for n in (2, 3): assert box(sc, n) == box(plain, n)     # no zone then: as usual
+
+
+def test_one_zone_over_two_slides_and_over_an_empty_one():
+    sc = scene(slide(0, 5.9), slide(5.9, 10.9), slide(0, 10, name="Eagle"), {**LEFT, "duration": 10.9})
+    assert inside(box(sc, 1), HALF) and inside(box(sc, 2), HALF) and box(sc, 3) == box(scene(), 3)
+
+
+def test_the_highest_zone_wins():
+    right = zone("Right", [0.5, 0, 0.5, 1]); r = (960, 0, 960, 1080)
+    assert inside(box(scene(LEFT, right), 1), r) and inside(box(scene(right, LEFT), 1), HALF)
+    assert inside(box(scene(slide(0, 30, [LEFT]), right), 1), r)               # above the slides under it
+    assert inside(box(scene(slide(0, 30, [LEFT]), slide(0, 30)), 1), HALF)     # a slide without zones hides none
+    assert inside(box(scene(LEFT, {**right, "only": True}), 1), HALF)
 
 
 def test_a_line_wins_and_a_lost_name_does_not_hurt():
-    a = slide(0, 30, zones=LEFT, text_zone="Left")
-    low, left = (192, 864, 1536, 216), (0, 0, 960, 1080)
-    sc = scene(a, lyr={"sections": {"verse": {"zone": "Low"}}, "lines": {"L2": {"zone": "Left"}, "L3": {"zone": "Gone"}, "L5": {"zone": False}}})
-    assert inside(box(sc, 1), low) and inside(box(sc, 2), left) and not inside(box(sc, 2), low) and inside(box(sc, 3), left)
+    sc = scene(slide(0, 30, [LEFT, LOW]), lyr={"sections": {"verse": {"zone": "Low"}}, "lines": {"L2": {"zone": "Left"}, "L3": {"zone": "Gone"}, "L5": {"zone": False}}})
+    assert inside(box(sc, 1), FOOT) and inside(box(sc, 2), HALF) and not inside(box(sc, 2), FOOT) and inside(box(sc, 3), HALF)
     assert box(sc, 5) == box(scene(), 5) and high(sc, 1) < 0.8 * high(sc, 2)
 
 
 def test_one_verse_only():
-    sc = scene(slide(0, 30, zones=LEFT), lyr={"sections": {"Verse 1": {"zone": "Low"}, "Chorus #2": {"zone": "Left"}}}); plain = scene()
-    assert inside(box(sc, 1), (192, 864, 1536, 216)) and box(sc, 4) == box(plain, 4)
-    assert box(sc, 3) == box(plain, 3) and inside(box(sc, 5), (0, 0, 960, 1080))
+    left = {**LEFT, "only": True}
+    sc = scene(left, LOW, lyr={"sections": {"Verse 1": {"zone": "Low"}, "Chorus #2": {"zone": "Left"}}}); plain = scene()
+    assert inside(box(sc, 1), FOOT) and box(sc, 4) == box(plain, 4)
+    assert box(sc, 3) == box(plain, 3) and inside(box(sc, 5), HALF)
+    everything = scene(LOW, lyr={"sections": {"default": {"zone": "Low"}}}); assert all(inside(box(everything, n), FOOT) for n in range(1, 6))
+
+
+def test_one_name_at_two_times():
+    sc = scene({**LEFT, "duration": 5.9, "only": True}, {**LEFT, "start": 5.9, "box": [0.5, 0, 0.5, 1], "only": True}, lyr={"sections": {"verse": {"zone": "Left"}}})
+    assert inside(box(sc, 1), HALF) and inside(box(sc, 2), (960, 0, 960, 1080))
 
 
 def test_size_without_a_zone():
@@ -71,39 +93,58 @@ def test_size_without_a_zone():
 
 
 def test_panels_are_zones():
-    kids = [slide(0, 20, name=str(i)) for i in range(3)]
-    sc = scene(slide(0, 20, kids, panels={"gap": 30, "margin": 30}, zones={"panel 2": {"size": 0.5}}, text_zone="panel 1"), lyr={"lines": {"L2": {"zone": "panel 2"}, "L3": {"zone": "panel 3"}}})
-    for n, x in ((1, 30), (2, 660), (3, 1290)): assert inside(box(sc, n), (x, 30, 600, 1020)), (n, box(sc, n))
-    assert high(sc, 2) < 0.8 * high(sc, 1)
-    own = scene(*kids, panels={"gap": 30, "margin": 30}, text_zone="panel 2")     # panels of the project itself
-    assert inside(box(own, 1), (660, 30, 600, 1020))
+    kids = [slide(0, 20, name=str(i)) for i in range(3)]; pn = {"gap": 30, "margin": 30}
+    lyr = {"sections": {"default": {"zone": "panel 1"}}, "lines": {"L2": {"zone": "panel 2", "size": 0.5}, "L3": {"zone": "panel 3"}}}
+    for sc in (scene(slide(0, 20, kids, panels=pn), lyr=lyr), scene(*kids, panels=pn, lyr=lyr)):     # also those of the project itself
+        for n, x in ((1, 30), (2, 660), (3, 1290)): assert inside(box(sc, n), (x, 30, 600, 1020)), (n, box(sc, n))
+        assert high(sc, 2) < 0.8 * high(sc, 1)
+    assert box(scene(slide(0, 20, kids, panels=pn)), 1) == box(scene(), 1)      # a panel does not catch lines by itself
+    kids[1] = slide(0, 20, [zone("All", [0, 0, 1, 1])]); assert inside(box(scene(slide(0, 20, kids, panels=pn)), 1), (660, 30, 600, 1020))
 
 
 def test_slides_in_slides():
-    small = slide(1, 12, zones={"All": {"box": [0, 0, 1, 1]}}, text_zone="All", size=[800, 600], position=[1400, 700], scale=0.5)
+    small = slide(1, 12, [zone("All", [0, 0, 1, 1])], size=[800, 600], position=[1400, 700], scale=0.5)
     sc = scene(slide(4, 18, [small], **{"from": 1}))       # on screen from 4 to 15
-    r = sc.spec["_rooms"][-1]; assert (r["from"], r["to"]) == (4, 15) and r["zones"]["All"][:4] == (1200, 550, 400, 300)
+    r = sc.spec["_rooms"][-1]; assert (r["from"], r["to"]) == (4, 15) and r["box"][:4] == (1200, 550, 400, 300)
     assert inside(box(sc, 2), (1200, 550, 400, 300)) and box(sc, 1) == box(scene(), 1)
-    shared = Scene({**scene().spec, "shared": {"a": {"layers": [], "zones": LEFT, "text_zone": "Left"}}, "layers": [{"type": "slide", "use": "a", "start": 0, "duration": 9}, {"type": "lyrics"}]})
-    assert inside(box(shared, 1), (0, 0, 960, 1080))
+    shared = Scene({**scene().spec, "shared": {"a": {"layers": [LEFT]}}, "layers": [{"type": "slide", "use": "a", "start": 0, "duration": 9}, {"type": "lyrics"}]})
+    assert inside(box(shared, 1), HALF)
 
 
-def test_a_line_goes_with_its_slide():
-    a = slide(0, 5.9, zones=LEFT, text_zone="Left"); sc = scene(a)
+def test_a_line_goes_with_its_zone():
+    a = {**LEFT, "duration": 5.9}; sc = scene(a)
     assert all(u.cues["gone"] == 5.9 for u in units(sc, 1))
-    cut = scene({**a, "duration": 3.5})       # words are still sung when the slide goes: they are not lost
-    assert all(u.cues["gone"] > 4.5 for u in units(cut, 1)) and inside(box(cut, 1), (0, 0, 960, 1080))
+    cut = scene({**a, "duration": 3.5})       # words are still sung when the zone goes: they are not lost
+    assert all(u.cues["gone"] > 4.5 for u in units(cut, 1)) and inside(box(cut, 1), HALF)
+    two = scene({**LEFT, "duration": 4.2}, {**LEFT, "start": 4.2, "duration": 20}); one = scene(LEFT)     # cut in two in the middle of a line
+    assert [u.cues["gone"] for u in units(two, 1)] == [u.cues["gone"] for u in units(one, 1)] and box(two, 1) == box(one, 1)
     layer = sc.layers[-1]
-    for u in units(scene(slide(0, 9, zones=LEFT, text_zone="Left"), lyr={"sections": {"verse": {"exit": "knock"}}}), 1):
+    for u in units(scene({**LEFT, "duration": 9}, lyr={"sections": {"verse": {"exit": "knock"}}}), 1):
         st = layer.state(u, 6.3); assert abs(st.get("x", 0)) < 1 and st["y"] > 50       # down, not sideways
     late = scene({**a, "duration": 5.94}); assert all("out" not in u.marks or u.marks["out"] < 5.94 for u in units(late, 1))
 
 
+def test_it_is_not_drawn():
+    pic = {"type": "shape", "shape": "rect", "size": [300, 300], "color": "#ff0000", "position": [500, 500]}
+    for k in ({}, {"collage": {"in": {"preset": "burst"}}}, {"relay": {"every": "beat"}}, {"inside_effects": [{"effect": "flash"}]}):
+        a, b = (Scene({"width": W, "height": H, "fps": 30, "duration": 4, "layers": [slide(0, 4, ls, **k)]}) for ls in ([pic], [pic, LEFT]))
+        for t in (0.2, 2): assert a.render(t, scale=0.2).tobytes() == b.render(t, scale=0.2).tobytes(), k
+        assert b.layers[0].units[0].sprite.scene.layout()[1]["box"] == [0, 0, 0, 0]
+
+
+def test_fit_to_the_figure_keeps_the_place():
+    from motion import tools
+    pic = {"type": "shape", "shape": "rect", "size": [400, 300], "color": "#ff0000", "position": [600, 500]}
+    got = tools.fit_slide(slide(0, 4, [pic, zone("In", [600 / W - 0.05, 500 / H - 0.05, 0.1, 0.1])]), {"width": W, "height": H, "fps": 30, "duration": 4, "layers": []})
+    (w, h), b = got["size"], got["layers"][1]["box"]; x, y = got["layers"][0]["position"]
+    assert abs((b[0] + b[2] / 2) * w - x) < 1 and abs((b[1] + b[3] / 2) * h - y) < 1 and abs(b[2] * w - 192) < 1
+
+
 def test_stairs_and_odd_values():
-    sc = scene(slide(0, 30, zones=LEFT, text_zone="Left"), lyr={"stair_words": ["i"]}); assert inside(box(sc, 3), (0, 0, 960, 1080))
-    for z in ({"Left": {"box": [0, 0, 0, 1]}}, {"Left": {"box": "x"}}, {"Left": None}, {}, None, {"Left": {"box": [0.4, 0.4, 0.02, 0.02]}}):
-        scene(slide(0, 30, zones=z, text_zone="Left"), lyr={"lines": {"L1": {"zone": "Left", "size": "big"}}}).render(3, scale=0.2)
-    sc = Scene({"width": 1080, "height": 1920, "fps": 30, "duration": 30, "_song": SONG, "zones": {"Low": {"box": [0, 0.7, 1, 0.3]}}, "text_zone": "Low", "layers": [{"type": "lyrics"}]})
+    sc = scene(LEFT, lyr={"stair_words": ["i"]}); assert inside(box(sc, 3), HALF)
+    for z in ({"box": [0, 0, 0, 1]}, {"box": "x"}, {}, {"box": [0.4, 0.4, 0.02, 0.02]}, {"box": [0, 0, 1, 1], "size": "big", "duration": "x", "name": None}):
+        scene({"type": "zone", **z}, lyr={"lines": {"L1": {"zone": "Left", "size": "big"}}}).render(3, scale=0.2)
+    sc = Scene({"width": 1080, "height": 1920, "fps": 30, "duration": 30, "_song": SONG, "layers": [zone("Low", [0, 0.7, 1, 0.3]), {"type": "lyrics"}]})
     assert inside(box(sc, 1), (0, 1344, 1080, 576)) and zones.names(sc.spec["_rooms"]) == {"Low"}
 
 

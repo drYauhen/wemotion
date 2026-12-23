@@ -1,15 +1,10 @@
 import SwiftUI
 import AppKit
 
-// MARK: - Zones: rectangles of a slide where lyric lines stand (motion/zones.py)
-// `zones` and `text_zone` are part of a slide's content, like its layers. Every panel is a zone by itself: "panel 1", "panel 2"...
-
-struct Zone: Identifiable, Equatable {
-    var id: String { name }
-    let name: String
-    var box: CGRect?        // fractions of the canvas; nil = a panel, which has its own place
-    var size: Double        // of the plates, 1 = as usual
-}
+// MARK: - Zones: rectangles where lyric lines stand (motion/zones.py)
+// A zone is a layer that is not drawn: `type: zone` with a name, a box and a time of its own. It lies in a slide or above several of
+// them. In the list of layers zones come after all others and are shown apart: a lane on the timeline, a group in the layer list,
+// frames on the canvas. Every panel is a zone by itself: "panel 1", "panel 2"...
 
 /// Zones one often needs.
 enum ZoneKind: String, CaseIterable {
@@ -26,66 +21,122 @@ enum ZoneKind: String, CaseIterable {
     var size: Double { self == .titles ? 0.5 : 1 }
 }
 
-extension SceneDoc {
-    var zones: [Zone] {
-        let own = props["zones"]?.object ?? [:]
-        let size = { (n: String) in own[n]?.object?["size"]?.double ?? 1 }
-        let panels = layers.filter(isPanel).indices.map { Zone(name: "panel \($0 + 1)", box: nil, size: size("panel \($0 + 1)")) }
-        return panels + own.keys.sorted().compactMap { n in
-            guard let b = own[n]?.object?["box"]?.array?.compactMap(\.double), b.count == 4 else { return nil }
-            return Zone(name: n, box: CGRect(x: b[0], y: b[1], width: b[2], height: b[3]), size: size(n))
+extension Layer {
+    var isZone: Bool { type == "zone" }
+
+    /// Fractions of the canvas.
+    var zoneBox: CGRect {
+        get {
+            let b = d["box"]?.array?.compactMap(\.double) ?? []
+            return b.count == 4 ? CGRect(x: b[0], y: b[1], width: b[2], height: b[3]) : ZoneKind.free.box
+        }
+        set {
+            let b: [Double] = [newValue.minX, newValue.minY, newValue.width, newValue.height]
+            d["box"] = .array(b.map { .number(($0 * 10000).rounded() / 10000) })
         }
     }
-
-    /// The zone all lines go to while this slide is on screen.
-    var textZone: String? {
-        get { props["text_zone"]?.string?.nonEmpty }
-        set { props["text_zone"] = newValue.map { .string($0) } }
+    var zoneSize: Double {
+        get { d["size"]?.double ?? 1 }
+        set { d["size"] = newValue == 1 ? nil : .number((newValue.clamped(0.05, 5) * 1000).rounded() / 1000) }
+    }
+    /// It takes only the lines that are sent to it, not every line sung while it is on.
+    var zoneOnly: Bool {
+        get { d["only"] == .bool(true) }
+        set { d["only"] = newValue ? .bool(true) : nil }
     }
 
-    mutating func setZone(_ z: Zone) {
-        var all = props["zones"]?.object ?? [:], o = all[z.name]?.object ?? [:]
-        let r = { (v: Double) in JSONValue.number((v * 10000).rounded() / 10000) }
-        o["box"] = z.box.map { .array([r($0.minX), r($0.minY), r($0.width), r($0.height)]) }
-        o["size"] = z.size == 1 ? nil : r(z.size)
-        all[z.name] = o.isEmpty ? nil : .object(o)
-        props["zones"] = all.isEmpty ? nil : .object(all)
+    /// Its time on a timeline that is `length` long. Without a time of its own it is there from the beginning to the end.
+    func zoneSpan(_ length: Double) -> (start: Double, end: Double) {
+        let a = max(d["start"]?.double ?? 0, 0)
+        return (a, max(d["duration"]?.double.map { a + $0 } ?? length, a + 0.001))
+    }
+    mutating func setZoneSpan(_ a: Double, _ b: Double, _ length: Double) {
+        let r = { (v: Double) in JSONValue.number((v * 1000).rounded() / 1000) }
+        d["start"] = a < 0.0005 ? nil : r(a)
+        d["duration"] = b > length - 0.0005 ? nil : r(b - a)     // to the end, also when the end moves
     }
 
-    /// The first zone of a slide gets the lines at once.
-    mutating func addZone(_ kind: ZoneKind) {
-        let taken = Set(zones.map(\.name)); var name = kind.rawValue, n = 2
+    static func zone(_ name: String, _ box: CGRect, size: Double = 1) -> Layer {
+        var l = Layer(d: ["type": .string("zone"), "name": .string(name)]); l.zoneBox = box; l.zoneSize = size; return l
+    }
+}
+
+extension SceneDoc {
+    var zones: [Layer] { layers.filter(\.isZone) }
+
+    /// Zones after all other layers, so that the layers and the rows of slides are not divided by them.
+    func zonesLast() -> SceneDoc {
+        guard let first = layers.firstIndex(where: \.isZone), layers[first...].contains(where: { !$0.isZone }) else { return self }
+        var out = self; out.layers = layers.filter { !$0.isZone } + zones; return out
+    }
+
+    /// Where new slides go: under the lyrics and the zones.
+    var topOfSlides: Int { layers.firstIndex { $0.type == "lyrics" || $0.isZone } ?? layers.count }
+
+    /// Rows of the zones on their lane, the highest zone first: those that are on at the same time stand one under the other.
+    var zoneRows: [Layer.ID: Int] {
+        var out: [Layer.ID: Int] = [:], placed: [(Layer.ID, Double, Double)] = []
+        for z in zones.reversed() {
+            let s = z.zoneSpan(duration)
+            out[z.id] = (placed.filter { $0.1 < s.end - 0.001 && s.start < $0.2 - 0.001 }.map { out[$0.0]! }.max() ?? -1) + 1
+            placed.append((z.id, s.start, s.end))
+        }
+        return out
+    }
+
+    /// A new zone from `t` to the end, or to the next zone after it. Near the end it takes the whole time.
+    @discardableResult
+    mutating func addZone(_ kind: ZoneKind, at t: Double = 0) -> Layer.ID {
+        let taken = Set(allZoneNames); var name = kind.rawValue, n = 2
         while taken.contains(name) { name = "\(kind.rawValue) \(n)"; n += 1 }
-        setZone(Zone(name: name, box: kind.box, size: kind.size))
-        if textZone == nil { textZone = name }
+        var z = Layer.zone(name, kind.box, size: kind.size)
+        let a = t > duration - 0.3 ? 0 : t
+        z.setZoneSpan(a, zones.map { $0.zoneSpan(duration).start }.filter { $0 > a + 0.3 }.min() ?? duration, duration)
+        layers.append(z)
+        return z.id
     }
 
-    mutating func renameZone(_ from: String, _ to: String) {
-        guard !to.isEmpty, !zones.contains(where: { $0.name == to }), let z = zones.first(where: { $0.name == from }), z.box != nil else { return }
-        let text = textZone == from
-        removeZone(from); setZone(Zone(name: to, box: z.box, size: z.size))
-        if text { textZone = to }
+    /// Cuts a zone in two at `t`: both keep its name and place. nil: `t` is not inside it.
+    mutating func splitZone(_ id: Layer.ID, at t: Double) -> Layer.ID? {
+        guard let i = layers.firstIndex(where: { $0.id == id }), layers[i].isZone else { return nil }
+        let s = layers[i].zoneSpan(duration)
+        guard t > s.start + 0.05, t < s.end - 0.05 else { return nil }
+        var b = layers[i]; b.id = UUID()
+        layers[i].setZoneSpan(s.start, t, duration); b.setZoneSpan(t, s.end, duration)
+        layers.insert(b, at: i + 1)
+        return b.id
     }
 
-    mutating func removeZone(_ name: String) {
-        var all = props["zones"]?.object ?? [:]; all[name] = nil
-        props["zones"] = all.isEmpty ? nil : .object(all)
-        if textZone == name { textZone = nil }
-    }
-
-    /// Names of the zones on this slide and on all slides in it.
+    /// Names of the zones here and in all slides in it, panels first.
     var allZoneNames: [String] {
-        var out = zones.map(\.name)
+        var out = layers.filter(isPanel).indices.map { "panel \($0 + 1)" }
+        for z in zones where !out.contains(z.title) { out.append(z.title) }
         for l in layers where l.isSlide { for n in opened(l).allZoneNames where !out.contains(n) { out.append(n) } }
         return out
     }
 
-    /// Where the canvas of a slide lies on this one: its corner and how large it is drawn. nil: a panel or a screen has no fixed place.
-    func canvasPlace(_ l: Layer) -> (origin: CGPoint, scale: Double)? {
-        guard l.isSlide, !isPlaced(l), l.d["strip"] == nil else { return nil }
-        let o = opened(l), k = l.d["scale"]?.double ?? 1, p = l.d["position"]?.array?.compactMap(\.double) ?? []
-        let c = p.count == 2 ? p : [width / 2, height / 2]
-        return (CGPoint(x: c[0] - o.width * k / 2, y: c[1] - o.height * k / 2), k)
+    /// How many zones have this name, at any depth.
+    func zoneCount(_ name: String) -> Int {
+        zones.filter { $0.title == name }.count + layers.filter(\.isSlide).reduce(0) { $0 + opened($1).zoneCount(name) }
+    }
+
+    /// Lines and sections that chose a zone by its name follow the new name.
+    mutating func sendLines(from old: String, to new: String) {
+        func walk(_ d: Dict) -> Dict {
+            var d = d
+            if d["type"]?.string == "lyrics" {
+                for g in ["sections", "lines"] {
+                    guard var all = d[g]?.object else { continue }
+                    for (k, v) in all { if var o = v.object, o["zone"]?.string == old { o["zone"] = .string(new); all[k] = .object(o) } }
+                    d[g] = .object(all)
+                }
+            }
+            if let ls = d["layers"]?.array { d["layers"] = .array(ls.map { $0.object.map { .object(walk($0)) } ?? $0 }) }
+            return d
+        }
+        for i in layers.indices where layers[i].type == "lyrics" || layers[i].isSlide {
+            let new = walk(layers[i].d); if new != layers[i].d { layers[i].d = new }
+        }
     }
 }
 
@@ -99,74 +150,219 @@ extension CGRect {
     }
 }
 
-/// "Text Zones" in the inspector of a slide, of the open slide and of the project.
-struct ZonesSection: View {
-    var layer: Layer?   // nil: what is open now
-    @EnvironmentObject var model: AppModel
-
-    private var doc: SceneDoc { layer.map { model.scene.opened($0) } ?? model.scene }
-    private func change(_ f: (inout SceneDoc) -> Void) {
-        if let layer { model.inside(layer.id, f) } else { f(&model.scene) }
+extension AppModel {
+    func addZone(_ kind: ZoneKind) {
+        playing = false
+        var s = scene; let id = s.addZone(kind, at: time); scene = s; selection = id
+        showZones = true
+        if mode == .video { mode = .animate }
     }
 
-    var body: some View {
-        let doc = doc, zones = doc.zones, text = doc.textZone
-        Section("Text Zones") {
-            if !zones.isEmpty {
-                Picker("Lyrics go to", selection: Binding(get: { text ?? "" }, set: { v in change { $0.textZone = v.nonEmpty } })) {
-                    Text("no zone, as usual").tag("")
-                    if let text, !zones.contains(where: { $0.name == text }) { Text("missing: \(text)").tag(text) }
-                    ForEach(zones) { Text($0.name).tag($0.name) }
-                }
-                .help("All lines that are sung while this slide is on screen. A section or a line can choose another zone: Lyrics inspector, Words & Roles.")
-                ForEach(zones) { z in
-                    HStack {
-                        NumField(label: "\(z.name): size, %", value: Binding(get: { (z.size * 100).rounded() }, set: { v in
-                            change { $0.setZone(Zone(name: z.name, box: z.box, size: v.clamped(5, 300) / 100)) }
-                        }))
-                        if z.box != nil {
-                            Menu {
-                                Button("Rename…") {
-                                    if let n = model.askText("Name of the Zone", info: "Lines that chose this zone by its name have to choose it again.", value: z.name)?.trimmingCharacters(in: .whitespaces) {
-                                        change { $0.renameZone(z.name, n) }
-                                    }
-                                }
-                                Button("Remove", role: .destructive) { change { $0.removeZone(z.name) } }
-                            } label: { Image(systemName: "ellipsis.circle") }
-                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                        }
-                    }
-                }
-            }
-            Menu("Add Zone") {
-                ForEach(ZoneKind.allCases, id: \.self) { k in
-                    Button(k.label) { change { $0.addZone(k) }; if model.mode != .edit { model.mode = .edit } }
-                }
-            }
-            Text(zones.isEmpty ? "A part of the picture where the lyrics stand while this slide is on, so they leave the rest free."
-                 : "In Edit, drag a zone on the canvas to move it, its corner to resize it. Lines break to its width and get smaller when they do not fit.")
-                .font(.caption).foregroundStyle(.secondary)
+    func splitZone(_ id: Layer.ID) {
+        var s = scene
+        if let new = s.splitZone(id, at: time) { scene = s; selection = new }
+    }
+    func canSplitZone(_ l: Layer) -> Bool { var s = scene; return s.splitZone(l.id, at: time) != nil }
+
+    /// Lines that were sent to the zone go with the new name, unless another zone still has the old one.
+    func renameZone(_ id: Layer.ID, _ name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, let i = scene.layers.firstIndex(where: { $0.id == id }), scene.layers[i].title != name else { return }
+        let old = scene.layers[i].title, only = project.zoneCount(old) == 1
+        var s = scene; s.layers[i].d["name"] = .string(name)
+        if only { s.sendLines(from: old, to: name) }
+        scene = s
+        if only { editAround { $0.sendLines(from: old, to: name) } }
+    }
+
+    /// A zone dragged on its lane, counted from how the scene was when the drag began.
+    func dragZone(_ id: Layer.ID, _ kind: SlideDrag, by dt: Double, from origin: SceneDoc, snap: Double) {
+        guard let i = scene.layers.firstIndex(where: { $0.id == id }), var l = origin.layers.first(where: { $0.id == id }) else { return }
+        let end = origin.duration, s = l.zoneSpan(end), long = s.end - s.start
+        let points = snapPoints(except: id, in: origin) + origin.zones.filter { $0.id != id }.flatMap { z in let o = z.zoneSpan(end); return [o.start, o.end] }
+        func near(_ t: Double) -> Double? { points.min { abs($0 - t) < abs($1 - t) }.flatMap { abs($0 - t) <= snap ? $0 : nil } }
+        switch kind {
+        case .move:
+            var a = s.start + dt
+            if let p = near(a) { a = p } else if let p = near(a + long) { a = p - long }
+            a = a.clamped(0, max(end - long, 0)); l.setZoneSpan(a, a + long, end)
+        case .trimStart:
+            let a = s.start + dt; l.setZoneSpan((near(a) ?? a).clamped(0, s.end - 0.1), s.end, end)
+        case .trimEnd:
+            let b = s.end + dt; l.setZoneSpan(s.start, (near(b) ?? b).clamped(s.start + 0.1, max(end, s.start + 0.1)), end)
         }
+        if scene.layers[i] != l { scene.layers[i] = l }
     }
 }
 
-/// The zones of the open slide, or of the selected one, on the canvas.
+private func zoneColor(_ z: Layer) -> Color { z.zoneOnly ? .indigo : .pink }
+
+// MARK: on the timeline
+
+/// The lane of the zones, under the marks. It is there as soon as the open slide has a zone.
+struct ZoneLane: View {
+    @EnvironmentObject var model: AppModel
+    static let rowHeight: CGFloat = 18
+    static func height(_ s: SceneDoc) -> CGFloat { CGFloat((s.zoneRows.values.max() ?? -1) + 1) * (rowHeight + 1) }
+    let width: CGFloat       // of the whole duration
+    let duration: Double
+    let labelWidth: CGFloat
+    let view: CGFloat        // of the part on screen
+    let shift: CGFloat
+
+    var body: some View {
+        let rows = model.scene.zoneRows, h = Self.height(model.scene)
+        HStack(alignment: .top, spacing: 0) {
+            HStack(spacing: 4) {
+                Button { model.showZones.toggle() } label: { Image(systemName: model.showZones ? "eye" : "eye.slash").font(.system(size: 9)) }
+                    .buttonStyle(.plain)
+                    .help(model.showZones ? "Hide the frames of the zones on the canvas. Lines still go to them." : "Show the zones on the canvas, to move and resize them")
+                Circle().fill(Color.pink).frame(width: 6, height: 6)
+                Text("Zones").font(.caption2)
+                Spacer(minLength: 0)
+            }
+            .frame(width: labelWidth - 8, height: Self.rowHeight, alignment: .leading)
+            .padding(.leading, 8)
+            .help("Where lyric lines stand. A zone is not seen in the clip. Drag it to move, an edge to trim, right-click to split.")
+            ZStack(alignment: .topLeading) {
+                Color.clear.contentShape(Rectangle()).onTapGesture { p in
+                    model.time = (Double(p.x / width) * duration).clamped(0, duration)
+                    if model.selection.map({ id in rows[id] != nil }) ?? false { model.selection = nil }
+                }
+                ForEach(model.scene.zones) { z in
+                    ZoneBlock(zone: z, pps: Double(width) / duration, height: Self.rowHeight - 2)
+                        .offset(y: CGFloat(rows[z.id] ?? 0) * (Self.rowHeight + 1) + 1)
+                }
+            }
+            .frame(width: width, height: h, alignment: .topLeading)
+            .background(Color.pink.opacity(0.06))
+            .coordinateSpace(name: "zones")
+            .modifier(TimeWindow(width: view, shift: shift))
+            Spacer(minLength: 0)
+        }
+        .frame(height: h, alignment: .top)
+    }
+}
+
+struct ZoneBlock: View {
+    @EnvironmentObject var model: AppModel
+    let zone: Layer
+    let pps: Double          // points per second
+    let height: CGFloat
+    @State private var origin: SceneDoc?
+    @State private var kind = AppModel.SlideDrag.move
+    @State private var hoverEdge = false
+
+    var body: some View {
+        let s = zone.zoneSpan(model.scene.duration), w = max(CGFloat((s.end - s.start) * pps) - 1, 4), selected = model.selected.contains(zone.id), color = zoneColor(zone)
+        HStack(spacing: 3) {
+            if zone.zoneOnly, w > 30 { Image(systemName: "arrow.turn.down.right").font(.system(size: 7)) }
+            Text(zone.title).font(.system(size: 9, weight: .medium)).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, w > 20 ? 5 : 0)
+        .frame(width: w, height: height, alignment: .leading)
+        .background(color.opacity(selected ? 0.55 : 0.28), in: RoundedRectangle(cornerRadius: 3))
+        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(color, lineWidth: selected ? 2 : 1))
+        .clipped().contentShape(Rectangle())
+        .onContinuousHover { phase in
+            var edge = false
+            if case .active(let p) = phase { edge = isEdge(p.x, w) }
+            if edge != hoverEdge { hoverEdge = edge; if edge { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+        }
+        .onDisappear { if hoverEdge { NSCursor.pop() } }
+        .simultaneousGesture(TapGesture().onEnded {
+            if NSEvent.modifierFlags.contains(.command) || NSEvent.modifierFlags.contains(.shift) {
+                if model.selected.contains(zone.id) { model.selected.remove(zone.id) } else { model.selected.insert(zone.id) }
+            } else { model.selected = [zone.id] }
+        })
+        .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("zones"))
+            .onChanged { v in
+                if origin == nil {
+                    origin = model.scene; model.selected = [zone.id]
+                    let x = v.startLocation.x - CGFloat(s.start * pps)
+                    kind = !isEdge(x, w) ? .move : x < w / 2 ? .trimStart : .trimEnd
+                }
+                if let o = origin { model.dragZone(zone.id, kind, by: Double(v.translation.width) / pps, from: o, snap: 7 / pps) }
+            }
+            .onEnded { _ in origin = nil })
+        .contextMenu { LayerMenu(ids: model.selected.contains(zone.id) ? model.selected : [zone.id]) }
+        .help("\(zone.title): \(clock(s.start))–\(clock(s.end)). " + (zone.zoneOnly ? "Takes only the lines sent to it." : "Takes all lines sung in this time.") + " Drag to move, drag an edge to trim.")
+        .offset(x: CGFloat(s.start * pps))
+    }
+
+    private func isEdge(_ x: CGFloat, _ w: CGFloat) -> Bool { let grip = min(7, w / 4); return x < grip || x > w - grip }
+}
+
+// MARK: in the inspector
+
+struct ZoneSection: View {
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+    @State private var name = ""
+    @FocusState private var naming: Bool
+
+    private var zone: Layer { Layer(d: d) }
+    private func change(_ f: (inout Layer) -> Void) { var l = zone; f(&l); d = l.d }
+    private func side(_ label: String, _ get: @escaping (CGRect) -> CGFloat, _ set: @escaping (inout CGRect, Double) -> Void) -> some View {
+        NumField(label: label, value: Binding(get: { (Double(get(zone.zoneBox)) * 1000).rounded() / 10 }, set: { v in change { l in var b = l.zoneBox; set(&b, v / 100); l.zoneBox = b } }))
+    }
+
+    var body: some View {
+        let length = model.scene.duration, s = zone.zoneSpan(length)
+        Section("Zone") {
+            TextField("Name", text: $name).focused($naming)
+                .onSubmit { rename() }
+                .onChange(of: naming) { _, on in if !on { rename() } }
+                .onAppear { name = zone.title }
+                .onChange(of: d["name"]) { _, _ in name = zone.title }
+            Picker("Takes", selection: Binding(get: { zone.zoneOnly }, set: { v in change { $0.zoneOnly = v } })) {
+                Text("all lines while it is on").tag(false)
+                Text("only lines sent to it").tag(true)
+            }
+            .help("Lines are sent to a zone by name: Lyrics inspector → Where lines stand, or the small rectangle before a line in Words & Roles.")
+            NumField(label: "Text size, %", value: Binding(get: { (zone.zoneSize * 100).rounded() }, set: { v in change { $0.zoneSize = v / 100 } }))
+        }
+        Section("Time") {
+            NumField(label: "Starts at, s", value: Binding(get: { s.start }, set: { v in change { $0.setZoneSpan(v.clamped(0, max(s.end - 0.1, 0)), s.end, length) } }))
+            NumField(label: "Ends at, s", value: Binding(get: { s.end }, set: { v in change { $0.setZoneSpan(s.start, max(v, s.start + 0.1), length) } }))
+            HStack {
+                if let id = model.selection, let l = model.scene.layers.first(where: { $0.id == id }) {
+                    Button("Split at Playhead") { model.splitZone(id) }.disabled(!model.canSplitZone(l))
+                }
+                Button("Whole Time") { change { $0.setZoneSpan(0, length, length) } }.disabled(d["start"] == nil && d["duration"] == nil)
+            }
+        }
+        Section("Place, % of the picture") {
+            Menu("Put It") { ForEach(ZoneKind.allCases.filter { $0 != .free }, id: \.self) { k in Button(k.label) { change { $0.zoneBox = k.box } } } }
+            side("Left", { $0.minX }) { $0.origin.x = $1 }
+            side("Top", { $0.minY }) { $0.origin.y = $1 }
+            side("Width", { $0.width }) { $0.size.width = max($1, 0.01) }
+            side("Height", { $0.height }) { $0.size.height = max($1, 0.01) }
+            Text("Lines break to its width and get smaller when they do not fit. Of several zones on at once the highest one takes the lines.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func rename() {
+        if let id = model.selection { model.renameZone(id, name) }
+        name = zone.title
+    }
+}
+
+// MARK: on the canvas
+
+/// The frames of the zones that are on now, and of a selected one at any time.
 struct ZoneOverlay: View {
     @EnvironmentObject var model: AppModel
     let k: CGFloat
 
     var body: some View {
-        if model.selected.isEmpty { zones(nil, model.scene, .zero, k) }
-        else if let i = model.selectedIndex, let p = model.scene.canvasPlace(model.scene.layers[i]) {
-            zones(model.scene.layers[i].id, model.scene.opened(model.scene.layers[i]), CGPoint(x: p.origin.x * k, y: p.origin.y * k), k * p.scale)
-        }
-    }
-
-    private func zones(_ id: Layer.ID?, _ doc: SceneDoc, _ at: CGPoint, _ k: CGFloat) -> some View {
+        let s = model.scene, t = min(model.time, s.duration - 0.001)
         ZStack(alignment: .topLeading) {
-            ForEach(doc.zones.filter { $0.box != nil }) { z in
-                ZoneBox(zone: z, on: doc.textZone == z.name, origin: at, size: CGSize(width: doc.width * k, height: doc.height * k), k: self.k) { new in
-                    if let id { model.inside(id) { $0.setZone(new) } } else { model.scene.setZone(new) }
+            if !model.playing {
+                ForEach(s.zones.filter { z in let a = z.zoneSpan(s.duration); return model.selected.contains(z.id) || model.showZones && a.start <= t && t < a.end }) { z in
+                    ZoneFrame(zone: z, size: CGSize(width: s.width * k, height: s.height * k), k: k)
                 }
             }
         }
@@ -174,51 +370,56 @@ struct ZoneOverlay: View {
     }
 }
 
-private struct ZoneBox: View {
-    let zone: Zone
-    let on: Bool            // lines go here
-    let origin: CGPoint
+private struct ZoneFrame: View {
+    let zone: Layer
     let size: CGSize
     let k: CGFloat
-    let set: (Zone) -> Void
     @EnvironmentObject var model: AppModel
     @State private var start: CGRect?
+    @State private var wasSelected: Bool?    // when the mouse went down
 
     var body: some View {
-        let b = zone.box ?? .zero, color = on ? Color.pink : Color.gray
-        let r = CGRect(x: origin.x + b.minX * size.width, y: origin.y + b.minY * size.height, width: b.width * size.width, height: b.height * size.height)
+        let b = zone.zoneBox, color = zoneColor(zone), selected = model.selected.contains(zone.id)
+        let r = CGRect(x: b.minX * size.width, y: b.minY * size.height, width: b.width * size.width, height: b.height * size.height)
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(color.opacity(0.10))
-                .overlay(Rectangle().strokeBorder(color, style: StrokeStyle(lineWidth: 2, dash: [7, 4])))
+            Rectangle().fill(color.opacity(selected ? 0.2 : 0.1))
+                .overlay(Rectangle().strokeBorder(color, style: StrokeStyle(lineWidth: selected ? 3 : 2, dash: selected ? [] : [7, 4])))
                 .overlay(alignment: .topLeading) {
-                    Text(zone.name + (zone.size == 1 ? "" : " · \(Int((zone.size * 100).rounded())) %")).font(.caption.weight(.semibold)).foregroundStyle(.white)
+                    Text(zone.title + (zone.zoneSize == 1 ? "" : " · \(Int((zone.zoneSize * 100).rounded())) %")).font(.caption.weight(.semibold)).foregroundStyle(.white)
                         .lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 2).background(color)
                 }
                 .frame(width: r.width, height: r.height).contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("canvas"))
                     .onChanged { v in
+                        if wasSelected == nil { wasSelected = selected; if model.selection != zone.id { model.selection = zone.id } }
                         guard hypot(v.translation.width, v.translation.height) > 2 || start != nil else { return }
                         drag(b) { $0.moved(v.translation.width / size.width, v.translation.height / size.height) }
                     }
-                    .onEnded { v in     // a click goes to what lies under the zone
-                        if start == nil { model.select(at: CGPoint(x: v.location.x / k, y: v.location.y / k)) }
-                        start = nil
+                    .onEnded { v in     // a click selects the zone, one more goes to what lies under it
+                        if start == nil, wasSelected == true, model.mode == .edit { model.select(at: CGPoint(x: v.location.x / k, y: v.location.y / k)) }
+                        start = nil; wasSelected = nil
                     })
+                .contextMenu { LayerMenu(ids: [zone.id]) }
                 .offset(x: r.minX, y: r.minY)
-                .help(on ? "Lyrics go here. Drag to move." : "A zone. Lines go here when they choose it. Drag to move.")
+                .help((zone.zoneOnly ? "Lines sent to this zone stand here." : "Lines stand here.") + " Drag to move, the corner to resize. The eye of the Zones lane hides the frames.")
             RoundedRectangle(cornerRadius: 2).fill(.white).overlay(RoundedRectangle(cornerRadius: 2).stroke(color, lineWidth: 2))
                 .frame(width: 12, height: 12).frame(width: 20, height: 20).contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("canvas"))
-                    .onChanged { v in drag(b) { $0.grown(v.translation.width / size.width, v.translation.height / size.height) } }
+                    .onChanged { v in
+                        if model.selection != zone.id { model.selection = zone.id }
+                        drag(b) { $0.grown(v.translation.width / size.width, v.translation.height / size.height) }
+                    }
                     .onEnded { _ in start = nil })
-                .offset(x: r.maxX - 13, y: r.maxY - 13)
+                .offset(x: r.maxX - 16, y: r.maxY - 16)
                 .help("Drag to resize")
         }
     }
 
     private func drag(_ now: CGRect, _ f: (CGRect) -> CGRect) {
         if start == nil { start = now }
-        var z = zone; z.box = f(start!); if z != zone { set(z) }
+        guard let i = model.scene.layers.firstIndex(where: { $0.id == zone.id }) else { return }
+        var z = model.scene.layers[i]; z.zoneBox = f(start!)
+        if z != model.scene.layers[i] { model.scene.layers[i] = z }
     }
 }
 
@@ -228,7 +429,7 @@ private struct ZoneBox: View {
 enum LinePlace {
     static let usual = "/usual"      // zone: false
 
-    /// nil: nothing is set, the slide decides.
+    /// nil: nothing is set, the zones on screen decide.
     static func zone(_ d: Dict, _ group: String, _ key: String) -> String? {
         let v = d[group]?.object?[key]?.object?["zone"]
         return v == .bool(false) ? usual : v?.string?.nonEmpty
@@ -262,7 +463,7 @@ struct ZonePicker: View {
         Picker(label, selection: Binding(get: { zone ?? "" }, set: { zone = $0.nonEmpty })) {
             Text(unset).tag("")
             Text("no zone, as usual").tag(LinePlace.usual)
-            if let zone, zone != LinePlace.usual, !names.contains(zone) { Text("“\(zone)” is on no slide").tag(zone) }
+            if let zone, zone != LinePlace.usual, !names.contains(zone) { Text("there is no zone “\(zone)”").tag(zone) }
             ForEach(names, id: \.self) { Text($0).tag($0) }
         }
     }
@@ -276,22 +477,23 @@ struct PlaceSection: View {
 
     var body: some View {
         let single = LinePlace.names(model.songSections)
-        let said = (ScrollSection.kinds.map { ($0.0, "All: " + $0.1) } + single.map { ($0, $0) }).compactMap { k, title -> String? in
+        let kinds = [("default", "Lines")] + ScrollSection.kinds
+        let said = (kinds.map { ($0.0, "All: " + $0.1) } + single.map { ($0, $0) }).compactMap { k, title -> String? in
             let z = LinePlace.zone(d, "sections", k).map { $0 == LinePlace.usual ? "no zone" : $0 }, s = LinePlace.size(d, "sections", k).map { "\(Int(($0 * 100).rounded())) %" }
             let all = [z, s].compactMap { $0 }; return all.isEmpty ? nil : title + " → " + all.joined(separator: ", ")
         }
         Section("Where lines stand") {
             Picker("Section", selection: $key) {
-                ForEach(ScrollSection.kinds, id: \.0) { Text("All: " + $0.1).tag($0.0) }
+                ForEach(kinds, id: \.0) { Text("All: " + $0.1).tag($0.0) }
                 if !single.isEmpty { Divider(); ForEach(single, id: \.self) { Text($0).tag($0) } }
             }
-            ZonePicker(label: "Zone", names: model.scene.allZoneNames, unset: "where the slide says",
+            ZonePicker(label: "Zone", names: model.scene.allZoneNames, unset: "the one on screen",
                        zone: Binding(get: { LinePlace.zone(d, "sections", key) }, set: { LinePlace.setZone(&d, "sections", key, $0) }))
             NumField(label: "Size, %", value: Binding(get: { ((LinePlace.size(d, "sections", key) ?? 1) * 100).rounded() },
                                                       set: { LinePlace.setSize(&d, "sections", key, $0 == 100 && !single.contains(key) ? nil : $0 / 100) }))
                 .help("Of the plates, 100 = as usual. It adds to the size of the zone.")
             if !said.isEmpty { Text(said.joined(separator: "\n")).font(.caption) }
-            Text("Zones are drawn on slides: select a slide, or nothing for what is open, and Add Zone. A zone chosen here wins over the slide; when it is not on screen, the slide decides. Single lines: Words & Roles. Scrolling lines, lines around a figure and backing vocals do not use zones yet.")
+            Text("Zones are added with + under the layer list and lie on a lane of the timeline. Lines go to the zone that is on; one chosen here wins, as long as it is on screen. Single lines: Words & Roles. Scrolling lines, lines around a figure and backing vocals do not use zones yet.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

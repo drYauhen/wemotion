@@ -193,7 +193,7 @@ extension AppModel {
     /// Project thumbnail: the first slide at a moment when its layers are on screen.
     func writeThumbnail(_ p: SceneDoc, in dir: URL) async {
         var t = thumbTime(p)
-        if let i = p.layers.firstIndex(where: \.isSlide), p.layers.allSatisfy(\.isSlide) {
+        if let i = p.layers.firstIndex(where: \.isSlide), p.layers.allSatisfy({ $0.isSlide || $0.isZone }) {
             t = (p.starts[i] ?? 0) + max(thumbTime(p.opened(p.layers[i])) - p.layers[i].slideFrom, 0)
         }
         await writeStill(p.json, t: t, to: dir.appendingPathComponent("thumb.png"),

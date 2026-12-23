@@ -57,8 +57,7 @@ extension AppModel {
         if scene.behavior == "relay" { scene.addToRelay(new); selected = [new[0].id]; if mode == .edit { mode = .animate }; return }
         let slides = scene.layers.indices.filter { scene.layers[$0].isSlide }
         let anchor = selectedIndex.flatMap { scene.layers[$0].isSlide ? $0 : nil } ?? slides.last { scene.layers[$0].inRow }
-        let lyrics = scene.layers.firstIndex { $0.type == "lyrics" } ?? scene.layers.count
-        var at = lyrics, new = new
+        var at = scene.topOfSlides, new = new
         if let a = anchor {
             at = a + 1
             let end = (scene.starts[a] ?? 0) + scene.layers[a].slideDuration
@@ -114,7 +113,8 @@ extension AppModel {
     /// Selected layers become one slide in the same place. The picture stays as it was.
     func makeSlide() {
         let picked = scene.layers.indices.filter { selected.contains(scene.layers[$0].id) }
-        guard let top = picked.last else { return }
+        guard let last = picked.last else { return }
+        let top = picked.last { !scene.layers[$0].isZone } ?? min(scene.topOfSlides, last)     // zones go in with the rest, the slide lies among the layers
         let starts = scene.starts
         var inside: [Layer] = []
         for i in picked {
@@ -143,7 +143,7 @@ extension AppModel {
         guard l.isSlide, let i = scene.layers.firstIndex(where: { $0.id == l.id }) else { return false }
         return abs((scene.starts[i] ?? 0) - l.slideFrom) < 0.0005 && scene.content(l).d["size"] == nil
             && ["in", "idle", "out", "move", "effects", "position", "scale", "ground_shadow", "transition", "strip", "collage", "frame", "in_panels", "in_carousel", "in_relay", "place"].allSatisfy { l.d[$0] == nil }
-            && scene.opened(l).behavior.isEmpty && scene.content(l).d["inside_effects"] == nil && scene.content(l).d["zones"] == nil && scene.content(l).d["text_zone"] == nil && !scene.isPanel(l) && scene.ownSong(l) == nil && scene.content(l).d["styles"] == nil
+            && scene.opened(l).behavior.isEmpty && scene.content(l).d["inside_effects"] == nil && !scene.isPanel(l) && scene.ownSong(l) == nil && scene.content(l).d["styles"] == nil
     }
 
     func unpackSlide(_ id: Layer.ID) {
@@ -151,6 +151,9 @@ extension AppModel {
         let inner = scene.opened(scene.layers[i])
         var out = inner.layers
         for (k, a) in inner.starts { if out[k].inRow { out[k].setStart(a) }; out[k].dropMarkerPins() }
+        for k in out.indices where out[k].isZone {   // outside it lasts no longer than the slide did
+            let s = out[k].zoneSpan(inner.duration); out[k].setZoneSpan(max(s.start, scene.layers[i].slideFrom), min(s.end, inner.duration), scene.duration)
+        }
         scene.rearrange { $0.replaceSubrange(i...i, with: out) }
         selected = Set(out.map(\.id))
     }
@@ -199,7 +202,7 @@ extension AppModel {
     }
 
     /// Times a dragged edge sticks to: song sections, markers, the playhead, other slides, the ends of the timeline.
-    private func snapPoints(except id: Layer.ID, in s: SceneDoc) -> [Double] {
+    func snapPoints(except id: Layer.ID, in s: SceneDoc) -> [Double] {
         var out = [0, s.duration, time] + marks(in: s).map(\.time)
         for (i, a) in s.starts where s.layers[i].id != id { out += [a, a + s.layers[i].slideDuration] }
         return out
@@ -289,7 +292,10 @@ struct LayerMenu: View {
             Button("Fit to the Figure") { model.fitSlide(l.id) }.disabled(model.places(of: l) > 1)
             Divider()
         }
-        Button(ids.count > 1 ? "Turn \(ids.count) Layers into a Slide" : "Turn into a Slide") { model.selected = ids; model.makeSlide() }
+        if ids.count == 1, let l = model.scene.layers.first(where: { ids.contains($0.id) }), l.isZone {
+            Button("Split at Playhead") { model.splitZone(l.id) }.disabled(!model.canSplitZone(l))
+            Toggle("Only Lines Sent to It", isOn: Binding(get: { l.zoneOnly }, set: { v in if let i = model.scene.layers.firstIndex(where: { $0.id == l.id }) { model.scene.layers[i].zoneOnly = v } }))
+        } else { Button(ids.count > 1 ? "Turn \(ids.count) Layers into a Slide" : "Turn into a Slide") { model.selected = ids; model.makeSlide() } }
         if ids.count == 1 { Button("Duplicate") { model.selected = ids; model.duplicateSelected() } }
         Button("Delete", role: .destructive) { model.selected = ids; model.deleteSelected() }
     }

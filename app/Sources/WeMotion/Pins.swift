@@ -97,7 +97,7 @@ extension AppModel {
     /// Marks on the open timeline a slide can be pinned to.
     func marks(in s: SceneDoc) -> [TimeMark] { TimeMark.all(sections: songSections, origin: songOrigin, markers: s.markers) }
 
-    func settled(_ s: SceneDoc) -> SceneDoc { s.settled(sections: songSections, origin: songOrigin, own: sections(of:)) }
+    func settled(_ s: SceneDoc) -> SceneDoc { s.zonesLast().settled(sections: songSections, origin: songOrigin, own: sections(of:)) }
 
     /// Seconds the slide's transition takes, 0 without one.
     func transitionLength(_ l: Layer) -> Double {

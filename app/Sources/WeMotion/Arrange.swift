@@ -63,13 +63,13 @@ extension SceneDoc {
     mutating func addToRelay(_ new: [Layer]) {
         let length = duration; var new = new
         for i in new.indices { stand(&new[i], length) }
-        layers.insert(contentsOf: new, at: layers.lastIndex(where: \.isSlide).map { $0 + 1 } ?? layers.firstIndex { $0.type == "lyrics" } ?? layers.count)
+        layers.insert(contentsOf: new, at: layers.lastIndex(where: \.isSlide).map { $0 + 1 } ?? topOfSlides)
     }
 
     /// New slides as panels after the last one. An empty one gets a canvas of the panel's size.
     mutating func addPanels(_ new: [Layer]) {
         let length = duration, last = layers.lastIndex(where: isPanel), first = layers.filter(isPanel).count
-        let at = last.map { $0 + 1 } ?? layers.firstIndex { $0.type == "lyrics" } ?? layers.count
+        let at = last.map { $0 + 1 } ?? topOfSlides
         var new = new
         for i in new.indices {
             stand(&new[i], length)

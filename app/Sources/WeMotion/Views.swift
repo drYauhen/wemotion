@@ -124,9 +124,29 @@ struct LayerList: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if !model.scene.zones.isEmpty {
+                    Section("Zones — for the lyrics") {
+                        ForEach(model.scene.zones.reversed()) { z in
+                            let s = z.zoneSpan(model.scene.duration)
+                            Label {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(z.title)
+                                    if z.zoneOnly { Text("only lines sent to it").font(.caption).foregroundStyle(.secondary) }
+                                }
+                            } icon: { Image(systemName: z.icon).foregroundStyle(.pink) }
+                                .lineLimit(1)
+                                .badge(Text("\(clock(s.start))–\(clock(s.end))").font(.caption).monospacedDigit())
+                                .tag(z.id)
+                        }
+                        .onMove { from, to in
+                            var rev = Array(model.scene.zones.reversed()); rev.move(fromOffsets: from, toOffset: to)
+                            model.scene.layers = model.scene.layers.filter { !$0.isZone } + rev.reversed()
+                        }
+                    }
+                }
                 Section("Layers — top is frontmost") {
                     // shown reversed: the top of the list draws over the rest
-                    ForEach(model.scene.layers.reversed()) { layer in
+                    ForEach(model.scene.layers.filter { !$0.isZone }.reversed()) { layer in
                         let own = layer.isSlide ? SceneDoc.title(model.behavior(of: layer)).nonEmpty : nil
                         Label {
                             VStack(alignment: .leading, spacing: 1) {
@@ -145,9 +165,9 @@ struct LayerList: View {
                     }
                     .onMove { from, to in
                         // indices in the reversed list -> in the scene array
-                        var rev = Array(model.scene.layers.reversed())
+                        var rev = Array(model.scene.layers.filter { !$0.isZone }.reversed())
                         rev.move(fromOffsets: from, toOffset: to)
-                        model.scene.layers = rev.reversed()
+                        model.scene.layers = rev.reversed() + model.scene.zones
                     }
                 }
             }
@@ -166,6 +186,7 @@ struct LayerList: View {
                     Button("Video…") { model.chooseVideos() }
                     Button("SVG…") { model.chooseSvg() }
                     Button("Shape") { model.addShape() }
+                    Menu("Zone for Lyrics") { ForEach(ZoneKind.allCases, id: \.self) { k in Button(k.label) { model.addZone(k) } } }
                     Divider()
                     Button("Blank Slide") { model.addBlankSlide() }
                     Button("Slide from a Template…") { model.showTemplates = true }
@@ -211,8 +232,8 @@ struct PreviewCanvas: View {
                     EditOverlay(k: k)
                     SliceOverlay(k: k)
                     OutlineOverlay(k: k)
-                    ZoneOverlay(k: k)
                 }
+                ZoneOverlay(k: k)
             }
             .frame(width: w, height: h)
             .coordinateSpace(name: "canvas")

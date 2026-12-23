@@ -71,7 +71,7 @@ def _svg_behaviors():
 
 
 # key order in saved YAML, so the file reads naturally
-_ORDER = ["type", "name", "place", "text", "src", "shape", "font", "size", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
+_ORDER = ["type", "name", "place", "text", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
           "gap", "duration", "pin", "transition", "frame", "panels", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "use", "layers"]
@@ -195,6 +195,7 @@ def fit_slide(layer, spec, base=None, room=0.03):
     the old canvas to the center of the new one. The picture stays where it was. It looks at moments along the whole slide, so moving figures keep their room."""
     from .scene import Scene
     from .slides import inner
+    from . import zones
     for l in layer.get("layers") or []:
         if l.get("type") in ("lyrics", "flight"): raise ValueError(f"{l['type']} needs the whole canvas")
     sc = Scene(inner(layer, spec), base); k = min(1.0, 480 / max(sc.w, sc.h)); box = None
@@ -208,6 +209,9 @@ def fit_slide(layer, spec, base=None, room=0.03):
                       min(sc.w, math.ceil(box[2] / k + pad)), min(sc.h, math.ceil(box[3] / k + pad)))
     made = copy.deepcopy(layer.get("layers") or [])
     for l in made:
+        if l.get("type") == "zone":
+            if zones._box(l): x, y, w, h = l["box"]; l["box"] = [round((x * sc.w - x0) / (x1 - x0), 4), round((y * sc.h - y0) / (y1 - y0), 4), round(w * sc.w / (x1 - x0), 4), round(h * sc.h / (y1 - y0), 4)]
+            continue
         x, y = l.get("position") or [sc.w / 2, sc.h / 2]
         l["position"] = [x - x0, y - y0]
         if (l.get("move") or {}).get("origin"): l["move"]["origin"] = [l["move"]["origin"][0] - x0, l["move"]["origin"][1] - y0]

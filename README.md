@@ -165,26 +165,27 @@ before the next line; a line's own `exit` wins. In the app: Lyrics inspector →
 break in Words & Roles. Code: `motion/around.py`; checks: `tests/test_around.py`.
 
 ### Zones: where lines stand
-A zone is a named rectangle of a slide. Lines go there while the slide is on screen and leave the rest of the picture free.
+A zone is a rectangle where lyric lines stand, so they leave the rest of the picture free. It is a layer that is not drawn, with a time of
+its own. It lies in a slide, or above several slides and covers all of them.
 
 ```yaml
-    - type: slide                              # or the project itself
-      zones:
-        Left: {box: [0.02, 0.05, 0.45, 0.9]}               # x, y, width, height: fractions of the canvas
-        Titles: {box: [0.1, 0.84, 0.8, 0.13], size: 0.5}   # size of the plates there, 1 = as usual
-        panel 2: {size: 0.7}                   # every panel is a zone already: panel 1, panel 2...
-      text_zone: Left                          # all lines go here while the slide is on
-    - type: lyrics
-      sections: {verse: {size: 0.8}, Verse 1: {zone: Titles}, "Chorus #2": {zone: false}}   # false = as if there were no zones
-      lines: {L4: {zone: panel 1, size: 0.7}}
+layers:
+  - {type: slide, ...}
+  - {type: zone, name: Left, box: [0.02, 0.05, 0.45, 0.9], start: 0, duration: 12}    # x, y, width, height: fractions of the canvas
+  - {type: zone, name: Titles, box: [0.1, 0.84, 0.8, 0.13], size: 0.5, only: true}   # size of the plates; only: lines that are sent to it
+  - type: lyrics
+    sections: {default: {size: 0.9}, verse: {size: 0.8}, Verse 1: {zone: Titles}, "Chorus #2": {zone: false}}   # default = all lines
+    lines: {L4: {zone: panel 1, size: 0.7}}                                           # zone: false = as if there were no zones
 ```
 
-The slide decides, a section or a line that names a zone wins; when no slide on screen has that name, the slide decides again. The slide of
-a line is the one seen in the middle of it. Rows break to the width of the zone and the plates get smaller when they do not fit.
-A line goes away with its slide, unless words are still to be sung. In a zone `knock` drops the words down, not sideways.
-`size` works without zones too. A section is found by kind (`verse`), then name (`Verse 1`), then its number among those of the same name
-(`Chorus #2`). Scrolling lines, lines around a figure, titles and backing vocals do not use zones.
-In the app: Text Zones of a slide, Lyrics inspector → Where lines stand, Words & Roles. Code: `motion/zones.py`; checks: `tests/test_zones.py`.
+Where a line goes: to the zone that it or its section names; else to the highest zone on screen that takes all lines (not `only`); else it
+stands as usual. "On screen" means in the middle of the line. Zones lie above those of the slides under them, later ones in the list above
+earlier ones. Without `start` and `duration` a zone is there as long as the slide around it. Zones may share a name at different times.
+Every panel is a zone too: `panel 1`, `panel 2`..., for lines sent to it. Rows break to the width of the zone and the plates get smaller
+when they do not fit. A line goes away with its zone, unless words are still to be sung. In a zone `knock` drops the words down, not
+sideways. `size` works without zones too. A section is found by kind (`verse`), then name (`Verse 1`), then its number among those of the
+same name (`Chorus #2`). Scrolling lines, lines around a figure, titles and backing vocals do not use zones.
+In the app: + → Zone, the Zones lane of the timeline, Lyrics inspector → Where lines stand, Words & Roles. Code: `motion/zones.py`; checks: `tests/test_zones.py`.
 
 ### Words and roles
 Every word plays a **role** (`body`, `hero`, `backing`, or any name such as `name`, `shout`); the look decides how

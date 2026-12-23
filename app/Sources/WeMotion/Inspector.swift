@@ -46,7 +46,6 @@ struct SceneInspector: View {
         }
         SongInspector()
         BehaviorSection()
-        ZonesSection()
         Section("File") {
             Text(model.fileURL?.path ?? "not saved").font(.caption).textSelection(.enabled)
             Text("Layers: \(model.scene.layers.count)").foregroundStyle(.secondary)
@@ -93,9 +92,10 @@ struct LayerInspector: View {
         case "lyrics": LyricsSection(d: $d)
         case "slide": SlideSection(d: $d)
         case "flight": FlightSection(d: $d)
+        case "zone": ZoneSection(d: $d)
         default: Text("Unknown layer type: \(type)")
         }
-        if type == "flight" || type == "lyrics" { EffectsSection(d: $d) } else { otherSections }
+        if type == "flight" || type == "lyrics" { EffectsSection(d: $d) } else if type != "zone" { otherSections }
     }
 
     @ViewBuilder private var otherSections: some View {
@@ -106,7 +106,7 @@ struct LayerInspector: View {
         if model.scene.behavior == "carousel", type == "slide" { InCarouselSection(d: $d) }
         if model.scene.behavior == "relay" { InRelaySection(d: $d) }
         if model.insideCollage { ElementSection(d: $d) }
-        if type == "slide", let i = model.selectedIndex { SongInspector(layer: model.scene.layers[i]); BehaviorSection(layer: model.scene.layers[i]); if d["strip"] == nil { ZonesSection(layer: model.scene.layers[i]) } }
+        if type == "slide", let i = model.selectedIndex { SongInspector(layer: model.scene.layers[i]); BehaviorSection(layer: model.scene.layers[i]) }
         if type == "slide" { FrameSection(none: panel && model.scene.props["panels"]?.object?["frame"] != nil ? "as the others" : "none", d: $d) }
         if type == "image" { FiguresSection(d: $d) }
         if FigurePoints.kinds.contains(type) { PointsSection(d: $d) }

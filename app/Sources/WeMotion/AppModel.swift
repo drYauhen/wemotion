@@ -112,6 +112,8 @@ final class AppModel: ObservableObject {
     /// The frame on the canvas is behind what was asked for, for long enough to say so.
     @Published var drawing = false
     @Published var showBackground = false
+    /// The eye of the Zones lane: their frames on the canvas. Lines go to the zones either way.
+    @Published var showZones = UserDefaults.standard.object(forKey: "showZones") as? Bool ?? true { didSet { UserDefaults.standard.set(showZones, forKey: "showZones") } }
     @Published var playing = false
 
     // engine and preset catalog
@@ -414,6 +416,12 @@ final class AppModel: ObservableObject {
                 })
     }
 
+    /// Changes the slides around the open one.
+    func editAround(_ f: (inout SceneDoc) -> Void) {
+        var now = trail; for n in now.indices { f(&now[n].doc) }
+        if now != trail { trail = now; commit() }
+    }
+
     func layerBinding(_ id: Layer.ID) -> Binding<Dict> {
         Binding(get: { [weak self] in self?.scene.layers.first { $0.id == id }?.d ?? [:] },
                 set: { [weak self] v in
@@ -485,6 +493,10 @@ final class AppModel: ObservableObject {
             l.d["name"] = .string(l.title + " copy")
             l.d["pin"] = nil
             if !l.inRow { l.setStart((scene.starts[i] ?? 0) + l.slideDuration) }
+        }
+        else if l.isZone {   // later in time when there is room, else on top of it
+            let s = l.zoneSpan(scene.duration)
+            if s.end + 0.1 < scene.duration { l.setZoneSpan(s.end, min(s.end + s.end - s.start, scene.duration), scene.duration) }
         }
         else { l.d["name"] = nil }   // lines around a figure find it by its name
         scene.layers.insert(l, at: i + 1); selection = l.id
