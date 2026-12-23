@@ -8,6 +8,7 @@
 
 A place is a pair of fractions of the whole file, so another width, crop or order of poses does not shift it. A pose without
 its own place takes that of the nearest pose of the clip, or the same spot from the middle of the feet of the first one in a picture.
+In a clip that simply plays the poses are moments of its way (`along`); motion/faces.py finds mouths and their ways.
 `left`, `right`, `top`, `bottom` and `middle` are there by themselves, on every figure and on every word: the sides of what is seen.
 
 `inside()` gives a point in the pixels of the figure's picture. With the matrix of the figure at any time (Look.placed in
@@ -42,6 +43,17 @@ def place(value, pose=None):
     marks = [m for m in marks if not isinstance(m[0], (list, tuple))] or marks
     if not marks: return None
     return min(marks, key=lambda m: abs(m[0] - pose))[1] if isinstance(pose, (int, float)) and all(isinstance(m[0], (int, float)) for m in marks) else marks[0][1]
+
+
+def along(value, moment):
+    """Where a point is at a moment (s) of a clip that plays: between two of its places it goes straight from one to the other."""
+    one = _pair(value)
+    if one: return one
+    marks = sorted((float(m["pose"]), at) for m in value or [] if isinstance(m, dict) and isinstance(m.get("pose"), (int, float)) and (at := _pair(m.get("at")))) if isinstance(value, (list, tuple)) else []
+    if not marks: return None
+    for (a, p), (b, q) in zip(marks, marks[1:]):
+        if a <= moment < b: k = (moment - a) / (b - a); return p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k
+    return marks[0][1] if moment < marks[0][0] else marks[-1][1]
 
 
 def seen(sprite):

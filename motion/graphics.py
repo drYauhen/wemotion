@@ -105,7 +105,7 @@ class MovingSprite(Sprite):
         self.pivot, self.pos = pivot, pos
 
     def show(self, im):
-        if detail() < 1 and im.size != self.size: self._img, self._rough = None, im
+        if (detail() < 1 or _zoom > 1) and im.size != self.size: self._img, self._rough = None, im
         else: self.img = im
 
     @property
@@ -225,6 +225,21 @@ def quick(part=1.0):
 def detail():
     """The part of its size that a slide or a clip is drawn at now."""
     return _quick or 1.0
+
+
+_zoom = 1.0
+
+
+@contextmanager
+def closer(k):
+    """While a camera is close to a page (motion/arrange.py): slides, however deep, are drawn so much finer than their size."""
+    global _zoom
+    was = _zoom; _zoom = was * k
+    try: yield
+    finally: _zoom = was
+
+
+def zoom(): return _zoom
 
 
 def _warp(img, size, c):

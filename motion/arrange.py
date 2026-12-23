@@ -9,6 +9,18 @@
       shadow: true
       edge: {kind: torn}       # one edge for all (motion/edges); a slide's own `edge` wins
 
+      camera:                  # it comes close to one panel after another; without it the whole page is seen
+        time: 0.9              # s, a move
+        room: 0.03             # how much is seen around the panel, a part of it
+        close: 0.4             # 0 = the whole panel is seen, 1 = it fills the frame and is cut off: for a high panel in a wide frame
+        stops:
+          - {to: Bar, at: 1.5, focus: [0.5, 0.3]}     # when it leaves for that panel, own time of the slide. focus: the part of it that is seen when it is
+                                                        # too large; a stop may have its own `close` and `time`. A panel in a row goes by its name too
+          - {to: [Row 2, Safe], at: 5, time: 1.2, easing: inOutQuint}
+          - {to: page, at: 9}                # all of it again
+
+A page with rows of different panels is panels in panels: `direction: down` outside, a slide with `panels` of its own for every row.
+The camera belongs to the page: everything in the slide moves with it, layers of the slide around it do not.
 A slide in it can say `in_panels: over` (it is no panel but lies over them) or `in_panels: behind`: seen only through the
 panels, under their frames. Other layers are never panels, and can be `behind` too. A panel shows its slide as large as it
 takes to fill the panel; `focus: [0.5, 0.5]` is the part that is seen, `scale` more than 1 comes closer.
@@ -33,6 +45,8 @@ from .presets import P, SCHEMA
 WAYS = ["across", "down"]
 SCHEMA["panels"] = {"gap": P(26, 0, 600, "between the panels", "px"), "margin": P(26, 0, 600, "around the panels", "px"),
                     "direction": P("across", choices=WAYS)}
+SCHEMA["camera"] = {"time": P(0.9, 0, 10, "how long a move takes", "s"), "room": P(0.03, 0, 1, "seen around the panel, a part of it"),
+                    "close": P(0.4, 0, 1, "0 = the whole panel is seen, 1 = the panel fills the frame; matters for a high panel in a wide frame")}
 SCHEMA["carousel"] = {"time": P(3.4, 0.4, 20, "how long a change takes", "s"), "front": P(0.66, 0.1, 1, "size of the current screen in the row"),
                       "side": P(0.46, 0.05, 1, "size of its neighbours"), "shade": P(0.38, 0, 1, "how bright the neighbours are"),
                       "gap": P(70, 0, 600, "between the screens", "px"), "direction": P("across", choices=WAYS),
@@ -96,6 +110,58 @@ def window(layer, size):
     f = layer.get("focus") or [0.5, 0.5]; big = (max(w, round(size[0] * k)), max(h, round(size[1] * k)))
     x, y = (round((b - s) * min(max(float(v), 0.0), 1.0)) for b, s, v in zip(big, (w, h), f))
     return k, (x, y, x + w, y + h)
+
+
+# ---------- the camera of a page ----------
+
+class Camera:
+    """Comes close to what the stops name: panels, panels in panels, or any other layer of the page."""
+    MOST = 8.0
+
+    def __init__(self, o, scene, warn):
+        from .bubble import rect, way
+        g = lambda k: _get("camera", o, k); W, H = self.size = (scene.w, scene.h); self.stops = []
+        for s in sorted((s for s in o.get("stops") or [] if isinstance(s, dict)), key=lambda s: float(s.get("at", 0))):
+            to = s.get("to", "page"); path = None if to == "page" else way(scene, to)
+            if to != "page" and path is None: warn(f"Camera: there is no panel “{to if isinstance(to, str) else ' > '.join(map(str, to))}”"); continue
+            z, x, y = 1.0, W / 2, H / 2
+            if path:
+                a, b, w, h = rect(scene, path); whole, full = sorted((W / w, H / h)); f = s.get("focus") or [0.5, 0.3]
+                z = min(max(whole / (1 + 2 * g("room")) * (full / whole) ** _get("camera", {"close": s.get("close", o.get("close", 0.4))}, "close"), 1.0), self.MOST)
+                # what is seen lies inside the panel where the panel is larger, in its middle where it is smaller, and never past the page
+                see = lambda p, d, L, k: min(max(p + d / 2 if L / z >= d else p + L / z / 2 + (d - L / z) * min(max(float(k), 0), 1), L / z / 2), L - L / z / 2)
+                x, y = see(a, w, W, f[0]), see(b, h, H, f[1])
+            self.stops.append((float(s.get("at", 0)), max(float(s.get("time", g("time"))), 0.0), easing.get(s.get("easing", "inOutCubic")), (z, x, y)))
+
+    def view(self, t):
+        """(how close, the middle of what is seen)"""
+        now = (1.0, *(v / 2 for v in self.size))
+        for at, time, ease, to in self.stops:
+            if t < at: break
+            p = 1.0 if t >= at + time else ease((t - at) / time)
+            if p >= 1: now = to; continue
+            z = now[0] * (to[0] / now[0]) ** p
+            # the picture slides as evenly as it grows: the way is measured in what is seen, not in what lies on the page
+            k = p if abs(to[0] - now[0]) < 1e-3 else (1 / now[0] - 1 / z) / (1 / now[0] - 1 / to[0])
+            now = (z, now[1] + (to[1] - now[1]) * k, now[2] + (to[2] - now[2]) * k)
+        return now
+
+    def at(self, t):
+        """(how close, matrix of the page)"""
+        z, x, y = self.view(t); W, H = self.size
+        return z, (z, 0.0, W / 2 - z * x, 0.0, z, H / 2 - z * y)
+
+    def misses(self, layer, m, around=70):
+        """The panel is out of what is seen with the matrix `m`."""
+        (w, h), (x, y) = layer.spec["_box"], layer.spec["position"]
+        x0, x1, y0, y1 = (m[0] * (x - w / 2 - around) + m[2], m[0] * (x + w / 2 + around) + m[2], m[4] * (y - h / 2 - around) + m[5], m[4] * (y + h / 2 + around) + m[5])
+        return x1 <= 0 or y1 <= 0 or x0 >= self.size[0] or y0 >= self.size[1]
+
+
+def camera(scene, warn):
+    o = (scene.spec.get("panels") or {}).get("camera") if isinstance(scene.spec.get("panels"), dict) else None
+    c = Camera(o, scene, warn) if isinstance(o, dict) else None
+    return c if c and c.stops else None
 
 
 # ---------- carousel ----------

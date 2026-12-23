@@ -10,12 +10,13 @@ from . import cache
 SOURCE = os.path.join(os.path.dirname(__file__), "lift", "lift.swift")
 
 
-def _tool():
-    with open(SOURCE, "rb") as f: key = hashlib.sha1(f.read()).hexdigest()[:12]
-    p = os.path.join(cache.folder("bin"), f"lift-{key}")
+def tool(source=SOURCE):
+    """The program made of a Swift file, built when it is asked for the first time."""
+    with open(source, "rb") as f: key = hashlib.sha1(f.read()).hexdigest()[:12]
+    p = os.path.join(cache.folder("bin"), f"{os.path.splitext(os.path.basename(source))[0]}-{key}")
     if not os.path.exists(p):
         tmp = f"{p}.{os.getpid()}"
-        r = subprocess.run(["swiftc", "-O", SOURCE, "-o", tmp], capture_output=True, text=True)
+        r = subprocess.run(["swiftc", "-O", source, "-o", tmp], capture_output=True, text=True)
         if r.returncode: raise RuntimeError("could not build the subject finder: " + r.stderr.strip()[-300:])
         os.replace(tmp, p)
     return p
@@ -25,7 +26,7 @@ def lift(pairs):
     """[(picture, mask png)]: writes the masks. Raises when one of them failed."""
     pairs = list(pairs)
     if not pairs: return
-    r = subprocess.run([_tool(), *[x for p in pairs for x in p]], capture_output=True, text=True)
+    r = subprocess.run([tool(), *[x for p in pairs for x in p]], capture_output=True, text=True)
     if r.returncode: raise RuntimeError("subject finder: " + r.stderr.strip()[-300:])
 
 

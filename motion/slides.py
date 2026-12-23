@@ -40,10 +40,10 @@ Files written before nesting had a top-level `slides:` list; `upgrade` turns the
 import copy, math
 from PIL import Image
 from . import edges, music
-from .graphics import MovingSprite, detail, place, scale_matrix
+from .graphics import MovingSprite, detail, place, scale_matrix, zoom
 
 CONTENT = ("panels", "carousel", "relay", "inside_effects", "music", "styles", "inside_off")   # part of a slide's content, like its layers
-SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "_base")   # a slide has them from the one around it
+SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "script", "_base")   # a slide has them from the one around it
 
 
 def upgrade(spec):
@@ -217,7 +217,8 @@ class SlideSprite(MovingSprite):
         return self.first + min(max(t + self.ahead, 0.0), self.scene.duration + self.tail - self.first - 1e-6)
 
     def at(self, t, rest=False):
-        self.show(self.scene.render(self.time(t), rest, self.k * detail()))
+        k = self.k if zoom() == 1 else max(self.k, min(self.k * zoom(), 1.3))      # pictures in it are not finer than its canvas
+        self.show(self.scene.render(self.time(t), rest, k * detail()))
 
 
 class ViewSprite(MovingSprite):
@@ -245,12 +246,12 @@ class ViewSprite(MovingSprite):
         if self.bare:   # only where the slide is seen: for a figure that goes behind the edges
             hole = self.made.hole if self.made else Image.new("L", self.size, 255)
             self.img = Image.merge("RGBA", (hole, hole, hole, hole)); return
-        im = self.kept[1] if self.kept and self.kept[0] == detail() else None
+        im = self.kept[1] if self.kept and self.kept[0] == (detail(), zoom()) else None
         if im is None:
             self.slide.at(t, rest); im, (w, _) = self.slide.pixels()
             if self.window: im = im.crop([round(v * im.width / w) for v in self.window])
             im = self.made.put(im) if self.made else im
-            if self.still: self.kept = (detail(), im)
+            if self.still: self.kept = ((detail(), zoom()), im)
         if self.shade < 0.999 and not rest: im = im.point([round(v * self.shade) for v in range(256)] * 3 + list(range(256)))
         self.show(im)
 

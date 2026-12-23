@@ -1,10 +1,10 @@
 """Scene: loads YAML/JSON, splits layers into units and computes their transforms over time."""
 import collections, copy, json, math, os
 from PIL import Image, ImageChops, ImageDraw
-from . import easing, presets, keys
+from . import easing, graphics, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bounce, collage, edges, effects, events, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
+from . import arrange, around, bounce, bubble, script, collage, edges, effects, events, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -394,10 +394,11 @@ class Layer:
 
     # ---------- building units ----------
     def build_text(self, s, scene):
+        if isinstance(s.get("bubble"), dict): return [Unit(bubble.BubbleSprite(self, s, scene), 0)]
         style = {k: s[k] for k in ("font", "size", "color", "gradient", "stroke", "shadow") if k in s}
         style.setdefault("font", "Inter-ExtraBold"); style.setdefault("size", 160)
         font = load_font(style["font"], style["size"]); split = s.get("split", "chars")
-        lines = s["text"].split("\n"); lh = style["size"] * s.get("line_height", 1.15)
+        lines = script.words(s, scene, lambda m: self._warn(scene, m)).split("\n"); lh = style["size"] * s.get("line_height", 1.15)
         cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2])
         asc, desc = font.getmetrics(); top = cy - (lh * (len(lines) - 1) + asc + desc) / 2
         track = s.get("tracking", 0); align = s.get("align", "center"); units = []
@@ -756,6 +757,9 @@ class Scene:
             for l in self.layers:
                 if id(l) in self.relay.layers: l.whole = None   # the pieces of a torn picture light up themselves
             if not self.relay.spots: Layer._warn(spec, "Relay: there is nothing in this slide to light up, only a base")
+        for l in self.layers:
+            if l.units and isinstance(l.units[0].sprite, bubble.BubbleSprite): l.units[0].sprite.meet(self, lambda m: Layer._warn(spec, m))
+        self.camera = arrange.camera(self, lambda m: Layer._warn(spec, m))
         self._found = None
         self._share_effects(spec.get("inside_effects"))
         self.warnings = spec["_warnings"]
@@ -862,8 +866,15 @@ class Scene:
     def render(self, t, rest=False, scale=1.0):
         """rest=True draws every layer at rest (no animation) — the editor's composition view.
         scale < 1 renders a smaller frame (draft previews): sprites are drawn straight at that size."""
+        z, near = self.camera.at(t) if self.camera and not rest else (1.0, None)
+        if z > 1.001:
+            with graphics.closer(math.ceil(z * 4) / 4): return self._render(t, rest, scale, near)
+        return self._render(t, rest, scale)
+
+    def _render(self, t, rest, scale, near=None):
         canvas = Image.new("RGBA", (max(1, round(self.w * scale)), max(1, round(self.h * scale))))
         root = None if scale == 1.0 else scale_matrix(scale)
+        if near: root = near if root is None else mul(root, near)
         color = (self.spec.get("panels") or {}).get("color"); ghosts = [] if rest else self.ghosts
         lit = [l for l in self.layers if not rest and self.relay and id(l) in self.relay.layers]; dark = bool(lit)
         for i in self.order:
@@ -879,7 +890,7 @@ class Scene:
                 ghosts = []; at = layer.stage(t)
                 if at: self._draw(canvas, layer, t, rest, scale, root, at)
                 continue
-            if not self.on_screen(layer, t, rest): continue
+            if not self.on_screen(layer, t, rest) or near and layer.spec.get("_box") and self.camera.misses(layer, near): continue
             if self.spec.get("panels") is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
             fx = None if rest or layer.end is None else self._taking_over(layer, t, canvas.size, scale)
             away = [] if rest else [st for b in layer.next if (f := self._taking_over(b, t, canvas.size, scale)) and (st := f.get("old"))]
@@ -914,7 +925,7 @@ class Scene:
         if now is None: now = t
         from .graphics import place
         if stage: layer.units[0].sprite.shade = stage[1]
-        if layer.end is not None and not bare and (rest or layer.carry is None and (stage is None or stage[0] is None)) and self._plain(layer, rest) and (rest or part is None):   # the slide fills the frame as it is: no resampling
+        if layer.end is not None and not bare and (rest or layer.carry is None and (stage is None or stage[0] is None)) and (rest or not self.camera) and self._plain(layer, rest) and (rest or part is None):   # the slide fills the frame as it is: no resampling
             sp = layer.units[0].sprite
             canvas.alpha_composite(sp.scene.render(sp.time(t - layer.start), rest, scale)); return
         stack = None if rest or bare else [e for e in layer.fx if not (effects.get(e.get("effect", "")) or {}).get("draw")]   # those over the whole layer
@@ -1085,6 +1096,7 @@ class Scene:
                 w, h = sp.pixels()[1]; x0, y0, x1, y1 = p, p, w - p, h - p
                 if layer.spec["type"] != "slide" and (layer.spec.get("outline") or layer.spec.get("edge")) and not layer.spec.get("guides"):   # the figure, not the empty picture around it
                     x0, y0, x1, y1 = sp.img.getchannel("A").getbbox() or (x0, y0, x1, y1)
+                if hasattr(sp, "body"): boxes.append(list(sp.body)); continue     # a bubble without its tail
                 boxes.append([sp.pos[0] - sp.pivot[0] + x0, sp.pos[1] - sp.pivot[1] + y0, x1 - x0, y1 - y0])
             if boxes:
                 x0 = min(b[0] for b in boxes); y0 = min(b[1] for b in boxes)

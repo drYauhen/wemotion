@@ -11,7 +11,7 @@ from collections import Counter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if not __package__: sys.path[0] = ROOT      # started as a file: `motion` is found, and its modules do not hide others
-from motion import check, looks, reviews, workspaces    # noqa: E402
+from motion import check, looks, reviews, script, workspaces    # noqa: E402
 from motion.scene import load               # noqa: E402
 
 SOCKET = os.environ.get("WEMOTION_SOCKET") or os.path.expanduser("~/Library/Application Support/WeMotion/agent.sock")
@@ -62,6 +62,7 @@ def ensure_app():
 def title(l):
     """The name the app shows for a layer (Layer.title in Model.swift)."""
     t = l.get("type")
+    if t == "text" and l.get("line") is not None: return l.get("name") or f"Line {l['line']}"
     if t == "text": return " ".join((l.get("text") or "").split("\n")).strip() or "Text"
     if t in ("image", "video", "svg"): return l.get("name") or (not l.get("src") and (l.get("place") or {}).get("name")) or os.path.basename(l.get("src") or t)
     if t == "shape": return "Ellipse" if l.get("shape") == "ellipse" else "Rectangle"
@@ -87,7 +88,7 @@ def find(spec, at):
             if not 0 <= step < len(ls): raise Say(f"There is no layer {step} in {at[:n] or 'the project'}, it has {len(ls)}")
             i = step
         else:
-            hits = [i for i, l in enumerate(ls) if step in (l.get("name"), title(l))]
+            hits = [i for i, l in enumerate(ls) if step in (l.get("name"), title(l)) or l.get("line") is not None and step == str(l["line"])]
             if not hits and step.isdigit() and int(step) < len(ls): hits = [int(step)]
             if not hits: raise Say(f"There is no layer “{step}” in {at[:n] or 'the project'}. There are: " + ", ".join(f"{i} {title(l)}" for i, l in enumerate(ls)))
             if len(hits) > 1: raise Say(f"“{step}” is there more than once in {at[:n] or 'the project'}: layers {hits}. Use the number")
@@ -104,7 +105,7 @@ def _keys(key):
 
 def _plain(v, key=None):
     """Some programs hand every free value over as text: `"[960, 540]"`, `"120"`. What is meant as words stays."""
-    if not isinstance(v, str) or key in ("text", "name", "src", "font", "use", "section"): return v
+    if not isinstance(v, str) or key in ("text", "name", "src", "font", "use", "section", "say", "what", "who", "line", "id", "about"): return v
     try: return json.loads(v)
     except ValueError: return v
 
@@ -201,12 +202,16 @@ def _way(spec, want):
 def _num(v): return f"{v:g}" if isinstance(v, (int, float)) else str(v)
 
 
-def _line(i, l):
+def _line(i, l, spec):
     out = [f"{i} {l.get('type')} “{title(l)}”"]
     if l.get("name") and l["name"] != title(l): out.append(f"name “{l['name']}”")
     if l.get("type") == "slide":
         out.append((f"gap {_num(l['gap'])}" if "gap" in l else f"start {_num(l.get('start', 0))}") + f", {_num(l.get('duration', 3))} s" + (f", from {_num(l['from'])}" if l.get("from") else ""))
         if l.get("use") is not None: out.append(f"linked copy of “{l['use']}”")
+    if l.get("line") is not None: said = script.find(spec.get("script"), l["line"]) or {}; out.append(f"{said.get('who') or 'says'}: “{said.get('say', '')}”")
+    if isinstance(l.get("bubble"), dict): to = l["bubble"].get("to"); out.append(f"bubble {l['bubble'].get('kind', 'speech')}" + (f" to {' > '.join(map(str, to)) if isinstance(to, list) else to}" if to else ""))
+    if l.get("points"): out.append("points " + ", ".join(l["points"]))
+    if (l.get("panels") or {}).get("camera"): out.append("camera")
     out += [k for k in ("panels", "carousel", "relay", "collage", "strip", "pin", "edge", "move", "place", "music") if l.get(k)]
     for k in ("in", "idle", "out", "transition"):
         if isinstance(l.get(k), dict): out.append(f"{k} {l[k].get('preset', '')}".strip())
@@ -220,7 +225,7 @@ def outline(spec, d=None, deep=6):
     def go(d, depth, inside):
         made = d if d is spec else holder(d, spec)
         for i, l in enumerate(made.get("layers") or []):
-            lines.append("  " * depth + _line(i, l))
+            lines.append("  " * depth + _line(i, l, spec))
             if l.get("type") == "slide" and depth < deep and l.get("use") not in inside: go(l, depth + 1, inside | ({l["use"]} if l.get("use") else set()))
     go(d or spec, 0, frozenset())
     return "\n".join(lines[:300] + ([f"... {len(lines) - 300} more, read a slide with `at`"] if len(lines) > 300 else [])) or "(no layers)"
@@ -247,6 +252,22 @@ class Work:
     def projects(self, root, without): return workspaces.listing(root, without)
     def put(self, root, project, workspace): return workspaces.put(root, project, workspace)
     def reviews(self, root, project, without): return reviews.one(project, root) if project else reviews.listing(root, without)
+
+    def mouths(self, spec, folder, at):
+        from motion import faces
+        l = find(spec, at)[0]
+        if l.get("type") not in ("image", "video") or not l.get("src"): raise Say(f"“{title(l)}” is not a picture or a clip")
+        got = faces.mouths(l, folder)
+        if not got: return "No mouth was found: the faces are small, turned away or drawn. `look` at the picture and set a point by eye: [x, y], parts of the picture from its top left"
+        return ("Mouths from left to right. `look` whose each one is, give them better names if you like, and set them as `points` of the layer (keep points that are there):\n" + json.dumps(got))
+
+    def bubble_spot(self, spec, folder, at, time=None):
+        from motion import tools
+        l, _, way = find(spec, at); a = l.get("in") or {}
+        if time is None: time = float(l.get("start") or 0) + float(a.get("delay") or 0) + float(a.get("duration") or 0) + 0.5
+        try: p = tools.bubble_spot(spec, way, float(time), folder)
+        except ValueError as e: raise Say(str(e)) from None
+        return f"Free at {_num(round(float(time), 2))} s of its slide: position {p}. It is a proposal: set it and `look`, also at the end of the line and through the camera"
 
     def look(self, spec, folder, times=None, start=None, end=None, count=None, slide=None, here=None):
         """`here`: what is open in the app, for the moment under the playhead."""
@@ -330,7 +351,7 @@ class Work:
         for k, kind in (("enter", "preset of in / out"), ("idle", "preset of idle"), ("react", "react"), ("transitions", "transition"), ("edges", "edge"), ("svg_behaviors", "svg behaviour")): put(kind, c[k])
         for k, l in c["collage"].items(): put(f"collage {k}", l)
         put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())
-        for k in ("panels", "carousel", "relay"): every.append((f"settings of", k, "", c[k]))
+        for k in ("panels", "camera", "bubble", "carousel", "relay"): every.append((f"settings of", k, "", c[k]))
         if not search:
             by = {}
             for kind, n, *_ in every: by.setdefault(kind, []).append(n)
@@ -425,7 +446,7 @@ class Agent:
         if s: self.know(s)
         if not at and not key and not deep:
             top = {k: v for k, v in spec.items() if k not in ("layers", "shared")}
-            return f"{text(top)}\nlayers (the first lies lowest; at: their names or numbers):\n{outline(spec)}" + (f"\nshared slides: {', '.join(spec['shared'])}" if spec.get("shared") else "")
+            return f"{text(top)}\nlayers (the first lies lowest; at: their names or numbers):\n{outline(spec)}" + (f"\nshared slides: {', '.join(spec['shared'])}" if spec.get("shared") else "") + (f"\nlines of the script that nobody says on the picture yet: {', '.join(str(l.get('id')) for l in left)}" if (left := script.waiting(spec)) else "")
         d = find(spec, at or [])[0]
         if key:
             k = _keys(key); d = _owner(spec, at or [], k)[0]
@@ -474,6 +495,9 @@ class Agent:
     def look(self, times=None, start=None, end=None, count=None, slide=None, project=None):
         spec, folder, s = self.scene(project)
         return self.work("look", spec=spec, folder=folder, times=times, start=start, end=end, count=count, slide=slide, here=s and {"time": s["time"], "slide": s["slide"]})
+
+    def find_mouths(self, at): spec, folder, s = self.scene(); return self.work("mouths", spec=spec, folder=folder, at=at)
+    def bubble_spot(self, at, time=None): spec, folder, s = self.scene(); return self.work("bubble_spot", spec=spec, folder=folder, at=at, time=time)
 
     def _folder(self):
         s = ask(cmd="state")
@@ -524,6 +548,9 @@ TOOLS = [
         "check_only": {**BOOL, "description": "Only say whether it would work"}}, ["summary", "operations"], False),
     _t("look", "Frames of the live scene as a picture. `times`: one moment large, or up to 12 on a sheet; or `count` frames between `start` and `end`. Without anything: where the playhead is. "
        "With `slide` the seconds are of that slide, the picture is still the whole one.", {"times": {"type": "array", "items": NUM_}, "start": NUM_, "end": NUM_, "count": INT, "slide": AT, "project": WHICH}),
+    _t("find_mouths", "Finds the mouths in a picture or a clip, for the tails of speech bubbles: gives `points` to set on that layer. Changes nothing.", {"at": AT}, ["at"]),
+    _t("bubble_spot", "Proposes a free place for a speech bubble that is in the scene already: near its speaker, off the faces and other bubbles. Changes nothing.",
+       {"at": AT, "time": {**NUM_, "description": "Second of the slide the bubble lies in; without it, soon after it comes"}}, ["at"]),
     _t("show", "Takes the person to a place in the app: opens a slide, sets the playhead, selects a layer in it. Changes nothing in the project.", {"slide": AT, "time": NUM_, "layer": {"type": ["string", "integer"]}}, (), False),
     _t("undo", "Takes back your last change. The person's own changes are never taken back.", read=False),
     _t("check", "What is wrong in the scene: misspelled settings, unknown names, missing files and fonts.", {"project": WHICH}),

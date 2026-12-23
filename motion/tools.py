@@ -1,7 +1,7 @@
 """Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
 import ast, copy, glob, inspect, json, math, os, re, shutil, sys, traceback
 from collections import OrderedDict
-from . import arrange, collage, easing, edges, presets, relay, transitions
+from . import arrange, bubble, collage, easing, edges, presets, relay, transitions
 from .graphics import FONT_DIRS
 
 _PARAM_RE = re.compile(r'k\.get\(\s*"(\w+)"\s*,\s*([^()]+?|\[[^\]]*\])\s*\)')
@@ -54,7 +54,7 @@ def catalog():
         "collage": {k: [{"name": n, "params": _params(fn, "collage:" + n), "schema": _schema(fn, "collage:" + n), "doc": _doc(fn)} for n, fn in w.items()]
                     for k, w in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT))},
         "edges": edges.listing(),
-        **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "carousel", "relay")},
+        **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "camera", "carousel", "relay", "bubble")},
         "easings": list(easing.EASINGS),
         "formats": ["mov", "webm", "png", "preview"],
         "fonts": fonts(),
@@ -71,11 +71,11 @@ def _svg_behaviors():
 
 
 # key order in saved YAML, so the file reads naturally
-_ORDER = ["type", "name", "place", "text", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
+_ORDER = ["type", "name", "place", "line", "text", "bubble", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "outline", "edge", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
           "gap", "duration", "pin", "transition", "panels", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "switched_off", "inside_off", "use", "layers"]
-_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "music", "styles", "panels", "carousel", "relay", "inside_effects", "markers", "inside_off", "effect_sets", "shared", "layers"]
+_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "script", "music", "styles", "panels", "carousel", "relay", "inside_effects", "markers", "inside_off", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 
@@ -220,6 +220,31 @@ def fit_slide(layer, spec, base=None, room=0.03):
     return {"size": [x1 - x0, y1 - y0], "layers": made, "offset": [(x0 + x1 - sc.w) / 2, (y0 + y1 - sc.h) / 2]}
 
 
+def bubble_spot(spec, way, t, base=None):
+    """A free place [x, y] for a bubble near the one who speaks. way: numbers of layers from the project down to the bubble; t: own time
+    of the slide it lies in. Only the part of the slide that its panel shows counts."""
+    from . import faces
+    from .bubble import BubbleSprite, on_canvas, where
+    from .scene import Scene
+    sc = Scene(spec, base); box = [0, 0, sc.w, sc.h]
+    for i in way[:-1]:
+        L = sc.layers[i]; sp = L.units[0].sprite; w = getattr(sp, "window", None); k = getattr(sp, "slide", sp).k; m = on_canvas(sc, L, 0.0, True); sc = sp.scene
+        back = lambda x, y: ((x - m[2]) / m[0] / k + (w[0] / k if w else 0), (y - m[5]) / m[4] / k + (w[1] / k if w else 0))      # a place around the slide -> in it
+        inner = [v / k for v in w] if w else [0, 0, sc.w, sc.h]
+        a, b = back(*box[:2]), back(*box[2:]); inner = [max(inner[0], a[0]), max(inner[1], a[1]), min(inner[2], b[0]), min(inner[3], b[1])]
+        box = inner
+    L = sc.layers[way[-1]]; sp = L.units[0].sprite if L.units else None
+    if not isinstance(sp, BubbleSprite): raise ValueError("this layer is not a bubble")
+    others = [o for o in sc.layers if o is not L and o.units and isinstance(o.units[0].sprite, BubbleSprite)]
+    seen = [o for o in others if o.state(o.units[0], t).get("opacity", 1) > 0.01]; taken = [b for o in seen for b in o.units[0].sprite.covers(t)]
+    hide = {id(L), *map(id, others)}; sc.order = [i for i in sc.order if id(sc.layers[i]) not in hide]
+    sc.camera = None; tip = sp.aim(t, False); x, y = [max(0, math.floor(v)) for v in box[:2]]; img = sc.render(t)
+    img = img.crop((x, y, min(sc.w, math.ceil(box[2])), min(sc.h, math.ceil(box[3]))))
+    known = [p for o in sc.layers if o.units and o.spec.get("name") for n in o.spec.get("points") or {} if n.startswith("mouth") and (p := where(sc, [o.spec["name"]], n, t))]
+    px, py = faces.spot(img, sp.body[2:], tip and (tip[0] - x, tip[1] - y), [[a - x, b - y, w, h] for a, b, w, h in taken], [(a - x, b - y) for a, b in known])
+    return [px + x, py + y]
+
+
 def serve():
     """Reads one JSON line from stdin, answers with one JSON line on stdout.
     {"id": 1, "cmd": "still", "scene": {...}, "t": 1.2, "path": "/tmp/f.png", "base": "/project", "bg": "#223344"}
@@ -269,6 +294,11 @@ def serve():
                 resp = {"ok": True, **_figures(req)}
             elif cmd == "points":   # the poses of a layer, to mark points on them
                 resp = {"ok": True, **_points(req)}
+            elif cmd == "mouths":   # places for the points of a picture or a clip, where the mouths are
+                from . import faces
+                resp = {"ok": True, "points": faces.mouths(req["layer"], req.get("base"))}
+            elif cmd == "bubble_spot":   # a free place for a bubble
+                resp = {"ok": True, "position": bubble_spot(req["scene"], req["way"], float(req.get("t", 0)), req.get("base"))}
             elif cmd == "clip_part":   # the clip's whole frame and the figures in it, to choose one of them
                 resp = {"ok": True, **_clip_part(req)}
             elif cmd == "fit_slide":

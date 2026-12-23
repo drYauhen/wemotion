@@ -1,0 +1,90 @@
+"""Script, speech bubbles and the camera over panels.
+Run: .venv/bin/python tests/test_comic.py"""
+import copy, math, os, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import numpy as np
+from motion import agent, check, script, tools
+from motion.bubble import BubbleSprite, rect, where
+from motion.scene import Scene
+
+PAPER = "#F3EAD6"
+
+
+DIR = tempfile.mkdtemp()
+
+
+def box(name, color, at, size=(120, 160), **k):
+    from PIL import Image
+    Image.new("RGBA", size, color).save(os.path.join(DIR, f"{name}.png"))
+    return {"type": "image", "src": os.path.join(DIR, f"{name}.png"), "name": name, "position": at, "points": {"mouth": [0.5, 0.25]}, **k}
+def say(line, to, at=(300, 120), **k): return {"type": "text", "line": line, "size": 30, "position": list(at), "bubble": {"to": to, "point": "mouth", **k}}
+
+
+def page(camera=None):
+    """Three panels; Nova stands in the first, Ada in the last."""
+    slide = lambda name, *ls: {"type": "slide", "name": name, "start": 0, "duration": 6, "size": [600, 800], "layers": [{"type": "shape", "size": [600, 800], "color": "#208080"}, *ls]}
+    return {"width": 960, "height": 540, "fps": 24, "duration": 6, "script": {"cast": {"Nova": {"color": "#C6453A"}, "Ada": {}}, "scenes": [
+        {"name": "One", "lines": [{"what": "They stand."}, {"id": "d1", "who": "Nova", "say": "Smile. He is looking."}, {"id": "d2", "who": "Ada", "say": "I always smile."}]}]},
+        "layers": [{"type": "slide", "name": "Page", "start": 0, "duration": 6, "panels": {"gap": 20, "margin": 20, "color": PAPER, **({"camera": camera} if camera else {})},
+                    "layers": [slide("Left", box("Nova", "#C03030", [200, 500]), say("d1", "Nova")), slide("Middle"), slide("Right", box("Ada", "#30C030", [400, 500]))]}]}
+
+
+def errors(s): return [x["text"] for x in check.check(s, None) if x["level"] == "error"]
+
+
+def test_script():
+    s = page(); assert errors(s) == [], errors(s)
+    assert [l["id"] for _, l in script.said(s["script"])] == ["d1", "d2"] and [l["id"] for l in script.waiting(s)] == ["d2"]
+    sc = Scene(copy.deepcopy(s)); assert not sc.warnings, sc.warnings
+    s["script"]["scenes"][0]["lines"][1]["say"] = "Smile at the man in the red jacket, he is looking at us"      # the bubble grows with its line
+    inner = lambda sc: sc.layers[0].units[0].sprite.scene.layers[0].units[0].sprite.scene
+    a, b = (next(l.units[0].sprite for l in inner(x).layers if isinstance(l.units[0].sprite, BubbleSprite)) for x in (sc, Scene(s)))
+    assert b.body[2] * b.body[3] > 1.5 * a.body[2] * a.body[3] and " ".join(b.words[0]).startswith("Smile at the man")
+
+
+def test_check():
+    def broken(f):
+        s = page(); f(s, s["script"]["scenes"][0]["lines"], s["layers"][0]["layers"][0]["layers"][2]); return " ".join(errors(s))
+    assert "d9" in broken(lambda s, ls, b: b.update(line="d9"))
+    assert broken(lambda s, ls, b: ls[2].update(id="d1")); assert broken(lambda s, ls, b: ls[1].update(who="Novva"))
+    assert broken(lambda s, ls, b: b["bubble"].update(kind="shoot")); assert broken(lambda s, ls, b: b["bubble"].update(colr="#fff"))
+    s = page({"stops": [{"to": "Lefft", "at": 1}]}); assert any("Lefft" in x["text"] for x in check.check(s, None))
+
+
+def test_tail_follows():
+    s = {"width": 600, "height": 400, "fps": 24, "duration": 4, "layers": [box("Nova", "#C03030", [100, 300], move={"x": [[0, 0], [4, 400]]}), {"type": "text", "text": "Hi", "size": 30, "position": [300, 80], "bubble": {"to": "Nova", "point": "mouth"}}]}
+    sc = Scene(s); a, b = where(sc, ["Nova"], "mouth", 0), where(sc, ["Nova"], "mouth", 4)
+    assert abs(a[0] - 100) < 2 and abs(a[1] - 260) < 2 and abs(b[0] - 500) < 3, (a, b)
+    white = lambda t: np.argwhere((np.asarray(sc.render(t))[150:, :, :3] > 235).all(2))[:, 1].mean()
+    assert white(0.0) < 290 < 310 < white(3.9)       # the tail leans to where Nova is
+    assert Scene({**s, "layers": [{**s["layers"][1], "bubble": {"to": "Nobody"}}]}).warnings
+
+
+def test_camera():
+    s = page({"time": 1, "room": 0, "close": 0, "stops": [{"to": "Right", "at": 1}, {"to": "page", "at": 3}]}); assert errors(s) == [], errors(s)
+    sc = Scene(s); assert not sc.warnings, sc.warnings
+    green = lambda t: (np.abs(np.asarray(sc.render(t))[:, :, :3].astype(int) - (0x30, 0xC0, 0x30)).sum(2) < 40).sum()
+    a, b, c = green(0), green(2.5), green(4.5); assert b > 1.05 * a and abs(c - a) < 0.02 * a, (a, b, c)
+    s["layers"][0]["panels"]["camera"].update(close=1, stops=[{"to": "Right", "at": 1, "focus": [0.5, 0.7]}]); big = (np.abs(np.asarray(Scene(s).render(2.5))[:, :, :3].astype(int) - (0x30, 0xC0, 0x30)).sum(2) < 40).sum(); assert big > 1.5 * b, (big, b)      # the panel fills the frame
+
+
+def test_spot():
+    s = page(); x, y = tools.bubble_spot(s, [0, 0, 2], 1.0); inner = Scene(s).layers[0].units[0].sprite.scene; b = inner.layers[0].units[0].sprite.scene.layers[2].units[0].sprite.body
+    assert 0 < x - b[2] / 2 and x + b[2] / 2 < 600 and not (140 < x < 260 and 420 < y < 580), (x, y)       # inside, not on Nova
+
+
+def test_agent():
+    s = page(); seen = agent.outline(s); assert "Nova: “Smile. He is looking.”" in seen and "bubble speech to Nova" in seen and "points mouth" in seen
+    assert agent.find(s, ["Page", "Left", "d1"])[2] == [0, 0, 2]
+    agent.change(s, [{"op": "set", "at": [], "key": "script.scenes.0.lines.1.say", "value": "1984"}, {"op": "set", "at": [], "key": "script.scenes.0.lines.+", "value": {"id": "d3", "who": "Ada", "say": "Go"}}])
+    assert script.find(s["script"], "d1")["say"] == "1984" and script.find(s["script"], "d3")
+    assert "position [" in agent.Work().bubble_spot(s, None, ["Page", "Left", "d1"])
+    assert "No mouth" in agent.Work().mouths(s, None, ["Page", "Left", "Nova"])
+    try: agent.Work().mouths(s, None, ["Page", "Left"]); raise AssertionError
+    except agent.Say: pass
+    f = os.path.join(tempfile.mkdtemp(), "scene.yaml"); tools.save_yaml(s, f); from motion.scene import load; assert load(f)["script"] == s["script"]
+
+
+if __name__ == "__main__":
+    for n, f in list(globals().items()):
+        if n.startswith("test_"): f(); print("ok", n)
