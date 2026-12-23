@@ -217,8 +217,8 @@ class Reader:
             if not isinstance(s, dict) or n not in STATES: continue
             w = [*where, n]
             for k in s:
-                if k not in schema and k != "plays": self.error(w, f"unknown setting `{k}`{nearest(k, ['plays', *schema])}")
-            self.keys({k: v for k, v in s.items() if k == "plays"}, {"plays": YES}, w); self.params({k: v for k, v in s.items() if k in schema}, schema, w)
+                if k not in schema and k not in ("plays", "focus"): self.error(w, f"unknown setting `{k}`{nearest(k, ['plays', 'focus', *schema])}")
+            self.keys({k: v for k, v in s.items() if k in ("plays", "focus")}, {"plays": YES, "focus": XY}, w); self.params({k: v for k, v in s.items() if k in schema}, schema, w)
             if "frame" in s and n != "active": self.note(w, "`frame` is only for `active`")
 
     def living(self, o, where):

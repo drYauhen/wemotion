@@ -55,6 +55,7 @@ language that says what and why: he learns from it. Rendering stays with the com
 ## A comic, or somebody speaks
 1. Write the **script** first, all of it, into `script:` of the project: scenes, what happens, lines with an `id`. Read it as a book before you draw.
 2. A page is a slide with the behaviour Living Frame (`living_frame: {route: [{active: Bar, at: 1, stay: 5}, ...]}`), a panel is a slide with a picture or a clip. Name the slides, the route and the bubbles go by names.
+   A frame can open: `states: {inactive: {zoom: 2, focus: [0.5, 0.9]}, active: {open: 1}}`, on the page or on one panel: first a detail, then the whole scene.
    Only the active panel plays; a panel can be visited again and goes on. A clip shorter than its talk keeps its last frame, choose `to` so that it is a good one.
 3. `find_mouths` on each picture where somebody speaks, look which mouth is whose, set the points under clear names (`nova mouth`).
 4. A line is a text layer with `line: <id>` and `bubble: {to, point}`, never a copy of the words. Put it into the slide of the page, over the

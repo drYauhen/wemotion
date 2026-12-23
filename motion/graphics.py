@@ -88,13 +88,14 @@ class Sprite:
     Static sprites (text, raster, shapes) keep one image; a LiveSprite redraws it for every frame."""
     def __init__(self, img, pivot, pos):
         self.img, self.pivot, self.pos = img, pivot, pos
+        self.finer = None      # fn(times) -> the same picture with so many times the pixels, for when it is seen from near
 
     def at(self, t, rest=False):
         """Prepare the image for layer-local time t (static sprites have nothing to do)."""
 
     def pixels(self):
         """(the picture as it was drawn, its full size)."""
-        return self.img, self.img.size
+        q = sharp(); return self.finer(q) if q > 1 and self.finer else self.img, self.img.size
 
 
 class MovingSprite(Sprite):
@@ -102,15 +103,15 @@ class MovingSprite(Sprite):
     `place` takes it as it is, and whoever asks for `img` gets it at full size."""
     def __init__(self, size, pivot, pos):
         self.size, self._img, self._rough = size, None, None
-        self.pivot, self.pos = pivot, pos
+        self.pivot, self.pos, self.finer = pivot, pos, None
 
     def show(self, im):
-        if (detail() < 1 or _zoom > 1) and im.size != self.size: self._img, self._rough = None, im
+        if (detail() < 1 or _zoom > 1 or _sharp > 1) and im.size != self.size: self._img, self._rough = None, im
         else: self.img = im
 
     @property
     def img(self):
-        if self._img is None: self._img = self._rough.resize(self.size, Image.BILINEAR) if self._rough else Image.new("RGBA", self.size)   # only its size is asked before the first frame
+        if self._img is None: self._img = self._rough.resize([max(1, round(v)) for v in self.size], Image.BILINEAR) if self._rough else Image.new("RGBA", self.size)   # only its size is asked before the first frame
         return self._img
 
     @img.setter
@@ -240,6 +241,23 @@ def closer(k):
 
 
 def zoom(): return _zoom
+
+
+_sharp = 1.0
+
+
+@contextmanager
+def sharper(k):
+    """Inside a slide that is drawn at k times its size: pictures and clips that have more pixels than they need give them now."""
+    global _sharp
+    was = _sharp; _sharp = k
+    try: yield
+    finally: _sharp = was
+
+
+def sharp():
+    """In steps, so that a slow move does not ask for a new size with every frame."""
+    return max(1.0, math.ceil(_sharp * 4 - 0.01) / 4)
 
 
 def _warp(img, size, c):

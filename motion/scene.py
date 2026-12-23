@@ -150,6 +150,7 @@ class Layer:
         self._pics, self._shown = {}, None
         self.whole = None   # sprite of the uncut picture, drawn instead of its pieces while they rest (see _pieces)
         self.frame = None   # [x, y, w, h] of the picture at rest, without the room for its edge
+        self.fine = None    # how many pixels of its own a picture or a clip has for every px here (motion/window.py)
         empty = spec["type"] != "slide" and slides.is_empty_place(spec)   # a place of a template that waits for a file
         self.units = getattr(self, "build_" + ("place" if empty else spec["type"]))(spec, scene)
         n = len(self.units); order = list(range(n))
@@ -441,6 +442,13 @@ class Layer:
         guides = s.get("guides") or {}
         if not guides.get("h") and not guides.get("v"):
             u = Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)
+            if os.path.exists(p):
+                self.fine = _open_image(s["src"], scene).width / (s["width"] if "width" in s else _open_image(s["src"], scene).width * s.get("scale", 1.0))
+                if whole is not img: self.fine = min(self.fine, 1.0)      # a cut-out picture is made at its size
+                elif self.fine > 1.05:
+                    def finer(q, most=self.fine):
+                        q = min(q, most); return paper.memo(("finer", cache.stamp(p), s.get("width"), s.get("scale"), str(s.get("crop")), q), lambda: cropped((im := _open_image(s["src"], scene)).resize((round(im.width * q / most), round(im.height * q / most)), Image.LANCZOS), s))
+                    u.sprite.finer = finer
             self._attach_depth(u, s, scene, img, pad, whole.size)
             return [u]
         return self._slices(img, s, scene, guides, pad)
@@ -517,7 +525,7 @@ class Layer:
             img = _placeholder(f"video: {os.path.basename(s['src'])}")
             self._set_frame(s, scene, img.size)
             return [Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)]
-        self._set_frame(s, scene, (src.w, src.h))
+        self._set_frame(s, scene, (src.w, src.h)); self.fine = src.fine
         return [Unit(sprite, 0)]
 
     def _attach_depth(self, unit, s, scene, img, pad=0, size=None):
@@ -602,7 +610,7 @@ class Layer:
         sprite = slides.SlideSprite(sc, float(s.get("from", 0.0)), k, self._pv(size), self._pos(s, scene, size)); sprite.ahead = lead
         if s.get("_times"): sprite.lives(*s["_times"])
         if window:   # the edge goes around the panel, not around the slide it shows
-            return [Unit(slides.ViewSprite(sprite, edges.around(edge, s["_box"]), window), 0)]
+            return [Unit(slides.ViewSprite(sprite, edges.around(edge, s["_box"]), window, edge=edge), 0)]
         if edge or s.get("_row"): sprite = slides.ViewSprite(sprite, edges.around(edge, (sc.w, sc.h), k))
         return [Unit(sprite, 0)]
 
@@ -885,7 +893,7 @@ class Scene:
         if near: root = near if root is None else mul(root, near)
         color = (arrange.laid(self.spec) or {}).get("color"); ghosts = [] if rest else self.ghosts
         lit = [l for l in self.layers if not rest and self.relay and id(l) in self.relay.layers]; dark = bool(lit)
-        for i in self.order:
+        for i in self.order if rest else arrange.lifted(self):
             layer = self.layers[i]
             if dark and layer is lit[0]:   # all halos of a relay lie under all its figures
                 for l in lit:
@@ -900,6 +908,7 @@ class Scene:
                 continue
             if not self.on_screen(layer, t, rest) or near and layer.spec.get("_box") and self.camera.misses(layer, near): continue
             if arrange.laid(self.spec) is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
+            if not rest: arrange.clear(canvas, layer, root)
             fx = None if rest or layer.end is None else self._taking_over(layer, t, canvas.size, scale)
             away = [] if rest else [st for b in layer.next if (f := self._taking_over(b, t, canvas.size, scale)) and (st := f.get("old"))]
             if fx is None and not away: self._draw(canvas, layer, t, rest, scale, root, part="figures" if layer in lit else None); continue

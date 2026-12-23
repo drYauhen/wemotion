@@ -243,7 +243,7 @@ def bubble_spot(spec, way, t=None, base=None):
     if sc.camera and sp.way:      # a bubble of the page: what the camera sees, and the panel of the one who speaks
         from . import arrange
         from .bubble import rect
-        z, x, y, sides = sc.camera.view(t); box = [x - sc.w / z / 2, y - sc.h / z / 2, x + sc.w / z / 2, y + sc.h / z / 2]
+        sc.camera.open(t); z, x, y, sides = sc.camera.view(t); box = [x - sc.w / z / 2, y - sc.h / z / 2, x + sc.w / z / 2, y + sc.h / z / 2]
         if len(sp.way) > 1: a, b, w, h = rect(sc, sp.way[:-1]); l, u, r, d = sides.get(arrange.numbers(sc, sp.way[:-1]), (0,) * 4); main = [a + l * w, b + u * h, w * (1 - l - r), h * (1 - u - d)]
     sc.camera = None; tip = sp.aim(t, False); x, y = [max(0, math.floor(v)) for v in box[:2]]; img = sc.render(t)
     img = img.crop((x, y, min(sc.w, math.ceil(box[2])), min(sc.h, math.ceil(box[3]))))

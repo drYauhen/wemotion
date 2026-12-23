@@ -115,7 +115,8 @@ Tests: `swift test` in `app/`. `WindowTests` draw the real window off screen on 
 - **Find Mouths** in Place Points… marks the mouths of a picture or a clip.
 - **Living Frame**, a behavior of a slide: panels on paper with ink frames (thickness, shadow inside, decoration) and a route, a list of visits. A visit says which panels
   are active (one, several, all, nobody), how long it stays and what the camera shows. The others stand still and are darker; each of these things is a switch, and
-  *Set Everything Like…* sets them all for a comic or a living collage. A bubble over the panels belongs to a visit and moves along with it.
+  *Set Everything Like…* sets them all for a comic or a living collage. The active frame can open over
+  its neighbors, on the page or for one panel (*Role in the Panels*), as far as the pixels of its picture allow. A bubble over the panels belongs to a visit and moves along with it.
 
 Code: `Script.swift`, `Comic.swift`, `Route.swift`; tests: `ComicTests`, `RouteTests`, `WindowTests.testComic`. The format: main README, "Comics".
 

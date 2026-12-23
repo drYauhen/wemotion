@@ -149,7 +149,7 @@ struct SceneDoc: Equatable {
     static let shared = ["width", "height", "fps", "preview_bg", "shared", "effect_sets", "script"]
     /// Settings that belong to the place where a slide stands, not to what is in it.
     static let ofThePlace = ["use", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow",
-                             "pin", "transition", "collage", "in_collage", "seed", "edge", "focus", "in_panels", "in_carousel", "in_relay", "place", AddOn.off]
+                             "pin", "transition", "collage", "in_collage", "seed", "edge", "focus", "states", "visit", "in_panels", "in_carousel", "in_relay", "place", AddOn.off]
 
     /// The slide layer `l` of this scene, opened.
     func opened(_ l: Layer) -> SceneDoc {

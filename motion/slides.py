@@ -40,7 +40,8 @@ Files written before nesting had a top-level `slides:` list; `upgrade` turns the
 import copy, math
 from PIL import Image
 from . import edges, music
-from .graphics import MovingSprite, detail, place, scale_matrix, zoom
+from .graphics import MovingSprite, detail, place, scale_matrix, sharper, zoom
+from .window import fine
 
 CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off")   # part of a slide's content, like its layers
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "script", "_base")   # a slide has them from the one around it
@@ -191,7 +192,8 @@ def inner(layer, scene):
     long = layer.get("duration", 3.0); sub.update(duration=max(layer.get("from", 0.0) + long, times.own(at + long) if times else 0.0), layers=layer.get("layers") or [],
                markers=layer.get("markers") or [], _inside=(*scene.get("_inside", ()), layer.get("use")))
     sub.update({k: layer[k] for k in CONTENT if layer.get(k) is not None})
-    if layer.get("_route"): sub["_route"] = layer["_route"]
+    for k in ("_route", "_area"):
+        if layer.get(k): sub[k] = layer[k]
     if "_clip_end" in layer or "_clip_end" in scene: sub["_clip_end"] = layer.get("_clip_end", scene.get("_clip_end"))
     if layer.get("styles"): sub["styles"] = {**(scene.get("styles") or {}), **layer["styles"]}
     if layer.get("music"):   # a song of its own, on its own time
@@ -207,6 +209,7 @@ class SlideSprite(MovingSprite):
     def __init__(self, scene, first, scale, pivot, pos):
         self.scene, self.first, self.k = scene, first, scale
         self.ahead = 0.0  # it plays for this long before its start already (motion/arrange.py)
+        self.fine = None  # how much finer than its own canvas it can be drawn
         self.times, self.song, self._same = None, None, None     # a clock that can stand still, see `lives`
         self.tail = 0.0   # it plays on for this long after its end, under the transition of the next slide
         super().__init__((max(1, round(scene.w * scale)), max(1, round(scene.h * scale))), pivot, pos)
@@ -235,20 +238,24 @@ class SlideSprite(MovingSprite):
         return self.times.when(own) - self.zero if self.times else own - self.first - self.ahead
 
     def at(self, t, rest=False):
-        k = self.k if zoom() == 1 else max(self.k, min(self.k * zoom(), 1.3))      # pictures in it are not finer than its canvas
+        if self.fine is None: self.fine = max(fine(self.scene) or 1.0, 1.3)
+        k = self.k if zoom() == 1 else max(self.k, min(self.k * zoom(), self.fine))      # finer than the pictures in it makes no sense
         now = self.time(t); same = (now, rest, k * detail(), zoom(), str(getattr(self.scene, "seen", None)))
         if self.times and same == self._same: return       # it stands still: the picture is there
-        self._same = same; self.show(self.scene.render(now, rest, k * detail()))
+        self._same = same
+        with sharper(k * detail()): im = self.scene.render(now, rest, k * detail())
+        self.show(im)
 
 
 class ViewSprite(MovingSprite):
     """A slide seen through a window: a part of it (`window`, a box in its picture), with an edge, darker when it stands aside.
     `still`: it always shows the same moment, drawn once."""
-    def __init__(self, slide, edge=None, window=None, still=False):
-        self.slide, self.made, self.window, self.shade, self.bare = slide, edge, window, 1.0, False
+    def __init__(self, slide, made=None, window=None, still=False, edge=None):
+        self.edge, self.over, self.around = edge, 0.0, None      # the setting its edge is made from; how far it is open over its neighbours (motion/window.py)
+        self.slide, self.made, self.window, self.shade, self.bare = slide, made, window, 1.0, False
         self.still, self.kept = still, None
         self.inset = None     # how far each side is moved in: left, top, right, bottom, parts of the window (the camera of a page, motion/arrange.py)
-        self.pad = p = edge.pad if edge else 0
+        self.pad = p = made.pad if made else 0
         w, h = (window[2] - window[0], window[3] - window[1]) if window else slide.size
         size = (w + 2 * p, h + 2 * p)
         fx, fy = slide.pivot[0] / slide.size[0], slide.pivot[1] / slide.size[1]
@@ -256,6 +263,20 @@ class ViewSprite(MovingSprite):
         mid = (slide.pos[0] - slide.pivot[0] + slide.size[0] / 2, slide.pos[1] - slide.pivot[1] + slide.size[1] / 2)
         pv = (p + fx * w, p + fy * h)
         super().__init__(size, pv, (mid[0] - size[0] / 2 + pv[0], mid[1] - size[1] / 2 + pv[1]))
+        self.built, self.mid, self.turn = (slide.k, slide.size, window, made, size, pv, self.pos), mid, (fx, fy)
+
+    def widest(self, size):
+        """How large its frame gets: the edge is made for that, a smaller frame takes parts of it."""
+        self.large = edges.around(self.edge, [round(v) for v in size]) if self.made else None
+
+    def stand(self, now):
+        """now: (how large the picture is drawn, the part of it in the frame, how far the middle of the frame is from its place) | None = in its place."""
+        if now is None: self.slide.k, self.slide.size, self.window, self.made, self.size, self.pivot, self.pos = self.built; return
+        k, w, by = now; size = (w[2] - w[0], w[3] - w[1]); p = self.pad; whole = tuple(round(v) for v in size); s = self.slide.scene
+        self.slide.k, self.slide.size, self.window = k, (max(1, round(s.w * k)), max(1, round(s.h * k))), w
+        if self.large and self.made.size != whole: self.made = self.large.shorter(whole)
+        self.size = (size[0] + 2 * p, size[1] + 2 * p); self.pivot = (p + self.turn[0] * size[0], p + self.turn[1] * size[1])
+        self.pos = tuple(m + b - s / 2 + v for m, b, s, v in zip(self.mid, by, self.size, self.pivot))
 
     @property
     def scene(self): return self.slide.scene
@@ -277,8 +298,8 @@ class ViewSprite(MovingSprite):
         whole = [v / k for v in w]; l, u, r, d = self.inset or (0.0,) * 4; W, H = whole[2] - whole[0], whole[3] - whole[1]
         self.slide.scene.seen = (whole, [whole[0] + l * W, whole[1] + u * H, whole[2] - r * W, whole[3] - d * H]) if self.inset and not rest else None
         if self.bare:   # only where the slide is seen: for a figure that goes behind the edges
-            hole = self.made.hole if self.made else Image.new("L", self.size, 255)
-            if self.inset: hole = self._moved_in(Image.new("RGBA", [v - 2 * self.pad for v in self.size], "white"), self.made and self.made.only_hole()).getchannel("A")
+            hole = self.made.hole if self.made else Image.new("L", [round(v) for v in self.size], 255)
+            if self.inset: hole = self._moved_in(Image.new("RGBA", [round(v - 2 * self.pad) for v in self.size], "white"), self.made and self.made.only_hole()).getchannel("A")
             self.img = Image.merge("RGBA", (hole, hole, hole, hole)); return
         im = self.kept[1] if self.kept and self.kept[0] == (detail(), zoom()) else None
         if im is None:

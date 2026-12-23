@@ -149,6 +149,8 @@ struct RouteFields: View {
         Toggle("Clips stand still while not active", isOn: Binding(get: { idle.wrappedValue["plays"] != .bool(true) }, set: { idle.wrappedValue["plays"] = $0 ? nil : .bool(true) }))
             .help("Everything in a panel stands still until it is active, and goes on from there")
         SliderField(label: "Brightness while not active", value: idle.num("bright", 0.55), range: 0...1, help: "1: as it is")
+        OpenFields(states: $o.obj("states"), page: true)
+        NumField(label: "Pictures get at most, × their pixels", value: $o.num("enlarge", 2)).help("How far a frame opens and how close the camera comes depends on what is in the frame: a small clip would get blurred, a large picture may fill the screen. 0: no limit")
         Picker("A clip that is over", selection: $o.str("clip_end", "hold")) { Text("holds its last frame").tag("hold"); Text("starts again").tag("loop"); Text("plays back and forth").tag("bounce") }
             .help("Unless the clip says something else itself")
         Picker("A panel that is active again", selection: $o.str("begin", "continue")) { Text("goes on where it stopped").tag("continue"); Text("starts again").tag("start") }
@@ -212,6 +214,47 @@ struct RouteFields: View {
 
     private func focus(_ s: Binding<Dict>, _ k: Int) -> Binding<Double> {
         let f = s.item("focus", k, [0.5, 0.3]); return Binding(get: { (f.wrappedValue * 100).rounded() }, set: { f.wrappedValue = $0.clamped(0, 100) / 100 })
+    }
+}
+
+extension AppModel {
+    /// The open slide is a page with a Living Frame, or a row of panels on one.
+    var inLivingFrame: Bool {
+        for level in upwards { if level.doc.props["living_frame"] != nil { return true }; if level.doc.props["panels"] == nil { return false } }
+        return false
+    }
+}
+
+/// The frame of a panel in its states: how far it opens, and which part of its picture is seen before that (motion/window.py).
+/// For all panels of a page, or for one of them: then what is not set comes from the page.
+struct OpenFields: View {
+    @Binding var states: Dict
+    var page = false
+
+    var body: some View {
+        let a = one("active"), i = one("inactive"), open = a.wrappedValue["open"]?.double
+        Picker(page ? "The active frame" : "When it is active", selection: Binding(get: { open == nil ? "" : open == 0 ? "no" : a.wrappedValue["opens_to"]?.string ?? "picture" }, set: { v in
+            a.wrappedValue["opens_to"] = v == "page" || v == "picture" && !page ? .string(v) : nil; a.wrappedValue["open"] = v.isEmpty ? nil : .number(v == "no" ? 0 : open.map { $0 == 0 ? 1 : $0 } ?? 1)
+        })) {
+            Text(page ? "stays as large as it is" : "as set for the page").tag(""); if !page || open == 0 { Text("stays as large as it is").tag("no") }
+            Text("opens until its picture is seen").tag("picture"); Text("opens over the page").tag("page")
+        }
+        .help("It lies over its neighbors while it is open")
+        if let open, open > 0 { SliderField(label: "How far it opens", value: a.num("open", 1), range: 0.05...1, help: "1: as far as its picture lets it") }
+        NumField(label: "Closer while not active, ×", value: Binding(get: { i.wrappedValue["zoom"]?.double ?? 1 }, set: { i.wrappedValue["zoom"] = $0 <= 1 && page ? nil : .number($0.clamped(1, 8)) }))
+            .help("Only a part of the picture is seen until the panel is active: feet first, then the whole dance")
+        if !page {
+            if i.wrappedValue["zoom"] != nil || i.wrappedValue["focus"] != nil { look(i, "Then seen: left to right, %", 0); look(i, "Then seen: top to bottom, %", 1) }
+            if i.wrappedValue["bright"] != nil { SliderField(label: "Brightness while not active", value: i.num("bright", 0.55), range: 0...1) }
+            Toggle("Its own brightness", isOn: i.has("bright") { .number(0.55) }).help("How bright this panel is while another one is active. Off: as set for the page")
+        }
+    }
+
+    private func one(_ k: String) -> Binding<Dict> {
+        Binding(get: { states[k]?.object ?? [:] }, set: { states[k] = $0.isEmpty ? nil : .object($0) })
+    }
+    private func look(_ s: Binding<Dict>, _ label: String, _ k: Int) -> some View {
+        let f = s.item("focus", k, [0.5, 0.5]); return NumField(label: label, value: Binding(get: { (f.wrappedValue * 100).rounded() }, set: { f.wrappedValue = $0.clamped(0, 100) / 100 }))
     }
 }
 

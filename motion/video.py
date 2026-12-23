@@ -18,7 +18,7 @@ from collections import OrderedDict
 from functools import lru_cache
 from PIL import Image, ImageChops
 from . import cache, edges, masks, paper
-from .graphics import detail
+from .graphics import detail, sharp
 
 CHUNK = 2.0
 TIERS = (480, 960, 1920)
@@ -150,7 +150,9 @@ class VideoSource:
         self.warn = warn or (lambda m: None)
         self.whole = self.outline[0] != "auto" and not (self.outline[0] == "points" and len(self.outline[1]) >= 3)
         self.pad = edges.margin(self.edge, self.whole)
+        self.fine = min(info["width"] / w, 1.0 if self.cut else 99.0)      # how many pixels of its own it has for every px here; a cut-out one is made at its size
         self.size = (self.w + 2 * self.pad, self.h + 2 * self.pad)
+        self.near = None        # the same clip with more pixels, for when it is seen from near
         self._fixed = None      # the edge of an outline that does not move is made once
         # the same frames for every layer that shows the clip in the same way, also when the scene is built again
         self._id = (cache.stamp(path), self.w, self.h, self.box, json.dumps([self.outline, self.edge], sort_keys=True)); self._failed = False
@@ -179,7 +181,7 @@ class VideoSource:
 
     def frame(self, t):
         """The picture at layer time t. In a rough preview it is drawn smaller; a cut-out one never is, its paper is made in full pixels."""
-        return self._frame(self.index(t), 1.0 if self.cut else detail())
+        return self._frame(self.index(t), 1.0 if self.cut else detail() if detail() < 1 else max(min(sharp(), self.fine), 1.0))
 
     def _frame(self, i, part=1.0):
         done = _ready.get((self._id, i, part))
@@ -189,13 +191,15 @@ class VideoSource:
         return im
 
     def _rough(self, i, w, h):
-        """The picture for a rough preview (never a cut-out one), read from the file no larger than it has to be."""
-        if not self.box: return self.clip.picture(i, w).resize((w, h), Image.LANCZOS).convert("RGBA")
-        im = self.clip.picture(i, math.ceil(w * self.clip.w / (self.box[2] - self.box[0]))); k = im.width / self.clip.w
+        """The picture smaller or larger than its place (never a cut-out one), read from the file no larger than it has to be."""
+        full = w if not self.box else math.ceil(w * self.clip.w / (self.box[2] - self.box[0])); clip = self.clip
+        if full > clip.w and clip.w < clip.info["width"]: clip = self.near = self.near if self.near and self.near.w >= min(full, clip.info["width"]) else Clip(clip.path, full)
+        if not self.box: return clip.picture(i, w).resize((w, h), Image.LANCZOS).convert("RGBA")
+        im = clip.picture(i, full); k = im.width / self.clip.w
         return im.resize((w, h), Image.LANCZOS, box=[min(v * k, m) for v, m in zip(self.box, im.size * 2)]).convert("RGBA")
 
     def _draw(self, i, part=1.0):
-        if part < 1: return self._rough(i, max(1, round(self.w * part)), max(1, round(self.h * part)))
+        if part != 1: return self._rough(i, max(1, round(self.w * part)), max(1, round(self.h * part)))
         pic = self.picture(i).resize((self.w, self.h), Image.LANCZOS)
         if not self.cut: return pic.convert("RGBA")
         if self.outline[0] == "auto":

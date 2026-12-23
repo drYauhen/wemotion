@@ -423,6 +423,10 @@ Everything a panel does is a setting. The usual ones make a comic:
 |---|---|
 | `states: {inactive: {plays: …}}` | false: a panel stands still, all that is in it, until it is active / true |
 | `states: {inactive: {bright: …}}` | 0.55 / 1 = as it is. While nobody is active all are bright |
+| `states: {active: {open: …}}` | 0: the frame stays in its place / 1: it opens over its neighbours, as far as what is in it lets it. In between: a part of the way |
+| `states: {active: {opens_to: …}}` | picture: until the whole picture is seen, in the form the picture has / page: over the whole page, the picture is cut off to fit |
+| `states: {inactive: {zoom: …, focus: …}}` | 1 / 2 = twice as close, `focus: [0.5, 0.9]` = its lower part: first only the feet are seen, then the whole dance |
+| `enlarge` | 2: frames open and the camera comes close until a picture is twice as large as its own pixels / 0 = no limit |
 | `states: {active: {frame: …}}` | held: its whole frame stays on the screen, sides that would be cut off move in, the picture stays where it is / own |
 | `begin`, of the page or of one visit | continue / start; a visit also takes a marker of the panel or a second: `begin: Act 2` plays another clip when we come back |
 | `clip_end` | hold: a clip that is over keeps its last frame / loop / bounce. The `end` of a clip itself wins |
@@ -432,6 +436,10 @@ Everything a panel does is a setting. The usual ones make a comic:
 
 There are four states, `waiting`, `next`, `active` and `shown`; `inactive` means the three that are not active, each of them can differ from it. A panel (`states` of its slide) and
 a visit can have settings of their own; the nearest to the moment wins: page, panel, visit. A living collage is `states: {inactive: {plays: true, bright: 1}}`, `clip_end: loop`, `camera: {follow: false}`.
+
+**What is in a frame says how far it opens** (`motion/window.py`). A vertical clip of 720p would get blurred over the whole width of the screen, so its frame stops before that; a 4K
+picture may fill it. An open frame lies over its neighbours, with the space of the page around it. A `zoom` is a wish of its own and has no limit. Pictures and clips that have more
+pixels than their layer is wide are drawn from them when they are seen from near. Cut-out ones are not, nor pictures with an edge.
 
 A panel that stood still has a clock of its own. Its beats are those of the song at the time when it plays; lyrics, a Relay or a Collage in it hear the song of its first visit.
 Without a route all panels play. A row of the page is a slide with `panels: {direction: down}`: it takes the gap and the frames of the page.
@@ -444,7 +452,7 @@ frame and lie on a darker neighbour, away from the figure. Its positions and siz
 its time from the beginning of that visit, moves along with it and goes when it is over; any layer over the panels can have `visit`. Without it, it goes when its panel is
 not active any more, if it has no `out` of its own. A bubble inside a panel is cut off by it, and pushed along when its frame moves in.
 
-Code: `motion/route.py`, `motion/arrange.py`, `motion/script.py`, `motion/bubble.py`; checks: `tests/test_route.py`, `tests/test_comic.py`.
+Code: `motion/route.py`, `motion/window.py`, `motion/arrange.py`, `motion/script.py`, `motion/bubble.py`; checks: `tests/test_route.py`, `tests/test_window.py`, `tests/test_comic.py`.
 
 ## Slicing an image
 Guides cut a static image into a grid of regions; each region can have its own in/idle/out.

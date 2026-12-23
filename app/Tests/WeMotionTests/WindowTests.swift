@@ -652,6 +652,18 @@ final class WindowTests: XCTestCase {
         try await until { !m.isDirty }; w.close()      // the undo is in the file, too
     }
 
+    /// Needs "Opening Frames Demo" (out/comic/opening.py): frames that open, one of them in a row.
+    func testOpening() async throws {
+        try await open("Opening Frames Demo"); try await until(60) { self.model.waiting == nil }; let m = model!
+        try m.agentShow([0], time: 11, select: nil); try await until(60) { m.waiting == nil }; m.mode = .animate
+        XCTAssertTrue(m.inLivingFrame); let i = try XCTUnwrap(m.scene.layers.firstIndex { $0.title == "Bar" }); m.selection = m.scene.layers[i].id; try await pause(2); try shot("opening-page")
+        let states = Binding<Dict>(get: { m.scene.layers[i].d["states"]?.object ?? [:] }, set: { m.scene.layers[i].d["states"] = .object($0) })
+        let bar = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 380, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        bar.isReleasedWhenClosed = false; bar.contentView = NSHostingView(rootView: Form { OpenFields(states: states) }.formStyle(.grouped).environmentObject(m)); bar.orderFront(nil)
+        let whole = window; window = bar; try await pause(1); try shot("opening-settings"); window = whole; bar.close()
+        try m.agentShow([0, 0], time: 3, select: nil); try await until(60) { m.waiting == nil }; XCTAssertTrue(m.inLivingFrame); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
+    }
+
     /// Needs "Living Frame Demo" (out/comic/living.py): a route that comes back to a panel.
     func testRoute() async throws {
         try await open("Living Frame Demo"); try await until(60) { self.model.waiting == nil }; let m = model!, page = m.scene.layers[0].id
