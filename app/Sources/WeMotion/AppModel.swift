@@ -597,7 +597,7 @@ final class AppModel: ObservableObject {
             drawingTask = Task { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled { drawing = true } }
         }
         let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(f.scene).any,
-                                  "t": f.t, "path": previewPath.path, "max_width": 1280,
+                                  "t": f.t, "path": previewPath.path, "max_width": 1280, "quick": true,
                                   "rest": f.rest,
                                   "base": assetBase?.path ?? root.path]
         Task {

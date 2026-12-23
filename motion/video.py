@@ -13,7 +13,7 @@
 
 The clip is unpacked by ffmpeg in pieces of two seconds, only where it is needed, into the cache folder; any frame can
 then be drawn alone and in any order, so renders stay parallel and repeatable. The clip's sound is not used."""
-import itertools, fcntl, hashlib, json, math, os, shutil, subprocess
+import fcntl, hashlib, json, math, os, shutil, subprocess
 from collections import OrderedDict
 from functools import lru_cache
 from PIL import Image, ImageChops
@@ -118,7 +118,12 @@ class _Ready:
 
 
 _ready = _Ready()
-_sources = itertools.count()
+
+
+def keep(mb):
+    """How much memory the finished frames may take in this process."""
+    _ready.LIMIT = mb * 2 ** 20
+
 
 
 class VideoSource:
@@ -140,7 +145,8 @@ class VideoSource:
         self.pad = paper.margin(self.cut) if self.cut else 0
         self.size = (self.w + 2 * self.pad, self.h + 2 * self.pad)
         self._fixed = None      # an outline that does not move is cut once
-        self._id = next(_sources)
+        # the same frames for every layer that shows the clip in the same way, also when the scene is built again
+        self._id = (cache.stamp(path), self.w, self.h, self.box, json.dumps(self.cut, sort_keys=True)); self._failed = False
 
     def index(self, t):
         """Clip frame at layer time t, or None when the clip is over (end: hide)."""
@@ -170,7 +176,7 @@ class VideoSource:
         done = _ready.get((self._id, i))
         if done is not None: return done
         im = Image.new("RGBA", self.size) if i is None else self._draw(i)
-        _ready.put((self._id, i), im)
+        if not self._failed: _ready.put((self._id, i), im)   # a failed one is tried, and warned about, again
         return im
 
     def _draw(self, i):
@@ -178,7 +184,7 @@ class VideoSource:
         if not self.cut: return pic.convert("RGBA")
         if self.cut["mask"] == "auto":
             try: m = _tidy(self.mask(i).resize((self.w, self.h), Image.BILINEAR))
-            except RuntimeError as e: self.warn(f"Cutout: {e}"); m = Image.new("L", (self.w, self.h), 255)
+            except RuntimeError as e: self._failed = True; self.warn(f"Cutout: {e}"); m = Image.new("L", (self.w, self.h), 255)
             return paper.cut(pic, m, self.cut)[0]
         if self._fixed is None:
             pts = self.cut.get("points") or []

@@ -1,5 +1,6 @@
 """Raster primitives: fonts, sprites for glyphs/images/shapes, affine compositing."""
 import math, os, glob
+from contextlib import contextmanager
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageColor, ImageChops
 
@@ -182,6 +183,28 @@ def _prepared(sprite, img, k, cache=True):
     return out, _PAD
 
 
+_quick = False
+
+
+@contextmanager
+def quick():
+    """Inside it sprites are laid down the fast way (OpenCV, on all cores): for the editor's preview, never for a finished
+    video. The same places and colors, edges and fine detail differ a little."""
+    global _quick
+    was, _quick = _quick, True
+    try: yield
+    finally: _quick = was
+
+
+def _warp(img, size, c):
+    """What `img.transform(size, AFFINE, c, BICUBIC)` does for a premultiplied picture, fast."""
+    import cv2, numpy as np
+    a, b, x, d, e, y = c
+    m = np.array([[a, b, x + (a + b - 1) / 2], [d, e, y + (d + e - 1) / 2]])   # PIL counts from the pixels' corners, OpenCV from their centers
+    out = cv2.warpAffine(np.asarray(img), m, size, flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_CONSTANT)
+    return Image.frombuffer("RGBa", size, out.tobytes(), "raw", "RGBa", 0, 1)
+
+
 def place(canvas, sprite, st, parent=None, alpha=1.0):
     """Draw a sprite with transform st (x, y, sx, sy, rot, opacity, blur).
     parent: a matrix applied after the sprite's own (its group, the layer's move, the render scale).
@@ -222,7 +245,8 @@ def place(canvas, sprite, st, parent=None, alpha=1.0):
     ia, ib, id_, ie = e / det, -b_ / det, -d / det, a / det
     ic, if_ = -(ia * c + ib * f), -(id_ * c + ie * f)
     coeffs = (ia, ib, ia * x0 + ib * y0 + ic, id_, ie, id_ * x0 + ie * y0 + if_)
-    out = img.transform((ow, oh), Image.AFFINE, coeffs, resample=Image.BICUBIC).convert("RGBA")
+    big = max(img.size) >= 32767 or max(ow, oh) >= 32767   # more than OpenCV can take
+    out = (_warp(img, (ow, oh), coeffs) if _quick and not big else img.transform((ow, oh), Image.AFFINE, coeffs, resample=Image.BICUBIC)).convert("RGBA")
     if op < 1: out.putalpha(out.getchannel("A").point(lambda v: int(v * op)))
     canvas.alpha_composite(out, (x0, y0))
 

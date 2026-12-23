@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import Combine
 @testable import WeMotion
 
 /// Draws the real window off screen on a copy of a library. Skipped unless both are set:
@@ -339,6 +340,19 @@ final class WindowTests: XCTestCase {
         let stack = (model.scene.layers[0].d["inside_effects"]?.array ?? []).compactMap(\.object)
         window.contentView = NSHostingView(rootView: Rows(stack: Array(stack.prefix(2)), has: has).environmentObject(model)); try await pause(1); try shot("carousel-rows")
         model.closeSlides(to: 0); XCTAssertFalse(model.isDirty)
+    }
+
+    /// Needs both carousel demos: how many frames a second the preview shows, and how soon a changed setting is seen.
+    func testSpeedOfThePreview() async throws {
+        for name in ["Carousel Effects Demo", "Carousel Effects Demo, pictures"] {
+            try await open(name); model.mode = .animate; model.time = 1; try await pause(4)
+            var seen = 0; let sub = model.$previewImage.dropFirst().sink { _ in seen += 1 }; defer { sub.cancel() }
+            model.togglePlay(); try await pause(6); model.togglePlay(); let fps = Double(seen) / 6; try await pause(2)
+            let id = model.scene.layers[1].id; let was = seen, from = Date()
+            model.layerBinding(id).wrappedValue["duration"] = .number(5.5); try await until { seen > was }
+            print("SPEED", name, "fps", (fps * 10).rounded() / 10, "change", Int(Date().timeIntervalSince(from) * 1000), "ms"); XCTAssertGreaterThan(fps, 3)
+            model.undo()
+        }
     }
 
     /// Needs "Bounce and Words Demo": the effects of words, and presets saved from one layer and put onto another.

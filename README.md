@@ -461,6 +461,10 @@ when no common one fits ("it stops", not "the carousel has arrived"). An effect'
 for: the app puts effects that fit a layer first and the others below them. `tests/test_together.py` tries every effect on every behaviour and
 way in at every moment there is; it takes them from the engine's lists, so a new one is tried by itself.
 
+The editor's preview (`{"cmd": "still", "quick": true}`) is drawn at its own size at once and laid down with OpenCV (`graphics.quick`); a finished
+video never is. What can take effects is found once for a built scene, not for every frame. `tests/test_quick.py` holds the preview against the
+finished frame, and the answers after every edit against a project opened anew.
+
 Three kinds, in one library:
 - **around the figure**, drawn from its outline: `flash` (the outline lights up 0.19 s before, the figure comes in over-bright and cools down
   to exactly the picture, melts when it goes, the halo dies after it) and `sparks`. `color` may be a list. On a light ground light works as

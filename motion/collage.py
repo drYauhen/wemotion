@@ -118,6 +118,17 @@ def read(scene):
     return out
 
 
+def movers(scene, but=()):
+    """The layers that are elements and not the base, without what they lie on. `but`: ids of layers nobody asks about;
+    they are not drawn."""
+    q = min(1.0, 240 / max(scene.w, scene.h)); out = []
+    for i, l in enumerate(scene.layers):
+        if l.spec["type"] in APART or id(l) in but: continue
+        m = _mask(scene, l, q)
+        if m.any() and not Element(i, l, m, q).base: out.append(l)
+    return out
+
+
 def order(els, size):
     """Who comes when: never before the elements it lies on, big ones first, neighbours not right after each other."""
     left, seq, far = {e.i: e for e in els}, [], 0.47 * max(size)

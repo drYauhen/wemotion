@@ -1,6 +1,7 @@
 """Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
 import ast, copy, glob, inspect, json, math, os, re, shutil, sys, traceback
 from collections import OrderedDict
+from contextlib import nullcontext
 from . import arrange, collage, easing, frames, presets, relay, transitions
 from .graphics import FONT_DIRS
 
@@ -224,8 +225,8 @@ def serve():
     {"id": 1, "cmd": "still", "scene": {...}, "t": 1.2, "path": "/tmp/f.png", "base": "/project", "bg": "#223344"}
     {"id": 2, "cmd": "catalog"}"""
     from .scene import Scene
-    from . import cache
-    cache.prune()
+    from . import cache, graphics, video
+    cache.prune(); video.keep(1024)   # a changed setting builds the scene again: its clips are ready then
     scenes = OrderedDict()   # the last two: going into a slide and back does not build the project again
     out = sys.stdout
     for line in sys.stdin:
@@ -241,16 +242,21 @@ def serve():
                 if key not in scenes: scenes[key] = Scene(req["scene"], req.get("base"))
                 scenes.move_to_end(key); scene = scenes[key]
                 while len(scenes) > 2: scenes.popitem(last=False)
-                img = scene.render(float(req.get("t", 0)), rest=bool(req.get("rest")))
+                at, rest = float(req.get("t", 0)), bool(req.get("rest"))
+                if req.get("quick"):   # the editor's preview: drawn at its own size at once, the fast way
+                    with graphics.quick(): img = scene.render(at, rest, min(1.0, (req.get("max_width") or scene.w) / scene.w))
+                else: img = scene.render(at, rest)
                 if req.get("bg"):  # flatten onto a color (thumbnails)
                     from PIL import Image
                     flat = Image.new("RGBA", img.size, req["bg"]); flat.alpha_composite(img); img = flat
                 if req.get("max_width") and img.width > req["max_width"]:
                     k = req["max_width"] / img.width
                     img = img.resize((round(img.width * k), round(img.height * k)))
-                img.save(req["path"])
+                img.save(req["path"], compress_level=1 if req.get("quick") else 6)
+                with graphics.quick() if req.get("quick") else nullcontext():   # what can take effects is found by drawing it once
+                    boxes, m, roles = scene.layout(), scene.inside_has(), scene.inside_roles()
                 resp = {"ok": True, "path": req["path"], "frames": scene.frames, "warnings": scene.warnings,
-                        "layout": scene.layout(), "inside_moments": None if (m := scene.inside_has()) is None else sorted(m), "inside_roles": scene.inside_roles(), "duration": scene.duration, "slides": scene.slide_times()}
+                        "layout": boxes, "inside_moments": None if m is None else sorted(m), "inside_roles": roles, "duration": scene.duration, "slides": scene.slide_times()}
             elif cmd == "outline":   # the figure's outline as points a person can drag
                 resp = {"ok": True, "points": _outline(req["layer"], req.get("base"))}
             elif cmd == "poses":   # poses of a video layer: found in the clip (or the given `times`), with small pictures

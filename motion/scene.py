@@ -754,6 +754,7 @@ class Scene:
             for l in self.layers:
                 if id(l) in self.relay.layers: l.whole = None   # the pieces of a torn picture light up themselves
             if not self.relay.spots: Layer._warn(spec, "Relay: there is nothing in this slide to light up, only a base")
+        self._found = None
         self._share_effects(spec.get("inside_effects"))
         self.warnings = spec["_warnings"]
 
@@ -768,10 +769,12 @@ class Scene:
             g.glows = lights.ready(g.fx, g.clock, g.spec.get("seed", 1), lambda m: None)
 
     def _takers(self):
-        """The layers that `inside_effects` go to."""
+        """The layers that `inside_effects` go to. Found once: the layers are drawn for it, and at rest they stay as they are."""
         if self.relay: return self.relay.layers
-        row = {id(l) for l in self.layers if l.stage}       # the screens of a carousel fill the frame and are no background
-        return row | {id(e.layer) for e in collage.read(self) if not e.base}
+        if self._found is None:
+            row = {id(l) for l in self.layers if l.stage}       # the screens of a carousel fill the frame and are no background
+            self._found = row | {id(l) for l in collage.movers(self, row)}
+        return self._found
 
     def has(self, layer): return layer.has(self.relay.moments(layer) if self.relay and id(layer) in self.relay.layers else None)
 
