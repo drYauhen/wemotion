@@ -10,7 +10,7 @@ STYLES = ["plain", "double", "corners", "hand"]
 
 @edge("comic", "Comic frame", {"width": P(5, 1, 60, "How thick the line is", "px", label="Width, px"),
       "color": P("#1B1714", doc="Color of the line", label="Color"),
-      "style": P("plain", doc="plain: one line; double: a thin one inside it; corners: the corners are cut off; hand: drawn by hand, a little uneven", choices=STYLES, label="Decoration"),
+      "style": P("double", doc="plain: one line; double: a thin one inside it; corners: the corners are cut off; hand: drawn by hand, a little uneven", choices=STYLES, label="Decoration"),
       "radius": P(0, 0, 200, "Rounds the corners", "px", label="Round corners, px"),
       "shadow": P(0.35, 0, 1, "The picture gets darker towards its frame, as if it lay deeper", label="Shadow inside"),
       "deep": P(36, 4, 300, "How far the shadow reaches into the picture", "px", label="Shadow reaches, px")})

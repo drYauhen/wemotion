@@ -419,7 +419,7 @@ where it is, and a frame never gets larger than its panel (`frame: false` in `ca
 A row of the page is a slide with `panels: {direction: down}`: it takes the gap and the frames of the page.
 
 The edge `comic` is in the library of edges, so any picture can have it: `width`, `color`, `radius`, `shadow` inside (`deep`: how far it reaches) and `style`:
-plain, double, corners, hand. Every other edge works on a page, too.
+double (the usual one), plain, corners, hand. Every other edge works on a page, too.
 
 **Bubbles over the page.** A bubble can lie in the slide of the page, after the panels, instead of inside one: `to: [Bar, Nova]`. Then it may cross the
 frame and lie on a dimmed neighbour, away from the figure. Its positions and sizes are those of the page. When the camera leaves its panel it goes back
