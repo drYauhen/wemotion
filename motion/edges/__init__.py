@@ -1,0 +1,127 @@
+"""The edge of a thing: what it is made of where it ends. Torn paper, scissors, a line, a film strip, flowers.
+
+    - type: image            # or video, svg, shape, slide; also `panels: {edge: ...}` and `pieces: {edge: ...}`
+      src: assets/band.jpg
+      outline: {mask: auto}  # which shape it has: auto = the main figure | points = your outline | full. Not given = all of it
+      edge: {kind: torn, params: {rim: 10, rough: 0.7}, seed: 1}     # which edge that shape has
+
+The two do not know of each other: any edge goes around any shape. An edge is a file in this folder, found by itself; nothing
+else has to be told about a new one, the editor gets its title and settings from here.
+
+An edge is a function (shape, k, seed) -> (share, sheet). `shape` is what it goes around (see Shape), k("rim") a setting. `sheet`
+(RGBA) is the edge itself, `share` (0..1) how much of the picture is seen over it; a half covering flower is an opaque sheet with
+half a share. Both have the size of `shape.mask`. Neither knows the picture, so one edge serves a whole clip.
+Sizes are pixels of the scene. The same settings always give the same edge."""
+import importlib, json, pkgutil
+from functools import cached_property, lru_cache
+import numpy as np
+from PIL import Image, ImageChops
+from .. import paper
+from ..graphics import rgba
+
+EDGES = {}
+
+
+def edge(name, title, params, margin=lambda k, whole: 0, back=None):
+    """margin(k, whole): how far it reaches out of the shape, px; whole: the shape is a full rectangle.
+    back: the setting with the color that is seen where the picture itself is transparent (paper has no holes)."""
+    def deco(fn): fn.name, fn.title, fn.params, fn.margin, fn.back = name, title, params, margin, back; EDGES[name] = fn; return fn
+    return deco
+
+
+class Shape:
+    """What an edge goes around. mask: uint8, 255 inside, with room for the edge; whole: it is the full rectangle, `pad` px in."""
+    def __init__(self, mask, pad, whole): self.mask, self.pad, self.whole = mask, pad, whole
+
+    @cached_property
+    def depth(self): return paper.sdf(self.mask)     # px to the outline, more than 0 inside
+
+
+class Made:
+    """An edge that is ready to go around pictures of one size, `pad` px larger on every side."""
+    def __init__(self, size, pad, share, sheet, back=None, mask=None):
+        self.size, self.pad, self.share, self.sheet, self.back, self.mask = tuple(size), pad, share, sheet, back, mask
+
+    def sized(self, size):
+        """The same for a picture of another size: an edge keeps its form when the thing is made smaller."""
+        k = size[0] / self.size[0]; pad = round(self.pad * k); to = (size[0] + 2 * pad, size[1] + 2 * pad)
+        small = lambda x: x and x.resize(to, Image.LANCZOS if k > 0.3 else Image.BILINEAR)
+        return Made(size, pad, small(self.share), small(self.sheet), self.back, small(self.mask))
+
+    @property
+    def hole(self):
+        """Where the picture itself is seen."""
+        return ImageChops.darker(self.share, self.mask) if self.mask else self.share
+
+    def put(self, img):
+        """The picture with its edge."""
+        if img.size != self.size: return self.sized(img.size).put(img)   # a rough preview
+        if self.back:
+            if img.mode == "RGBA" and img.getextrema()[3][0] < 255:
+                flat = Image.new("RGBA", img.size, rgba(self.back)); flat.alpha_composite(img); img = flat
+            out = Image.composite(paper.spread(img.convert("RGB"), self.pad), self.sheet.convert("RGB"), self.share)
+            out.putalpha(self.sheet.getchannel("A")); return out
+        img = paper.spread(img.convert("RGBA"), self.pad)
+        if self.mask: img.putalpha(ImageChops.darker(img.getchannel("A"), self.mask))
+        if not self.sheet: return img
+        return Image.composite(img.convert("RGBa"), self.sheet.convert("RGBa"), self.share).convert("RGBA")
+
+
+def known(o): return isinstance(o, dict) and o.get("kind") in EDGES
+
+
+def setting(o):
+    """k(name) -> the value of a setting of the edge `o`, inside its limits."""
+    ps, given = EDGES[o["kind"]].params, o.get("params") or {}
+    def k(name):
+        d = ps[name]; v = given.get(name, d.default)
+        if d.choices: return v if v in d.choices else d.default
+        if isinstance(d.default, str): return v if isinstance(v, str) else d.default
+        return min(max(float(v), d.min), d.max)
+    return k
+
+
+def margin(o, whole=False):
+    """How much larger a picture gets on every side by the edge `o`, px."""
+    return int(np.ceil(EDGES[o["kind"]].margin(setting(o), whole))) if known(o) else 0
+
+
+def make(o, mask, whole=False):
+    """The edge `o` around `mask` (L); without a known edge just the shape."""
+    if not known(o): return Made(mask.size, 0, None, None, mask=mask)
+    fn, k, pad = EDGES[o["kind"]], setting(o), margin(o, whole)
+    m = np.pad(np.asarray(mask), pad); share, sheet = fn(Shape(m, pad, whole), k, int(o.get("seed", 1)))
+    share = Image.fromarray((np.clip(share, 0, 1) * 255).round().astype(np.uint8))
+    return Made(mask.size, pad, share, sheet, k(fn.back) if fn.back else None, None if fn.back or (whole and not pad) else Image.fromarray(m))
+
+
+def cut(img, mask, o):
+    """(piece, pad): the picture (RGBA) in the shape of `mask` (L; None = all of it), with the edge `o`."""
+    own = img.convert("RGBA").getchannel("A"); m = ImageChops.darker(mask, own) if mask else own
+    made = make(o, m, m.getextrema()[0] == 255); return made.put(img), made.pad
+
+
+@lru_cache(48)
+def _around(o, size, scale):
+    o = json.loads(o); made = make(o, Image.new("L", size, 255), True); made.back = None   # what is empty in a slide stays empty
+    return made if scale == 1.0 else made.sized([max(1, round(v * scale)) for v in size])
+
+
+def around(o, size, scale=1.0):
+    """The edge `o` around a slide or a panel of this size, made at its own size and brought to `scale`; None without one."""
+    return _around(json.dumps(o, sort_keys=True), tuple(size), scale) if known(o) else None
+
+
+class Edged:
+    """A source of moving pictures (graphics.LiveSprite) with an edge around whatever is in each of them."""
+    def __init__(self, source, o): self.source, self.o, self.pad = source, o, margin(o); self.size = tuple(v + 2 * self.pad for v in source.size)
+
+    def frame(self, t): im = self.source.frame(t); return make(self.o, im.convert("RGBA").getchannel("A")).put(im)
+
+
+def listing():
+    """For the editor: title, what it is, settings in their order."""
+    return [{"name": n, "title": f.title, "doc": (f.__doc__ or "").strip().split("\n")[0], "params": [{"key": key, **p.to_json()} for key, p in f.params.items()]} for n, f in EDGES.items()]
+
+
+for _m in sorted(m.name for m in pkgutil.iter_modules(__path__)): importlib.import_module(f"{__name__}.{_m}")

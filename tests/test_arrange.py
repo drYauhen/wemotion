@@ -2,7 +2,7 @@
 import sys, os, copy
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
-from motion import arrange, frames, tools
+from motion import arrange, edges, tools
 from motion.scene import Scene
 
 W, H = 480, 270
@@ -38,7 +38,7 @@ def test_focus_and_closer():
 
 
 def test_over_and_behind():
-    p = {"gap": 40, "margin": 20, "color": "#FFFFFF", "shadow": False, "frame": {"kind": "line", "params": {"width": 10, "color": "#000000"}}}
+    p = {"gap": 40, "margin": 20, "color": "#FFFFFF", "shadow": False, "edge": {"kind": "line", "params": {"width": 10, "color": "#000000"}}}
     band = {"type": "slide", "start": 0, "duration": 4, "layers": [rect(BLUE, W, 60)]}
     def row(way):
         im = scene([slide(RED), slide(GREEN), {**band, "in_panels": way}], panels=p).render(1)
@@ -50,13 +50,13 @@ def test_over_and_behind():
     assert near(px(im, 100, 135), BLUE) and near(px(im, 240, 135), WHITE) and near(px(im, 100, 60), RED)
 
 
-def test_every_frame():
-    for kind in frames.FRAMES:
-        s = scene([slide(RED, frame={"kind": kind}, scale=0.5)]); assert not s.warnings
+def test_every_edge():
+    for kind in edges.EDGES:
+        s = scene([slide(RED, edge={"kind": kind}, scale=0.5)]); assert not s.warnings
         im = s.render(1); assert near(px(im, W / 2, H / 2), RED), kind
-        assert np.array_equal(np.asarray(im), np.asarray(scene([slide(RED, frame={"kind": kind}, scale=0.5)]).render(1))), kind
-    s = scene([slide(RED, frame={"kind": "gold"})]); assert any("gold" in w for w in s.warnings); s.render(1)
-    s = scene([slide(RED, frame={"kind": "film"}, scale=0.3, strip={"speed": 50, "gap": 10})]); s.render(1); s.render(1, True)
+        assert np.array_equal(np.asarray(im), np.asarray(scene([slide(RED, edge={"kind": kind}, scale=0.5)]).render(1))), kind
+    s = scene([slide(RED, edge={"kind": "gold"})]); assert any("gold" in w for w in s.warnings); s.render(1)
+    s = scene([slide(RED, edge={"kind": "film"}, scale=0.3, strip={"speed": 50, "gap": 10})]); s.render(1); s.render(1, True)
 
 
 def row(**c): return scene([slide(RED, 4), slide(GREEN, 4, start=4), slide(BLUE, 4, start=8)], carousel={"time": 2, "gap": 20, **c})
@@ -111,7 +111,7 @@ def test_empty_and_one():
 
 
 def test_catalog():
-    c = tools.catalog(); assert {f["name"] for f in c["frames"]} == {"torn", "line", "film"} and "gap" in c["panels"] and "begin" in c["carousel"]
+    c = tools.catalog(); assert {"torn", "line", "film"} <= {f["name"] for f in c["edges"]} and "gap" in c["panels"] and "begin" in c["carousel"]
 
 
 if __name__ == "__main__":

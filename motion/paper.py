@@ -1,39 +1,26 @@
-"""Paper: figures and scraps cut out of a picture, and pictures that fall into pieces.
+"""Paper: what torn and cut edges are made with (motion/edges), and pictures that fall into pieces.
 
-    - type: image            # or video
+    - type: image
       src: assets/band.jpg
-      cutout:
-        mask: auto           # auto = the main figure (macOS finds it) | points = your outline | full = the whole picture
-        points: [[0.2, 0.1], [0.8, 0.1], [0.5, 0.9]]   # mask: points; fractions of the picture's width / height
-        edge: scissors       # scissors = straight snips | torn = ripped by hand | mixed = part of it torn | clean = no paper
-        rim: 12              # white paper left around the picture, px
-        snip: 9              # scissors: length of the straight snips, more = rougher
-        rough: 1             # torn: how ragged
-        torn_side: bottom    # mixed: which side is torn (top | bottom | left | right)
-        torn_part: 0.5       # mixed: how much of the piece, 0..1
-        paper: "#F7F1E2"
-        seed: 1
-      pieces:                # image layers: the picture is torn into pieces, each animated by the layer's in / out
+      pieces:                # the picture is torn into pieces, each animated by the layer's in / out
         count: 26
         style: torn          # torn | mosaic (straight cuts)
-        rim: 7
+        rim: 7               # white paper along the tears, px
+        edge: {kind: flowers}   # instead of that rim: any edge of the library around every piece
         loose: 0             # how badly the pieces fit, 0 = exactly
         seams: false         # false: one whole picture while nothing moves; true: the tears stay visible
         border: 0            # white paper around the picture first, px: a photo print
         seed: 1
 
-The recipe is kept, never a finished PNG, so an edge can be changed at any time. All sizes are scene pixels, and the
-same settings always give the same paper."""
+The recipe is kept, never a finished PNG. All sizes are scene pixels, and the same settings always give the same paper."""
 import math
 from collections import OrderedDict
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageChops
 from .graphics import rgba
 
-EDGES = ("scissors", "torn", "mixed", "clean")
-DEFAULTS = {"mask": "auto", "edge": "scissors", "rim": 12, "snip": 9, "rough": 1.0, "torn_side": "bottom",
-            "torn_part": 0.5, "paper": "#F7F1E2", "seed": 1}
-PIECES = {"count": 26, "style": "torn", "rim": 7, "loose": 0.0, "seams": False, "border": 0, "paper": "#F7F1E2", "seed": 1}
+COLOR = "#F7F1E2"
+PIECES = {"count": 26, "style": "torn", "rim": 7, "loose": 0.0, "seams": False, "border": 0, "edge": None, "paper": COLOR, "seed": 1}
 
 
 def noise(shape, cell, seed):
@@ -52,7 +39,7 @@ def sdf(m):
     return cv2.distanceTransform(b, cv2.DIST_L2, 5) - cv2.distanceTransform(1 - b, cv2.DIST_L2, 5)
 
 
-def _snips(m, eps):
+def snips(m, eps):
     """The same shape cut with straight snips. Crumbs are dropped."""
     import cv2
     cs, _ = cv2.findContours((m > 127).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
@@ -72,66 +59,38 @@ def polygon(size, points):
     return Image.fromarray(m)
 
 
-def _torn_share(m, side, part):
-    """1 where the edge is torn, 0 where it is cut, with a short change-over."""
-    ys, xs = np.nonzero(m > 127); h, w = m.shape
-    axis = np.linspace(0, h - 1, h)[:, None] if side in ("top", "bottom") else np.linspace(0, w - 1, w)[None, :]
-    v = ys if side in ("top", "bottom") else xs
-    a, b = (float(v.min()), float(v.max())) if len(v) else (0.0, 1.0)
-    q = (axis - a) / max(b - a, 1.0)
-    if side in ("bottom", "right"): q = 1 - q
-    return (np.clip((part - q) / 0.05 + 0.5, 0, 1) * np.ones((h, w))).astype(np.float32)
-
-
 def spread(img, pad):
     """The picture with `pad` px more on every side, its last pixels continued."""
     import cv2
     return Image.fromarray(cv2.copyMakeBorder(np.asarray(img), pad, pad, pad, pad, cv2.BORDER_REPLICATE)) if pad else img
 
 
-def margin(o): return 0 if o["edge"] == "clean" else int(math.ceil(o["rim"] * 3 + 24 * max(o["rough"], 0) + 8))
+def scissors(m, rim, snip):
+    """(paper, photo): distances to their outlines, cut with straight snips. The two are cut separately, so the rim varies like by hand."""
+    ins = sdf(snips(m, snip)); sheet = sdf(snips(((ins > -rim) * 255).astype(np.uint8), snip * 0.55))
+    return sheet, np.minimum(sheet - rim * 0.95, ins + rim * 0.15) if rim else sheet
 
 
-def cut(img, mask, options=None):
-    """(piece, pad): img (RGBA) cut along mask (L, same size), with its paper edge. The piece is `pad` px larger on
-    every side than the picture."""
+def torn(m, rim, rough, seed):
+    """The same, ripped by hand: a ragged outline with a strip of bare fibre, from almost nothing to very wide."""
     import cv2
-    o = {**DEFAULTS, **(options or {})}
-    edge = o["edge"] if o["edge"] in EDGES else "scissors"
-    src = img.convert("RGBA"); own = np.asarray(src.getchannel("A"))
-    m = np.minimum(np.asarray(mask.convert("L")), own)
-    if edge == "clean":
-        out = src.copy(); out.putalpha(Image.fromarray(m)); return out, 0
-    pad, rim, rough, seed = margin({**o, "edge": edge}), max(float(o["rim"]), 0.0), max(float(o["rough"]), 0.0), int(o["seed"])
-    if own.min() < 255:   # what is transparent is paper inside the cut, not the color hidden there
-        flat = Image.new("RGBA", src.size, rgba(o["paper"])); flat.alpha_composite(src); src = flat
-    rgb = cv2.copyMakeBorder(np.asarray(src.convert("RGB")), pad, pad, pad, pad, cv2.BORDER_REPLICATE).astype(np.float32)
-    m = cv2.copyMakeBorder(m, pad, pad, pad, pad, cv2.BORDER_CONSTANT)
     sh = m.shape; fine = noise(sh, 2.2, seed + 9)
-    paper_s = photo_s = None
-    if edge != "torn":   # the photo's outline and the paper's are cut separately, so the rim varies like by hand
-        inner = _snips(m, o["snip"]); ins = sdf(inner)
-        paper_s = sdf(_snips(((ins > -rim) * 255).astype(np.uint8), o["snip"] * 0.55))
-        photo_s = np.minimum(paper_s - rim * 0.95, ins + rim * 0.15) if rim else paper_s
-    if edge != "scissors":
-        base = sdf((cv2.GaussianBlur(_snips(m, 1), (0, 0), 3 * rough + 1) > 127).astype(np.uint8) * 255) + rim * 0.5
-        tp = base + (noise(sh, 90 * rough + 10, seed) * 9 + noise(sh, 34, seed + 1) * 2.4) * rough + noise(sh, 9, seed + 7) * 0.9 + fine * 0.7
-        # the strip of bare fibre: from almost nothing to very wide
-        width = np.clip(rim * (1.15 + 0.95 * noise(sh, 70, seed + 2) + 0.35 * noise(sh, 14, seed + 3)), min(1.5, rim), rim * 3.4)
-        th = tp - width + fine * 0.8 + noise(sh, 12, seed + 4) * 1.3
-        if edge == "torn": paper_s, photo_s = tp, th
-        else:
-            k = _torn_share(m, o["torn_side"], float(o["torn_part"]))
-            paper_s, photo_s = paper_s * (1 - k) + tp * k, photo_s * (1 - k) + th * k
-    return _print(rgb, paper_s, photo_s, o["paper"], fine, noise(sh, 9, seed + 5)), pad
+    base = sdf((cv2.GaussianBlur(snips(m, 1), (0, 0), 3 * rough + 1) > 127).astype(np.uint8) * 255) + rim * 0.5
+    sheet = base + (noise(sh, 90 * rough + 10, seed) * 9 + noise(sh, 34, seed + 1) * 2.4) * rough + noise(sh, 9, seed + 7) * 0.9 + fine * 0.7
+    width = np.clip(rim * (1.15 + 0.95 * noise(sh, 70, seed + 2) + 0.35 * noise(sh, 14, seed + 3)), min(1.5, rim), rim * 3.4)
+    return sheet, sheet - width + fine * 0.8 + noise(sh, 12, seed + 4) * 1.3
 
 
-def _print(rgb, paper_s, photo_s, color, fine, mid):
-    """Ink where photo_s > 0, bare paper up to paper_s > 0."""
-    a_paper, a_photo = np.clip(paper_s + 0.5, 0, 1), np.clip(photo_s + 0.5, 0, 1)[..., None]
+def finish(sheet, photo, color, seed):
+    """(share, sheet) of an edge: the picture where photo > 0, bare paper up to sheet > 0."""
+    return np.clip(np.minimum(photo, sheet) + 0.5, 0, 1), _bare(sheet, color, noise(sheet.shape, 2.2, seed + 9), noise(sheet.shape, 9, seed + 5))
+
+
+def _bare(paper_s, color, fine, mid):
+    """A sheet of paper up to paper_s > 0, a little darker at its edge."""
     tone = (1 + 0.016 * fine + 0.022 * mid) * (1 - 0.10 * np.exp(-np.clip(paper_s, 0, 99) / 2.5))
-    out = rgb * a_photo + np.array(rgba(color)[:3], np.float32) * tone[..., None] * (1 - a_photo)
-    return Image.fromarray(np.dstack([np.clip(out, 0, 255), a_paper * 255]).astype(np.uint8), "RGBA")
+    out = np.array(rgba(color)[:3], np.float32) * tone[..., None]
+    return Image.fromarray(np.dstack([np.clip(out, 0, 255), np.clip(paper_s + 0.5, 0, 1) * 255]).astype(np.uint8), "RGBA")
 
 
 # ---------- a picture in pieces ----------
@@ -159,16 +118,21 @@ def _regions(shape, n, seed, torn):
 def tear(img, options=None):
     """[(piece RGBA, (left, top), (cx, cy))]: the picture torn or cut into pieces; positions in picture pixels."""
     import cv2
+    from . import edges
     o = {**PIECES, **(options or {})}
     torn, rim, seed = o["style"] != "mosaic", max(float(o["rim"]), 0.0), int(o["seed"])
-    rgba_ = np.asarray(img.convert("RGBA")).astype(np.float32); h, w = rgba_.shape[:2]
+    img = img.convert("RGBA"); w, h = img.size
     lab, n = _regions((h, w), max(1, min(int(o["count"]), 200)), seed, torn)
     P0, out = 30, []
     for i in range(n):
         ys, xs = np.nonzero(lab == i)
         if not len(xs): continue
-        y0, y1, x0, x1 = max(ys.min() - P0, 0), min(ys.max() + P0, h), max(xs.min() - P0, 0), min(xs.max() + P0, w)
-        m = ((lab[y0:y1, x0:x1] == i) * 255).astype(np.uint8)
+        lib = edges.known(o["edge"]); room = 1 if lib else P0
+        y0, y1, x0, x1 = (int(v) for v in (max(ys.min() - room, 0), min(ys.max() + room, h), max(xs.min() - room, 0), min(xs.max() + room, w)))
+        m, part, mid = ((lab[y0:y1, x0:x1] == i) * 255).astype(np.uint8), img.crop((x0, y0, x1, y1)), (float(xs.mean()), float(ys.mean()))
+        if lib:
+            p, pad = edges.cut(part, Image.fromarray(m), {**o["edge"], "seed": int(o["edge"].get("seed", 1)) + i})
+            out.append((p, (x0 - pad, y0 - pad), mid)); continue
         s = sdf(cv2.copyMakeBorder(m, 40, 40, 40, 40, cv2.BORDER_REPLICATE))[40:-40, 40:-40]   # the picture's own border is no tear
         if s.max() <= 0: continue
         sh, sd = s.shape, seed * 50 + i * 7
@@ -177,10 +141,10 @@ def tear(img, options=None):
             paper_s = s + 2 + noise(sh, 10, sd + 2) * 0.9
             photo_s = paper_s - width + noise(sh, 9, sd + 3) * 0.9
         else: paper_s = s + 1; photo_s = paper_s - rim
-        part = rgba_[y0:y1, x0:x1]
-        p = _print(part[..., :3], paper_s, photo_s, o["paper"], noise(sh, 3, sd + 4), noise(sh, 9, sd + 5))
-        p.putalpha(Image.fromarray(np.minimum(np.asarray(p.getchannel("A")), part[..., 3].astype(np.uint8))))
-        out.append((p, (int(x0), int(y0)), (float(xs.mean()), float(ys.mean()))))
+        sheet = _bare(paper_s, o["paper"], noise(sh, 3, sd + 4), noise(sh, 9, sd + 5))
+        p = Image.composite(part, sheet, Image.fromarray((np.clip(photo_s + 0.5, 0, 1) * 255).round().astype(np.uint8)))
+        p.putalpha(ImageChops.darker(sheet.getchannel("A"), part.getchannel("A")))
+        out.append((p, (x0, y0), mid))
     return out
 
 

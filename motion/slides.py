@@ -11,7 +11,7 @@
         end: {section: Chorus, n: 2, edge: end}       # or {marker: Drop}, a marker of the slide around it
       transition: {preset: tear, duration: 0.6}       # how it takes over from the slide before (motion/transitions.py)
       size: [600, 900]       # a small canvas of its own (default: the project's). What is outside of it is not seen
-      frame: {kind: torn}                             # torn paper, a line or film around it (motion/frames.py)
+      edge: {kind: torn}                              # torn paper, a line, flowers around it (motion/edges)
       panels: {gap: 26} / carousel: {time: 3.4}       # how it places the slides in it (motion/arrange.py)
       relay: {every: beat}                            # or lets them appear one after another (motion/relay.py)
       inside_effects: [{effect: flash}]               # effects for everything in it but the base (motion/lights.py)
@@ -39,7 +39,7 @@ What is really heard when several songs meet is in motion/sound.py.
 Files written before nesting had a top-level `slides:` list; `upgrade` turns them into this form."""
 import copy, math
 from PIL import Image
-from . import frames, music
+from . import edges, music
 from .graphics import MovingSprite, detail, place, scale_matrix
 
 CONTENT = ("panels", "carousel", "relay", "inside_effects", "music", "styles")   # part of a slide's content, like its layers
@@ -47,7 +47,32 @@ SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_se
 
 
 def upgrade(spec):
-    """The scene in the nested form. One old slide becomes the root itself; several become slides in the root."""
+    """The scene as it is written now, from any older form."""
+    return _edges(_nested(spec))
+
+
+def _edges(d):
+    """A layer or scene from before the library of edges: `cutout` held the shape and the edge together, a slide had a `frame`."""
+    d = dict(d)
+    if isinstance(d.get("layers"), list): d["layers"] = [_edges(l) for l in d["layers"]]
+    if isinstance(d.get("shared"), dict): d["shared"] = {n: _edges(v) for n, v in d["shared"].items()}
+    if isinstance(d.get("panels"), dict): d["panels"] = _edges(d["panels"])
+    if "frame" in d:
+        o = d.pop("frame")
+        if isinstance(o, dict): d.setdefault("edge", {**o, "params": {"rim": 10, "rough": 0.7, "paper": "#FBF5E6", **(o.get("params") or {})}} if o.get("kind") == "torn" else o)
+    if "cutout" in d:
+        o = d.pop("cutout")
+        if isinstance(o, dict):
+            d["outline"] = {"mask": o.get("mask", "auto"), **({"points": o["points"]} if o.get("points") else {})}
+            kind = o.get("edge", "scissors"); kind = kind if kind in ("torn", "mixed", "clean") else "scissors"
+            names = {"torn_side": "side", "torn_part": "part"}; has = edges.EDGES[kind].params if kind != "clean" else ()
+            ps = {names.get(k, k): v for k, v in o.items() if names.get(k, k) in has}
+            if has: d["edge"] = {"kind": kind, **({"params": ps} if ps else {}), **({"seed": o["seed"]} if "seed" in o else {})}
+    return d
+
+
+def _nested(spec):
+    """One old slide becomes the root itself; several become slides in the root."""
     if "slides" not in spec: return spec
     out = {k: v for k, v in spec.items() if k not in ("slides", "duration", "layers")}
     slides = spec["slides"] or []
@@ -195,6 +220,41 @@ class SlideSprite(MovingSprite):
         self.show(self.scene.render(self.time(t), rest, self.k * detail()))
 
 
+class ViewSprite(MovingSprite):
+    """A slide seen through a window: a part of it (`window`, a box in its picture), with an edge, darker when it stands aside.
+    `still`: it always shows the same moment, drawn once."""
+    def __init__(self, slide, edge=None, window=None, still=False):
+        self.slide, self.made, self.window, self.shade, self.bare = slide, edge, window, 1.0, False
+        self.still, self.kept = still, None
+        self.pad = p = edge.pad if edge else 0
+        w, h = (window[2] - window[0], window[3] - window[1]) if window else slide.size
+        size = (w + 2 * p, h + 2 * p)
+        fx, fy = slide.pivot[0] / slide.size[0], slide.pivot[1] / slide.size[1]
+        # the middle of the window stands where the middle of the slide would
+        mid = (slide.pos[0] - slide.pivot[0] + slide.size[0] / 2, slide.pos[1] - slide.pivot[1] + slide.size[1] / 2)
+        pv = (p + fx * w, p + fy * h)
+        super().__init__(size, pv, (mid[0] - size[0] / 2 + pv[0], mid[1] - size[1] / 2 + pv[1]))
+
+    @property
+    def scene(self): return self.slide.scene
+
+    def time(self, t): return self.slide.time(t)
+    def play_on(self, seconds): self.slide.play_on(seconds)
+
+    def at(self, t, rest=False):
+        if self.bare:   # only where the slide is seen: for a figure that goes behind the edges
+            hole = self.made.hole if self.made else Image.new("L", self.size, 255)
+            self.img = Image.merge("RGBA", (hole, hole, hole, hole)); return
+        im = self.kept[1] if self.kept and self.kept[0] == detail() else None
+        if im is None:
+            self.slide.at(t, rest); im, (w, _) = self.slide.pixels()
+            if self.window: im = im.crop([round(v * im.width / w) for v in self.window])
+            im = self.made.put(im) if self.made else im
+            if self.still: self.kept = (detail(), im)
+        if self.shade < 0.999 and not rest: im = im.point([round(v * self.shade) for v in range(256)] * 3 + list(range(256)))
+        self.show(im)
+
+
 STRIP = {"direction": "left", "speed": 150, "gap": 40, "rows": 1, "row_gap": 20, "counter": True, "stagger": True, "offset": 0.0}
 
 
@@ -214,8 +274,8 @@ class StripSprite(SlideSprite):
     different moment it is seen at (once in all without `offset`), the rest is laying that picture down again."""
     KINDS = 8
 
-    def __init__(self, scene, first, scale, strip, canvas, pos, pv, frame=None):
-        super().__init__(scene, first, scale, (0, 0), (0, 0)); self.made = frames.make(frame, (scene.w, scene.h), scale)
+    def __init__(self, scene, first, scale, strip, canvas, pos, pv, edge=None):
+        super().__init__(scene, first, scale, (0, 0), (0, 0)); self.made = edges.around(edge, (scene.w, scene.h), scale)
         o = self.o = {**STRIP, **strip}; fw, fh = self.fig = self.size
         self.flat = o["direction"] not in ("up", "down"); self.rows = max(1, int(o["rows"]))
         along, across = (fw, fh) if self.flat else (fh, fw)
@@ -236,7 +296,7 @@ class StripSprite(SlideSprite):
 
     def at(self, t, rest=False):
         o, made, q = self.o, {}, detail()
-        img = Image.new("RGBA", [max(1, round(v * q)) for v in self.size]); fw, fh = self.fig; p = 2 * self.made[0] if self.made else 0
+        img = Image.new("RGBA", [max(1, round(v * q)) for v in self.size]); fw, fh = self.fig; p = 2 * self.made.pad if self.made else 0
         for r in range(self.rows):
             back = (o["direction"] in ("left", "up")) != bool(o["counter"] and r % 2)
             run = (0 if rest else t * float(o["speed"])) * (-1 if back else 1)
@@ -245,7 +305,7 @@ class StripSprite(SlideSprite):
             for i in range(math.ceil((-half - x0) / self.step), math.floor((self.len + half - x0) / self.step) + 1):
                 k = (i + 3 * r) % len(self.heads)
                 if k not in made:
-                    im = frames.put(self.scene.render(self.time(max(t, 0.0) + self.heads[k]), rest, self.k * q), self.made)
+                    im = self.scene.render(self.time(max(t, 0.0) + self.heads[k]), rest, self.k * q); im = self.made.put(im) if self.made else im
                     made[k] = MovingSprite((fw + p, fh + p), (fw / 2 + p / 2, fh / 2 + p / 2), (0, 0)); made[k].show(im)
                 a, b = x0 + i * self.step, r * max(self.pitch, 1) + (fh if self.flat else fw) / 2
                 made[k].pos = (a, b) if self.flat else (b, a)

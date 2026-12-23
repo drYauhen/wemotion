@@ -28,8 +28,8 @@ def pixels(im, size=(480, 270)):
 def test_the_preview_shows_the_finished_frame():
     turned = {"width": 1920, "height": 1080, "duration": 4, "layers": [box(600, rotation=17, **{"in": {"preset": "pop"}}), box(1300, 80, 700, rotation=-31)]}
     small = lambda **k: {"width": 1920, "height": 1080, "duration": 4, "layers": [{**screen(box(700, rotation=20)), "start": 0, "duration": 4, "scale": 0.6, **k}]}
-    specs = [carousel(), carousel(inside_effects=[{"effect": "blur"}]), turned, small(), small(ground_shadow={}), small(frame={"kind": "torn"}),
-             small(strip={"gap": 30}), small(strip={"gap": 30, "offset": 0.3}, frame={"kind": "line"}), small(layers=small()["layers"])]
+    specs = [carousel(), carousel(inside_effects=[{"effect": "blur"}]), turned, small(), small(ground_shadow={}), small(edge={"kind": "torn"}),
+             small(strip={"gap": 30}), small(strip={"gap": 30, "offset": 0.3}, edge={"kind": "line"}), small(layers=small()["layers"])]
     for n, spec, part in [(n, s, p) for n, s in enumerate(specs) for p in (1, 0.75, 0.5, 0.25)]:
         s = Scene(spec)
         for t in (0.3, 1.1, 2.9, 3.2):
@@ -55,11 +55,11 @@ def test_clips_are_read_small_and_stay_in_their_place():
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24:duration=1", "-pix_fmt", "yuv420p", p], check=True)
         os.environ["WEMOTION_CACHE"] = d
         cut = {"mask": "points", "points": [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]}
-        for spec in ({"width": 1920}, {"width": 1500, "crop": [0.21, 0.13, 0.37, 0.61]}, {"width": 1920, "cutout": cut}):
+        for spec in ({"width": 1920}, {"width": 1500, "crop": [0.21, 0.13, 0.37, 0.61]}, {"width": 1920, "outline": cut}):
             src = video.VideoSource(p, spec); full = src.frame(0.5); assert full.size == src.size
             for part in (0.75, 0.5, 0.25):
                 with graphics.quick(part): im = src.frame(0.5)
-                if "cutout" in spec: assert im.tobytes() == full.tobytes(); continue
+                if "outline" in spec: assert im.tobytes() == full.tobytes(); continue
                 assert im.size == (round(src.w * part), round(src.h * part)), (spec, part, im.size)
                 want, got = (np.asarray(x.convert("L"), float) for x in (full.resize(im.size, Image.LANCZOS), im))
                 off = lambda dx, dy: abs(np.roll(got, (dy, dx), (0, 1)) - want)[2:-2, 2:-2].mean()

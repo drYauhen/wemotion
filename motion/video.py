@@ -9,7 +9,7 @@
       to: 8                          # and ends (default: the clip's end)
       speed: 1                       # 0.5 = half speed
       end: loop                      # loop | bounce (there and back) | hold (the last frame stays) | hide
-      cutout: {...}                  # see motion/paper.py; mask: auto cuts the moving figure out of every frame
+      outline: {mask: auto}          # cuts the moving figure out of every frame; `edge` goes around it (motion/edges)
 
 The clip is unpacked by ffmpeg in pieces of two seconds, only where it is needed, into the cache folder; any frame can
 then be drawn alone and in any order, so renders stay parallel and repeatable. The clip's sound is not used."""
@@ -17,7 +17,7 @@ import fcntl, hashlib, json, math, os, shutil, subprocess
 from collections import OrderedDict
 from functools import lru_cache
 from PIL import Image, ImageChops
-from . import cache, masks, paper
+from . import cache, edges, masks, paper
 from .graphics import detail
 
 CHUNK = 2.0
@@ -145,13 +145,15 @@ class VideoSource:
         if self.b <= self.a: self.b = info["duration"]
         self.speed = max(float(spec.get("speed", 1.0)), 0.0)
         self.end = spec.get("end", "loop") if spec.get("end", "loop") in ENDS else "loop"
-        self.cut = {**paper.DEFAULTS, **spec["cutout"]} if isinstance(spec.get("cutout"), dict) else None
+        o = spec.get("outline") if isinstance(spec.get("outline"), dict) else {}; self.edge, self.outline = spec.get("edge"), (o.get("mask", "auto") if o else None, o.get("points") or [])
+        self.cut = bool(o) or edges.known(self.edge)
         self.warn = warn or (lambda m: None)
-        self.pad = paper.margin(self.cut) if self.cut else 0
+        self.whole = self.outline[0] != "auto" and not (self.outline[0] == "points" and len(self.outline[1]) >= 3)
+        self.pad = edges.margin(self.edge, self.whole)
         self.size = (self.w + 2 * self.pad, self.h + 2 * self.pad)
-        self._fixed = None      # an outline that does not move is cut once
+        self._fixed = None      # the edge of an outline that does not move is made once
         # the same frames for every layer that shows the clip in the same way, also when the scene is built again
-        self._id = (cache.stamp(path), self.w, self.h, self.box, json.dumps(self.cut, sort_keys=True)); self._failed = False
+        self._id = (cache.stamp(path), self.w, self.h, self.box, json.dumps([self.outline, self.edge], sort_keys=True)); self._failed = False
 
     def index(self, t):
         """Clip frame at layer time t, or None when the clip is over (end: hide)."""
@@ -196,20 +198,14 @@ class VideoSource:
         if part < 1: return self._rough(i, max(1, round(self.w * part)), max(1, round(self.h * part)))
         pic = self.picture(i).resize((self.w, self.h), Image.LANCZOS)
         if not self.cut: return pic.convert("RGBA")
-        if self.cut["mask"] == "auto":
+        if self.outline[0] == "auto":
             try: m = _tidy(self.mask(i).resize((self.w, self.h), Image.BILINEAR))
             except RuntimeError as e: self._failed = True; self.warn(f"Cutout: {e}"); m = Image.new("L", (self.w, self.h), 255)
-            return paper.cut(pic, m, self.cut)[0]
+            return edges.make(self.edge, m).put(pic)
         if self._fixed is None:
-            pts = self.cut.get("points") or []
-            m = paper.polygon((self.w, self.h), pts) if self.cut["mask"] == "points" and len(pts) >= 3 else Image.new("L", (self.w, self.h), 255)
-            # black picture and white picture through the same cut: what differs is ink, the rest is paper
-            k, w = (paper.cut(Image.new("RGBA", (self.w, self.h), (v, v, v, 255)), m, self.cut)[0] for v in (0, 255))
-            self._fixed = (k, ImageChops.difference(w.convert("RGB"), k.convert("RGB")).getchannel("G"))
-        paper_, ink = self._fixed
-        big = paper.spread(pic, self.pad)
-        out = Image.composite(big, paper_.convert("RGB"), ink); out.putalpha(paper_.getchannel("A"))
-        return out
+            size = (self.w, self.h); m = Image.new("L", size, 255) if self.whole else paper.polygon(size, self.outline[1])
+            self._fixed = edges.make(self.edge, m, self.whole)
+        return self._fixed.put(pic)
 
 
 def part(crop):

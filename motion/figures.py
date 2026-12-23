@@ -8,7 +8,7 @@
       poses: 5                               # so many a second …
       pose_beats: {every: beat}              # … or on the beats of the song (motion/poses.py)
       end: loop                              # loop | bounce (there and back) | hold (the last pose stays) | hide
-      cutout: {edge: scissors, rim: 10}      # optional paper edge
+      edge: {kind: scissors, params: {rim: 10}}      # optional (motion/edges)
 
 `find` makes the windows. Their middle is the middle of the body, between head and feet, not of the outline: a raised knee
 or a stretched arm does not push the figure aside. A window may reach over a neighbour or over the sheet's side; only its
@@ -17,7 +17,7 @@ import math, os
 from collections import OrderedDict
 import numpy as np
 from PIL import Image
-from . import cache, masks, paper
+from . import cache, edges, masks
 from .poses import EVEN, turn
 
 LOOK = 2000            # px, the longer side of the picture the figures are looked for in
@@ -127,8 +127,7 @@ class FigureSource:
         self.width = max(2, round(spec["width"] if "width" in spec else w * spec.get("scale", 1.0)))
         self.height = max(1, round(h * self.width / w))
         self.w, self.h = (max(2, round(max(f[i] for f in self.windows) * v)) for i, v in ((2, self.width), (3, self.height)))
-        self.cut = {**paper.DEFAULTS, **spec["cutout"]} if isinstance(spec.get("cutout"), dict) else None
-        self.pad = paper.margin(self.cut) if self.cut else 0
+        self.edge = spec.get("edge"); self.pad = edges.margin(self.edge)
         self.size = (self.w + 2 * self.pad, self.h + 2 * self.pad)
         self.rate = float(spec.get("poses") or 0) or EVEN
         self.end = spec.get("end") if spec.get("end") in ENDS else "loop"
@@ -144,7 +143,7 @@ class FigureSource:
         """Pose number i of the list; None = nothing."""
         if i is None: return Image.new("RGBA", self.size)
         f = self.windows[int(i)]
-        return _keep(_stills, (cache.stamp(self.path), self.width, self.size, f, repr(self.cut)), lambda: self._draw(f), 48)
+        return _keep(_stills, (cache.stamp(self.path), self.width, self.size, f, repr(self.edge)), lambda: self._draw(f), 48)
 
     def _draw(self, f):
         pic, mask, own = _sheet(self.path, self.width)
@@ -157,5 +156,4 @@ class FigureSource:
             who, m = own[np.ix_(rows, cols)], np.asarray(mask)
             count = np.bincount(who[m > 127], minlength=1)
             mask = Image.fromarray(np.where(who == int(count.argmax()), m, 0).astype(np.uint8))
-        if self.cut: return paper.cut(pic, mask, self.cut)[0]
-        pic.putalpha(mask); return pic
+        return edges.make(self.edge, mask).put(pic)

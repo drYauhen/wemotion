@@ -1,0 +1,112 @@
+"""Every edge of the library on every kind of layer: nothing here names an edge, so a new one is tried by itself (motion/edges).
+Run: .venv/bin/python tests/test_edges.py"""
+import os, subprocess, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TMP = os.environ.setdefault("WEMOTION_TEST_TMP", tempfile.mkdtemp()); os.environ["WEMOTION_CACHE"] = os.path.join(TMP, "cache")
+import numpy as np
+from PIL import Image, ImageDraw
+from motion import edges, paper, slides, tools
+from motion.scene import Scene
+
+W, H = 480, 320
+RED, SIZE = (200, 40, 40), (240, 180)
+POINTS = [[0.1, 0.05], [0.9, 0.15], [0.8, 0.95], [0.2, 0.9]]
+path = lambda n: os.path.join(TMP, n)
+
+
+def files():
+    Image.new("RGB", SIZE, RED).save(path("flat.png"))
+    im = Image.new("RGBA", SIZE); ImageDraw.Draw(im).ellipse((30, 15, 210, 165), fill=RED + (255,)); im.save(path("round.png"))
+    two = Image.new("RGBA", (400, 180)); d = ImageDraw.Draw(two); [d.ellipse((x, 15, x + 150, 165), fill=RED + (255,)) for x in (20, 230)]; two.save(path("two.png"))
+    with open(path("round.svg"), "w") as f: f.write('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180"><ellipse cx="120" cy="90" rx="90" ry="75" fill="#C82828"/></svg>')
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=0xC82828:size=240x180:rate=10:duration=1", "-pix_fmt", "yuv420p", path("flat.mp4")], check=True)
+
+
+SLIDE = {"type": "slide", "start": 0, "duration": 1, "size": list(SIZE), "layers": [{"type": "shape", "size": list(SIZE), "color": "#C82828"}]}
+OUT = {"outline": {"mask": "points", "points": POINTS}}
+KINDS = {
+    "picture": {"type": "image", "src": "flat.png"}, "picture, own outline": {"type": "image", "src": "flat.png", **OUT},
+    "transparent picture": {"type": "image", "src": "round.png"}, "poses": {"type": "image", "src": "two.png", "figures": [[0.03, 0.05, 0.42, 0.9], [0.55, 0.05, 0.42, 0.9]]},
+    "clip": {"type": "video", "src": "flat.mp4", "width": 240}, "clip, own outline": {"type": "video", "src": "flat.mp4", "width": 240, **OUT},
+    "svg": {"type": "svg", "src": "round.svg"}, "shape": {"type": "shape", "size": list(SIZE), "color": "#C82828"}, "round shape": {"type": "shape", "shape": "ellipse", "size": list(SIZE), "color": "#C82828"},
+    "slide": SLIDE, "strip": {**SLIDE, "strip": {"gap": 90, "speed": 0}}}
+
+
+def shot(layer=None, t=0.35, **scene):
+    s = Scene({"width": W, "height": H, "fps": 10, "duration": 1, **({"layers": [{"ground_shadow": False, **layer}]} if layer else {}), **scene}, TMP)
+    assert not s.warnings, s.warnings
+    return np.asarray(s.render(t)).astype(int)
+
+
+def right(im, bare, what):
+    """The picture is still there in the middle, its edge is another one, and nothing lies far from it."""
+    assert abs(im[H // 2, W // 2, :3] - RED).max() < 12 and im[H // 2, W // 2, 3] == 255, what
+    assert (abs(im - bare).max(2) > 30).sum() > 300, f"{what}: no edge is seen"
+    assert im[0, W // 2, 3] == 0 or "strip" in what or "panel" in what, f"{what}: something lies far out"
+
+
+def test_every_edge_on_every_layer():
+    for kind, layer in KINDS.items():
+        bare = shot(layer)
+        for e in edges.EDGES:
+            im = shot({**layer, "edge": {"kind": e, "seed": 3}}); right(im, bare, f"{e} on {kind}")
+            assert (im == shot({**layer, "edge": {"kind": e, "seed": 3}})).all(), f"{e} on {kind}: not the same twice"
+
+
+def test_every_edge_on_panels_and_pieces():
+    kid = {k: v for k, v in SLIDE.items() if k != "size"}; kid["layers"] = [{"type": "shape", "size": [W, H], "color": "#C82828"}]
+    pan = lambda **p: shot(layers=[kid, kid, kid], panels={"shadow": False, **p})
+    torn = lambda **p: shot({"type": "image", "src": "flat.png", "pieces": {"count": 3, "seams": True, **p}})
+    for e in edges.EDGES:
+        right(pan(edge={"kind": e}), pan(), f"{e} on panels")
+        a, b = torn(edge={"kind": e}), torn(); assert (abs(a - b).max(2) > 30).sum() > 300, f"{e} on pieces"
+
+
+def test_every_setting():
+    mask = Image.new("L", SIZE); ImageDraw.Draw(mask).ellipse((30, 15, 210, 165), fill=255); full = Image.new("L", SIZE, 255)
+    for n, f in edges.EDGES.items():
+        assert f.title and f.__doc__ and all(p.label and p.doc for p in f.params.values()), n
+        for key, p in f.params.items():
+            for v in p.choices or ([p.min, p.max, -999, 9999] if p.min is not None else [p.default, 5]):
+                for m in (mask, full, Image.new("L", SIZE)):      # a figure, a full picture, nothing at all
+                    got, pad = edges.cut(Image.new("RGBA", SIZE, RED), m, {"kind": n, "params": {key: v}}); assert got.size == (SIZE[0] + 2 * pad, SIZE[1] + 2 * pad)
+    assert [e["name"] for e in tools.catalog()["edges"]] == list(edges.EDGES)
+
+
+def test_unknown_edge():
+    s = Scene({"width": W, "height": H, "duration": 1, "layers": [{**KINDS["picture"], "edge": {"kind": "gold"}}, {**SLIDE, "edge": {"kind": "gold"}}]}, TMP)
+    assert sum("gold" in w for w in s.warnings) == 2; s.render(0.5)
+
+
+def test_smaller_keeps_its_form():
+    a = edges.around({"kind": "torn"}, (400, 300)); b = edges.around({"kind": "torn"}, (400, 300), 0.5); im = Image.new("RGBA", (400, 300), RED)
+    big, small = a.put(im), b.put(im.resize((200, 150)))
+    assert abs(np.asarray(big.resize(small.size, Image.BOX)).astype(int) - np.asarray(small))[..., 3].mean() < 6
+
+
+def test_flowers_go_along_with_the_figure():
+    """The edge of a moving figure is made for every frame anew: a small step may change it a little, never as a whole."""
+    def flowers(x):
+        m = Image.new("L", (300, 300)); ImageDraw.Draw(m).ellipse((60 + x, 60, 220 + x, 240), fill=255)
+        return np.asarray(edges.make({"kind": "flowers"}, m).put(Image.new("RGBA", m.size, RED))).astype(int)
+    a, b = flowers(0), flowers(1); assert (abs(a - b).max(2) > 60).sum() < 0.35 * (abs(a[..., :3] - RED).max(2) * (a[..., 3] > 0) > 60).sum()
+
+
+def test_old_files():
+    old = {"width": W, "height": H, "panels": {"frame": {"kind": "film"}}, "shared": {"A": {"layers": [{"type": "image", "cutout": {}}]}}, "layers": [
+        {"type": "image", "cutout": {"mask": "points", "points": POINTS, "edge": "mixed", "rim": 9, "torn_side": "top", "seed": 4}},
+        {"type": "slide", "frame": {"kind": "torn", "seed": 2, "params": {"rim": 6}}, "layers": [{"type": "video", "cutout": {"edge": "clean", "rim": 3}}]}]}
+    keep = repr(old); new = slides.upgrade(old); assert repr(old) == keep and slides.upgrade(new) == new
+    assert new["panels"] == {"edge": {"kind": "film"}} and new["shared"]["A"]["layers"][0] == {"type": "image", "outline": {"mask": "auto"}, "edge": {"kind": "scissors"}}
+    a, b = new["layers"]; assert a == {"type": "image", "outline": {"mask": "points", "points": POINTS}, "edge": {"kind": "mixed", "params": {"rim": 9, "side": "top"}, "seed": 4}}
+    assert b["edge"] == {"kind": "torn", "seed": 2, "params": {"rim": 6, "rough": 0.7, "paper": "#FBF5E6"}} and b["layers"] == [{"type": "video", "outline": {"mask": "auto"}}]
+    p = path("old.yaml")
+    with open(p, "w") as f: f.write("layers:\n- {type: image, src: a.png, cutout: {mask: auto}}\n")
+    from motion.scene import load
+    tools.save_yaml(load(p), p); assert os.path.exists(path("old (before edges).yaml")) and "cutout" not in open(p).read()
+
+
+files()
+if __name__ == "__main__":
+    for n, f in list(globals().items()):
+        if n.startswith("test_"): f(); print("ok", n)

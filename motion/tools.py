@@ -1,7 +1,7 @@
 """Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
 import ast, copy, glob, inspect, json, math, os, re, shutil, sys, traceback
 from collections import OrderedDict
-from . import arrange, collage, easing, frames, presets, relay, transitions
+from . import arrange, collage, easing, edges, presets, relay, transitions
 from .graphics import FONT_DIRS
 
 _PARAM_RE = re.compile(r'k\.get\(\s*"(\w+)"\s*,\s*([^()]+?|\[[^\]]*\])\s*\)')
@@ -53,7 +53,7 @@ def catalog():
                         for n, fn in transitions.TRANSITIONS.items()],
         "collage": {k: [{"name": n, "params": _params(fn, "collage:" + n), "schema": _schema(fn, "collage:" + n), "doc": _doc(fn)} for n, fn in w.items()]
                     for k, w in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT))},
-        "frames": [{"name": n, "params": _params(fn, "frame:" + n), "schema": _schema(fn, "frame:" + n), "doc": _doc(fn)} for n, fn in frames.FRAMES.items()],
+        "edges": edges.listing(),
         **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "carousel", "relay")},
         "easings": list(easing.EASINGS),
         "formats": ["mov", "webm", "png", "preview"],
@@ -72,9 +72,9 @@ def _svg_behaviors():
 
 # key order in saved YAML, so the file reads naturally
 _ORDER = ["type", "name", "place", "text", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
-          "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
+          "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "outline", "edge", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
-          "gap", "duration", "pin", "transition", "frame", "panels", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "use", "layers"]
+          "gap", "duration", "pin", "transition", "panels", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "use", "layers"]
 _SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "music", "styles", "panels", "carousel", "relay", "inside_effects", "markers", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
@@ -99,11 +99,12 @@ def save_yaml(spec, path):
 
 
 def _keep_old_format(path):
-    """Before a file with the old `slides:` list is saved in the nested form for the first time, keep a copy beside it."""
+    """Before a file of an older form is saved in the new one for the first time, keep a copy beside it."""
     if not os.path.exists(path): return
     with open(path, encoding="utf-8") as f: old = f.read()
-    keep = os.path.splitext(path)[0] + " (before nested slides).yaml"
-    if re.search(r"^slides:", old, re.M) and not os.path.exists(keep): shutil.copy2(path, keep)
+    for form, what in ((r"^slides:", "nested slides"), (r"(^|[-{,])\s*(cutout|frame):", "edges")):
+        keep = f"{os.path.splitext(path)[0]} (before {what}).yaml"
+        if re.search(form, old, re.M) and not os.path.exists(keep): shutil.copy2(path, keep)
 
 
 def _order_layer(l):
@@ -132,7 +133,7 @@ def _outline(layer, base):
     p = resolve(layer["src"], {"_base": base})
     if layer.get("type") == "video":
         from .video import VideoSource, _tidy
-        src = VideoSource(p, {k: v for k, v in layer.items() if k != "cutout"})
+        src = VideoSource(p, {k: v for k, v in layer.items() if k not in ("outline", "edge")})
         m = masks.usable(_tidy(src.mask(src.index(0.0))))
     else: m = masks.subject_mask(p)
     if m is None: raise ValueError("no clear figure found in this picture")
@@ -182,7 +183,7 @@ def _clip_part(req):
     """The whole frame of a clip at `t`, to draw a frame on: {path, from, to, fps}; with `find` also the figures in it."""
     from .scene import resolve
     from .video import VideoSource, figures
-    l = {k: v for k, v in req["layer"].items() if k not in ("crop", "cutout", "width")}
+    l = {k: v for k, v in req["layer"].items() if k not in ("crop", "outline", "edge", "width")}
     src = VideoSource(resolve(l["src"], {"_base": req.get("base")}), {**l, "width": 960})
     out = {"from": src.a, "to": src.b, "fps": src.clip.info["fps"]}
     if req.get("path"): src.still(max(src.a, min(float(req.get("t", src.a)), src.b - 0.5 / out["fps"]))).convert("RGB").save(req["path"]); out["path"] = req["path"]

@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TMP = tempfile.mkdtemp(); os.environ["WEMOTION_CACHE"] = os.path.join(TMP, "cache")
 import numpy as np
 from PIL import Image
-from motion import paper
+from motion import edges, paper
 from motion.scene import Scene
 
 W, H = 480, 270
@@ -38,20 +38,14 @@ def same(a, b): return np.array_equal(np.asarray(a.convert("RGBa")), np.asarray(
 def test_edges():
     img = Image.open(picture()).convert("RGBA"); m = paper.polygon(img.size, POINTS)
     out = {}
-    for e in paper.EDGES:
-        p, pad = paper.cut(img, m, {"edge": e, "seed": 3}); q, _ = paper.cut(img, m, {"edge": e, "seed": 3})
+    for e in ("scissors", "torn", "mixed", None):
+        p, pad = edges.cut(img, m, {"kind": e, "seed": 3}); q, _ = edges.cut(img, m, {"kind": e, "seed": 3})
         assert same(p, q) and p.size == (400 + 2 * pad, 240 + 2 * pad)   # the same settings, the same paper
         out[e] = np.asarray(p.getchannel("A"))[pad:pad + 240, pad:pad + 400] > 127
     base = np.asarray(m) > 127
-    assert abs(out["clean"].sum() - base.sum()) < 5 and out["scissors"].sum() > base.sum() * 1.05
+    assert abs(out[None].sum() - base.sum()) < 5 and out["scissors"].sum() > base.sum() * 1.05
     # partly torn: the untouched side is cut like with scissors, the torn side is not
     d = out["mixed"] ^ out["scissors"]; assert d[:90].sum() < 20 and d[150:].sum() > 200
-
-
-def test_no_rim_and_odd_settings():
-    img = Image.open(picture()).convert("RGBA"); m = paper.polygon(img.size, POINTS)
-    for o in ({"rim": 0}, {"rim": 0, "edge": "torn", "rough": 0}, {"edge": "unknown"}, {"snip": 0}): assert paper.cut(img, m, o)[0].getbbox()
-    assert paper.cut(img, Image.new("L", img.size), {})[0].getchannel("A").getbbox() is None
 
 
 def test_pieces_cover_the_picture():
@@ -140,7 +134,7 @@ def test_one_figure_of_a_group():
         assert (ia[ia[..., 3] > 200][:, 0] > 150).all() and (ib[ib[..., 3] > 200][:, 2] > 150).all()   # only its own figure
         assert abs(a.render(0.05).getbbox()[3] - b.render(0.05).getbbox()[3]) <= 3   # it stands where the other one stood
         assert abs(a.layout()[0]["frame"][2] - aw * 320) <= 1
-        s = VideoSource(group_clip(), {"width": 320, "crop": found[1], "cutout": {}})
+        s = VideoSource(group_clip(), {"width": 320, "crop": found[1], "outline": {}})
         assert len(poses.propose(s, 3)) == 3 and poses.thumbs(s, [0.1], os.path.join(TMP, "th"))
     whole = shot(None, cutout=None).render(0.05)
     assert same(shot([0, 0, 1, 1], cutout=None).render(0.05), whole)
@@ -169,7 +163,7 @@ def test_the_figure_is_found():
 def test_yaml_keeps_the_recipe():
     from motion import tools
     from motion.scene import load
-    l = {"type": "image", "src": "a.png", "cutout": {"mask": "points", "points": POINTS}, "ground_shadow": False, "poses": 12}
+    l = {"type": "image", "src": "a.png", "outline": {"mask": "points", "points": POINTS}, "ground_shadow": False, "poses": 12}
     p = os.path.join(TMP, "s.yaml"); tools.save_yaml({"width": 1, "height": 1, "duration": 1, "layers": [l]}, p)
     assert load(p)["layers"][0] == l
 

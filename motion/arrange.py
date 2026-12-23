@@ -7,7 +7,7 @@
       widths: [1.15, 0.9, 1]   # their shares, 1 when not said
       color: "#000000"         # what is seen between them (default: nothing)
       shadow: true
-      frame: {kind: torn}      # one frame for all (motion/frames.py); a slide's own `frame` wins
+      edge: {kind: torn}       # one edge for all (motion/edges); a slide's own `edge` wins
 
 A slide in it can say `in_panels: over` (it is no panel but lies over them) or `in_panels: behind`: seen only through the
 panels, under their frames. Other layers are never panels, and can be `behind` too. A panel shows its slide as large as it
@@ -26,7 +26,7 @@ takes to fill the panel; `focus: [0.5, 0.5]` is the part that is seen, `scale` m
 
 Both are part of the slide's content, like its layers, and work in the project itself as well."""
 import math
-from . import easing, events, frames
+from . import easing, events
 from .graphics import transform
 from .presets import P, SCHEMA
 
@@ -77,7 +77,7 @@ def panels(layers, scene):
         l = {k_: v for k_, v in out[i].items() if k_ != "strip"}
         l.update(_box=(w, h), position=[x + w / 2, y + h / 2])
         if o.get("shadow", True): l.setdefault("ground_shadow", {})
-        if isinstance(o.get("frame"), dict) and "frame" not in l: l["frame"] = {**o["frame"], "seed": int(o["frame"].get("seed", 1)) + 7 * k}
+        if isinstance(o.get("edge"), dict) and "edge" not in l: l["edge"] = {**o["edge"], "seed": int(o["edge"].get("seed", 1)) + 7 * k}
         out[i] = l
     return out
 

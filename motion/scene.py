@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bounce, collage, effects, events, frames, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
+from . import arrange, around, bounce, collage, edges, effects, events, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -149,7 +149,7 @@ class Layer:
         self.pose_time = None if not held else self.beat_poses or poses.Timing(spec, None, self.start)
         self._pics, self._shown = {}, None
         self.whole = None   # sprite of the uncut picture, drawn instead of its pieces while they rest (see _pieces)
-        self.frame = None   # [x, y, w, h] of the picture at rest, without the paper margin of a cutout
+        self.frame = None   # [x, y, w, h] of the picture at rest, without the room for its edge
         empty = spec["type"] != "slide" and slides.is_empty_place(spec)   # a place of a template that waits for a file
         self.units = getattr(self, "build_" + ("place" if empty else spec["type"]))(spec, scene)
         n = len(self.units); order = list(range(n))
@@ -159,8 +159,9 @@ class Layer:
         elif mode == "random": rng(spec.get("seed", 1), "order").shuffle(order)
         for rank, i in enumerate(order): self.units[i].order = rank
         for a in [self.anim_in, self.anim_out, *(a for u in self.units for a in u.anims.values())]: self._know_shapes(a, scene)
-        # paper throws a shadow unless told otherwise; any other layer can ask for one
-        o = spec.get("ground_shadow", {} if spec.get("cutout") or spec.get("pieces") else None)
+        # what is cut out or has an edge throws a shadow unless told otherwise; any other layer, slides too, can ask for one
+        o = spec.get("ground_shadow", {} if spec["type"] != "slide" and any(spec.get(k) for k in ("outline", "edge", "pieces")) else None)
+        if spec.get("edge") and not edges.known(spec["edge"]): self._warn(scene, f"{spec.get('name', spec['type'].capitalize())}: unknown edge: {spec['edge']}")
         self.shadow = (o if isinstance(o, dict) else {}) if o not in (None, False) else None
         if self.whole:
             self._whole_from = max([sum(self._in_time(u)) for u in self.units if self._anim(u, "in")[0]] or [-1e9])
@@ -434,7 +435,7 @@ class Layer:
         img = paper.memo(("sized", cache.stamp(p), s.get("width"), s.get("scale"), str(s.get("crop"))), sized) if os.path.exists(p) else sized()
         self._set_frame(s, scene, img.size)
         pad, whole = 0, img
-        if isinstance(s.get("cutout"), dict): img, pad = self._cutout(img, s, scene)
+        if isinstance(s.get("outline"), dict) or edges.known(s.get("edge")): img, pad = self._cut(img, s, scene)
         if isinstance(s.get("pieces"), dict): return self._pieces(img, s, scene)
         guides = s.get("guides") or {}
         if not guides.get("h") and not guides.get("v"):
@@ -456,9 +457,9 @@ class Layer:
         cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2])
         self.frame = [cx - size[0] / 2, cy - size[1] / 2, size[0], size[1]]
 
-    def _cutout(self, img, s, scene):
-        """The picture cut along its outline (motion/paper.py): (piece, pad)."""
-        o = {**paper.DEFAULTS, **s["cutout"]}; p = resolve(s["src"], scene)
+    def _cut(self, img, s, scene):
+        """The picture in the shape of its `outline`, with its `edge` (motion/edges): (piece, pad)."""
+        o = {"mask": "auto", **s["outline"]} if isinstance(s.get("outline"), dict) else {"mask": "full"}; p = resolve(s["src"], scene)
         def mask():
             if o["mask"] == "points" and len(o.get("points") or []) >= 3: return paper.polygon(img.size, o["points"])
             if o["mask"] == "auto" and os.path.exists(p):
@@ -468,10 +469,10 @@ class Layer:
                 else:
                     if m is None: self._warn(scene, f"Cutout: no clear figure found in {os.path.basename(p)}, draw the outline by hand")
                 if m is not None: return cropped(m, s).resize(img.size, Image.BILINEAR)
-            return Image.new("L", img.size, 255)
-        key = ("cut", cache.stamp(p) if os.path.exists(p) else p, img.size, str(s.get("crop")), json.dumps(o, sort_keys=True))
+            return None
+        key = ("cut", cache.stamp(p) if os.path.exists(p) else p, img.size, str(s.get("crop")), json.dumps([o, s.get("edge")], sort_keys=True))
         # warnings must come back on every rebuild, so only a real cut is remembered
-        n = len(scene.setdefault("_warnings", [])); r = paper.memo(key, lambda: paper.cut(img, mask(), o))
+        n = len(scene.setdefault("_warnings", [])); r = paper.memo(key, lambda: edges.cut(img, mask(), s.get("edge")))
         if len(scene["_warnings"]) > n: paper.forget(key)
         return r
 
@@ -486,7 +487,7 @@ class Layer:
         if o["border"] > 0:   # a photo print: white paper around the picture
             b = round(o["border"]); big = Image.new("RGBA", (img.width + 2 * b, img.height + 2 * b), rgba(o["paper"]))
             big.alpha_composite(img, (b, b)); img = big
-        key = ("tear", cache.stamp(p) if os.path.exists(p) else p, img.size, json.dumps([o, s.get("cutout"), s.get("crop")], sort_keys=True))
+        key = ("tear", cache.stamp(p) if os.path.exists(p) else p, img.size, json.dumps([o, s.get("outline"), s.get("edge"), s.get("crop")], sort_keys=True))
         parts = paper.memo(key, lambda: paper.tear(img, o))
         cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2]); w, h = img.size
         units, loose = [], float(o["loose"])
@@ -536,7 +537,7 @@ class Layer:
         """Cut the image along guides (fractions 0..1 of its height/width) into a grid of regions.
         Regions go row by row, top-left first; `regions[i]` may give region i its own in/idle/out/pivot."""
         w, h = img.size
-        # guides are fractions of the picture, without the paper margin of a cutout
+        # guides are fractions of the picture, without the room for its edge
         ys = [0] + sorted(round(pad + min(max(g, 0), 1) * (h - 2 * pad)) for g in guides.get("h", [])) + [h]
         xs = [0] + sorted(round(pad + min(max(g, 0), 1) * (w - 2 * pad)) for g in guides.get("v", [])) + [w]
         cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2])
@@ -568,6 +569,7 @@ class Layer:
             scene.setdefault("_warnings", []).append(f"SVG {s['src']}: {e}")
             img = _placeholder(f"svg: {os.path.basename(s['src'])}")
             return [Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)]
+        if edges.known(s.get("edge")): self._set_frame(s, scene, src.size); src = edges.Edged(src, s["edge"])
         return [Unit(LiveSprite(src, self._pv(src.size), self._pos(s, scene, src.size)), 0)]
 
     def build_lyrics(self, s, scene):
@@ -590,16 +592,15 @@ class Layer:
             at = s.get("position", self._center)
             if made.jumps and not s.get("_row"): self.carry = lambda t: made.sheet(t - self.start, at)
         k, window = arrange.window(s, (sc.w, sc.h)) if s.get("_box") else (float(s.get("scale", 1.0)), None)
-        frame = s.get("frame")
-        if isinstance(frame, dict) and frame.get("kind") not in frames.FRAMES: self._warn(scene, f"{s.get('name', 'Slide')}: unknown frame: {frame.get('kind')}")
+        edge = s.get("edge")
         size = (max(1, round(sc.w * k)), max(1, round(sc.h * k)))
         if s.get("strip"):
             at = s.get("position", [scene["width"] / 2, scene["height"] / 2])
-            return [Unit(slides.StripSprite(sc, float(s.get("from", 0.0)), k, s["strip"], (scene["width"], scene["height"]), at, self._pv, frame), 0)]
+            return [Unit(slides.StripSprite(sc, float(s.get("from", 0.0)), k, s["strip"], (scene["width"], scene["height"]), at, self._pv, edge), 0)]
         sprite = slides.SlideSprite(sc, float(s.get("from", 0.0)), k, self._pv(size), self._pos(s, scene, size)); sprite.ahead = lead
-        if window:   # the frame goes around the panel, not around the slide it shows
-            return [Unit(frames.ViewSprite(sprite, frames.make(frame, s["_box"]), window), 0)]
-        if frame or s.get("_row"): sprite = frames.ViewSprite(sprite, frames.make(frame, (sc.w, sc.h), k))
+        if window:   # the edge goes around the panel, not around the slide it shows
+            return [Unit(slides.ViewSprite(sprite, edges.around(edge, s["_box"]), window), 0)]
+        if edge or s.get("_row"): sprite = slides.ViewSprite(sprite, edges.around(edge, (sc.w, sc.h), k))
         return [Unit(sprite, 0)]
 
     def build_zone(self, s, scene):
@@ -613,7 +614,8 @@ class Layer:
         else: d.rounded_rectangle((0, 0, w - 1, h - 1), r, fill=255)
         fill = gradient((w, h), s["gradient"]) if "gradient" in s else Image.new("RGBA", (w, h), rgba(s.get("color", "#FFFFFF")))
         fill.putalpha(mask)
-        return [Unit(Sprite(fill, self._pv((w, h)), self._pos(s, scene, (w, h))), 0)]
+        if edges.known(s.get("edge")): self._set_frame(s, scene, fill.size); fill = edges.cut(fill, None, s["edge"])[0]
+        return [Unit(Sprite(fill, self._pv(fill.size), self._pos(s, scene, fill.size)), 0)]
 
     def _pv(self, size): return _pivot(self.pivot, size)
 
@@ -814,7 +816,7 @@ class Scene:
             c.tell(l, j)
         for j, l in ((-1, ls[-1]), (n, ls[0])) if c.ring else ():
             g = copy.copy(l); sp = l.units[0].sprite; g.of, g.stage, g.cast, g.events, g.lasting = l, c.stage(j), c.cast(j), [], []; c.tell(g, j)
-            still = frames.ViewSprite(sp.slide, sp.made, sp.window, still=True); g.units = [Unit(still, 0)]
+            still = slides.ViewSprite(sp.slide, sp.made, sp.window, still=True); g.units = [Unit(still, 0)]
             self.ghosts.append(g)
 
     def _hand_over(self):
@@ -1010,7 +1012,7 @@ class Scene:
     @staticmethod
     def _plain(layer, rest):
         s = layer.spec
-        if s.get("scale", 1) != 1 or "position" in s or s.get("strip") or s.get("frame") or s.get("_box") or not layer.full: return False
+        if s.get("scale", 1) != 1 or "position" in s or s.get("strip") or s.get("edge") or s.get("_box") or not layer.full: return False
         return rest or not any(s.get(k) for k in ("in", "idle", "out", "move", "ground_shadow")) and \
             not layer.fx
 
@@ -1081,7 +1083,7 @@ class Scene:
                 sp = u.sprite
                 p = getattr(sp, "pad", 0)   # the slide, not the room around it for a torn edge
                 w, h = sp.pixels()[1]; x0, y0, x1, y1 = p, p, w - p, h - p
-                if layer.spec.get("cutout") and not layer.spec.get("guides"):   # the figure, not the empty picture around it
+                if layer.spec["type"] != "slide" and (layer.spec.get("outline") or layer.spec.get("edge")) and not layer.spec.get("guides"):   # the figure, not the empty picture around it
                     x0, y0, x1, y1 = sp.img.getchannel("A").getbbox() or (x0, y0, x1, y1)
                 boxes.append([sp.pos[0] - sp.pivot[0] + x0, sp.pos[1] - sp.pivot[1] + y0, x1 - x0, y1 - y0])
             if boxes:
