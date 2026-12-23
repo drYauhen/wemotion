@@ -48,7 +48,7 @@ every level: layers, timeline, inspector.
   with the others, last, or does not move.
 - **Behavior** in the inspector of a slide, of the open slide and of the project, one at a time: *no behavior* (everything lies as you put it), a **Collage** (slides only, see below), **Panels** (side by
   side, all at once, with *Add Panel*, room between them and one frame for all), a **Carousel** (whole screens in a row that scrolls
-  to the next one) or a **Relay** (one after another flares up in its place and dies away; poses of a picture spread by themselves). Turning it on gives the slides times that fit. The project is a slide too, only without a place, a role and an in and out of its own, so it can have a behavior like any slide. A behavior is set
+  to the next one) or a **Relay** (one after another appears in its place and goes again; poses of a picture spread by themselves). Turning it on gives the slides times that fit. The project is a slide too, only without a place, a role and an in and out of its own, so it can have a behavior like any slide. A behavior is set
   once, on what holds the slides (the top line of the layer list, with nothing selected). A slide in it shows only its *Role*,
   with a button to those settings: for panels its share of the
   room, which part is seen, or *over the panels* / *behind the frames* for a figure that walks from one into the next.
@@ -104,8 +104,10 @@ Dropping images on the Projects grid starts a new Image project with them.
 - Layer inspector: text, font, size, animate by characters/words/lines, color or gradient, stroke, shadow.
 - Animation: In, Idle and Out — a preset from the list, timing, easing and preset parameters
   (the list comes from `motion/presets.py`; a new preset shows up after Restart Engine).
-- Flash, in the list of In and Out, and in Poses → A new pose comes → with a flash. Its section **Flash** has ready kinds and the values
-  behind them: colors (+ adds one, they are taken in turn), halo width and strength, over-brightness, cooling, how long the halo lives on.
+- **Effects** of a layer: Add Effect opens the library. Around the figure: Flash, Sparks. Over the whole layer: Grain, Glitch, Wave, Depth
+  and others. Each row has its own moment (it comes, goes, a new pose, on the beat, at times, always), ready kinds and its own settings;
+  several add up. A slide and the project also have **Effects on Everything Inside**: one list for all layers in it, a layer can switch
+  one off or take Its Own Settings. Effects are seen in Animate, Edit shows everything at rest.
 - Slices: select an image layer, add horizontal/vertical guides, drag them in Edit mode (right-click a guide to remove it).
   Click a region to give it its own In / Idle / Out, or leave it on “Same as layer”.
 - Video layers: drop a clip or Add → Video…; from / to, speed, what happens at the end. The file is referenced, not copied.

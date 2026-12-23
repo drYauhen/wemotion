@@ -42,27 +42,15 @@ See [app/README.md](app/README.md).
     idle: {preset: wave, params: {...}}     # while on screen
     out:  {preset: pop, at: 2.9, duration: 0.35, easing: inBack}
 
-Enter presets: fade, slide, pop, blur_in, spin, typewriter, wipe, drop ("plop"), rise,
-zoom_in, zoom_out, stamp, flip, bounce_in, back_in, spring_in, spring_pop, fly, reveal_up, flash.
+Enter presets: appear, fade, slide, pop, blur_in, spin, typewriter, wipe, drop ("plop"), rise,
+zoom_in, zoom_out, stamp, flip, bounce_in, back_in, spring_in, spring_pop, fly, reveal_up.
 Idle: wave, float, pulse, shake, heartbeat, breathe, wobble, jelly, flicker.
 An exit (`out`) plays any enter preset backwards.
+`appear` moves nothing: the layer is simply there at `delay`, or gone at `at`. Light, sparks and the like around it are effects, see
+[Effects](#effects).
 
 Easings: the full Penner set (`in/out/inOut` × Sine, Quad, Cubic, Quart, Quint, Expo, Circ, Back, Elastic, Bounce),
 `linear` and `spring`. See `motion/easing.py`.
-
-### Flash
-The blurred outline of the figure lights up, the figure comes in over-bright, cools down to exactly the picture, fades, and the halo
-dies after it. One light, in `flash` of the layer, for three uses: coming in, leaving, and a new pose (of a picture or a video).
-
-    in: {preset: flash}
-    out: {preset: flash, at: 4}
-    pose_change: flash
-    flash: {color: "#FFA83D", width: 60, strength: 1, bright: 1, cool: 0.45, trail: 1.4}   # all optional
-
-`color` may be a list: every pose or letter takes the next one. `bright` is how over-bright the figure comes in, `cool` how long that
-lasts, `trail` how long the halo lives after the figure. `duration` and `easing` are not used. The figure is there at the start of the
-layer, the outline lights up 0.19 s before. On a light ground the halo works as paint, a darker color is seen better there.
-Code: `motion/flash.py`; checks: `tests/test_flash.py`.
 
 ## Moving a whole layer
 `move:` keyframes move a layer as a whole around `origin` (default: its `position`, else the canvas center), in layer time.
@@ -249,12 +237,13 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   The middle of a change is the start of the next slide. `begin: front`: a screen stands still until its own start; `seen`: it plays as
   soon as it is seen. `fill: false`: the neighbours are always in view. `in`, `out` and `transition` of the screens are not used;
   `in_carousel: over` on a slide keeps it out of the row. Both are part of the slide's content, shared slides included, and see one level down only.
-- **Relay.** `relay:` lights up what is in the slide one after another, each in its own place, and lets it die away behind:
+- **Relay.** `relay:` lets what is in the slide appear one after another, each in its own place, and go again:
 
-      relay: {direction: right, every: beat, stay: 1.1, end: again, flash: {trail: 2.4}}
+      relay: {direction: right, every: beat, stay: 1.1, end: again}
+      inside_effects: [{effect: flash, trail: 2.4}]     # how each one looks when it comes and goes; without it they are simply there
 
   `direction`: right, left, down, up, layers (their order). `every`: half, beat, two, bar. `stay`: how many of these steps each one stays.
-  `end`: again, together (all at once, then again), stay (all at once, and they stay). `flash` is the light of all, a layer's own wins.
+  `end`: again, together (all at once, then again), stay (all at once, and they stay).
   A layer with poses takes part once per pose: poses of a picture are spread over the frame, those of a video stand where the figure was
   in the clip (`in_relay: spread | place`). `in_relay: still` on a layer: it is just there. What fills the frame takes no part.
   In, idle and out of the layers are not used. Code: `motion/relay.py`.
@@ -402,22 +391,39 @@ A font is given by its file name without extension (searched in ./fonts, ~/Libra
 Friendly names work too: `Bowlby One` finds `BowlbyOne-Regular.ttf`. Variable fonts (`Montserrat[wght].ttf`) are used by
 style: `Montserrat-Black`, `Montserrat Black`, `Montserrat-BoldItalic`.
 
-## Layer effects
+## Effects
 
-Any layer (usually the background image) can have an `effects:` stack: GPU shader passes (ModernGL) over the
-layer's frame, top to bottom. Built in: `grain`, `vignette_leak`, `wave`, `glitch`, `punch`, `depth` (2.5D parallax).
+A slide, a behaviour, a way in or out and the song make **moments**. An effect answers to a moment and knows nothing about what it lies
+on but its outline. By default a layer has none. Any layer, a slide too, can have a stack of them; they add up, top to bottom, and each
+entry is one block with all its own settings:
 
 ```yaml
 effects:
+  - {effect: flash, when: change, width: 90}              # whenever it comes, goes or changes its pose
+  - {effect: sparks, when: in, from: 1}                   # where it lands, from under its feet
   - {effect: grain, amount: 0.5}                          # always
   - {effect: wave, when: beat, every: 16, duration: 1.6}  # on every 16th beat
   - {effect: glitch, when: beat, every: 2, strong: true, sections: [chorus]}  # every 2nd bar
   - {effect: punch, when: at, at: [62.1, 95.4]}           # at these times (slide time)
 ```
 
-Timing keys: `when` (always | beat | at), `every` (N-th beat, or N-th bar with `strong: true`), `strong`, `offset`, `at`, `duration`, `attack`, `sections`
+`when`: always, beat, at, or a moment of the layer: `in` (it is there: a drop has landed, a collage put it down, a relay or a carousel has
+its turn), `out`, `pose`, `change` (all three). Without a way in, an effect on `in` or `change` lets the layer appear at its start.
+
+`inside_effects:` of a slide or of the project has the same form and goes to every layer inside but the base, lyrics and flights (in a relay:
+to all that take part). An own effect of the same name wins; `{effect: flash, off: true}` on a layer switches it off there.
+
+Two kinds, in one library:
+- **around the figure**, drawn from its outline: `flash` (the outline lights up 0.19 s before, the figure comes in over-bright and cools down
+  to exactly the picture, melts when it goes, the halo dies after it) and `sparks`. `color` may be a list. On a light ground light works as
+  paint, darker colors are seen better there. Code: `motion/lights.py` (moments), `motion/flash.py`, `motion/sparks.py`; checks:
+  `tests/test_flash.py`.
+- **over the whole layer**, GPU shader passes (ModernGL): `grain`, `vignette_leak`, `wave`, `glitch`, `punch`, `depth` (2.5D parallax).
+
+Timing keys: `when`, `every` (N-th beat, or N-th bar with `strong: true`), `strong`, `offset`, `at`, `duration`, `attack`, `sections`
 (kinds or names), `start`/`end`, `amount`, `off`. Each effect is one YAML file (`motion/effects/`, or the user's
-`<library>/Effects`): `description`, `params` {name: {default, min, max, help}}, default timing, and `shader:`
+`<library>/Effects`): `description`, `params` {name: {default, min, max, help, label}}, default timing, `looks` (ready
+kinds: {name: values}), and either `draw: flash | sparks` (your own variant of a drawn effect) or `shader:`
 GLSL defining `vec4 fx(vec2 uv)` with `src(uv)`, `amount`, `progress`, `time`, `res`, `px`, `scale`, `seed`,
 the params as uniforms (numbers → float, "#RRGGBB" → vec3) and `hash12`/`hash13`/`vnoise`. See `motion/effects.py`.
 

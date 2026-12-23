@@ -1,0 +1,16 @@
+description: The blurred outline lights up, the figure comes in over-bright and cools down; the halo dies after it.
+draw: flash
+when: change
+params:
+  color: {default: "#FFA83D", list: true, help: Several colors are taken in turn, label: Color}
+  width: {default: 60, min: 8, max: 240, label: "Halo width, px", help: How far the light of the outline reaches}
+  strength: {default: 1, min: 0, max: 3, label: Halo strength, help: "0: no halo at all"}
+  bright: {default: 1, min: 0, max: 3, label: Over-bright at first, help: "How much brighter than the picture the figure comes in. 0: as it is"}
+  cool: {default: 0.45, min: 0.05, max: 3, label: "Cools down in, s", help: Until the figure looks exactly as in the picture}
+  trail: {default: 1.4, min: 0.1, max: 8, label: "Halo lives on, s", help: How long the halo is still seen after the figure is gone}
+looks:
+  Golden: {}
+  Soft: {strength: 0.5, bright: 0.55, trail: 1.0}
+  Strong: {color: "#FFBD5C", strength: 1.6, bright: 1.7, trail: 1.8}
+  In Color: {color: ["#FF2E80", "#1FBFFF", "#8C40FF"], strength: 1.15}
+  Long Trace: {trail: 2.4}

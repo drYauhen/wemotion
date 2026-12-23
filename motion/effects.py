@@ -4,7 +4,7 @@ A layer gets a stack in scene.yaml:
     effects:
       - effect: grain            # a file in the effects library: motion/effects/<name>.yaml or <library>/Effects
         amount: 0.6              # 0..1, how strong (the effect's own params may be given too)
-        when: always             # always | beat | at
+        when: always             # always | beat | at | change | in | out | pose (the moments, see motion/lights.py)
       - effect: wave
         when: beat
         every: 8                 # every 8th beat (beat mode); strong: true = only downbeats
@@ -24,8 +24,11 @@ seed, dep(uv) (0 far .. 1 near; effects with `needs: depth`), and its params by 
 effect's params, amount, w and h (the frame). The layer is drawn that much larger before its effects and cropped after,
 so an effect that bends the picture finds the real picture behind the frame edge. Without `reach` the edge is stretched.
 `fill: true`: where the picture itself ends inside that margin, it is enlarged just enough to cover it (depth).
+
+`draw: flash` instead of a shader: the effect is drawn around the figure from its outline (motion/lights.py). `looks` {name: values}
+are ready settings of an effect; a param may have a `label`, and `list: true` for several colors.
 """
-import ast, functools, glob, operator, os
+import ast, bisect, functools, glob, operator, os
 import numpy as np
 import yaml
 from PIL import Image
@@ -90,7 +93,8 @@ def listing():
     for name, p in _files().items():
         e = _load(p, os.path.getmtime(p))
         out.append({"name": name, "description": e.get("description", ""), "params": e.get("params", {}),
-                    "timing": {k: e[k] for k in TIMING if k in e}, "builtin": p.startswith(BUILTIN), "path": p})
+                    "timing": {k: e[k] for k in TIMING if k in e}, "order": list(e.get("params") or {}), "draw": bool(e.get("draw")),
+                    "looks": [{"name": n, "values": v or {}} for n, v in (e.get("looks") or {}).items()], "builtin": p.startswith(BUILTIN), "path": p})
     return out
 
 
@@ -99,35 +103,40 @@ def listing():
 def _ease(x): return x * x * (3 - 2 * x)
 
 
-def envelope(spec, t, clock):
-    """(amount, progress) of one stack entry at scene time t. amount 0 = the pass is skipped."""
-    amt = float(spec.get("amount", 1.0))
-    if "start" in spec and t < spec["start"]: return 0.0, 0.0
-    if "end" in spec and t > spec["end"]: return 0.0, 0.0
+def allowed(spec, t, clock):
+    """Whether the entry works at t at all: its start, end and sections."""
+    if "start" in spec and t < spec["start"] or "end" in spec and t > spec["end"]: return False
     secs = spec.get("sections")
     if secs:
         sec = clock.section(t) if clock else None
-        if not sec or not (sec.get("kind") in secs or sec.get("name") in secs): return 0.0, 0.0
+        if not sec or not (sec.get("kind") in secs or sec.get("name") in secs): return False
+    return True
+
+
+def times(spec, a, b, clock):
+    """The times in (a, b] of an entry with `when: beat` or `at`, scene time."""
+    if spec.get("when") == "at": return [x for x in sorted(spec.get("at") or []) if a < x <= b and allowed(spec, x, clock)]
+    if spec.get("when") != "beat" or not clock or not clock.beats: return []
+    # every N-th beat, or every N-th strong beat (bar start) when strong: counted in that list
+    every, off = max(1, int(spec.get("every", 1))), int(spec.get("offset", 0))
+    ticks = clock.strong_beats() if spec.get("strong") else clock.beats
+    i, j = (bisect.bisect_right(ticks, x - clock.offset) for x in (a, b))
+    return [x for k in range(i, j) if (k - off) % every == 0 and allowed(spec, x := ticks[k] + clock.offset, clock)]
+
+
+def envelope(spec, t, clock, moments=None):
+    """(amount, progress) of one stack entry at scene time t. amount 0 = the pass is skipped.
+    moments(when, a, b): the times in (a, b] when something of that kind happens to the layer."""
+    amt = float(spec.get("amount", 1.0))
+    if not allowed(spec, t, clock): return 0.0, 0.0
     when = spec.get("when", "always")
     if when == "always": return amt, (t % 1.0)
     dur = max(float(spec.get("duration", 0.5)), 1e-3)
     attack = float(spec.get("attack", 0.0))
-    t0 = None
-    if when == "at":
-        past = [a for a in (spec.get("at") or []) if a <= t]
-        t0 = max(past) if past else None
-    elif when == "beat" and clock and clock.beats:
-        # every N-th beat, or every N-th strong beat (bar start) when strong: counted in that list
-        every, off = max(1, int(spec.get("every", 1))), int(spec.get("offset", 0))
-        ticks = clock.strong_beats() if spec.get("strong") else clock.beats
-        import bisect
-        st = t - clock.offset
-        i = bisect.bisect_right(ticks, st) - 1
-        while i >= 0 and ticks[i] > st - dur - 1e-6:
-            if (i - off) % every == 0: t0 = ticks[i] + clock.offset; break
-            i -= 1
-    if t0 is None: return 0.0, 0.0
-    p = (t - t0) / dur
+    if when in ("beat", "at"): past = times({k: v for k, v in spec.items() if k not in ("sections", "start", "end")}, t - dur - 1e-6, t, clock)
+    else: past = moments(when, t - dur - 1e-6, t) if moments else []
+    if not past: return 0.0, 0.0
+    p = (t - max(past)) / dur
     if p < 0 or p > 1: return 0.0, 0.0
     env = (p / attack * dur) if attack and p * dur < attack else 1.0
     env = min(env, 1.0) * (1 - _ease(p) if not attack else 1 - _ease(max(0.0, (p * dur - attack) / max(dur - attack, 1e-6))))
@@ -162,7 +171,18 @@ def _params(fx, spec):
     return params
 
 
-def reach(stack, w, h, t=None, clock=None, fill=False, warn=None):
+def options(fx, spec):
+    """The settings of a drawn effect, each within its range."""
+    out = _params(fx, spec)
+    for k, p in (fx.get("params") or {}).items():
+        v = out[k]
+        if isinstance(p, dict) and isinstance(p.get("default"), (int, float)):
+            v = float(v) if isinstance(v, (int, float)) else float(p["default"]); out[k] = min(max(v, p.get("min", 0.0)), p.get("max", max(len(p.get("choices", ())) - 1, v)))
+        elif not v: out[k] = p["default"]
+    return out
+
+
+def reach(stack, w, h, t=None, clock=None, fill=False, warn=None, moments=None):
     """(x, y): scene px the stack needs around a w x h frame. Passes feed each other, so their reaches add up.
     With t only the effects active at that moment count. It comes from the settings, not from the momentary
     strength, so the margin holds still while an effect moves. fill=True: only effects with `fill: true`."""
@@ -172,7 +192,7 @@ def reach(stack, w, h, t=None, clock=None, fill=False, warn=None):
         fx = get(spec.get("effect", ""))
         if not fx or not fx.get("reach") or (fill and not fx.get("fill")): continue
         merged = {**{k: fx[k] for k in TIMING if k in fx}, **spec}
-        if t is not None and envelope(merged, t, clock)[0] <= 1e-4: continue
+        if t is not None and envelope(merged, t, clock, moments)[0] <= 1e-4: continue
         r = fx["reach"] if isinstance(fx["reach"], dict) else {"x": fx["reach"], "y": fx["reach"]}
         try:
             names = {k: float(v) for k, v in _params(fx, spec).items() if not isinstance(v, str)}
@@ -236,7 +256,7 @@ def needs(stack):
     return out
 
 
-def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None, pad=(0, 0), bounds=None):
+def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None, pad=(0, 0), bounds=None, moments=None):
     """Run the layer's effect stack over its frame (an RGBA PIL image of the whole canvas).
     depth: the layer drawn with its depth map instead of its pixels (same size), for effects that need it.
     pad: img is larger than the frame by this many pixels on each side; the result is cropped to the frame.
@@ -250,8 +270,9 @@ def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None, pad=(0, 0), bo
         if not fx:
             if warn is not None: warn(f"Unknown effect: {spec.get('effect')}")
             continue
+        if not fx.get("shader"): continue
         merged = {**{k: fx[k] for k in TIMING if k in fx}, **spec}
-        amount, progress = envelope(merged, t, clock)
+        amount, progress = envelope(merged, t, clock, moments)
         if amount <= 1e-4: continue
         params = _params(fx, spec)
         if fx.get("needs") == "depth" and depth is None:

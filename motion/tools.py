@@ -1,7 +1,7 @@
 """Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
 import ast, copy, glob, inspect, json, math, os, re, shutil, sys, traceback
 from collections import OrderedDict
-from . import arrange, collage, easing, flash, frames, presets, relay, transitions
+from . import arrange, collage, easing, frames, presets, relay, transitions
 from .graphics import FONT_DIRS
 
 _PARAM_RE = re.compile(r'k\.get\(\s*"(\w+)"\s*,\s*([^()]+?|\[[^\]]*\])\s*\)')
@@ -54,8 +54,7 @@ def catalog():
         "collage": {k: [{"name": n, "params": _params(fn, "collage:" + n), "schema": _schema(fn, "collage:" + n), "doc": _doc(fn)} for n, fn in w.items()]
                     for k, w in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT))},
         "frames": [{"name": n, "params": _params(fn, "frame:" + n), "schema": _schema(fn, "frame:" + n), "doc": _doc(fn)} for n, fn in frames.FRAMES.items()],
-        **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "carousel", "relay", "flash")},
-        "flash_looks": [{"name": n, "values": v} for n, v in flash.LOOKS.items()],
+        **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "carousel", "relay")},
         "easings": list(easing.EASINGS),
         "formats": ["mov", "webm", "png", "preview"],
         "fonts": fonts(),
@@ -74,9 +73,9 @@ def _svg_behaviors():
 # key order in saved YAML, so the file reads naturally
 _ORDER = ["type", "name", "place", "text", "src", "shape", "font", "size", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
-          "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "pose_change", "jitter", "flash", "split", "seed", "start",
-          "gap", "duration", "pin", "transition", "frame", "panels", "carousel", "relay", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "use", "layers"]
-_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "music", "styles", "panels", "carousel", "relay", "markers", "shared", "layers"]
+          "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
+          "gap", "duration", "pin", "transition", "frame", "panels", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "use", "layers"]
+_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "music", "styles", "panels", "carousel", "relay", "inside_effects", "markers", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 

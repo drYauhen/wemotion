@@ -173,21 +173,18 @@ struct BehaviorSection: View {
                 if kind == "panels" { panels(o, doc) } else if kind == "relay" { relay(o) } else { carousel(o) }
             }
         }
-        if kind == "relay" {
-            FlashSection(title: "Flash of the Relay", d: Binding(get: { self.doc.props["relay"]?.object ?? [:] }, set: { v in change { $0.props["relay"] = .object(v) } }),
-                         base: ["trail": .number(2.4)], trail: "Trace, s")
-        }
         if kind == "panels" {
             FrameSection(title: "Frame of the Panels", none: "none",
                          d: Binding(get: { self.doc.props["panels"]?.object ?? [:] }, set: { v in change { $0.props["panels"] = .object(v) } }))
         }
+        EffectsSection(inside: true, d: Binding(get: { self.doc.props }, set: { v in change { $0.props["inside_effects"] = v["inside_effects"] } }))
     }
 
     private func about(_ project: Bool) -> String {
         var s = "Everything inside lies as you put it, at its own time and place. "
         if !project { s += "Collage: all the layers come together and burst as one. " }
         s += "Panels: the slides stand side by side, all at once. Carousel: whole screens in a row that scrolls from one to the next. "
-        s += "Relay: one after another flares up in its place and dies away."
+        s += "Relay: one after another appears in its place and goes again."
         if project { s += " Collage is only for slides: the slides of a project follow each other, there is no moment when all of them come together." }
         return s
     }
@@ -235,7 +232,7 @@ struct BehaviorSection: View {
         Picker("After the last one", selection: o.str("end", "again")) {
             Text("start again").tag("again"); Text("all at once, then again").tag("together"); Text("all at once, and they stay").tag("stay")
         }
-        Text("Poses of a picture spread over the frame by themselves, poses of a video stand where the figure was in the clip. A background that fills the frame takes no part.")
+        Text("Poses of a picture spread over the frame by themselves, poses of a video stand where the figure was in the clip. A background that fills the frame takes no part. How they light up when they come and go: the effects below.")
             .font(.caption).foregroundStyle(.secondary)
     }
 
@@ -356,13 +353,13 @@ struct InRelaySection: View {
         Section("Role in the Relay of \(model.openName)") {
             Picker("This", selection: Binding(get: { d["in_relay"]?.string ?? (sheet ? "spread" : clip ? "place" : "") }, set: { d["in_relay"] = $0.isEmpty ? nil : .string($0) })) {
                 if sheet || clip {
-                    Text("lights up pose by pose, spread over the frame").tag("spread")
-                    Text(sheet ? "lights up pose by pose, as in the picture" : "lights up pose by pose, as in the clip").tag("place")
-                } else { Text("lights up in its turn").tag("") }
+                    Text("comes pose by pose, spread over the frame").tag("spread")
+                    Text(sheet ? "comes pose by pose, as in the picture" : "comes pose by pose, as in the clip").tag("place")
+                } else { Text("comes in its turn").tag("") }
                 Text("is just there").tag("still")
             }
             if d["type"]?.string == "video", !clip {
-                Text("A video lights up pose by pose once it has poses: Shadow & Poses → Poses change → on the beat.").font(.caption).foregroundStyle(.secondary)
+                Text("A video comes pose by pose once it has poses: Shadow & Poses → Poses change → on the beat.").font(.caption).foregroundStyle(.secondary)
             }
             ParentButton()
         }

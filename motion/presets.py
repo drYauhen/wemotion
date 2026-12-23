@@ -86,6 +86,11 @@ def keyframes(p, keys, smooth=True):
             return v0 + (v1 - v0) * (in_out_sine(q) if smooth else q)
     return keys[-1][1]
 
+@enter("appear", easing="linear", duration=0.001, out_easing="linear")
+def appear(p, k, ctx=None):
+    """It is simply there, or simply gone, at its time. Effects can be added to that moment."""
+    return {} if p > 0 else {"opacity": 0.0}
+
 @enter("fade")
 def fade(p, k, ctx=None): return {"opacity": p}
 

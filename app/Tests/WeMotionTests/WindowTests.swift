@@ -227,29 +227,45 @@ final class WindowTests: XCTestCase {
         try await open("Three Songs Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
     }
 
-    /// Needs "Flash Demo": poses with a flash, relays from a picture and a clip, a flash on words and on a slide.
-    func testFlashAndRelay() async throws {
-        try await open("Flash Demo"); XCTAssertTrue(model.warnings.isEmpty); XCTAssertFalse(model.isDirty)
+    /// Needs "Effects Demo": the library of effects on poses, relays, words, a slide and a collage.
+    func testEffects() async throws {
+        try await open("Effects Demo"); XCTAssertTrue(model.warnings.isEmpty); XCTAssertFalse(model.isDirty)
         window.contentView = NSHostingView(rootView: ContentView().environmentObject(model).frame(width: 1440, height: 1500))
         window.setContentSize(NSSize(width: 1440, height: 1500)); model.mode = .animate
+        try await until { !EffectCatalog.shared.effects.isEmpty }
+        let flash = try XCTUnwrap(EffectCatalog.shared.info("flash")), sparks = try XCTUnwrap(EffectCatalog.shared.info("sparks"))
+        XCTAssertTrue(flash.draw && sparks.draw); XCTAssertEqual(flash.params.first?.key, "color"); XCTAssertEqual(sparks.looks.count, 5)
         let ids = model.scene.layers.map(\.id)
-        model.openSlide(ids[0]); model.selected = [model.scene.layers[1].id]; model.time = 0.68; try await pause(2); try shot("flash-poses")
-        XCTAssertTrue(Flash.used(model.scene.layers[1].d))
+        model.openSlide(ids[2]); model.selected = [model.scene.layers[1].id]; model.time = 1.4; try await pause(2); try shot("effects-two")
         model.closeSlides(to: 0)
-        model.selected = [ids[1]]; model.time = 9; try await pause(2); try shot("relay-slide")
-        model.openSlide(ids[2]); model.selected = [model.scene.layers[1].id]; model.time = 1.4; try await pause(2); try shot("relay-role")
-        model.selected = []; try await pause(1); try shot("relay-inside"); model.closeSlides(to: 0)
-        model.openSlide(ids[4]); model.selected = [model.scene.layers[1].id]; model.time = 0.5; try await pause(2); try shot("flash-words")
+        model.selected = [ids[5]]; model.time = 28; try await pause(2); try shot("effects-relay-slide")
+        model.openSlide(ids[5]); model.selected = [model.scene.layers[1].id]; model.time = 1.4; try await pause(2); try shot("effects-given")
+        model.selected = []; try await pause(1); try shot("effects-relay-inside"); model.closeSlides(to: 0)
+        model.openSlide(ids[7]); model.selected = [model.scene.layers[2].id]; model.time = 2.1; try await pause(2); try shot("effects-words")
         model.closeSlides(to: 0); XCTAssertFalse(model.isDirty)
+        struct Rows: View {   // the settings of three effects, opened
+            @EnvironmentObject var model: AppModel
+            var body: some View {
+                Form { ForEach(["flash", "sparks", "glitch"], id: \.self) { n in
+                    EffectRow(e: .constant(["effect": .string(n)]), info: EffectCatalog.shared.info(n), expanded: .constant(true), up: nil, down: nil, remove: {})
+                } }.formStyle(.grouped).frame(width: 400, height: 1500)
+            }
+        }
+        let shown = window.contentView
+        window.contentView = NSHostingView(rootView: Rows().environmentObject(model)); try await pause(1); try shot("effects-rows")
+        window.contentView = shown; window.setContentSize(NSSize(width: 1440, height: 1500)); try await pause(1)
+        // a shared slide would carry them, a slide with effects for its layers cannot be taken apart
+        XCTAssertTrue(SceneDoc.contentKeys.contains("inside_effects")); XCTAssertFalse(model.canUnpack(model.scene.layers[4]))
         // the behavior is chosen in the list and taken away again; a new slide in a relay is there all the time
-        model.setBehavior("relay", of: ids[4]); try await pause(1); XCTAssertEqual(model.behavior(of: model.scene.layers[4]), "relay")
-        model.openSlide(ids[4]); model.selected = []; model.addBlankSlide()
+        model.setBehavior("relay", of: ids[7]); try await pause(1); XCTAssertEqual(model.behavior(of: model.scene.layers[7]), "relay")
+        model.openSlide(ids[7]); model.selected = []; model.addBlankSlide()
         let new = try XCTUnwrap(model.scene.layers.first { $0.title.hasPrefix("Slide ") })
         XCTAssertEqual(model.scene.starts[model.scene.layers.firstIndex { $0.id == new.id }!], 0); XCTAssertEqual(new.slideDuration, model.scene.duration, accuracy: 0.01)
-        model.closeSlides(to: 0); model.setBehavior("", of: ids[4]); try await pause(1); XCTAssertEqual(model.behavior(of: model.scene.layers[4]), "")
+        model.scene.props["inside_effects"] = .array([.object(["effect": .string("sparks"), "when": .string("in")])]); try await pause(1)
+        model.closeSlides(to: 0); model.setBehavior("", of: ids[7]); try await pause(1); XCTAssertEqual(model.behavior(of: model.scene.layers[7]), "")
         XCTAssertTrue(model.warnings.isEmpty); XCTAssertNil(model.previewError)
         let saved = model.project.json; try await until { !self.model.isDirty }
-        try await open("Flash Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
+        try await open("Effects Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
     }
 
     /// Needs "Panels Demo" and no templates yet: two of its screens become templates, one is put into a new project and filled.

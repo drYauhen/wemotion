@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, collage, frames, music, paper, cache, slides, transitions, poses, figures, flash, relay
+from . import arrange, around, collage, effects, frames, music, paper, cache, slides, transitions, poses, figures, lights, relay
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -141,10 +141,9 @@ class Layer:
         self.stage = None   # fn(t) -> (matrix, brightness) or None: its place in a carousel (motion/arrange.py)
         self.clock = scene.get("_clock")
         self.beat_poses = poses.Timing(spec, self.clock, self.start) if isinstance(spec.get("pose_beats"), dict) and not slides.is_empty_place(spec) else None
-        self.flash = flash.options(scene.get("_flash"), spec.get("flash"))   # its light when something appears with a flash
+        self.fx, self.glows, self.events, self._touch = [], [], [], {}   # its effects, see take_effects; moments that come from what holds it
         held = figures.windows(spec.get("figures")) if spec["type"] == "image" else self.beat_poses or spec.get("poses") if spec["type"] == "video" else None
         self.pose_time = None if not held else self.beat_poses or poses.Timing(spec, None, self.start)
-        self.lights = bool(self.pose_time) and spec.get("pose_change") == "flash"   # every new pose comes with one
         self._pics, self._shown = {}, None
         self.whole = None   # sprite of the uncut picture, drawn instead of its pieces while they rest (see _pieces)
         self.frame = None   # [x, y, w, h] of the picture at rest, without the paper margin of a cutout
@@ -208,6 +207,63 @@ class Layer:
         f, src = self.pose_list()[i], self.source
         at = ((f[0] + f[2] / 2 - 0.5) * src.width, (f[1] + f[3] / 2 - 0.5) * src.height)
         return at, at
+
+    # ---------- its effects and the moments they answer to (motion/lights.py) ----------
+    def take_effects(self, inherited, scene):
+        """The stack of the layer: what the slide gives everything inside it, then its own; an own one of the same name wins."""
+        own = [e for e in self.spec.get("effects") or [] if isinstance(e, dict)]; mine = {e.get("effect") for e in own}
+        self.fx = [e for e in [*(e for e in inherited if e.get("effect") not in mine), *own] if not e.get("off")]
+        self.glows = lights.ready(self.fx, self.clock, self.spec.get("seed", 1), lambda m: self._warn(scene, m))
+        if self.glows and self.end is not None: self.units[0].sprite.play_on(self.after)   # it melts after its end
+
+    @property
+    def before(self): return max([g.lead for g in self.glows] or [0.0]) if self._asks("in") else 0.0   # its light is there so long before it
+
+    @property
+    def after(self): return max([g.tail for g in self.glows] or [0.0]) if self._asks("out") else 0.0
+
+    def _asks(self, kind): return any(kind in lights.KINDS.get(e.get("when") or (effects.get(e.get("effect", "")) or {}).get("when"), ()) for e in self.fx)
+
+    def coming(self, u):
+        """The Moment when a unit is there, or None when nothing says when."""
+        a, own = self._anim(u, "in")
+        if a and a["preset"] in presets.ENTER:
+            t0, dur = self._in_time(u)
+            if a["preset"] == "appear": return lights.Moment(t0, {"in"}, cut=True)
+            if id(u) not in self._touch:
+                d = presets.DEFAULTS[a["preset"]]
+                self._touch[id(u)] = lights.touches(presets.ENTER[a["preset"]], easing.get(a.get("easing", d["easing"])), a.get("params", {}),
+                                                    presets.Ctx(t0, t0 - self.start, u, self.clock, self.spec.get("seed", 1)))
+            return lights.Moment(t0 + dur * self._touch[id(u)], {"in"})
+        return lights.Moment(self.start, {"in"}, cut=True) if self._asks("in") and not self.events and not u.cues else None
+
+    def going(self, u):
+        o, own = self._anim(u, "out")
+        if o and o["preset"] in presets.ENTER: return lights.Moment(self._out_time(u)[0], {"out"}, True, cut=o["preset"] == "appear")
+        if self.end is None or self.events or self.lasts or not self._asks("out"): return None
+        return lights.Moment(self.end, {"out"}, True, cut=True)
+
+    @property
+    def lasts(self): return self.tail > 0 and bool(self.next) or self.end >= self._until - 1e-6   # a transition takes it over, or nothing comes after it
+
+    def stays(self, u, t):
+        """The figures of a unit whose picture or light is seen at t."""
+        came, gone = self.coming(u), self.going(u)
+        if self.pose_time is not None: out = lights.poses(self, t, self.glows, came, gone)
+        else:
+            out = [lights.Stay(u.order, on=came.time if came and came.cut else None, off=gone.time if gone and gone.cut else None, moments=[m for m in (came, gone) if m])]
+        for s in out: s.moments += [m for m in self.events if (s.on is None or m.time >= s.on - 0.02) and (s.off is None or m.time < s.off)]
+        return out
+
+    def happened(self, when, a, b, turns=()):
+        """The times in (a, b] of the moments of one kind, for effects that work on the whole layer."""
+        kinds = lights.KINDS.get(when, set()); ms = [*self.events, *turns]
+        for u in self.units if not turns else ():
+            ms += [m for m in (self.coming(u) if "in" in kinds else None, self.going(u) if "out" in kinds else None) if m]
+        if self.pose_time is not None and "pose" in kinds and not turns:
+            i, on = self.pose_time.at(b)
+            while i > 0 and on > a: ms.append(lights.Moment(on, {"pose"})); i, on = self.pose_time.at(on - 1e-3)
+        return [m.time for m in ms if m.kinds & kinds and a < m.time <= b]
 
     # ---------- a figure that comes with the lines it divides (motion/around.py) ----------
     def come_with(self, visits):
@@ -292,7 +348,6 @@ class Layer:
         if self.beat_poses: self.beat_poses.frames = list(range(len(src.windows)))
         sprite = LiveSprite(src, self._pv(src.size), self._pos(s, scene, src.size))
         self._set_frame(s, scene, (src.w, src.h))
-        from . import effects
         if "depth" in effects.needs(s.get("effects")): self._warn(scene, "The depth effect does not work on poses from a picture")
         return [Unit(sprite, 0)]
 
@@ -343,7 +398,6 @@ class Layer:
             units.append(Unit(Sprite(im, (px - x, py - y), pos), 0, group=g, uid=f"P{i + 1}", offset=off))
         if not o["seams"] and loose <= 0 and not self.anim_idle:
             self.whole = Sprite(img, (w / 2, h / 2), (cx, cy))
-        from . import effects
         if "depth" in effects.needs(s.get("effects")): self._warn(scene, "The depth effect does not work on a picture in pieces")
         return units
 
@@ -364,7 +418,6 @@ class Layer:
 
     def _attach_depth(self, unit, s, scene, img, pad=0, size=None):
         """Effects that need depth get the image's depth map as a twin sprite (same size, pivot and place)."""
-        from . import effects
         if "depth" not in effects.needs(s.get("effects")): return
         p = resolve(s["src"], scene)
         if not os.path.exists(p): return
@@ -495,7 +548,6 @@ class Layer:
             t0 = self.start + unit.cues["in"] + a.get("delay", 0)
         else:   # a region's own animation is timed by its delay alone; shared ones step by stagger
             t0 = self.start + a.get("delay", 0) + (0 if own else unit.order * a.get("stagger", 0.05))
-        if a["preset"] == "flash": lead, d = flash.in_time(self.flash); return t0 - lead, d   # the outline lights up before
         return t0, max(a.get("duration", presets.DEFAULTS[a["preset"]].get("duration", 0.6)), 1e-6)
 
     def _out_time(self, unit):
@@ -507,7 +559,6 @@ class Layer:
         return t0, self._out_length(o)
 
     def _out_length(self, o):
-        if o["preset"] == "flash": return flash.out_time(self.flash)[1]
         return max(o.get("duration", presets.DEFAULTS[o["preset"]].get("duration", 0.4)), 1e-6)
 
     def whole_alpha(self, t):
@@ -542,24 +593,25 @@ class Layer:
         else: unit.sprite.at(t0 - self.start)
 
     def state(self, unit, t, now=None):
-        """now: the real time when t is that of a held pose; light does not wait for the next pose."""
+        """now: the real time when t is that of a held pose; what simply appears does not wait for the next pose."""
         ctx = presets.Ctx(t, t - self.start, unit, self.clock, self.spec.get("seed", 1))
         st = {}; pin = 1.0
         a, own = self._anim(unit, "in")
         if a:
             name = a["preset"]; ease = easing.get(a.get("easing", presets.DEFAULTS[name]["easing"]))
-            t0, dur = self._in_time(unit); lit = name == "flash"; at = now if lit and now is not None else t
+            t0, dur = self._in_time(unit); at = now if name == "appear" and now is not None else t
             pin = min(1.0, max(0.0, (at - t0) / dur)); st["age"] = at - t0 - dur
-            st = combine(st, presets.ENTER[name](pin if lit else ease(pin), self.flash if lit else a.get("params", {}), ctx))
+            if name != "appear": st = combine(st, presets.ENTER[name](ease(pin), a.get("params", {}), ctx))
+            elif not self.glows and at < t0 - 1e-6: st["opacity"] = 0.0      # with drawn effects its stay says so
         i, own = self._anim(unit, "idle")
         if i:
             st = combine(st, presets.IDLE[i["preset"]](t, unit.order, i.get("params", {}), ctx), w=pin)
         o, own = self._anim(unit, "out")
         if o:
             name = o["preset"]; ease = easing.get(o.get("easing", presets.DEFAULTS[name].get("out_easing", "inCubic")))
-            t0, dur = self._out_time(unit); lit = name == "flash"
-            q = min(1.0, max(0.0, ((now if lit and now is not None else t) - t0) / dur))
-            if q > 0 and lit: st = combine(st, flash.leaving(q, self.flash))
+            t0, dur = self._out_time(unit)
+            q = min(1.0, max(0.0, (t - t0) / dur))
+            if name == "appear": st["opacity"] = 0.0 if not self.glows and (t if now is None else now) >= t0 - 1e-6 else st.get("opacity", 1.0)
             elif q > 0: st = combine(st, presets.ENTER[name](1 - ease(q), o.get("params", {}), ctx))
         for rt, name, params in unit.reactions:
             dt = t - (self.start + rt)
@@ -581,13 +633,13 @@ class Scene:
         spec["_warnings"] += warns; spec["layers"] = layers
         self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)
         layers = relay.strip(arrange.panels(layers, spec), spec)
-        if isinstance(spec.get("relay"), dict): spec["_flash"] = {**relay.FLASH, **(spec["relay"].get("flash") or {})}
         self.order = arrange.order(layers) if spec.get("panels") is not None else list(range(len(layers)))
         self.carousel, row = arrange.row(layers, spec); self.ghosts = []
         for j, i in enumerate(row):   # its screens come and go with the row, not in ways of their own
             l = layers[i] = {**{k: v for k, v in layers[i].items() if k not in ("in", "out", "transition", "strip")}, "_row": True}
             if self.carousel.begin == "seen": l["_lead"] = max(0.0, l["start"] - self.carousel.seen_from(j))
         self.layers = self._build(layers, spec)
+        for l in self.layers: l._until = self.duration
         self._hand_over()
         if self.carousel: self._line_up([self.layers[i] for i in row])
         self.relay = relay.Relay(spec["relay"], self) if isinstance(spec.get("relay"), dict) else None
@@ -595,7 +647,15 @@ class Scene:
             for l in self.layers:
                 if id(l) in self.relay.layers: l.whole = None   # the pieces of a torn picture light up themselves
             if not self.relay.spots: Layer._warn(spec, "Relay: there is nothing in this slide to light up, only a base")
+        self._share_effects(spec.get("inside_effects"))
         self.warnings = spec["_warnings"]
+
+    def _share_effects(self, inside):
+        """Gives every layer its effects. `inside_effects` of a slide go to everything in it but the base, lyrics and flights; in
+        a relay to everything that takes part."""
+        inside = [e for e in inside or [] if isinstance(e, dict)]
+        who = set() if not inside else self.relay.layers if self.relay else {id(e.layer) for e in collage.read(self) if not e.base}
+        for l in self.layers: l.take_effects(inside if id(l) in who else [], self.spec)
 
     @staticmethod
     def _build(layers, spec):
@@ -619,6 +679,8 @@ class Scene:
         for j, l in enumerate(ls):
             l.stage = c.stage(j)
             l.units[0].sprite.play_on(max(0.0, (c.changes[j + 1][1] if j + 1 < n - 1 else self.duration) - l.end))
+            if j: l.events.append(lights.Moment(c.arrives(j - 1), {"in"}))
+            if j < n - 1: l.events.append(lights.Moment(c.changes[j][0], {"out"}, True, handed=True))
         for j, l in ((-1, ls[-1]), (n, ls[0])) if c.ring else ():
             g = copy.copy(l); sp = l.units[0].sprite; g.stage = c.stage(j)
             still = frames.ViewSprite(sp.slide, sp.made, sp.window, still=True); g.units = [Unit(still, 0)]
@@ -657,8 +719,8 @@ class Scene:
     def on_screen(self, layer, t, rest=False):
         """Slides are drawn only in their own time; the last one stays when the clip is over."""
         if layer.visits is not None and not rest: return layer.visit(t)
-        early = flash.LEAD if not rest and layer.anim_in and layer.anim_in["preset"] == "flash" else 0.0
-        return layer.end is None or layer.start - early <= t < layer.end + (0 if rest else layer.tail) or (t >= self.duration and layer.end >= self.duration)
+        early, late = (0.0, 0.0) if rest or layer.end is None else (layer.before, layer.tail if layer.lasts else max(layer.tail, layer.after))
+        return layer.end is None or layer.start - early <= t < layer.end + late or (t >= self.duration and layer.end >= self.duration)
 
     @property
     def frames(self): return round(self.duration * self.fps)
@@ -719,7 +781,8 @@ class Scene:
         if layer.end is not None and not bare and (rest or layer.carry is None and (stage is None or stage[0] is None)) and self._plain(layer, rest) and (rest or part is None):   # the slide fills the frame as it is: no resampling
             sp = layer.units[0].sprite
             canvas.alpha_composite(sp.scene.render(sp.time(t - layer.start), rest, scale)); return
-        stack = None if rest or bare else [e for e in (layer.spec.get("effects") or []) if isinstance(e, dict) and not e.get("off")]
+        stack = None if rest or bare else [e for e in layer.fx if not (effects.get(e.get("effect", "")) or {}).get("draw")]   # those over the whole layer
+        glows = [] if rest or bare else layer.glows                                                                         # those drawn around its figures
         target, dcanvas, pad, bounds = canvas, None, (0, 0), None
         lm, la = layer.move_matrix(t, rest)
         cm, ca, lift = layer.carry(t) if layer.carry and not rest else (None, 1.0, 0.0)
@@ -731,22 +794,21 @@ class Scene:
         base = lm if root is None else (root if lm is None else mul(root, lm))
         lt = t - layer.start
         if stack:
-            from . import effects
             warned = self.spec.setdefault("_fx_warned", set())
             def warn(msg):
                 if msg not in warned: warned.add(msg); self.warnings.append(msg)
-            base, pad, bounds = self._fx_room(layer, stack, t, base, scale, warn)
+            def moments(when, a, b): return layer.happened(when, a, b, self.relay.moments(layer) if self.relay and id(layer) in self.relay.layers else ())
+            base, pad, bounds = self._fx_room(layer, stack, t, base, scale, warn, moments)
             # the layer alone (with room around the frame for effects that look past its edge), then its effects,
             # then composited
             size = (canvas.width + 2 * pad[0], canvas.height + 2 * pad[1])
             canvas = Image.new("RGBA", size)
             if any(getattr(u, "depth", None) for u in layer.units): dcanvas = Image.new("RGBA", size)
         whole = 0.0 if rest and layer.whole is None else 1.0 if rest else layer.whole_alpha(t)
-        turns = [(s, n, st) for s, n, st in self.relay.seen(layer, t)] if part else \
-            [(s, k, {}) for k, s in enumerate(self.relay.spots) if s.layer is layer and s.pose is not None] if rest and self.relay else None
-        drawn = []   # (unit, state, parent matrix, opacity, its time, its picture instead of the unit's own, number of its color)
+        turns = self.relay.seen(layer, t) if part else self.relay.all(layer) if rest and self.relay else None
+        drawn = []   # (unit, state, parent matrix, opacity, its time, its picture instead of the unit's own, looks of its drawn effects)
         for u in layer.units:
-            if whole >= 1 or (not rest and lt < 0 and layer.spec["type"] == "video"): break   # a video starts at its start
+            if whole >= 1 or (not rest and lt < -layer.before and layer.spec["type"] == "video"): break   # a video starts at its start
             if u.cues and (lt < u.cues.get("show", -1e9) or lt > u.cues.get("gone", 1e9)): continue   # not on screen now
             tu, shift = (t, None) if rest else layer.posed(t, u)
             parent, alpha = base, la
@@ -754,40 +816,50 @@ class Scene:
                 gm, ga = u.group.matrix(t, presets.Ctx(t, t - layer.start, u, layer.clock), rest)
                 parent = gm if parent is None else mul(parent, gm); alpha *= ga
             st = {} if rest else layer.state(u, tu, t)
-            many = [(None, u.order, {})]
-            if turns:
-                many = [(None if s.pose is None else layer.pose_picture(s.pose), n, {**v, "x": s.dx, "y": s.dy, "sx": s.k, "sy": s.k}) for s, n, v in turns]
-            elif part: many = []
-            elif layer.lights and not rest: many = [(pic, i, combine(v, layer._by_hand(u, i) or {})) for i, pic, v in flash.of_poses(layer, t, layer.flash)]; shift = None
-            for pic, n, more in many:
-                s1 = combine(combine(st, more), shift or {})
-                if s1.get("opacity", 1.0) * alpha <= 0.003 and (bare or not (s1.get("ring") or s1.get("halo"))): continue
-                drawn.append((u, s1, parent, alpha, tu - layer.start, pic, n))
+            if turns is None and not glows: many = [None]
+            elif turns is not None and (turns or part): many = turns
+            elif not glows: many = [None]
+            else:
+                many = layer.stays(u, t)
+                if layer.pose_time is not None: shift = None
+            for stay in many:
+                if stay is None: drawn.append((u, combine(st, shift or {}), parent, alpha, tu - layer.start, None, [])); continue
+                seen, got = (1.0, []) if rest else lights.seen(stay, glows, t)
+                more = stay.extra if part or rest or stay.pic is None else layer._by_hand(u, stay.n) or {}
+                s1 = combine(combine(combine(st, more), shift or {}), {"opacity": seen})
+                drawn.append((u, s1, parent, alpha, tu - layer.start, stay.pic, [(g, lights.Look(stay.pic or u.sprite, s1, parent, alpha, v, g.o, stay.n, g.seed, scale)) for g, v in got]))
+        drawn = [d for d in drawn if d[6] or d[1].get("opacity", 1.0) * d[3] > 0.003]
         if layer.spec.get("pieces"): drawn.sort(key=lambda d: d[1].get("h", 0.0))   # the higher piece covers the lower
         def show(u, lu):
             if rest: u.sprite.at(lu, rest)
             else: layer.show(u, t, t - layer.start if layer.end is not None else lu)
-        light = not rest and not bare and any(d[1].get("ring") or d[1].get("halo") or d[1].get("hot") for d in drawn)
+        light = any(d[6] for d in drawn)
         ready = part == "figures" and layer._shown == (t, scale)   # the pictures are there from the first time around
         if light and part != "figures":
-            for u, st, parent, alpha, lu, pic, n in drawn:   # every halo lies under every figure of the layer
+            for u, st, parent, alpha, lu, pic, looks in drawn:   # every halo lies under every figure of the layer
                 if pic is None: show(u, lu)
-                flash.shine(canvas, pic or u.sprite, st, parent, alpha, flash.color(layer.flash, n), layer.flash["width"], scale)
+                for g, l in looks: g.how.under(canvas, l)
             ready = True; layer._shown = (t, scale)
-        for u, st, parent, alpha, lu, pic, n in drawn if part != "light" else ():
+        for u, st, parent, alpha, lu, pic, looks in drawn if part != "light" else ():
             if pic is None and not ready: show(u, lu)
+            if st.get("opacity", 1.0) * alpha <= 0.003: continue
             if shadow is not None:
                 ground_shadow(canvas, pic or u.sprite, {**st, "h": st.get("h", 0.0) + lift} if lift else st, shadow, parent, alpha, scale, st.get("age", 1e9))
-            hot = st.get("hot", 0.0) if light else 0.0; c = flash.color(layer.flash, n) if hot else None
-            place(canvas, flash.heated(pic or u.sprite, hot, c) if hot else pic or u.sprite, st, parent, alpha)
-            if hot: flash.shine(canvas, pic or u.sprite, st, parent, alpha, c, layer.flash["width"], scale, over=True)
+            sprite = pic or u.sprite
+            for g, l in looks: sprite = g.how.figure(lights.Look(sprite, *(getattr(l, k) for k in lights.Look.__slots__[1:])))
+            place(canvas, sprite, st, parent, alpha)
+            for g, l in looks: g.how.over(canvas, l)
             if dcanvas is not None and getattr(u, "depth", None): place(dcanvas, u.depth, st, parent, alpha)
+        if part != "light":
+            for d in drawn:
+                for g, l in d[6]:
+                    if hasattr(g.how, "top"): g.how.top(canvas, l)
         if whole > 0:
             if shadow is not None and whole >= 1:
                 ground_shadow(canvas, layer.whole, {"h": lift} if lift else {}, shadow, base, la, scale, 1e9 if rest else t - layer._whole_from)
             place(canvas, layer.whole, {}, base, la * whole)
         if stack:
-            target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn, dcanvas, pad, bounds))
+            target.alpha_composite(effects.apply(canvas, stack, t, self.clock, scale, warn, dcanvas, pad, bounds, moments))
             canvas = target
 
     @staticmethod
@@ -795,16 +867,15 @@ class Scene:
         s = layer.spec
         if s.get("scale", 1) != 1 or "position" in s or s.get("strip") or s.get("frame") or s.get("_box") or not layer.full: return False
         return rest or not any(s.get(k) for k in ("in", "idle", "out", "move", "ground_shadow")) and \
-            all(e.get("off") for e in s.get("effects") or [] if isinstance(e, dict))
+            not layer.fx
 
-    def _fx_room(self, layer, stack, t, base, scale, warn):
+    def _fx_room(self, layer, stack, t, base, scale, warn, moments=None):
         """Room around the frame for the layer's effects: (matrix, pad, bounds).
         pad: extra pixels on each side, from the settings of the effects active now (effects.reach).
         bounds: the part of that larger frame where the layer has pixels (see effects.apply), or None = all of it.
         A picture that ends inside the room a `fill` effect needs is enlarged around the frame center to cover it."""
-        from . import effects
         w, h = max(1, round(self.w * scale)), max(1, round(self.h * scale))
-        need = effects.reach(stack, self.w, self.h, t, self.clock, warn=warn)
+        need = effects.reach(stack, self.w, self.h, t, self.clock, warn=warn, moments=moments)
         # not only while active: the picture must not jump when a beat-timed effect starts
         fill = [v * scale for v in effects.reach(stack, self.w, self.h, fill=True)]
         pad = tuple(math.ceil(v * scale) + 2 if v > 0 else 0 for v in need)

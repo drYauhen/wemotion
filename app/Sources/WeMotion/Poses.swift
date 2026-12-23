@@ -67,12 +67,6 @@ struct PoseRhythm: View {
             .help("On the beat: the figure stands still and jumps to its next pose with the music, wherever the layer stands on the timeline.")
         }
         if onBeat { BeatPoses(d: $d) }
-        if (isSheet || (isVideo && (rate > 0 || onBeat))), model.scene.behavior != "relay" || d["in_relay"]?.string == "still" {
-            Picker("A new pose comes", selection: Binding(get: { d["pose_change"]?.string ?? "" }, set: { d["pose_change"] = $0.isEmpty ? nil : .string($0) })) {
-                Text("at once").tag(""); Text("with a flash").tag("flash")
-            }
-            .help("With a flash: the outline lights up, the figure comes in over-bright and cools down, the halo of the last pose dies behind it. Its settings are in Flash.")
-        }
         if !isVideo || rate > 0 || onBeat {   // a still picture without poses can move like a cutout film, too
             SliderField(label: onBeat ? "Without a song, per second" : "Poses per second", value: Binding(
                 get: { rate > 0 || !isSheet ? rate : 5 },

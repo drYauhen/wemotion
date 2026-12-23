@@ -97,11 +97,6 @@ struct LayerInspector: View {
         if type == "flight" { EffectsSection(d: $d) } else if type != "lyrics" { otherSections }
     }
 
-    private var relayFlash: Dict {
-        let usual: Dict = ["trail": .number(2.4)]
-        return usual.merging(model.scene.props["relay"]?.object?["flash"]?.object ?? [:]) { $1 }
-    }
-
     @ViewBuilder private var otherSections: some View {
         if type == "slide", let i = model.selectedIndex { PlacesSection(index: i) }
         let panel = model.scene.props["panels"] != nil && type == "slide" && d["in_panels"] == nil
@@ -131,15 +126,14 @@ struct LayerInspector: View {
             Button("Center") { d["position"] = .array(c.map { .number($0) }) }
         } }
         let sliced = type == "image" && !sheet && d["pieces"] == nil && $d.regionCount > 0
-        let lit = model.scene.behavior == "relay" && d["in_relay"]?.string != "still"
-        if lit {
+        let taken = model.scene.behavior == "relay" && d["in_relay"]?.string != "still"
+        if taken {
             Section("In, Idle, Out") { Text("Not used here: the relay brings the layer in and takes it away.").font(.caption).foregroundStyle(.secondary) }
         } else {
         AnimEditor(title: sliced ? "In — all regions" : "In", key: "in", kind: .enter, d: $d)
         AnimEditor(title: sliced ? "Idle — all regions" : "Idle", key: "idle", kind: .idle, d: $d)
         AnimEditor(title: sliced ? "Out — all regions" : "Out", key: "out", kind: .out, d: $d)
         }
-        if lit || Flash.used(d) { FlashSection(d: $d, own: lit, base: lit ? relayFlash : [:]) }
         if Layer(d: d).canBePlace { TemplateSection(d: $d) }
     }
 }
@@ -424,8 +418,7 @@ struct AnimEditor: View {
                 if kind == .out && !isSlide {
                     NumField(label: "Starts at, s", value: a.num("at", max(model.scene.duration - 0.5, 0)))
                 }
-                if current == "flash" {
-                    Text("How it shines and how long it lasts: Flash, below.").font(.caption).foregroundStyle(.secondary)
+                if current == "appear" {   // a moment, not a motion: no duration, no easing
                     if !inheritable { NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05)) }
                 } else if kind != .idle {
                     NumField(label: "Duration, s", value: a.num("duration", info.duration ?? (kind == .out ? 0.4 : 0.6)))
@@ -445,7 +438,7 @@ struct AnimEditor: View {
                         Text("from center").tag("center"); Text("random").tag("random")
                     }
                 }
-                ForEach(current == "flash" ? [] : info.params, id: \.key) { p in   // a flash has a section of its own
+                ForEach(info.params, id: \.key) { p in
                     ParamField(key: p.key, def: p.value, params: a.obj("params"), choices: info.choices[p.key] ?? [])
                 }
             }

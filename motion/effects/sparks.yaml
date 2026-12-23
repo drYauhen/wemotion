@@ -1,0 +1,18 @@
+description: Sparks fly off the outline and fall, a new burst every time.
+draw: sparks
+when: change
+params:
+  color: {default: "#FFA02E", list: true, help: Several colors are mixed, label: Color}
+  count: {default: 130, min: 1, max: 400, label: Sparks in a burst, help: How many fly off at once}
+  speed: {default: 1300, min: 0, max: 5000, label: "Speed, px/s", help: How fast they fly off}
+  gravity: {default: 1000, min: -1500, max: 4000, label: "Falling, px/s²", help: "0: they fly straight. Below 0: they rise like embers"}
+  life: {default: 0.8, min: 0.1, max: 6, label: "Live for, s", help: The longest a spark is seen}
+  size: {default: 3, min: 1, max: 24, label: "Size, px", help: How thick a spark is}
+  strength: {default: 1, min: 0, max: 3, label: Brightness, help: How bright they are and how much they glow}
+  from: {default: 0, choices: [the outline, the feet], label: Fly off, help: Where they start}
+looks:
+  Sparks: {}
+  Shower: {count: 300, speed: 1900, gravity: 1700, life: 1.2}
+  Embers: {count: 90, speed: 260, gravity: -140, life: 2.6, size: 3.5, color: ["#FF7A1F", "#FFB35C"]}
+  Impact: {from: 1, count: 160, speed: 2000, gravity: 1800, life: 0.8}
+  In Color: {color: ["#FF2E80", "#1FBFFF", "#8C40FF"], count: 180}

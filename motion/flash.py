@@ -1,55 +1,17 @@
-"""Flash: a way to appear, to disappear and to change the pose, for any layer.
+"""Flash, an effect of the library (motion/effects/flash.yaml, motion/lights.py).
 
-The blurred outline of the figure lights up, she comes in brighter than she is, cools down to exactly her picture, fades,
-and the halo dies after her.
-
-    - type: image
-      in: {preset: flash}            # she is there at the layer's start (+ delay); the outline lights up a little before
-      out: {preset: flash, at: 4}
-      pose_change: flash             # and with every new pose (poses of a picture or of a video)
-      flash:                         # one light for all three, all of it optional
-        color: "#FFA83D"             # or a list: every pose, letter or turn takes the next one
-        width: 60                    # px, how wide the halo is
-        strength: 1                  # how bright the halo is, 0 = none
-        bright: 1                    # how much brighter than her picture she comes in, 0 = not at all
-        cool: 0.45                   # s until she looks as in the picture
-        trail: 1.4                   # s the halo lives after she is gone
-
-The halo is made from the outline of what is drawn, so it needs no settings per figure. On a dark ground it is light, on a
-light one it turns into paint by itself: it covers the ground as much as it shines."""
+The blurred outline of the figure lights up, she comes in brighter than she is and cools down to exactly her picture; when she
+goes she melts, and the halo dies after her. The halo is made from the outline of what is drawn, so it needs no settings per
+figure. On a dark ground it is light, on a light one it turns into paint by itself: it covers the ground as much as it shines."""
 import math
 from functools import lru_cache
 import numpy as np
 from PIL import Image
-from . import presets
 from .graphics import Sprite, mul, rgba, transform
-from .presets import P, SCHEMA
 
-SCHEMA["flash"] = {
-    "color": P("#FFA83D", doc="color of the halo; a list is taken in turn"),
-    "width": P(60, 8, 240, "how wide the halo is", "px"),
-    "strength": P(1.0, 0, 3, "how bright the halo is"),
-    "bright": P(1.0, 0, 3, "how much brighter than the picture the figure comes in"),
-    "cool": P(0.45, 0.05, 3, "until the figure looks as in the picture", "s"),
-    "trail": P(1.4, 0.1, 8, "how long the halo lives after the figure", "s")}
-LOOKS = {"Golden": {}, "Soft": {"strength": 0.5, "bright": 0.55, "trail": 1.0},
-         "Strong": {"color": "#FFBD5C", "strength": 1.6, "bright": 1.7, "trail": 1.8},
-         "In Color": {"color": ["#FF2E80", "#1FBFFF", "#8C40FF"], "strength": 1.15}}
 LEAD, FADE = 0.19, 0.24     # s: the outline lights up before the figure; the figure fades out
-EARLY = 0.17                # s: a pose begins to fade before the next one is there
+ONCE = False                # it shines both when a pose goes and when the next one comes
 WHITE = np.array([1.0, 0.93, 0.80], np.float32)
-
-
-def options(*given):
-    """The settings with their defaults; a later dict wins."""
-    o = {k: p.default for k, p in SCHEMA["flash"].items()}
-    for g in given:
-        for k, v in (g if isinstance(g, dict) else {}).items():
-            if k not in o or v is None: continue
-            p = SCHEMA["flash"][k]
-            if k == "color": o[k] = v or p.default
-            elif isinstance(v, (int, float)): o[k] = min(max(float(v), p.min), p.max)
-    return o
 
 
 def color(o, n=0):
@@ -81,36 +43,19 @@ def leave(v, o, k=1.0):
     return 1 - _soft(v / (FADE * k)), 0.22 * _soft(v / 0.08) * o["bright"], 0.62 * a * b ** 1.5 * o["strength"], 0.7 * a * b * o["strength"]
 
 
-def hurried(gap): return min(1.0, max(gap / 0.65, 0.3))
+def span(o): return LEAD, max(o["trail"] + FADE, 1.9 * o["cool"]) + 0.1
+def lit(s): return s["ring"] > 0 or s["halo"] > 0 or s["hot"] > 0
+def steady(o, t): return [t - 0.02]    # always: it glows as it does in the moment itself
 
 
-def life(on, off, t, o, k=1.0):
-    """The state of a figure that is there from `on` to `off` (None = from ever / for ever), or None when nothing is seen."""
-    if on is not None and t < on - LEAD * k or off is not None and t > off + o["trail"] + 0.1: return None
-    a = arrive(t - on, {**o, "cool": o["cool"] * k}, k) if on is not None else (1.0, 0.0, 0.0, 0.0)
-    b = leave(t - off, o, k) if off is not None else (1.0, 0.0, 0.0, 0.0)
-    return {"opacity": a[0] * b[0], "hot": a[1] + b[1], "ring": a[2] + b[2], "halo": a[3] + b[3]}
-
-
-def _state(v): return {"opacity": v[0], "hot": v[1], "ring": v[2], "halo": v[3]}
-
-
-def in_time(o): return LEAD, LEAD + max(o["cool"] * 1.9, 0.1)
-def out_time(o): return 0.0, o["trail"] + 0.1
-
-
-@presets.enter("flash", easing="linear", duration=1.05, out_easing="linear")
-def _flash(p, k, ctx=None):
-    """The blurred outline flares up, then the figure comes in over-bright and cools down; as an exit the halo dies after it."""
-    o = options(k)
-    if p >= 1: return {}
-    lead, d = in_time(o)
-    return _state(arrive(p * d - lead, o))
-
-
-def leaving(q, o):
-    """The exit, q = 0..1 of its time."""
-    return _state(leave(q * out_time(o)[1], o)) if q < 1 else {"opacity": 0.0}
+def at(o, hits, t):
+    s = {"hot": 0.0, "ring": 0.0, "halo": 0.0}
+    for m, u in hits:
+        if m.leaving: a, *light = leave(u, o, m.k)
+        else: a, *light = arrive(u, {**o, "cool": o["cool"] * m.k}, m.k)
+        if m.cut: s["soft_off" if m.leaving else "soft_on"] = a
+        for k, v in zip(("hot", "ring", "halo"), light): s[k] += v
+    return s
 
 
 # ---------- light ----------
@@ -140,6 +85,15 @@ def _light(img, f):
 
 @lru_cache(1)
 def _grain(): return (np.random.default_rng(7).random((256, 256), np.float32) - 0.5)
+
+
+def lay(canvas, shone, x0, y0):
+    """Light (h, w, 3) 0..1 as a picture with transparency: on black it is exactly this light, on paper it is paint."""
+    cover = shone.max(2); out = np.empty((*cover.shape, 4), np.uint8)
+    out[..., :3] = np.clip(shone / np.maximum(cover, 1e-4)[..., None] * 255 + 0.5, 0, 255)
+    noise = np.tile(_grain(), (cover.shape[0] // 256 + 1, cover.shape[1] // 256 + 1))[:cover.shape[0], :cover.shape[1]]
+    out[..., 3] = np.clip(cover * 255 + 0.5 + noise * (cover > 0.002), 0, 255)      # no bands in a dark ground
+    canvas.alpha_composite(Image.fromarray(out), (x0, y0))
 
 
 def shine(canvas, sprite, st, parent, alpha, c, width, scale=1.0, over=False):
@@ -173,12 +127,7 @@ def shine(canvas, sprite, st, parent, alpha, c, width, scale=1.0, over=False):
     near, far = near * (1.12 * ring), far * (0.9 * halo)
     edge = c * 0.82 + 0.18 * WHITE
     shone = np.dstack([1 - np.exp(-1.35 * (near * edge[i] + far * c[i])) for i in range(3)])
-    # light as a picture with transparency: on black it is exactly this light, on paper it is paint
-    cover = shone.max(2); out = np.empty((*cover.shape, 4), np.uint8)
-    out[..., :3] = np.clip(shone / np.maximum(cover, 1e-4)[..., None] * 255 + 0.5, 0, 255)
-    noise = np.tile(_grain(), (cover.shape[0] // 256 + 1, cover.shape[1] // 256 + 1))[:cover.shape[0], :cover.shape[1]]
-    out[..., 3] = np.clip(cover * 255 + 0.5 + noise * (cover > 0.002), 0, 255)      # no bands in a dark ground
-    canvas.alpha_composite(Image.fromarray(out), (x0, y0))
+    lay(canvas, shone, x0, y0)
 
 
 def heated(sprite, hot, c):
@@ -190,27 +139,14 @@ def heated(sprite, hot, c):
     return Sprite(img, sprite.pivot, sprite.pos)
 
 
-# ---------- poses that change with a flash ----------
+# ---------- the parts it is drawn in ----------
 
-def of_poses(layer, t, o):
-    """[(number, picture, state)] of the poses seen at t: the one that stands there, the halos of those before it, and the
-    outline of the next one."""
-    clock = layer.pose_time; i, on = clock.at(t); nxt = clock.after(on); out = []
-    n = len(layer.pose_list()) or None
-    held = layer.pose_end == "hold" and n
-    if held and i >= n - 1:     # the last pose stays
-        while i > n - 1: i, on = clock.at(on - 1e-3)
-        nxt = None
-    def add(i, on, off, gap):
-        k = hurried(gap); quiet = i == 0 and layer.anim_in is not None    # it comes in its own way
-        if held and i == n - 1: off = None
-        st = life(None if quiet else on, None if off is None else off - EARLY * k, t, o, k)
-        pic = layer.pose_picture(i, on) if st else None
-        if pic is not None: out.append((i, pic, st))
-    add(i, on, nxt, (nxt or on + 1) - on)
-    if nxt is not None and t > nxt - LEAD: add(i + 1, nxt, clock.after(nxt), clock.after(nxt) - nxt)
-    while i > 0 and len(out) < 12:
-        j, before = clock.at(on - 1e-3)
-        if j >= i or t - on > o["trail"] + 0.2: break
-        add(j, before, on, on - before); i, on = j, before
-    return sorted(out, key=lambda v: v[0])
+def under(canvas, l): shine(canvas, l.sprite, {**l.st, **_light_of(l)}, l.parent, l.alpha, color(l.o, l.n), l.o["width"], l.scale)
+def figure(l): return heated(l.sprite, l.state["hot"], color(l.o, l.n))
+
+
+def over(canvas, l):
+    if l.state["hot"]: shine(canvas, l.sprite, {**l.st, **_light_of(l)}, l.parent, l.alpha, color(l.o, l.n), l.o["width"], l.scale, over=True)
+
+
+def _light_of(l): return {k: l.state[k] for k in ("hot", "ring", "halo")}

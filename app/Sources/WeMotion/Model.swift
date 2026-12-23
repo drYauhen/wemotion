@@ -140,7 +140,7 @@ struct SceneDoc: Equatable {
     static let shared = ["width", "height", "fps", "preview_bg", "shared"]
     /// Settings that belong to the place where a slide stands, not to what is in it.
     static let ofThePlace = ["use", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow",
-                             "pin", "transition", "collage", "in_collage", "seed", "frame", "focus", "in_panels", "in_carousel", "in_relay", "pose_change", "flash", "place"]
+                             "pin", "transition", "collage", "in_collage", "seed", "frame", "focus", "in_panels", "in_carousel", "in_relay", "place"]
 
     /// The slide layer `l` of this scene, opened.
     func opened(_ l: Layer) -> SceneDoc {
@@ -196,8 +196,6 @@ struct Catalog {
     var idle: [PresetInfo] = []
     var collage = CollageCatalog()
     var frames: [PresetInfo] = []
-    var flash: Dict = [:]                              // settings of the flash: {name: {default, min, max, doc}}
-    var flashLooks: [(name: String, values: Dict)] = []
     var easings: [String] = []
     var formats: [String] = ["mov", "webm", "png", "preview"]
     var fonts: [String] = []
@@ -218,8 +216,6 @@ struct Catalog {
         enter = presets("enter"); transitions = presets("transitions"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors"); frames = presets("frames")
         let c = json["collage"]?.object ?? [:]
         collage = CollageCatalog(enter: presets("in", in: c), middle: presets("middle", in: c), out: presets("out", in: c))
-        flash = json["flash"]?.object ?? [:]
-        flashLooks = (json["flash_looks"]?.array ?? []).compactMap(\.object).map { ($0["name"]?.string ?? "?", $0["values"]?.object ?? [:]) }
         easings = (json["easings"]?.array ?? []).compactMap { $0.string }
         fonts = (json["fonts"]?.array ?? []).compactMap { $0.string }
         if let f = json["formats"]?.array { formats = f.compactMap { $0.string } }

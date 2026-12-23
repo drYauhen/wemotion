@@ -1,15 +1,20 @@
 import SwiftUI
 import AppKit
 
-/// One effect of the library (motion/effects/*.yaml or <library>/Effects): its params and default timing.
+/// One effect of the library (motion/effects/*.yaml or <library>/Effects): its params, ready kinds and default timing.
+/// `draw`: drawn around the figure from its outline (flash, sparks); the others are filters over the whole layer.
 struct EffectInfo: Identifiable {
-    struct Param { let key: String; let def: JSONValue; let min: Double?; let max: Double?; let help: String; let choices: [String] }
+    struct Param { let key: String; let def: JSONValue; let min: Double?; let max: Double?; let help: String; let choices: [String]
+        let label: String; let list: Bool }
     let name: String
     let description: String
     let params: [Param]
     let timing: Dict
     let path: String
+    let draw: Bool
+    let looks: [(name: String, values: Dict)]
     var id: String { name }
+    var title: String { name.replacingOccurrences(of: "_", with: " ").capitalized }
 }
 
 @MainActor
@@ -27,15 +32,18 @@ final class EffectCatalog: ObservableObject {
             guard let r = try? await model.server.call(["cmd": "effects"]) else { return }
             dir = r["dir"] as? String
             effects = (r["effects"] as? [[String: Any]] ?? []).map { e in
+                let order = e["order"] as? [String] ?? []
                 let ps = (e["params"] as? [String: Any] ?? [:]).map { k, v -> EffectInfo.Param in
                     let o = v as? [String: Any] ?? ["default": v]
                     return .init(key: k, def: JSONValue(any: o["default"]), min: (o["min"] as? NSNumber)?.doubleValue,
                                  max: (o["max"] as? NSNumber)?.doubleValue, help: o["help"] as? String ?? "",
-                                 choices: o["choices"] as? [String] ?? [])
-                }.sorted { $0.key < $1.key }
+                                 choices: o["choices"] as? [String] ?? [],
+                                 label: o["label"] as? String ?? k.replacingOccurrences(of: "_", with: " ").capitalized, list: o["list"] as? Bool ?? false)
+                }.sorted { (order.firstIndex(of: $0.key) ?? 99) < (order.firstIndex(of: $1.key) ?? 99) }
+                let looks = (JSONValue(any: e["looks"]).array ?? []).compactMap(\.object).map { (name: $0["name"]?.string ?? "?", values: $0["values"]?.object ?? [:]) }
                 return EffectInfo(name: e["name"] as? String ?? "?", description: e["description"] as? String ?? "",
                                   params: ps, timing: (JSONValue(any: e["timing"]).object ?? [:]),
-                                  path: e["path"] as? String ?? "")
+                                  path: e["path"] as? String ?? "", draw: e["draw"] as? Bool ?? false, looks: looks)
             }
         }
     }
@@ -43,23 +51,40 @@ final class EffectCatalog: ObservableObject {
     func info(_ name: String) -> EffectInfo? { effects.first { $0.name == name } }
 }
 
-/// The layer's effect stack: shader passes over the layer (grain, light leak, wave, glitch, beat punch),
-/// each always on, on the beat, or at given times, optionally only in some sections.
+/// The effects of a layer, one under another: each one is a block of its own settings with the moment it answers to.
+/// `inside`: the list of a slide or the project that goes to every layer in it (`inside_effects`).
 struct EffectsSection: View {
+    var inside = false
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
     @ObservedObject private var catalog = EffectCatalog.shared
     @State private var open: Set<Int> = []
 
-    private var stack: [JSONValue] { d["effects"]?.array ?? [] }
+    private var key: String { inside ? "inside_effects" : "effects" }
+    private var stack: [JSONValue] { d[key]?.array ?? [] }
+    /// What the open slide gives to everything in it, this layer included.
+    private var given: [String] {
+        guard !inside, !["lyrics", "flight"].contains(d["type"]?.string ?? "") else { return [] }
+        return (model.scene.props["inside_effects"]?.array ?? []).compactMap { $0.object }.filter { $0["off"] != .bool(true) }.compactMap { $0["effect"]?.string }
+    }
 
     private func entry(_ i: Int) -> Binding<Dict> {
         Binding(get: { stack[safe: i]?.object ?? [:] },
-                set: { v in var a = stack; if a.indices.contains(i) { a[i] = .object(v); d["effects"] = .array(a) } })
+                set: { v in var a = stack; if a.indices.contains(i) { a[i] = .object(v); d[key] = .array(a) } })
     }
 
     var body: some View {
         Section {
+            ForEach(given.filter { n in !stack.contains { $0.object?["effect"]?.string == n } }, id: \.self) { n in
+                HStack {
+                    Toggle("", isOn: Binding(get: { true }, set: { _ in put(["effect": .string(n), "off": .bool(true)]) })).labelsHidden().controlSize(.mini)
+                    Text(catalog.info(n)?.title ?? n)
+                    Spacer()
+                    Button("Its Own Settings") { let e = (model.scene.props["inside_effects"]?.array ?? []).first { $0.object?["effect"]?.string == n }?.object ?? ["effect": .string(n)]; put(e); open.insert(stack.count - 1) }
+                        .controlSize(.small)
+                }
+                .help("Set for everything inside \(model.openName). Off: not on this layer.")
+            }
             ForEach(Array(stack.indices), id: \.self) { i in
                 EffectRow(e: entry(i), info: catalog.info(stack[i].object?["effect"]?.string ?? ""),
                           expanded: Binding(get: { open.contains(i) }, set: { if $0 { open.insert(i) } else { open.remove(i) } }),
@@ -67,9 +92,8 @@ struct EffectsSection: View {
                           remove: { remove(i) })
             }
             Menu("Add Effect") {
-                ForEach(catalog.effects) { fx in
-                    Button { add(fx) } label: { Text(fx.name.replacingOccurrences(of: "_", with: " ").capitalized) + Text("  " + fx.description).foregroundColor(.secondary) }
-                }
+                Section("Around the figure") { choices(true) }
+                Section(inside ? "Over each layer" : "Over the whole layer") { choices(false) }
                 Divider()
                 Button("Reload Library") { catalog.load(model, force: true) }
                 if let dir = catalog.dir {
@@ -80,28 +104,31 @@ struct EffectsSection: View {
                 }
             }
         } header: {
-            Text("Effects")
+            Text(inside ? "Effects on Everything Inside" : "Effects")
         } footer: {
-            if !stack.isEmpty { Text("Applied top to bottom over this layer. Beat timing follows the song's beats.").font(.caption) }
+            if inside { Text("Each layer inside gets them, a background that fills the frame does not. A layer can switch one off or have its own.").font(.caption) }
+            else if !stack.isEmpty { Text("They add up, top to bottom. Beat timing follows the song's beats.").font(.caption) }
         }
         .onAppear { catalog.load(model) }
     }
 
-    private func add(_ fx: EffectInfo) {
-        var a = stack
-        a.append(.object(["effect": .string(fx.name)]))
-        d["effects"] = .array(a)
-        open.insert(a.count - 1)
+    private func choices(_ drawn: Bool) -> some View {
+        ForEach(catalog.effects.filter { $0.draw == drawn }) { fx in
+            Button { add(fx) } label: { Text(fx.title) + Text("  " + fx.description).foregroundColor(.secondary) }
+        }
     }
+
+    private func put(_ e: Dict) { d[key] = .array(stack + [.object(e)]) }
+    private func add(_ fx: EffectInfo) { put(["effect": .string(fx.name)]); open.insert(stack.count - 1) }
 
     private func remove(_ i: Int) {
         var a = stack; a.remove(at: i)
-        d["effects"] = a.isEmpty ? nil : .array(a)
+        d[key] = a.isEmpty ? nil : .array(a)
         open = []
     }
 
     private func move(_ i: Int, _ by: Int) {
-        var a = stack; a.swapAt(i, i + by); d["effects"] = .array(a); open = []
+        var a = stack; a.swapAt(i, i + by); d[key] = .array(a); open = []
     }
 }
 
@@ -129,10 +156,13 @@ struct EffectRow: View {
         DisclosureGroup(isExpanded: $expanded) {
             if let info { Text(info.description).font(.caption).foregroundStyle(.secondary) }
             else { Text("Not in the effects library.").font(.caption).foregroundStyle(.red) }
-            slider("Amount", key: "amount", def: def("amount")?.double ?? 1, range: 0...1)
+            if info?.draw != true { slider("Amount", key: "amount", def: def("amount")?.double ?? 1, range: 0...1) }
             Picker("When", selection: when) {
-                Text("Always").tag("always"); Text("On the beat").tag("beat"); Text("At times").tag("at")
+                Text("It comes, goes or changes its pose").tag("change"); Text("It comes").tag("in"); Text("It goes").tag("out"); Text("A new pose").tag("pose")
+                Divider()
+                Text("On the beat").tag("beat"); Text("At times").tag("at"); Text("Always").tag("always")
             }
+            .help("It comes: where it lands or stops, if something moves it in")
             if when.wrappedValue == "beat" {
                 Toggle("Count bars (strong beats), not beats", isOn: Binding(
                     get: { strong }, set: { e["strong"] = .bool($0) }))
@@ -156,7 +186,7 @@ struct EffectRow: View {
                     e["at"] = .array(a.sorted().map { .number($0) })
                 }
             }
-            if when.wrappedValue != "always" {
+            if when.wrappedValue != "always", info?.draw != true {
                 NumField(label: "Duration, s", value: $e.num("duration", def("duration")?.double ?? 0.5))
             }
             LabeledContent("Sections") {
@@ -170,6 +200,18 @@ struct EffectRow: View {
                 }
             }
             .help("Only in these sections. None selected = the whole song.")
+            if let info, !info.looks.isEmpty {
+                let look = look(info)
+                Picker("Kind", selection: Binding(get: { look }, set: { n in
+                    guard let l = info.looks.first(where: { $0.name == n }) else { return }
+                    var v = e; for p in info.params { v[p.key] = l.values[p.key] }
+                    e = v
+                })) {
+                    if look.isEmpty { Text("my own").tag("") }
+                    ForEach(info.looks, id: \.name) { Text($0.name).tag($0.name) }
+                }
+                .help("A ready set of the values below. Change any of them afterwards.")
+            }
             ForEach(info?.params ?? [], id: \.key) { p in param(p) }
             HStack {
                 Button { up?() } label: { Image(systemName: "arrow.up") }.disabled(up == nil)
@@ -182,7 +224,7 @@ struct EffectRow: View {
         } label: {
             HStack {
                 Toggle("", isOn: on).labelsHidden().controlSize(.mini)
-                Text(name.replacingOccurrences(of: "_", with: " ").capitalized)
+                Text(info?.title ?? name)
                 Spacer()
                 Text(summary).font(.caption).foregroundStyle(.secondary)
             }
@@ -196,10 +238,19 @@ struct EffectRow: View {
             let n = Int(e["every"]?.double ?? def("every")?.double ?? 1)
             s = (n == 1 ? "every " : "every \(n) ") + (strong ? "bar" : "beat") + (n == 1 ? "" : "s")
         case "at": s = "\((e["at"]?.array ?? []).count) times"
+        case "change": s = "comes, goes, new pose"
+        case "in": s = "when it comes"
+        case "out": s = "when it goes"
+        case "pose": s = "new pose"
         default: s = "always"
         }
         if let secs = e["sections"]?.array, !secs.isEmpty { s += " · " + secs.compactMap { $0.string }.joined(separator: ", ") }
         return s
+    }
+
+    /// The ready kind these settings are, or "" when they were changed by hand.
+    private func look(_ info: EffectInfo) -> String {
+        info.looks.first { l in info.params.allSatisfy { p in (e[p.key] ?? p.def) == (l.values[p.key] ?? p.def) } }?.name ?? ""
     }
 
     private func toggleSection(_ k: String) {
@@ -209,8 +260,10 @@ struct EffectRow: View {
     }
 
     @ViewBuilder private func param(_ p: EffectInfo.Param) -> some View {
-        let label = p.key.replacingOccurrences(of: "_", with: " ").capitalized
-        if !p.choices.isEmpty {
+        let label = p.label
+        if p.list {
+            ColorList(value: Binding(get: { e[p.key] ?? p.def }, set: { e[p.key] = $0 == p.def ? nil : $0 })).help(p.help)
+        } else if !p.choices.isEmpty {
             Picker(label, selection: Binding(get: { Int(e[p.key]?.double ?? p.def.double ?? 0) },
                                              set: { e[p.key] = .number(Double($0)) })) {
                 ForEach(Array(p.choices.enumerated()), id: \.offset) { i, c in Text(c.capitalized).tag(i) }
@@ -219,7 +272,11 @@ struct EffectRow: View {
         } else if let hex = p.def.string, hex.hasPrefix("#") {
             ColorPicker(label, selection: $e.color(p.key, hex), supportsOpacity: false).help(p.help)
         } else if let n = p.def.double, let lo = p.min, let hi = p.max {
-            slider(label, key: p.key, def: n, range: lo...hi).help(p.help)
+            if info?.draw == true {
+                SliderField(label: label, value: Binding(get: { e[p.key]?.double ?? n },
+                                                         set: { let v = hi - lo > 100 ? $0.rounded() : ($0 * 100).rounded() / 100; e[p.key] = v == n ? nil : .number(v) }),
+                            range: lo...hi, help: p.help)
+            } else { slider(label, key: p.key, def: n, range: lo...hi).help(p.help) }
         } else if let n = p.def.double {
             NumField(label: label, value: $e.num(p.key, n)).help(p.help)
         }
@@ -232,6 +289,30 @@ struct EffectRow: View {
                 Slider(value: v, in: range).frame(minWidth: 90)
                 TextField("", value: v, format: .number.precision(.fractionLength(0...3)))
                     .multilineTextAlignment(.trailing).frame(width: 52)
+            }
+        }
+    }
+}
+
+/// One color or several of them.
+struct ColorList: View {
+    @Binding var value: JSONValue
+
+    private var list: [String] { value.array?.compactMap(\.string) ?? [value.string ?? "#FFFFFF"] }
+    private func store(_ c: [String]) { value = c.count == 1 ? .string(c[0]) : .array(c.map { .string($0) }) }
+
+    var body: some View {
+        let c = list
+        return LabeledContent(c.count > 1 ? "Colors" : "Color") {
+            HStack(spacing: 6) {
+                ForEach(c.indices, id: \.self) { i in
+                    ColorPicker("", selection: Binding(get: { Color(hex: list[safe: i] ?? "#FFFFFF") },
+                                                       set: { v in var l = list; if l.indices.contains(i) { l[i] = v.hex; store(l) } }), supportsOpacity: false)
+                        .labelsHidden()
+                        .contextMenu { if c.count > 1 { Button("Remove This Color") { var l = list; l.remove(at: i); store(l) } } }
+                }
+                if c.count > 1 { Button { store(Array(list.dropLast())) } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).help("Remove the last color") }
+                if c.count < 6 { Button { store(list + [list.last ?? "#FFFFFF"]) } label: { Image(systemName: "plus.circle") }.buttonStyle(.plain).help("One more color") }
             }
         }
     }

@@ -1,18 +1,20 @@
-"""Relay: a behaviour of a slide. What lies in it lights up one after another, each in its own place, and dies away behind.
+"""Relay: a behaviour of a slide. What lies in it appears one after another, each in its own place, and goes again.
 
     relay:
       direction: right          # right | left | down | up | layers (the order of the layers, from the lowest)
-      every: beat               # half | beat | two | bar: when the next one lights up; without a song a beat is half a second
+      every: beat               # half | beat | two | bar: when the next one comes; without a song a beat is half a second
       stay: 1.1                 # how many of these steps each one stays
       end: again                # again | together (all at once, then again) | stay (all at once, and they stay)
-      flash: {trail: 2.4}       # the light of all of them (motion/flash.py); a layer's own `flash` wins
+
+How each one looks when it comes and goes is a matter of effects: `inside_effects: [{effect: flash, trail: 2.4}]` of the slide gives
+one to all of them, `effects` of a layer to that layer.
 
 Every layer takes part, but not the base (what fills the frame), lyrics and flights. A layer can say `in_relay: still`: it is just
 there. A layer with poses, of a picture or of a video, takes part as many times as it has poses, so nothing has to be laid out
 by hand: the poses of a picture are spread evenly over the frame (`in_relay: spread`), those of a video stand where the figure
 was in the clip (`in_relay: place`). Either can be asked of both. In, idle and out of the layers are not used, the relay brings them."""
 import math
-from . import collage, flash
+from . import collage, lights
 from .presets import P, SCHEMA
 
 SCHEMA["relay"] = {
@@ -20,7 +22,6 @@ SCHEMA["relay"] = {
     "every": P("beat", choices=["half", "beat", "two", "bar"]),
     "stay": P(1.1, 0.2, 8, "how many steps each one stays"),
     "end": P("again", doc="after the last one", choices=["again", "together", "stay"])}
-FLASH = {"trail": 2.4}         # a trace needs a longer one
 STEP = {"half": 0.25, "beat": 0.5, "two": 1.0, "bar": 2.0}
 SPREAD_FIT = 1.15              # a figure takes at most so much of its share of the frame
 
@@ -34,12 +35,12 @@ def _get(o, key):
 def strip(layers, scene):
     """The layers without the ways of their own that a relay replaces."""
     if not isinstance(scene.get("relay"), dict): return layers
-    return [l if l.get("type") in collage.APART or l.get("in_relay") == "still" else {k: v for k, v in l.items() if k not in ("in", "out", "idle", "pose_change")}
+    return [l if l.get("type") in collage.APART or l.get("in_relay") == "still" else {k: v for k, v in l.items() if k not in ("in", "out", "idle")}
             for l in layers]
 
 
 def moments(clock, start, end, every):
-    """The times from `start` to `end` when somebody lights up."""
+    """The times from `start` to `end` when somebody comes."""
     cues = clock.pose_cues(every, "keep", 0.0) if clock else None; out = []; t = start - 0.03
     while len(out) < 4000:
         t = start + len(out) * STEP[every] if cues is None else cues.after(t - clock.offset, 1 / STEP[every]) + clock.offset
@@ -104,12 +105,23 @@ class Relay:
             if end == "stay": return
             i += 3 * rest
 
+    def _moments(self, spot, a, b):
+        pose = {"pose"} if spot.pose is not None else set(); k = lights.hurried((b if b is not None else a + 1) - a)
+        return [lights.Moment(a, {"in"} | pose, cut=True, k=k)] + ([] if b is None else [lights.Moment(b, {"out"} | pose, True, True, True, k)])
+
+    def moments(self, layer): return [m for s in self.spots if s.layer is layer for a, b, _ in s.turns for m in self._moments(s, a, b)]
+
+    def _stay(self, s, n, a=None, b=None, moments=()):
+        return lights.Stay(n, None if s.pose is None else s.layer.pose_picture(s.pose), {"x": s.dx, "y": s.dy, "sx": s.k, "sy": s.k}, a, b, moments)
+
     def seen(self, layer, t):
-        """[(spot, number of the turn, state)] of a layer at t, the older turns first."""
-        o = layer.flash; out = []
+        """The turns of a layer whose figure or light is seen at t, the older ones first."""
+        lead, tail = max([g.lead for g in layer.glows] or [0.0]), max([g.tail for g in layer.glows] or [0.0]); out = []
         for s in self.spots:
             if s.layer is not layer: continue
-            for a, b, n in s.turns:
-                st = flash.life(a, b, t, o, flash.hurried((b if b is not None else a + 1) - a))
-                if st: out.append((s, n, st))
-        return sorted(out, key=lambda v: v[1])
+            out += [self._stay(s, n, a, b, self._moments(s, a, b)) for a, b, n in s.turns if t >= a - lead - 1e-6 and (b is None or t < b + tail)]
+        return sorted(out, key=lambda s: s.n)
+
+    def all(self, layer):
+        """Every pose of a layer in its place, for the view at rest; None when it has no poses."""
+        return [self._stay(s, k) for k, s in enumerate(self.spots) if s.layer is layer and s.pose is not None] or None
