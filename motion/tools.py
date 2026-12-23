@@ -236,7 +236,7 @@ def serve():
                     img = img.resize((round(img.width * k), round(img.height * k)))
                 img.save(req["path"])
                 resp = {"ok": True, "path": req["path"], "frames": scene.frames, "warnings": scene.warnings,
-                        "layout": scene.layout(), "duration": scene.duration, "slides": scene.slide_times()}
+                        "layout": scene.layout(), "inside_moments": None if (m := scene.inside_has()) is None else sorted(m), "duration": scene.duration, "slides": scene.slide_times()}
             elif cmd == "outline":   # the figure's outline as points a person can drag
                 resp = {"ok": True, "points": _outline(req["layer"], req.get("base"))}
             elif cmd == "poses":   # poses of a video layer: found in the clip (or the given `times`), with small pictures

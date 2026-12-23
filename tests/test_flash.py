@@ -167,6 +167,25 @@ def test_effects_for_everything_inside():
     assert all(len(l.events) == 1 and l.glows for l in inside) and len({l.events[0].time for l in inside}) == 4      # every landing is a moment
 
 
+def test_moments_a_layer_has():
+    def has(*ls, k=1, **scene_keys): sc = scene(*ls, **scene_keys); return sc.has(sc.layers[k])
+    song = {"beat", "section"}
+    assert has(box()) - song == {"in"} and "beat" in has(box()) and has(box(), music=None) == {"in"}
+    assert has(box(**show(1, 4))) - song == {"in", "out"} == has(box(**show(1, 4)), music=None)
+    assert has(sheet()) - song == {"in", "pose"} and has(sheet(), relay={}) - song == {"in", "out", "pose"}
+    s = {"type": "slide", "start": 0, "duration": 3, "layers": [BASE, box(**show(0, 1))]}
+    assert has(s) - song == {"in", "out"} and has(s, duration=3) - song == {"in"}          # the last one stays to the end
+    sc = scene(s, music=None); lay = sc.layout()
+    assert lay[1]["inside_moments"] == ["in", "out"] and lay[1]["moments"] == ["in", "out"] and lay[0]["inside_moments"] is None
+    assert Scene({"width": 640, "height": 360, "duration": 4, "layers": [BASE]}, TMP).inside_has() is None
+    for l, kinds in ((box(**show(1, 4)), ("in", "out")), (sheet(), ("in", "pose")), (s, ("in", "out"))):      # what is said is what is drawn
+        plain = scene(l)
+        for w in ("in", "out", "pose"):
+            sc = scene({**l, "effects": [sp(when=w)]})
+            drawn = any(not np.array_equal(np.asarray(sc.render(t)), np.asarray(plain.render(t))) for t in np.arange(0.05, 5, 0.15))
+            assert drawn == (w in kinds), (l["type"], w)
+
+
 def test_file():
     p = os.path.join(TMP, "s.yaml"); fx = [{"effect": "flash", "when": "in", "width": 30}, {"effect": "sparks"}]
     tools.save_yaml({"width": 10, "height": 10, "relay": {"every": "half"}, "inside_effects": fx, "layers": [box(effects=fx, in_relay="still")]}, p)

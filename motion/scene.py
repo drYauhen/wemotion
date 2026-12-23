@@ -255,6 +255,19 @@ class Layer:
         for s in out: s.moments += [m for m in self.events if (s.on is None or m.time >= s.on - 0.02) and (s.off is None or m.time < s.off)]
         return out
 
+    def has(self, turns=None):
+        """The kinds of moments this layer has at all, whatever effects lie on it: in, out, pose, beat, section.
+        turns: its moments in a relay, where its own way in, out and poses are not used."""
+        if turns is not None: kinds = set().union(*(m.kinds for m in turns))
+        else:
+            kinds = set().union(*(m.kinds for m in self.events)); moves = lambda n: any((self._anim(u, n)[0] or {}).get("preset") in presets.ENTER for u in self.units)
+            if moves("in") or not self.events and any(not u.cues for u in self.units): kinds.add("in")    # without a way in it appears at its start
+            if moves("out") or self.end is not None and not self.events and not self.lasts: kinds.add("out")
+            if self.pose_time is not None and len(self.pose_list()) != 1: kinds.add("pose")
+        if self.clock and self.clock.beats: kinds.add("beat")
+        if self.clock and self.clock.sections: kinds.add("section")
+        return kinds
+
     def happened(self, when, a, b, turns=()):
         """The times in (a, b] of the moments of one kind, for effects that work on the whole layer."""
         kinds = lights.KINDS.get(when, set()); ms = [*self.events, *turns]
@@ -654,8 +667,18 @@ class Scene:
         """Gives every layer its effects. `inside_effects` of a slide go to everything in it but the base, lyrics and flights; in
         a relay to everything that takes part."""
         inside = [e for e in inside or [] if isinstance(e, dict)]
-        who = set() if not inside else self.relay.layers if self.relay else {id(e.layer) for e in collage.read(self) if not e.base}
+        who = self._takers() if inside else set()
         for l in self.layers: l.take_effects(inside if id(l) in who else [], self.spec)
+
+    def _takers(self):
+        """The layers that `inside_effects` go to."""
+        return self.relay.layers if self.relay else {id(e.layer) for e in collage.read(self) if not e.base}
+
+    def has(self, layer): return layer.has(self.relay.moments(layer) if self.relay and id(layer) in self.relay.layers else None)
+
+    def inside_has(self):
+        """What the layers that `inside_effects` go to have, all together; None when there are none."""
+        who = self._takers(); return set().union(*(self.has(l) for l in self.layers if id(l) in who)) if who else None
 
     @staticmethod
     def _build(layers, spec):
@@ -918,6 +941,9 @@ class Scene:
         """Rest-state boxes [x, y, w, h] in scene pixels: per layer, its bounding box and each unit's box.
         For sliced images the units are the regions, in region order."""
         out = []
+        def inside(l):
+            if l.spec["type"] != "slide" or not l.units: return None
+            got = l.units[0].sprite.scene.inside_has(); return None if got is None else sorted(got)
         for layer in self.layers:
             boxes = []
             for u in layer.units:
@@ -942,5 +968,5 @@ class Scene:
                 x0, y0 = min(b[0] for b in bs), min(b[1] for b in bs)
                 box = [x0, y0, max(b[2] for b in bs) - x0, max(b[3] for b in bs) - y0]; boxes = [box]
             out.append({"box": box, "units": boxes, "sliced": bool(layer.spec.get("guides")) and not layer.spec.get("pieces") and not layer.spec.get("figures"),
-                        "frame": layer.frame})
+                        "frame": layer.frame, "moments": sorted(self.has(layer)), "inside_moments": inside(layer)})
         return out

@@ -177,7 +177,7 @@ struct BehaviorSection: View {
             FrameSection(title: "Frame of the Panels", none: "none",
                          d: Binding(get: { self.doc.props["panels"]?.object ?? [:] }, set: { v in change { $0.props["panels"] = .object(v) } }))
         }
-        EffectsSection(inside: true, d: Binding(get: { self.doc.props }, set: { v in change { $0.props["inside_effects"] = v["inside_effects"] } }))
+        EffectsSection(inside: true, of: layer?.id, d: Binding(get: { self.doc.props }, set: { v in change { $0.props["inside_effects"] = v["inside_effects"] } }))
     }
 
     private func about(_ project: Bool) -> String {

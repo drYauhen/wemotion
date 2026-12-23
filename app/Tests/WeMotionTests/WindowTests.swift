@@ -243,6 +243,15 @@ final class WindowTests: XCTestCase {
         model.selected = []; try await pause(1); try shot("effects-relay-inside"); model.closeSlides(to: 0)
         model.openSlide(ids[7]); model.selected = [model.scene.layers[2].id]; model.time = 2.1; try await pause(2); try shot("effects-words")
         model.closeSlides(to: 0); XCTAssertFalse(model.isDirty)
+        // the poses are taken away: the effect on them stays with its settings and says why it draws nothing
+        model.openSlide(ids[1]); let girl = model.scene.layers[1].id; model.selected = [girl]; try await pause(2)
+        XCTAssertEqual(model.layout[1].moments?.contains("pose"), true); XCTAssertEqual(model.insideMoments?.contains("pose"), true)
+        let was = model.scene.layers[1].d, e: JSONValue = .array([.object(["effect": .string("sparks"), "when": .string("pose"), "count": .number(50)]), .object(["effect": .string("flash")])])
+        model.scene.layers[1].d["effects"] = e
+        for k in ["figures", "pose_beats", "poses", "end"] { model.scene.layers[1].d[k] = nil }
+        try await pause(3); XCTAssertEqual(model.layout[1].moments?.contains("pose"), false); try shot("effects-missing")
+        XCTAssertEqual(model.scene.layers[1].d["effects"], e)
+        model.scene.layers[1].d = was; try await pause(3); XCTAssertEqual(model.layout[1].moments?.contains("pose"), true); model.closeSlides(to: 0)
         struct Rows: View {   // the settings of three effects, opened
             @EnvironmentObject var model: AppModel
             var body: some View {

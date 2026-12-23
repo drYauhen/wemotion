@@ -12,6 +12,8 @@ struct LayerBox: Equatable {
     var units: [CGRect]
     var sliced: Bool
     var frame: CGRect? = nil   // the picture itself, without a cutout's paper margin
+    var moments: Set<String>? = nil         // what happens to the layer at all: in, out, pose, beat, section (nil: not known)
+    var insideMoments: Set<String>? = nil   // the same for everything inside a slide, together
 
     static func parse(_ any: Any?) -> [LayerBox] {
         guard let arr = any as? [[String: Any]] else { return [] }
@@ -21,7 +23,8 @@ struct LayerBox: Equatable {
         }
         return arr.map { o in
             LayerBox(box: rect(o["box"]), units: (o["units"] as? [Any] ?? []).map(rect), sliced: o["sliced"] as? Bool ?? false,
-                     frame: o["frame"] is [Any] ? rect(o["frame"]) : nil)
+                     frame: o["frame"] is [Any] ? rect(o["frame"]) : nil,
+                     moments: (o["moments"] as? [String]).map(Set.init), insideMoments: (o["inside_moments"] as? [String]).map(Set.init))
         }
     }
 }

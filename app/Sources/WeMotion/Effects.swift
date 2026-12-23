@@ -55,6 +55,7 @@ final class EffectCatalog: ObservableObject {
 /// `inside`: the list of a slide or the project that goes to every layer in it (`inside_effects`).
 struct EffectsSection: View {
     var inside = false
+    var of: Layer.ID? = nil   // with `inside`: the slide; nil: what is open
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
     @ObservedObject private var catalog = EffectCatalog.shared
@@ -63,9 +64,15 @@ struct EffectsSection: View {
     private var key: String { inside ? "inside_effects" : "effects" }
     private var stack: [JSONValue] { d[key]?.array ?? [] }
     /// What the open slide gives to everything in it, this layer included.
-    private var given: [String] {
+    private var given: [Dict] {
         guard !inside, !["lyrics", "flight"].contains(d["type"]?.string ?? "") else { return [] }
-        return (model.scene.props["inside_effects"]?.array ?? []).compactMap { $0.object }.filter { $0["off"] != .bool(true) }.compactMap { $0["effect"]?.string }
+        return (model.scene.props["inside_effects"]?.array ?? []).compactMap { $0.object }.filter { $0["off"] != .bool(true) }
+    }
+    private var has: Set<String>? {
+        if inside, of == nil { return model.insideMoments }
+        guard let i = inside ? model.scene.layers.firstIndex(where: { $0.id == of }) : model.selectedIndex else { return nil }
+        let l = model.layout[safe: i]
+        return inside ? l?.insideMoments : l?.moments
     }
 
     private func entry(_ i: Int) -> Binding<Dict> {
@@ -75,18 +82,20 @@ struct EffectsSection: View {
 
     var body: some View {
         Section {
-            ForEach(given.filter { n in !stack.contains { $0.object?["effect"]?.string == n } }, id: \.self) { n in
+            ForEach(given.filter { g in !stack.contains { $0.object?["effect"] == g["effect"] } }, id: \.self) { g in
+                let n = g["effect"]?.string ?? "?"
                 HStack {
                     Toggle("", isOn: Binding(get: { true }, set: { _ in put(["effect": .string(n), "off": .bool(true)]) })).labelsHidden().controlSize(.mini)
                     Text(catalog.info(n)?.title ?? n)
                     Spacer()
-                    Button("Its Own Settings") { let e = (model.scene.props["inside_effects"]?.array ?? []).first { $0.object?["effect"]?.string == n }?.object ?? ["effect": .string(n)]; put(e); open.insert(stack.count - 1) }
+                    if let why = Moments.missing(g, usual: catalog.info(n)?.timing["when"]?.string ?? "always", has) { Text(why).font(.caption).foregroundStyle(.orange) }
+                    Button("Its Own Settings") { put(g); open.insert(stack.count - 1) }
                         .controlSize(.small)
                 }
                 .help("Set for everything inside \(model.openName). Off: not on this layer.")
             }
             ForEach(Array(stack.indices), id: \.self) { i in
-                EffectRow(e: entry(i), info: catalog.info(stack[i].object?["effect"]?.string ?? ""),
+                EffectRow(e: entry(i), info: catalog.info(stack[i].object?["effect"]?.string ?? ""), has: has, inside: inside,
                           expanded: Binding(get: { open.contains(i) }, set: { if $0 { open.insert(i) } else { open.remove(i) } }),
                           up: i > 0 ? { move(i, -1) } : nil, down: i < stack.count - 1 ? { move(i, 1) } : nil,
                           remove: { remove(i) })
@@ -132,9 +141,49 @@ struct EffectsSection: View {
     }
 }
 
+/// The moments effects answer to, and which of them there are for a layer (the engine says so: Layer.has in motion/scene.py).
+enum Moments {
+    static let own = ["in", "out", "pose"]
+    private static let names = ["in": "It comes", "out": "It goes", "pose": "A new pose", "beat": "On the beat", "at": "At times", "always": "Always"]
+
+    static func name(_ when: String, _ has: Set<String>?) -> String {
+        guard when == "change" else { return names[when] ?? when }
+        let parts = own.filter { has?.contains($0) ?? true }.compactMap { ["in": "comes", "out": "goes", "pose": "changes its pose"][$0] }
+        return "It " + (parts.count < 2 ? parts.first ?? "comes, goes or changes its pose" : parts.dropLast().joined(separator: ", ") + " or " + parts.last!)
+    }
+
+    /// What to choose from. The chosen one stays in the list even when there is no such moment. nil: not known yet, all of them.
+    static func list(_ has: Set<String>?, chosen: String) -> [String] {
+        let some = own.filter { has?.contains($0) ?? true }
+        var l = some.count > 1 ? ["change"] + some : chosen == "change" && !some.isEmpty ? ["change"] : some   // one thing is not said twice
+        if has?.contains("beat") ?? true { l.append("beat") }
+        l += ["at", "always"]
+        if !l.contains(chosen) { l.insert(chosen, at: 0) }
+        return l
+    }
+
+    /// Why an effect draws nothing, or nil.
+    static func missing(_ e: Dict, usual: String, _ has: Set<String>?, inside: Bool = false) -> String? {
+        guard let has, e["off"] != .bool(true) else { return nil }
+        let when = e["when"]?.string ?? usual
+        if let s = e["sections"]?.array, !s.isEmpty, !has.contains("section") { return has.contains("beat") ? "the song has no sections" : "no song here" }
+        switch when {
+        case "pose": return has.contains("pose") ? nil : "no poses here"
+        case "in": return has.contains("in") ? nil : "nothing comes here"
+        case "out": return has.contains("out") ? nil : inside ? "nothing goes away here" : "it stays to the end"
+        case "change": return has.isDisjoint(with: own) ? "nothing changes here" : nil
+        case "beat": return has.contains("beat") ? nil : "no song here"
+        case "at": return (e["at"]?.array ?? []).isEmpty ? "no times yet" : nil
+        default: return nil
+        }
+    }
+}
+
 struct EffectRow: View {
     @Binding var e: Dict
     let info: EffectInfo?
+    var has: Set<String>? = nil   // the moments there are
+    var inside = false
     @Binding var expanded: Bool
     let up: (() -> Void)?
     let down: (() -> Void)?
@@ -158,11 +207,12 @@ struct EffectRow: View {
             else { Text("Not in the effects library.").font(.caption).foregroundStyle(.red) }
             if info?.draw != true { slider("Amount", key: "amount", def: def("amount")?.double ?? 1, range: 0...1) }
             Picker("When", selection: when) {
-                Text("It comes, goes or changes its pose").tag("change"); Text("It comes").tag("in"); Text("It goes").tag("out"); Text("A new pose").tag("pose")
-                Divider()
-                Text("On the beat").tag("beat"); Text("At times").tag("at"); Text("Always").tag("always")
+                ForEach(Moments.list(has, chosen: when.wrappedValue), id: \.self) { Text(Moments.name($0, has)).tag($0) }
             }
-            .help("It comes: where it lands or stops, if something moves it in")
+            .help("Only what happens here is in the list. It comes: where it lands or stops, if something moves it in.")
+            if let missing {
+                Text("Draws nothing now: \(missing). Its settings are kept, it works again when there is such a moment.").font(.caption).foregroundStyle(.orange)
+            }
             if when.wrappedValue == "beat" {
                 Toggle("Count bars (strong beats), not beats", isOn: Binding(
                     get: { strong }, set: { e["strong"] = .bool($0) }))
@@ -226,10 +276,13 @@ struct EffectRow: View {
                 Toggle("", isOn: on).labelsHidden().controlSize(.mini)
                 Text(info?.title ?? name)
                 Spacer()
-                Text(summary).font(.caption).foregroundStyle(.secondary)
+                if let missing { Label(missing, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.orange) }
+                else { Text(summary).font(.caption).foregroundStyle(.secondary) }
             }
         }
     }
+
+    private var missing: String? { Moments.missing(e, usual: def("when")?.string ?? "always", has, inside: inside) }
 
     private var summary: String {
         var s: String
@@ -238,10 +291,8 @@ struct EffectRow: View {
             let n = Int(e["every"]?.double ?? def("every")?.double ?? 1)
             s = (n == 1 ? "every " : "every \(n) ") + (strong ? "bar" : "beat") + (n == 1 ? "" : "s")
         case "at": s = "\((e["at"]?.array ?? []).count) times"
-        case "change": s = "comes, goes, new pose"
-        case "in": s = "when it comes"
-        case "out": s = "when it goes"
-        case "pose": s = "new pose"
+        case "change", "in", "out", "pose":
+            s = Moments.name(when.wrappedValue, has).replacingOccurrences(of: "It ", with: "").replacingOccurrences(of: "A new", with: "new")
         default: s = "always"
         }
         if let secs = e["sections"]?.array, !secs.isEmpty { s += " · " + secs.compactMap { $0.string }.joined(separator: ", ") }

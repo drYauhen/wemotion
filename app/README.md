@@ -106,7 +106,8 @@ Dropping images on the Projects grid starts a new Image project with them.
   (the list comes from `motion/presets.py`; a new preset shows up after Restart Engine).
 - **Effects** of a layer: Add Effect opens the library. Around the figure: Flash, Sparks. Over the whole layer: Grain, Glitch, Wave, Depth
   and others. Each row has its own moment (it comes, goes, a new pose, on the beat, at times, always), ready kinds and its own settings;
-  several add up. A slide and the project also have **Effects on Everything Inside**: one list for all layers in it, a layer can switch
+  several add up. The list of moments shows only what happens to this layer; an effect whose moment is gone (its poses were taken away,
+  no song is heard) keeps its settings and says so in its row. A slide and the project also have **Effects on Everything Inside**: one list for all layers in it, a layer can switch
   one off or take Its Own Settings. Effects are seen in Animate, Edit shows everything at rest.
 - Slices: select an image layer, add horizontal/vertical guides, drag them in Edit mode (right-click a guide to remove it).
   Click a region to give it its own In / Idle / Out, or leave it on “Same as layer”.

@@ -409,6 +409,7 @@ effects:
 
 `when`: always, beat, at, or a moment of the layer: `in` (it is there: a drop has landed, a collage put it down, a relay or a carousel has
 its turn), `out`, `pose`, `change` (all three). Without a way in, an effect on `in` or `change` lets the layer appear at its start.
+An effect whose moment does not exist on its layer draws nothing; `Scene.layout()` tells which moments a layer has (`moments`, `inside_moments`).
 
 `inside_effects:` of a slide or of the project has the same form and goes to every layer inside but the base, lyrics and flights (in a relay:
 to all that take part). An own effect of the same name wins; `{effect: flash, off: true}` on a layer switches it off there.
