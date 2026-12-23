@@ -41,6 +41,33 @@ final class ZonesTests: XCTestCase {
         XCTAssertEqual(LinePlace.zone(root.layers.last!.d, "lines", "L4"), "Side"); XCTAssertEqual(LinePlace.zone(root.layers.last!.d, "sections", "verse"), "Left")
     }
 
+    @MainActor func testZonesOfTheSlidesAround() {
+        // the project holds Outer at 10..20, that one holds Inner at 2..8, trimmed by 1: 0 of Inner is 11 of the project
+        var deep = SceneDoc.blank(); deep.props["duration"] = .number(7); deep.addZone(.free)
+        var mid = SceneDoc.blank(); mid.props["duration"] = .number(10)
+        var l = Layer.slide("Inner", duration: 6); l.setStart(2); l.d["from"] = .number(1); mid.layers = [l]; mid.put(deep, into: l.id)
+        mid.addZone(.left, at: 3)
+        var root = SceneDoc.blank(); root.props["duration"] = .number(20)
+        var o = Layer.slide("Outer", duration: 10); o.setStart(10); root.layers = [o, Layer(d: ["type": .string("lyrics")])]; root.put(mid, into: o.id)
+        root.addZone(.titles, at: 0); root.layers[2].setZoneSpan(5, 13, 20)
+        root.addZone(.right); root.layers[3].setZoneSpan(12, 14, 20); root.layers[3].zoneOnly = true
+
+        let m = AppModel(); m.screen = .editor; m.joinsCommand = false; m.mouseDown = { false }; m.scene = root
+        func seen() -> [[String]] { m.zonesAbove.map { $0.map { "\($0.name) \($0.owner) \($0.start) \($0.end)" } } }
+        XCTAssertEqual(seen(), [])
+        m.openSlide(o.id); XCTAssertEqual(seen(), [["Titles the project 0.0 3.0"]])
+        m.openSlide(m.scene.layers[0].id)
+        XCTAssertEqual(seen(), [["Titles the project 0.0 2.0"], ["Left “Outer” 2.0 7.0"]])     // the project first
+        XCTAssertEqual(ZoneAbove.taken(m.zonesAbove.flatMap { $0 }, 0, 7), [0..<7])
+        XCTAssertEqual(ZoneAbove.taken(m.zonesAbove[0], 1, 7), [1..<2]); XCTAssertEqual(ZoneAbove.taken(m.zonesAbove[0], 3, 7), [])
+        // lyrics do not know the zones above them
+        let ly = Layer(d: ["type": .string("lyrics")])
+        m.editAround { if $0.layers.contains(where: { $0.title == "Inner" }) { $0.layers.insert(ly, at: 1) } }
+        XCTAssertEqual(seen(), [["Left “Outer” 2.0 7.0"]])
+        m.scene.layers.insert(ly, at: 0); XCTAssertEqual(seen(), [])
+        XCTAssertEqual(ZoneLane.height(.blank(), above: 0), 0); XCTAssertGreaterThan(ZoneLane.height(.blank(), above: 1), 0)
+    }
+
     @MainActor func testInTheApp() {
         let m = AppModel(); m.screen = .editor; m.joinsCommand = false; m.mouseDown = { false }; m.scene = slides(); m.time = 0
         m.addZone(.left); let z = m.selection!, s0 = m.scene

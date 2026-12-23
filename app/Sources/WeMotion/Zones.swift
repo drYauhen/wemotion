@@ -202,15 +202,56 @@ extension AppModel {
     }
 }
 
+/// A zone of a slide around the open one, in the time of the open slide.
+struct ZoneAbove: Equatable {
+    let id: Layer.ID, name: String, owner: String
+    let start: Double, end: Double
+
+    /// The parts of a..b that these zones cover, joined.
+    static func taken(_ zones: [ZoneAbove], _ a: Double, _ b: Double) -> [Range<Double>] {
+        zones.sorted { $0.start < $1.start }.reduce(into: []) { out, z in
+            let x = max(z.start, a), y = min(z.end, b)
+            guard y > x else { return }
+            if let l = out.last, x <= l.upperBound + 0.001 { out[out.count - 1] = l.lowerBound..<max(l.upperBound, y) } else { out.append(x..<y) }
+        }
+    }
+}
+
+extension AppModel {
+    /// Zones around the open slide that take its lines before its own zones do: a list for every level that has any, the project first.
+    /// Like in the engine, lyrics know the zones of their own level and below: zones above the nearest Lyrics layer change nothing here.
+    /// Zones that wait for the lines sent to them take nothing away.
+    var zonesAbove: [[ZoneAbove]] {
+        guard !trail.isEmpty else { return [] }
+        let up = upwards, reach = up.firstIndex { $0.doc.layers.contains { $0.type == "lyrics" } } ?? up.count - 1, long = scene.duration
+        guard reach > 0 else { return [] }
+        return up[1...reach].reversed().compactMap { level in
+            let owner = level.depth == 0 ? "the project" : "“\(pathNames[level.depth])”"
+            let got = level.doc.zones.filter { !$0.zoneOnly }.compactMap { z -> ZoneAbove? in
+                let s = z.zoneSpan(level.doc.duration), a = max(s.start - level.origin, 0), b = min(s.end - level.origin, long)
+                return b - a > 0.001 ? ZoneAbove(id: z.id, name: z.title, owner: owner, start: a, end: b) : nil
+            }
+            return got.isEmpty ? nil : got
+        }
+    }
+}
+
 private func zoneColor(_ z: Layer) -> Color { z.zoneOnly ? .indigo : .pink }
 
 // MARK: on the timeline
 
-/// The lane of the zones, under the marks. It is there as soon as the open slide has a zone.
+/// The lane of the zones, under the marks. It is there as soon as the open slide or one around it has a zone. Zones of the slides around
+/// are thin strips over the zones of the open one, only to look at: the project at the top, the nearest slide at the bottom.
 struct ZoneLane: View {
     @EnvironmentObject var model: AppModel
     static let rowHeight: CGFloat = 18
-    static func height(_ s: SceneDoc) -> CGFloat { CGFloat((s.zoneRows.values.max() ?? -1) + 1) * (rowHeight + 1) }
+    static let stripHeight: CGFloat = 5
+    /// 0: there is nothing to show.
+    static func height(_ s: SceneDoc, above: Int) -> CGFloat {
+        let rows = (s.zoneRows.values.max() ?? -1) + 1
+        return rows + above == 0 ? 0 : max(CGFloat(rows) * (rowHeight + 1) + strips(above), rowHeight + 1)
+    }
+    private static func strips(_ n: Int) -> CGFloat { n == 0 ? 0 : CGFloat(n) * (stripHeight + 1) + 1 }
     let width: CGFloat       // of the whole duration
     let duration: Double
     let labelWidth: CGFloat
@@ -218,7 +259,7 @@ struct ZoneLane: View {
     let shift: CGFloat
 
     var body: some View {
-        let rows = model.scene.zoneRows, h = Self.height(model.scene)
+        let above = model.zonesAbove, rows = model.scene.zoneRows, h = Self.height(model.scene, above: above.count), pps = Double(width) / duration
         HStack(alignment: .top, spacing: 0) {
             HStack(spacing: 4) {
                 Button { model.showZones.toggle() } label: { Image(systemName: model.showZones ? "eye" : "eye.slash").font(.system(size: 9)) }
@@ -230,15 +271,27 @@ struct ZoneLane: View {
             }
             .frame(width: labelWidth - 8, height: Self.rowHeight, alignment: .leading)
             .padding(.leading, 8)
-            .help("Where lyric lines stand. A zone is not seen in the clip. Drag it to move, an edge to trim, right-click to split.")
+            .help("Where lyric lines stand. A zone is not seen in the clip. Drag it to move, an edge to trim, right-click to split."
+                  + (above.isEmpty ? "" : " Thin strips are zones of the slides around this one: they take the lines first."))
             ZStack(alignment: .topLeading) {
                 Color.clear.contentShape(Rectangle()).onTapGesture { p in
                     model.time = (Double(p.x / width) * duration).clamped(0, duration)
                     if model.selection.map({ id in rows[id] != nil }) ?? false { model.selection = nil }
                 }
                 ForEach(model.scene.zones) { z in
-                    ZoneBlock(zone: z, pps: Double(width) / duration, height: Self.rowHeight - 2)
-                        .offset(y: CGFloat(rows[z.id] ?? 0) * (Self.rowHeight + 1) + 1)
+                    ZoneBlock(zone: z, pps: pps, height: Self.rowHeight - 2, above: z.zoneOnly ? [] : above.flatMap { $0 })
+                        .offset(y: Self.strips(above.count) + CGFloat(rows[z.id] ?? 0) * (Self.rowHeight + 1) + 1)
+                }
+                ForEach(above.indices, id: \.self) { k in
+                    ForEach(above[k], id: \.id) { z in
+                        RoundedRectangle(cornerRadius: 2).fill(Color.pink)
+                            .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color(nsColor: .controlBackgroundColor), lineWidth: 0.5))
+                            .frame(width: max(CGFloat((z.end - z.start) * pps) - 1, 2), height: Self.stripHeight)
+                            .contentShape(Rectangle())
+                            .onTapGesture { p in model.time = (z.start + Double(p.x) / pps).clamped(0, duration) }
+                            .help("Zone “\(z.name)” of \(z.owner): \(clock(z.start))–\(clock(z.end)) here. It takes the lines before the zones of this slide do, except those sent to a zone by its name. Change it in \(z.owner).")
+                            .offset(x: CGFloat(z.start * pps), y: CGFloat(k) * (Self.stripHeight + 1) + 1)
+                    }
                 }
             }
             .frame(width: width, height: h, alignment: .topLeading)
@@ -256,6 +309,7 @@ struct ZoneBlock: View {
     let zone: Layer
     let pps: Double          // points per second
     let height: CGFloat
+    var above: [ZoneAbove] = []      // where zones of the slides around take its lines
     @State private var origin: SceneDoc?
     @State private var kind = AppModel.SlideDrag.move
     @State private var hoverEdge = false
@@ -269,7 +323,16 @@ struct ZoneBlock: View {
         }
         .padding(.horizontal, w > 20 ? 5 : 0)
         .frame(width: w, height: height, alignment: .leading)
-        .background(color.opacity(selected ? 0.55 : 0.28), in: RoundedRectangle(cornerRadius: 3))
+        .background(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                color.opacity(selected ? 0.55 : 0.28)
+                ForEach(taken(s.start, s.end), id: \.lowerBound) { r in
+                    Color(nsColor: .controlBackgroundColor).opacity(0.75)
+                        .frame(width: CGFloat((r.upperBound - r.lowerBound) * pps)).offset(x: CGFloat((r.lowerBound - s.start) * pps))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+        }
         .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(color, lineWidth: selected ? 2 : 1))
         .clipped().contentShape(Rectangle())
         .onContinuousHover { phase in
@@ -294,10 +357,11 @@ struct ZoneBlock: View {
             }
             .onEnded { _ in origin = nil })
         .contextMenu { LayerMenu(ids: model.selected.contains(zone.id) ? model.selected : [zone.id]) }
-        .help("\(zone.title): \(clock(s.start))–\(clock(s.end)). " + (zone.zoneOnly ? "Takes only the lines sent to it." : "Takes all lines sung in this time.") + " Drag to move, drag an edge to trim.")
+        .help("\(zone.title): \(clock(s.start))–\(clock(s.end)). " + (zone.zoneOnly ? "Takes only the lines sent to it." : "Takes all lines sung in this time" + (taken(s.start, s.end).isEmpty ? "." : ", but where it is pale a zone around this slide takes them first.")) + " Drag to move, drag an edge to trim.")
         .offset(x: CGFloat(s.start * pps))
     }
 
+    private func taken(_ a: Double, _ b: Double) -> [Range<Double>] { ZoneAbove.taken(above, a, b) }
     private func isEdge(_ x: CGFloat, _ w: CGFloat) -> Bool { let grip = min(7, w / 4); return x < grip || x > w - grip }
 }
 

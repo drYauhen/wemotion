@@ -444,7 +444,7 @@ struct TimelineStrip: View {
     }
 
     var body: some View {
-        let rows = self.rows
+        let rows = self.rows, laneOfZones = ZoneLane.height(model.scene, above: model.zonesAbove.count)
         VStack(spacing: 0) {
             GeometryReader { geo in
                 let view = max(geo.size.width - labelWidth - 12, 10)
@@ -461,7 +461,7 @@ struct TimelineStrip: View {
                         .overlay(alignment: .topLeading) { range(w, view, shift, dur) }
                     Divider()
                 }
-                if !model.scene.zones.isEmpty {
+                if laneOfZones > 0 {
                     ZoneLane(width: w, duration: dur, labelWidth: labelWidth, view: view, shift: shift)
                         .overlay(alignment: .topLeading) { playhead(w, view, shift, dur) }
                         .overlay(alignment: .topLeading) { range(w, view, shift, dur) }
@@ -496,7 +496,7 @@ struct TimelineStrip: View {
         }
         .frame(height: min(rows.reduce(0) { $0 + ($1.lanes.isEmpty ? rowHeight + 2 : (slideHeight + 2) * CGFloat($1.lanes.count)) } + 10 + TimeRuler.height + 2, 230)
                + (model.marksExpanded ? CGFloat(MarkLayer.allCases.count) * (MarkLanes.laneHeight + 1) + 3 : 0)
-               + (model.scene.zones.isEmpty ? 0 : ZoneLane.height(model.scene) + 1))
+               + (laneOfZones > 0 ? laneOfZones + 1 : 0))
         .background(Color(nsColor: .controlBackgroundColor))
         .onChange(of: model.time) { _, _ in model.followPlayhead() }
         .onChange(of: model.scene.duration) { _, _ in model.scrollTimeline(to: model.timelineScroll) }

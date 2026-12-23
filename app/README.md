@@ -81,6 +81,9 @@ every level: layers, timeline, inspector.
   the slide, in the project it can lie above several slides. A zone is a layer that is not drawn: undo, Delete, ⌘D work as for all layers.
   - Zones have a lane of their own under the marks: drag to move, an edge to trim, right-click → Split at Playhead. Zones that are on at the same time stand one
     under the other, the highest takes the lines. The eye shows or hides their frames on the canvas; lines go to them either way.
+  - Inside a slide thin strips over its zones are the zones of the slides around it, in the time of this slide: the project at the top, the nearest slide
+    at the bottom. They take the lines first, so the part of a zone under them is pale. They are only to look at; change them where they belong. Not
+    shown: zones that take only lines sent to them, and zones above the nearest Lyrics layer (a slide with Lyrics of its own is not touched by the zones around it).
   - On the canvas drag the frame to move it, the corner to resize it; one more click on a selected zone goes to what lies under it.
   - Inspector: name, text size, time, place, and whether the zone takes all lines while it is on or only those sent to it. Panels are zones for sent lines; *free panel* is the one a figure walking over the panels has left last, so lines take turns with it.
   - Lyrics inspector → **Where lines stand** sends all lines, all verses or only Verse 1 to a zone and gives them a size; the small rectangle before a line in Words & Roles does it for that line.

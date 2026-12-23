@@ -90,6 +90,20 @@ final class WindowTests: XCTestCase {
         window.setContentSize(NSSize(width: 960, height: 900)); try await pause(5); try shot("zones-words")
     }
 
+    /// Inside a slide of a slide: the zones of the slides around it are strips over its own.
+    func testZonesAround() async throws {
+        try await open("Zones Demo"); let m = model!
+        let trio = try XCTUnwrap(m.scene.layers.first { $0.title == "Three panels" }).id, a = m.scene.starts[m.scene.layers.firstIndex { $0.id == trio }!]!
+        m.scene.addZone(.titles, at: 0); m.scene.layers[m.scene.layers.count - 1].setZoneSpan(a - 3, a + 5, m.scene.duration)
+        m.openSlide(trio); try await pause(3)
+        m.scene.addZone(.left, at: 0); m.scene.layers[m.scene.layers.count - 1].setZoneSpan(4, 9, m.scene.duration); try await pause(1); try shot("around-1")
+        let pink = try XCTUnwrap(m.scene.layers.first { m.scene.isPanel($0) && !m.scene.opened($0).zones.isEmpty }).id
+        m.openSlide(pink); try await pause(3); try shot("around-2"); XCTAssertEqual(m.zonesAbove.count, 2)
+        m.selection = m.scene.zones[0].id; try await pause(1); try shot("around-2-selected")
+        m.scene.layers.removeAll(where: \.isZone); try await pause(1); try shot("around-2-none")
+        while m.canUndo { m.undo() }
+    }
+
     /// Needs "Golden Dance Demo" with assets/Gold-Dance-Alpha.png, a picture with five poses.
     func testPosesInAPicture() async throws {
         try await open("Golden Dance Demo")

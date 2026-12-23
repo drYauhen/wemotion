@@ -29,7 +29,7 @@ extension SceneDoc {
 
 extension AppModel {
     /// The slides from the open one up to the project, each with where time 0 of the open slide is on its timeline.
-    private var upwards: [(doc: SceneDoc, origin: Double, depth: Int)] {
+    var upwards: [(doc: SceneDoc, origin: Double, depth: Int)] {
         var out = [(scene, 0.0, trail.count)], at = 0.0
         for (k, o) in trail.enumerated().reversed() {
             if let i = o.doc.layers.firstIndex(where: { $0.id == o.id }) { at += (o.doc.starts[i] ?? 0) - o.doc.layers[i].slideFrom }
