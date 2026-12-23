@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 @MainActor
 final class AppModel: ObservableObject {
     /// The whole project: the root slide with everything in it.
-    @Published var project = SceneDoc.blank() { didSet { if project != oldValue { revision += 1 } } }
+    @Published var project = SceneDoc.blank() { didSet { if project != oldValue { revision += 1; if project.props["script"] != oldValue.props["script"] { Script.remember(project.props) } } } }
     /// Counts the changes of `project`, so an agent notices that a person was quicker (Agent.swift).
     private(set) var revision = 0
     var agentDoor: AgentDoor?
@@ -177,6 +177,8 @@ final class AppModel: ObservableObject {
     /// The engine is looking for the figure of a cutout.
     @Published var findingOutline = false
     @Published var findingPoses = false
+    /// The engine is looking for a free place for a bubble.
+    @Published var findingSpot = false
     /// The engine is measuring what a slide draws.
     @Published var fittingSlide = false
     /// A song is being copied into the project and its beats are being found.
@@ -286,7 +288,7 @@ final class AppModel: ObservableObject {
     }
 
     var editState: EditState { EditState(project: project, trail: trail, scene: scene, selected: selected, time: time) }
-    private func record(_ before: EditState) {
+    func record(_ before: EditState) {
         guard before.project != project else { return }
         history.record(before, editState, mouseDown: mouseDown(), together: sameCommand)
         guard joinsCommand, !sameCommand else { return }

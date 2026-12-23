@@ -52,6 +52,14 @@ Prefer them when you have them. `status` says what is open, selected and marked;
 assets, `edit_scene` changes and checks, `look` gives frames of what is open, saved or not. One idea per `edit_scene`, with a `summary` in Eugene's
 language that says what and why: he learns from it. Rendering stays with the command line (step 7); the app saves about a second after a change.
 
+## A comic, or somebody speaks
+1. Write the **script** first, all of it, into `script:` of the project: scenes, what happens, lines with an `id`. Read it as a book before you draw.
+2. A page is a slide with Panels, a panel is a slide with a picture or a clip. Name the slides, the camera and the bubbles go by names.
+3. `find_mouths` on each picture where somebody speaks, look which mouth is whose, set the points under clear names (`nova mouth`).
+4. A line is a text layer with `line: <id>` and `bubble: {to, point}`, never a copy of the words. Put it in, then `bubble_spot`, then `look`.
+5. Look at every bubble while the camera is on it: is it whole, off the faces, and is the first line read first (higher, or more to the left)?
+   Leave time to read: about 0.4 s a word, and never less than 1.5 s.
+
 ## A small scene that works
 ```yaml
 width: 1920
@@ -97,6 +105,7 @@ Positions are pixels of the canvas, the middle of the thing. Times are seconds o
 | slides, pins to song sections, transitions, panels, carousel, relay, collage | `README.md`, "Slides" |
 | cutting figures out, edges, poses on the beat, poses from one picture | `README.md`, "Shapes and edges" |
 | video layers, several figures in one clip | `README.md`, "Video layers" |
+| comics: the script, speech bubbles, a camera over the panels | `README.md`, "Comics" |
 | effects and their moments, points on a figure | `README.md`, "Effects", and the files in `motion/effects/` |
 | **design moves**: ideas that worked, when to use them, what they are made of | `WeVault/Tools/WeMotion/Design Moves/WeMotion Design Moves.md`. Read the table, open only the moves that fit |
 | what the program can do, in short | `WeVault/Tools/WeMotion/WeMotion Capabilities.md` |

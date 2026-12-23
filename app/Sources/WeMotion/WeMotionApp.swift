@@ -40,6 +40,7 @@ struct WeMotionApp: App {
                 Button("Turn Selected Layers into a Slide") { model.makeSlide() }.keyboardShortcut("g")
                 Button("Take Slide Apart") { if let id = model.selection { model.unpackSlide(id) } }.keyboardShortcut("g", modifiers: [.command, .shift])
                 Divider()
+                ScriptButton()
                 Button("Add Marker…") { model.addMarker() }.keyboardShortcut("m", modifiers: [.command, .shift])
             }
             CommandMenu("Mode") {
@@ -49,6 +50,7 @@ struct WeMotionApp: App {
             }
             CommandMenu("Scene") {
                 Button("Add Text") { model.addText() }.keyboardShortcut("t", modifiers: [.command, .shift])
+                Button("Add Speech Bubble") { model.addBubble() }.keyboardShortcut("b", modifiers: [.command, .shift])
                 Button("Add Image…") { model.chooseImages() }.keyboardShortcut("i", modifiers: [.command, .shift])
                 Button("Add Video…") { model.chooseVideos() }
                 Button("Add SVG…") { model.chooseSvg() }
@@ -63,7 +65,14 @@ struct WeMotionApp: App {
                 Toggle("Let Agents Work Here", isOn: Binding(get: { model.agentsAllowed }, set: { model.agentsAllowed = $0 }))
             }
         }
+        Window("Script", id: "script") { ScriptWindow().environmentObject(model) }.defaultSize(width: 680, height: 780)
     }
+}
+
+/// Opens the script beside the picture (Script.swift).
+struct ScriptButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View { Button("Script") { openWindow(id: "script") }.keyboardShortcut("k", modifiers: [.command, .shift]) }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {

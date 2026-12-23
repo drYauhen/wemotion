@@ -263,11 +263,9 @@ class Work:
 
     def bubble_spot(self, spec, folder, at, time=None):
         from motion import tools
-        l, _, way = find(spec, at); a = l.get("in") or {}
-        if time is None: time = float(l.get("start") or 0) + float(a.get("delay") or 0) + float(a.get("duration") or 0) + 0.5
-        try: p = tools.bubble_spot(spec, way, float(time), folder)
+        try: p = tools.bubble_spot(spec, find(spec, at)[2], time, folder)
         except ValueError as e: raise Say(str(e)) from None
-        return f"Free at {_num(round(float(time), 2))} s of its slide: position {p}. It is a proposal: set it and `look`, also at the end of the line and through the camera"
+        return f"Free: position {p}. It is a proposal: set it and `look`, also at the end of the line and through the camera"
 
     def look(self, spec, folder, times=None, start=None, end=None, count=None, slide=None, here=None):
         """`here`: what is open in the app, for the moment under the playhead."""

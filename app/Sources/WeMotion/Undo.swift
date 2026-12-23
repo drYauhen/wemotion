@@ -97,7 +97,7 @@ extension AppModel {
                 if e.type != .keyDown { self.history.close(); return e }
                 let plain = e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
                 guard plain, e.keyCode == 51 || e.keyCode == 117, self.screen == .editor, !self.selected.isEmpty, NSApp.modalWindow == nil,
-                      let w = e.window, w.sheetParent == nil, w.attachedSheet == nil, !(w.firstResponder is NSText) else { return e }
+                      let w = e.window, w.sheetParent == nil, w.attachedSheet == nil, w.identifier?.rawValue.hasPrefix("script") != true, !(w.firstResponder is NSText) else { return e }
                 self.deleteSelected(); return nil
             }
         }

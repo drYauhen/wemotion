@@ -84,7 +84,7 @@ struct LayerInspector: View {
     /// What it cannot be without. Everything else is added (AddOns.swift).
     @ViewBuilder private var own: some View {
         switch type {
-        case "text": TextSection(d: $d); FillSection(d: $d)
+        case "text": TextSection(d: $d); if d["bubble"] == nil { FillSection(d: $d) }
         case "image": ImageSection(d: $d)
         case "video": VideoSection(d: $d)
         case "svg": SvgSection(d: $d)
@@ -158,10 +158,10 @@ struct TextSection: View {
 
     var body: some View {
         Section("Text") {
-            TextEditor(text: $d.str("text", ""))
-                .font(.body).frame(minHeight: 50, maxHeight: 90)
+            if d["line"] != nil { ScriptLineFields(d: $d) }
+            else { TextEditor(text: $d.str("text", "")).font(.body).frame(minHeight: 50, maxHeight: 90) }
             HStack {
-                TextField("Font", text: $d.str("font", "Inter-ExtraBold"))
+                TextField("Font", text: $d.str("font", d["bubble"] != nil ? BubbleFields.font(model.catalog.fonts) : "Inter-ExtraBold"))
                 Menu {
                     let inter = model.catalog.fonts.filter { $0.hasPrefix("Inter") }
                     if !inter.isEmpty {
@@ -177,14 +177,14 @@ struct TextSection: View {
                 Text("Font “\(f)” not found").font(.caption).foregroundStyle(.red)
             }
             NumField(label: "Size", value: $d.num("size", 160))
-            Picker("Animate by", selection: $d.str("split", "chars")) {
+            if d["bubble"] == nil { Picker("Animate by", selection: $d.str("split", "chars")) {
                 Text("characters").tag("chars"); Text("words").tag("words"); Text("lines").tag("lines")
-            }
+            } }
             Picker("Alignment", selection: $d.str("align", "center")) {
                 Text("left").tag("left"); Text("center").tag("center"); Text("right").tag("right")
             }
-            NumField(label: "Tracking", value: $d.num("tracking", 0))
-            NumField(label: "Line height", value: $d.num("line_height", 1.15))
+            if d["bubble"] == nil { NumField(label: "Tracking", value: $d.num("tracking", 0)) }
+            NumField(label: "Line height", value: $d.num("line_height", d["bubble"] != nil ? 1.12 : 1.15))
         }
     }
 }

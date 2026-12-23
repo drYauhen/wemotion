@@ -220,9 +220,9 @@ def fit_slide(layer, spec, base=None, room=0.03):
     return {"size": [x1 - x0, y1 - y0], "layers": made, "offset": [(x0 + x1 - sc.w) / 2, (y0 + y1 - sc.h) / 2]}
 
 
-def bubble_spot(spec, way, t, base=None):
+def bubble_spot(spec, way, t=None, base=None):
     """A free place [x, y] for a bubble near the one who speaks. way: numbers of layers from the project down to the bubble; t: own time
-    of the slide it lies in. Only the part of the slide that its panel shows counts."""
+    of the slide it lies in; without it, soon after the bubble comes. Only the part of the slide that its panel shows counts."""
     from . import faces
     from .bubble import BubbleSprite, on_canvas, where
     from .scene import Scene
@@ -235,6 +235,7 @@ def bubble_spot(spec, way, t, base=None):
         box = inner
     L = sc.layers[way[-1]]; sp = L.units[0].sprite if L.units else None
     if not isinstance(sp, BubbleSprite): raise ValueError("this layer is not a bubble")
+    if t is None: a = L.spec.get("in") or {}; t = L.start + float(a.get("delay") or 0) + float(a.get("duration") or 0) + 0.5
     others = [o for o in sc.layers if o is not L and o.units and isinstance(o.units[0].sprite, BubbleSprite)]
     seen = [o for o in others if o.state(o.units[0], t).get("opacity", 1) > 0.01]; taken = [b for o in seen for b in o.units[0].sprite.covers(t)]
     hide = {id(L), *map(id, others)}; sc.order = [i for i in sc.order if id(sc.layers[i]) not in hide]
@@ -298,7 +299,7 @@ def serve():
                 from . import faces
                 resp = {"ok": True, "points": faces.mouths(req["layer"], req.get("base"))}
             elif cmd == "bubble_spot":   # a free place for a bubble
-                resp = {"ok": True, "position": bubble_spot(req["scene"], req["way"], float(req.get("t", 0)), req.get("base"))}
+                resp = {"ok": True, "position": bubble_spot(req["scene"], req["way"], req.get("t"), req.get("base"))}
             elif cmd == "clip_part":   # the clip's whole frame and the figures in it, to choose one of them
                 resp = {"ok": True, **_clip_part(req)}
             elif cmd == "fit_slide":

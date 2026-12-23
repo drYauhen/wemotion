@@ -168,6 +168,8 @@ extension AddOn {
               start: put("edge", .object(["kind": .string("torn")])), rows: { AnyView(EdgeFields(none: nil, d: $0.place)) }),
         AddOn(id: "ground_shadow", group: .look, title: "Shadow", help: "On what lies below it", keys: ["ground_shadow"], fits: \.isPlaced,
               usual: ShadowFields.usual, none: .bool(false), start: put("ground_shadow", .object([:])), rows: { AnyView(ShadowFields(d: $0.place)) }),
+        AddOn(id: "bubble", group: .look, title: "Speech Bubble", help: "The words stand in a bubble that grows with them, its tail points at the one who speaks", keys: ["bubble"], fits: { $0.isOne(of: "text") },
+              start: { s in var d = s.place.wrappedValue; AppModel.bubble(&d); s.place.wrappedValue = d }, rows: { AnyView(BubbleFields(d: $0.place)) }),
         AddOn(id: "stroke", group: .look, title: "Stroke", help: "A line around the letters", keys: ["stroke"], fits: { $0.isOne(of: "text") },
               start: put("stroke", .object(["width": .number(8), "color": .string("#1B1B2F")])), rows: { AnyView(StrokeFields(d: $0.place)) }),
         AddOn(id: "shadow", group: .look, title: "Letter Shadow", help: "Every letter has its own, close behind it", keys: ["shadow"], fits: { $0.isOne(of: "text") },

@@ -180,8 +180,20 @@ extension AppModel {
 
     /// Puts a changed project in place of the open one, as one step of undo. The open slide stays open while it is there.
     func agentApply(_ p: SceneDoc, by who: String, summary: String, place: [Int] = []) {
+        let before = editState
+        replaceProject(p)
+        guard before.project != project else { return }
+        recordAgent(before, who)
+        let c = AgentChange(agent: who, summary: summary, project: sceneName, at: Date(), place: place)
+        agentChanges.append(c); if agentChanges.count > 100 { agentChanges.removeFirst() }
+        agentNews = c; agentUnseen += 1
+        schedulePreview(); refreshSlideThumbs()
+    }
+
+    /// The caller records the step.
+    func replaceProject(_ p: SceneDoc) {
         playing = false; history.close()
-        let before = editState, was = trail, chosen = selected
+        let was = trail, chosen = selected
         var doc = p.keepingIDs(of: was.first?.doc ?? scene), way: [Opened] = []
         for (k, o) in was.enumerated() {
             guard let l = doc.layers.first(where: { $0.id == o.id }), l.isSlide else { break }
@@ -192,12 +204,6 @@ extension AppModel {
         if way.isEmpty { project = scene } else { var root = way[0].doc; if scene != doc { root = foldedUp() }; project = root }
         time = time.clamped(0, scene.duration)
         selected = chosen.intersection(scene.layers.map(\.id))
-        guard before.project != project else { return }
-        recordAgent(before, who)
-        let c = AgentChange(agent: who, summary: summary, project: sceneName, at: Date(), place: place)
-        agentChanges.append(c); if agentChanges.count > 100 { agentChanges.removeFirst() }
-        agentNews = c; agentUnseen += 1
-        schedulePreview(); refreshSlideThumbs()
     }
 
     func agentShow(_ path: [Int], time t: Double?, select: Int?) throws {

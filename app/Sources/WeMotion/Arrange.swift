@@ -199,6 +199,7 @@ struct BehaviorFields: View {
         Toggle("Color between them", isOn: o.has("color") { .string("#FFFFFF") })
         if o.wrappedValue["color"] != nil { ColorPicker("Color", selection: o.color("color", "#FFFFFF"), supportsOpacity: false) }
         Toggle("Shadow", isOn: on(o, "shadow"))
+        CameraFields(o: o, doc: doc, now: layer.map { l in model.time - (model.scene.layers.firstIndex { $0.id == l.id }.flatMap { model.scene.starts[$0] } ?? 0) + l.slideFrom } ?? model.time)
     }
 
     @ViewBuilder private func carousel(_ o: Binding<Dict>) -> some View {

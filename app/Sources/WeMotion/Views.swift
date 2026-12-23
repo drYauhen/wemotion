@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         Group {
@@ -17,6 +18,7 @@ struct ContentView: View {
         .overlay(alignment: .top) { if let c = model.agentNews { AgentBanner(change: c).transition(.move(edge: .top).combined(with: .opacity)) } }
         .animation(.easeOut(duration: 0.2), value: model.agentNews)
         .navigationTitle(model.title)
+        .onDisappear { dismissWindow(id: "script") }      // the app ends with its main window
         .sheet(isPresented: $model.showNewProject) { NewProjectSheet() }
         .sheet(isPresented: $model.showTemplates) { TemplatePicker() }
         .sheet(isPresented: $model.showLooks) { LooksBrowser() }
@@ -53,6 +55,11 @@ struct WaitCover: View {
             try? await Task.sleep(nanoseconds: 3_000_000_000); if Task.isCancelled { return }; step = 2
         }
     }
+}
+
+struct ScriptToolbarButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View { Button { openWindow(id: "script") } label: { Label("Script", systemImage: "text.book.closed") }.help("The script: what happens and who says what") }
 }
 
 struct EditorView: View {
@@ -106,6 +113,7 @@ struct EditorView: View {
                     Button { showReview.toggle() } label: { Label("Stars and Notes", systemImage: "star") }.help("Stars and notes: what worked in this project and what did not")
                         .popover(isPresented: $showReview) { ReviewView(dir: dir, inEditor: true) }
                 }
+                ScriptToolbarButton()
                 Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }
             }
         }
@@ -196,6 +204,7 @@ struct LayerList: View {
             HStack(spacing: 4) {
                 Menu {
                     Button("Text") { model.addText() }
+                    Button("Speech Bubble") { model.addBubble() }
                     Button("Image…") { model.chooseImages() }
                     Button("Video…") { model.chooseVideos() }
                     Button("SVG…") { model.chooseSvg() }

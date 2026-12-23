@@ -107,6 +107,16 @@ every level: layers, timeline, inspector.
 
 Tests: `swift test` in `app/`. `WindowTests` draw the real window off screen on a copy of a library (see the file).
 
+## Comics
+- **Script** (⇧⌘K, or the button in the toolbar) is a window of its own: characters, scenes, what happens and who says what, to read and to edit like a book.
+  A line on the picture shows its time and slide, a click goes there; a line that is not there yet has **Add Bubble**.
+- **Speech Bubble** (⇧⌘B, or + Add on a text) has a kind, a speaker and a point the tail goes to. *Find a Free Place* moves it off the faces and other
+  bubbles. The words of a line are the same in the inspector and in the script; *Make Its Own* takes them out of the script.
+- **Find Mouths** in Place Points… marks the mouths of a picture or a clip.
+- **Camera** in the settings of Panels: a list of stops, panel after panel.
+
+Code: `Script.swift`, `Comic.swift`; tests: `ComicTests`, `WindowTests.testComic`. The format: main README, "Comics".
+
 ## Agents
 An agent can work in the open project through the MCP server (`motion/agent.py`, setup in the main README). What it changes is seen at once: a banner
 says who did what, with **Show** (goes to the place) and **Undo**. The bubble button in the toolbar lists the latest changes. Each is one step for ⌘Z.

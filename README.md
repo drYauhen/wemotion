@@ -68,6 +68,7 @@ or for Codex in `~/.codex/config.toml`, with full paths:
 | Tools | |
 |---|---|
 | see | `status` (what is open, selected, marked), `read_scene`, `look` (frames), `check`, `list_projects`, `reviews` |
+| comics | `find_mouths` (points for the tails), `bubble_spot` (a free place); both change nothing |
 | learn | `guide` (AGENTS.md, chapters of this file, design moves), `catalog` (every name, settings by search) |
 | change | `edit_scene`, `undo` (only its own last change), `add_files`, `add_song`, `create_project` |
 | lead the person | `open_project`, `show` |
@@ -353,6 +354,66 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   slides in a row. The first save in the new form keeps the old file beside it as `scene (before nested slides).yaml`.
 
 Try `scenes/sequence.yaml` (the older form). Code: `motion/slides.py`; checks: `tests/test_slides.py`.
+
+## Comics: script, speech bubbles, camera
+A comic is made of what is there already: a page is a slide with Panels, a panel is a slide with a picture or a clip, a bubble is a text layer.
+Bubbles work on any picture or clip, a page is not needed.
+
+**Script.** `script:` of the project holds what happens and who says what, read from top to bottom like a book. It is not drawn by itself:
+
+```yaml
+script:
+  about: Two agents at a party. A stone has to leave the house before midnight.
+  cast:
+    Nova: {about: "the lead, throws energy with her hands", color: "#C6453A"}
+  scenes:
+    - name: The bar
+      lines:
+        - {what: "Nova at the bar. A man with a glass comes closer."}
+        - {id: d1, who: Nova, say: "Smile. He is looking."}
+        - {id: c1, say: "One song later"}            # nobody says it: words of the storyteller
+```
+
+A text layer with `line: d1` takes its words from there, so a line is written and corrected in one place. When it is said is the business of
+the layer (`in: {delay: 2.4}`), not of the script.
+
+**Speech bubble.** `bubble:` on a text layer puts its words into a shape that grows with them, with a tail to the one who speaks:
+
+```yaml
+- type: text
+  line: d1                             # or text: "..."
+  position: [620, 240]                 # the middle of the bubble
+  size: 46
+  bubble: {kind: speech, to: Nova, point: mouth}
+  in: {preset: pop, delay: 2.4, duration: 0.3}
+```
+
+`kind`: speech, thought, shout, whisper, caption (a box without a tail). `to` is a layer of this slide, or a way into a slide in it
+(`[Bar, Nova]`); `point` is one of its Points (see Effects), or a place `[x, y]` on this canvas, without `to`. The tail follows the point through a
+clip, poses and moves. More: `width` (longest row, else it finds a good form itself), `color`, `line`, `line_color`, `padding`, `reach` (how far
+the tail goes to the point).
+
+**Mouths and a free place** are found by macOS Vision, offline (`motion/faces.py`). Mouths become points `mouth`, `mouth 2`... from left to right, and in a
+clip they are followed. Heads thrown back, small and drawn faces can be missed: set such a point by eye. The free place is near the speaker, off
+faces and other bubbles, and inside what the panel shows. It does not know the order of reading: the first line belongs higher or more to the left.
+Agents use `find_mouths` and `bubble_spot`; the engine has `{"cmd": "mouths"}` and `{"cmd": "bubble_spot"}` in `--serve`.
+
+**Camera over the page.** `camera:` in `panels` comes close to one panel after another:
+
+```yaml
+panels:
+  gap: 22
+  camera:
+    time: 1.0                          # how long a move takes
+    room: 0.03                         # seen around the panel
+    stops:
+      - {to: Bar, at: 1.2, focus: [0.5, 0.06]}   # focus: the part that is seen when a panel is higher or wider than the screen
+      - {to: Disco, at: 7.6}
+      - {to: page, at: 21.6, time: 1.4}          # the whole page again
+```
+
+`close` (0 to 1) says how close it comes to a panel of another form than the screen: 0 shows all of it, 1 fills the screen. Before the first stop the
+whole page is seen. Code: `motion/script.py`, `motion/bubble.py`, `motion/arrange.py`; checks: `tests/test_comic.py`.
 
 ## Slicing an image
 Guides cut a static image into a grid of regions; each region can have its own in/idle/out.

@@ -47,6 +47,7 @@ struct Layer: Identifiable, Equatable {
     var title: String {
         switch type {
         case "text":
+            if let line { return d["name"]?.string?.nonEmpty ?? Script.words[line]?.nonEmpty ?? "Line \(line)" }
             let t = (d["text"]?.string ?? "").split(separator: "\n").joined(separator: " ")
             return t.isEmpty ? "Text" : t
         case "image", "svg", "video":
@@ -65,7 +66,7 @@ struct Layer: Identifiable, Equatable {
 
     var icon: String {
         switch type {
-        case "text": return "textformat"
+        case "text": return d["bubble"] != nil ? "bubble.left" : "textformat"
         case "image": return d["outline"] != nil || d["edge"] != nil ? "scissors" : "photo"
         case "video": return "film"
         case "svg": return "scribble.variable"
@@ -145,7 +146,7 @@ struct SceneDoc: Equatable {
     // MARK: slides inside
 
     /// Settings that are the same for every slide of a project.
-    static let shared = ["width", "height", "fps", "preview_bg", "shared", "effect_sets"]
+    static let shared = ["width", "height", "fps", "preview_bg", "shared", "effect_sets", "script"]
     /// Settings that belong to the place where a slide stands, not to what is in it.
     static let ofThePlace = ["use", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow",
                              "pin", "transition", "collage", "in_collage", "seed", "edge", "focus", "in_panels", "in_carousel", "in_relay", "place", AddOn.off]

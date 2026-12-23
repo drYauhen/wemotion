@@ -632,4 +632,20 @@ final class WindowTests: XCTestCase {
         try shot("undo-slide-back")
         let saved = m.project.json; try await open("Slides Demo"); XCTAssertTrue(saved == m.project.json); XCTAssertFalse(m.canUndo)
     }
+
+    /// Needs "Comic Demo" (out/comic/demo.py): a page with a script, bubbles and a camera; the line d7 is not on the picture yet.
+    func testComic() async throws {
+        try await open("Comic Demo"); try await until(60) { self.model.waiting == nil }; let m = model!, page = m.scene.layers[0].id
+        m.selection = page; try await pause(1.5); try shot("comic-page")
+        let main = window, w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 700, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: ScriptWindow().environmentObject(m)); w.orderFront(nil)
+        window = w; try await pause(1); try shot("comic-script"); window = main
+        m.show(try XCTUnwrap(Script.places(m.project)["d1"]?.first)); try await until(60) { m.waiting == nil }; try await pause(2); try shot("comic-bubble")
+        m.show(try XCTUnwrap(Script.places(m.project)["d6"]?.first)); try await until(60) { m.waiting == nil }
+        m.time = 22; let was = m.scene; m.addBubble("d7"); let first = m.scene.layers.last?.d["position"]
+        try await until(60) { !m.findingSpot }; XCTAssertNotEqual(m.scene.layers.last?.d["position"], first); m.mode = .animate; m.time = 22.6; try await pause(3); try shot("comic-added")
+        XCTAssertNotNil(Script.places(m.project)["d7"]); m.undo(); if m.scene != was { m.undo() }; XCTAssertEqual(m.scene, was)
+        let clip = try XCTUnwrap(m.scene.layers.first { $0.type == "video" }), p = await m.findMouths(clip.d); XCTAssertNotNil(p["mouth"]); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
+        w.close()
+    }
 }

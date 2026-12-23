@@ -99,6 +99,7 @@ struct PointsEditor: View {
     @State var chosen: String?
     @State private var drag: CGPoint?       // the chosen point under the mouse, in fractions of the file
     @State private var failed: String?
+    @State private var looking = false
 
     private var names: [String] { FigurePoints.names(d) }
     private var points: Dict { d["points"]?.object ?? [:] }
@@ -157,6 +158,13 @@ struct PointsEditor: View {
                 .help(!some ? "Not placed yet: choose it and click its place" : here ? "Placed in this pose" : "Not placed in this pose, only in others")
             }
             Button("Add Point…") { if let n = ask("Add a Point", "") { var o = points; o[n] = .array([]); d["points"] = .object(o); chosen = n } }
+            if ["image", "video"].contains(d["type"]?.string) {
+                Button(looking ? "Looking…" : "Find Mouths") {
+                    looking = true
+                    Task { let p = await model.findMouths(d); looking = false; if !p.isEmpty { d["points"] = .object(points.merging(p) { a, b in FigurePoints.placed(a) ? a : b }); chosen = chosen ?? names.first } }
+                }
+                .disabled(looking).help("For speech bubbles. In a clip the mouth is followed as it moves; a place put by hand is one for the whole clip")
+            }
             Text("Left, right, top, bottom and middle are there by themselves.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
