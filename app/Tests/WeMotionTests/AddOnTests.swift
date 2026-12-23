@@ -58,7 +58,7 @@ final class AddOnTests: XCTestCase {
         XCTAssertTrue(Set(["Cut Out", "Edge", "Shadow", "In", "Stop Motion", "Points"]).isSubset(of: names)); XCTAssertFalse(names.contains("Stroke"))
         XCTAssertEqual(AddList.lines(s, "torn paper").flatMap(\.lines).map(\.choice.title), ["Edge"])
         XCTAssertTrue(AddList.lines(Subject(m, layer: m.scene.layers[1].id)).isEmpty)
-        XCTAssertEqual(AddList.lines(Subject(m, layer: nil)).flatMap(\.lines).map(\.choice.title), ["Song", "Panels", "Carousel", "Relay", "Effects on Everything Inside"])
+        XCTAssertEqual(AddList.lines(Subject(m, layer: nil)).flatMap(\.lines).map(\.choice.title), ["Song", "Panels", "Comic", "Carousel", "Relay", "Effects on Everything Inside"])
     }
 
     /// What has an edge throws a shadow by itself: the section is there, and can be switched off and taken away.

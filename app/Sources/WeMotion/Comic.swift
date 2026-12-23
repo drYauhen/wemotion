@@ -142,14 +142,14 @@ struct BubbleFields: View {
 
 /// The camera over a page of panels: a list of panels it goes to, and when.
 struct CameraFields: View {
-    @Binding var o: Dict            // the settings of Panels
+    @Binding var o: Dict            // the settings of a Comic
     let doc: SceneDoc               // the slide with the panels
     let now: Double                 // the playhead, in the slide's own time
     static let page = "page"
 
     /// The panels, and those in a row of panels.
     static func targets(_ doc: SceneDoc) -> [String] {
-        doc.layers.filter(doc.isPanel).flatMap { l -> [String] in let i = doc.opened(l); return [l.title] + (i.behavior == "panels" ? targets(i) : []) }
+        doc.layers.filter(doc.isPanel).flatMap { l -> [String] in let i = doc.opened(l); return [l.title] + (i.panelsKey != nil ? targets(i) : []) }
     }
     private var stops: [Dict] { (o["camera"]?.object?["stops"]?.array ?? []).compactMap(\.object) }
     private func put(_ s: [Dict]) { $o.obj("camera").wrappedValue["stops"] = .array(s.map { .object($0) }) }
@@ -187,8 +187,8 @@ struct CameraFields: View {
             }
             .help("It begins with the whole page and leaves for the panel at this moment")
             SliderField(label: "Room around a panel", value: c.num("room", 0.03), range: 0...0.5, help: "How much of its neighbours is seen")
-            Toggle("Frame stays on the screen", isOn: Binding(get: { c.wrappedValue["frame"] == .bool(true) }, set: { c.wrappedValue["frame"] = $0 ? .bool(true) : nil })).help("The sides of the panel that would be cut off move in. Its picture stays where it is")
-            SliderField(label: "Dim the other panels", value: c.num("dim", 0), range: 0...1, help: "While the camera is on one of them")
+            Toggle("Frame stays on the screen", isOn: Binding(get: { c.wrappedValue["frame"] != .bool(false) }, set: { c.wrappedValue["frame"] = $0 ? nil : .bool(false) })).help("The sides of the panel that would be cut off move in. Its picture stays where it is")
+            SliderField(label: "Dim the other panels", value: c.num("dim", 0.45), range: 0...1, help: "While the camera is on one of them")
         }
     }
 

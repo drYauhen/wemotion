@@ -743,7 +743,7 @@ class Scene:
         spec["_warnings"] += warns; spec["layers"] = layers
         self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)
         layers = relay.strip(arrange.panels(layers, spec), spec)
-        self.order = arrange.order(layers) if spec.get("panels") is not None else list(range(len(layers)))
+        self.order = arrange.order(layers) if arrange.laid(spec) is not None else list(range(len(layers)))
         self.carousel, row = arrange.row(layers, spec); self.ghosts = []
         for j, i in enumerate(row):   # its screens come and go with the row, not in ways of their own
             l = layers[i] = {**{k: v for k, v in layers[i].items() if k not in ("in", "out", "transition", "strip")}, "_row": True}
@@ -880,7 +880,7 @@ class Scene:
         canvas = Image.new("RGBA", (max(1, round(self.w * scale)), max(1, round(self.h * scale))))
         root = None if scale == 1.0 else scale_matrix(scale)
         if near: root = near if root is None else mul(root, near)
-        color = (self.spec.get("panels") or {}).get("color"); ghosts = [] if rest else self.ghosts
+        color = (arrange.laid(self.spec) or {}).get("color"); ghosts = [] if rest else self.ghosts
         lit = [l for l in self.layers if not rest and self.relay and id(l) in self.relay.layers]; dark = bool(lit)
         for i in self.order:
             layer = self.layers[i]
@@ -896,7 +896,7 @@ class Scene:
                 if at: self._draw(canvas, layer, t, rest, scale, root, at)
                 continue
             if not self.on_screen(layer, t, rest) or near and layer.spec.get("_box") and self.camera.misses(layer, near): continue
-            if self.spec.get("panels") is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
+            if arrange.laid(self.spec) is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
             fx = None if rest or layer.end is None else self._taking_over(layer, t, canvas.size, scale)
             away = [] if rest else [st for b in layer.next if (f := self._taking_over(b, t, canvas.size, scale)) and (st := f.get("old"))]
             if fx is None and not away: self._draw(canvas, layer, t, rest, scale, root, part="figures" if layer in lit else None); continue

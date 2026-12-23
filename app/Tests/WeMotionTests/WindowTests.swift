@@ -636,7 +636,10 @@ final class WindowTests: XCTestCase {
     /// Needs "Comic Demo" (out/comic/demo.py): a page with a script, bubbles and a camera; the line d7 is not on the picture yet.
     func testComic() async throws {
         try await open("Comic Demo"); try await until(60) { self.model.waiting == nil }; let m = model!, page = m.scene.layers[0].id
-        m.selection = page; try await pause(1.5); try shot("comic-page")
+        m.selection = page; try await pause(1.5); XCTAssertEqual(m.scene.opened(m.scene.layers[0]).behavior, "comic"); try shot("comic-page")
+        let bar = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 380, height: 1100), styleMask: [.titled], backing: .buffered, defer: false)
+        bar.isReleasedWhenClosed = false; bar.contentView = NSHostingView(rootView: Form { BehaviorFields(layer: m.scene.layers[0], props: m.layerBinding(page)) }.formStyle(.grouped).environmentObject(m)); bar.orderFront(nil)
+        let whole = window; window = bar; try await pause(1); try shot("comic-settings"); window = whole; bar.close()
         let main = window, w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 700, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: ScriptWindow().environmentObject(m)); w.orderFront(nil)
         window = w; try await pause(1); try shot("comic-script"); window = main

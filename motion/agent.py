@@ -211,8 +211,8 @@ def _line(i, l, spec):
     if l.get("line") is not None: said = script.find(spec.get("script"), l["line"]) or {}; out.append(f"{said.get('who') or 'says'}: “{said.get('say', '')}”")
     if isinstance(l.get("bubble"), dict): to = l["bubble"].get("to"); out.append(f"bubble {l['bubble'].get('kind', 'speech')}" + (f" to {' > '.join(map(str, to)) if isinstance(to, list) else to}" if to else ""))
     if l.get("points"): out.append("points " + ", ".join(l["points"]))
-    if (l.get("panels") or {}).get("camera"): out.append("camera")
-    out += [k for k in ("panels", "carousel", "relay", "collage", "strip", "pin", "edge", "move", "place", "music") if l.get(k)]
+    if (l.get("comic") or {}).get("camera"): out.append("camera")
+    out += [k for k in ("panels", "comic", "carousel", "relay", "collage", "strip", "pin", "edge", "move", "place", "music") if l.get(k)]
     for k in ("in", "idle", "out", "transition"):
         if isinstance(l.get(k), dict): out.append(f"{k} {l[k].get('preset', '')}".strip())
     fx = [str(e.get("effect") or e.get("set")) for e in l.get("effects") or [] if isinstance(e, dict)]
@@ -349,7 +349,7 @@ class Work:
         for k, kind in (("enter", "preset of in / out"), ("idle", "preset of idle"), ("react", "react"), ("transitions", "transition"), ("edges", "edge"), ("svg_behaviors", "svg behaviour")): put(kind, c[k])
         for k, l in c["collage"].items(): put(f"collage {k}", l)
         put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())
-        for k in ("panels", "camera", "bubble", "carousel", "relay"): every.append((f"settings of", k, "", c[k]))
+        for k in ("panels", "comic", "camera", "bubble", "carousel", "relay"): every.append((f"settings of", k, "", c[k]))
         if not search:
             by = {}
             for kind, n, *_ in every: by.setdefault(kind, []).append(n)

@@ -42,7 +42,7 @@ from PIL import Image
 from . import edges, music
 from .graphics import MovingSprite, detail, place, scale_matrix, zoom
 
-CONTENT = ("panels", "carousel", "relay", "inside_effects", "music", "styles", "inside_off")   # part of a slide's content, like its layers
+CONTENT = ("panels", "comic", "carousel", "relay", "inside_effects", "music", "styles", "inside_off")   # part of a slide's content, like its layers
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "script", "_base")   # a slide has them from the one around it
 
 

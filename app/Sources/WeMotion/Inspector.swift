@@ -99,7 +99,7 @@ struct LayerInspector: View {
         if !["flight", "lyrics", "zone"].contains(type) {
             if !(model.scene.layers.first { $0.id == model.selection }.map(model.scene.isPanel) ?? false) { PositionSection(d: $d) }
             // its part in the behavior of the slide around it
-            if model.scene.props["panels"] != nil { InPanelsSection(id: model.selection, d: $d) }
+            if model.scene.panelsKey != nil { InPanelsSection(id: model.selection, d: $d) }
             if model.scene.behavior == "carousel", type == "slide" { InCarouselSection(d: $d) }
             if model.scene.behavior == "relay" { InRelaySection(d: $d) }
             if model.insideCollage { ElementSection(d: $d) }

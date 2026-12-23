@@ -37,7 +37,7 @@ NAME = ("a name or a list of names", lambda v: isinstance(v, (str, list)))
 def one(*names): return "one of: " + ", ".join(map(str, names)), lambda v: v in names
 
 # ---------- the fixed keys of a scene ----------
-CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "layers": LIST,
+CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "comic": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "layers": LIST,
            "inside_off": DICT, "switched_off": DICT, "name": TEXT}
 SCENE = {**CONTENT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "shared": DICT, "script": DICT}
 SHARED = {**CONTENT, "size": XY}
@@ -81,7 +81,7 @@ PIN = {"section": TEXT, "marker": TEXT, "n": NUM, "plus": NUM, "edge": one("star
 CAST = {"role": TEXT, "match": NAME, "ids": LIST, "kind": TEXT, "section": TEXT, "n": ANY, "lines": one("lead", "backing"), "why": TEXT, "plate": TEXT, "pairs": LIST, "from": ANY, "to": ANY}
 WORD = {"role": TEXT, "why": TEXT, "bg": COLOR, "fg": COLOR, "hero": YES, "plate": TEXT}
 SVG = {"target": TEXT, "behavior": TEXT, "params": DICT, "prop": TEXT, "keys": LIST, "loop": ANY, "yoyo": YES, "origin": ANY, "delay": NUM, "stagger": NUM}
-MORE_PANELS = {"widths": LIST, "color": COLOR, "shadow": YES, "edge": DICT, "camera": DICT}
+MORE_PANELS = {"widths": LIST, "color": COLOR, "shadow": YES, "edge": DICT}
 MORE_CAROUSEL = {"fill": YES, "ring": YES}
 ENTRY = {"effect": TEXT, "off": YES, "roles": LIST, "id": ANY, "every": NUM, "strong": YES, "offset": NUM, "duration": NUM, "attack": NUM,
          "sections": LIST, "amount": NUM, "start": NUM, "end": NUM, "when": TEXT, "at": ("a list of times", lambda v: isinstance(v, list) and all(map(_n, v)))}
@@ -238,9 +238,9 @@ class Reader:
     # ---------- slides and layers ----------
     def content(self, d, where, styles, sets, shared, markers):
         """What the project and every slide have: a song, behaviours, layers."""
-        for b, more in (("panels", MORE_PANELS), ("carousel", MORE_CAROUSEL), ("relay", {})): self.behaviour(d.get(b), b, [*where, b], more)
-        if sum(isinstance(d.get(b), dict) for b in ("panels", "carousel", "relay")) > 1: self.note(where, "has more than one behaviour (panels, carousel, relay); a slide is meant to have one")
-        if isinstance(d.get("panels"), dict): self.camera(d["panels"].get("camera"), [*where, "panels", "camera"])
+        for b, more in (("panels", MORE_PANELS), ("comic", {**MORE_PANELS, "camera": DICT}), ("carousel", MORE_CAROUSEL), ("relay", {})): self.behaviour(d.get(b), b, [*where, b], more)
+        if sum(isinstance(d.get(b), dict) for b in ("panels", "comic", "carousel", "relay")) > 1: self.note(where, "has more than one behaviour (panels, comic, carousel, relay); a slide is meant to have one")
+        if isinstance(d.get("comic"), dict): self.camera(d["comic"].get("camera"), [*where, "comic", "camera"])
         m = d.get("music")
         if isinstance(m, dict) and self.keys(m, MUSIC, [*where, "music"]):
             for k in ("audio", "song", "beats"): self.file(m.get(k), [*where, "music"])

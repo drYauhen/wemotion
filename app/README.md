@@ -113,7 +113,8 @@ Tests: `swift test` in `app/`. `WindowTests` draw the real window off screen on 
 - **Speech Bubble** (⇧⌘B, or + Add on a text) has a kind, a speaker and a point the tail goes to. *Find a Free Place* moves it off the faces and other
   bubbles. The words of a line are the same in the inspector and in the script; *Make Its Own* takes them out of the script.
 - **Find Mouths** in Place Points… marks the mouths of a picture or a clip.
-- **Camera** in the settings of Panels: a list of stops, panel after panel.
+- **Comic**, a behavior of a slide: panels on paper with ink frames (thickness, shadow inside, decoration) and a camera, a list of stops, panel after panel.
+  The panel it is on keeps its frame on the screen, the others are dimmed. A bubble in the slide of the page may cross the frames.
 
 Code: `Script.swift`, `Comic.swift`; tests: `ComicTests`, `WindowTests.testComic`. The format: main README, "Comics".
 

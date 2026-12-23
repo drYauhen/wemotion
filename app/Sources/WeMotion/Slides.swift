@@ -49,7 +49,7 @@ extension AppModel {
     /// They go under the lyrics, so the words stay on top.
     func insertSlides(_ new: [Layer]) {
         guard !new.isEmpty else { return }
-        if scene.props["panels"] != nil {
+        if scene.panelsKey != nil {
             scene.addPanels(new); selected = [new[0].id]
             if mode == .edit { mode = .animate }
             return

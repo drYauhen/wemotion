@@ -532,7 +532,7 @@ struct TimelineStrip: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(lane.count == 1 ? layers[safe: lane[0]]?.title ?? "" : placed ? "\(SceneDoc.title(kind)) (\(lane.count))" : "Slides (\(lane.count))")
                                 .font(.caption).lineLimit(1).truncationMode(.tail)
-                            if placed, lane.count == 1 { Text(kind == "panels" ? "panel" : "Carousel").font(.system(size: 9)).foregroundStyle(.secondary) }
+                            if placed, lane.count == 1 { Text(model.scene.panelsKey != nil ? "panel" : "Carousel").font(.system(size: 9)).foregroundStyle(.secondary) }
                         }
                         Spacer(minLength: 0)
                     }

@@ -356,7 +356,7 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
 Try `scenes/sequence.yaml` (the older form). Code: `motion/slides.py`; checks: `tests/test_slides.py`.
 
 ## Comics: script, speech bubbles, camera
-A comic is made of what is there already: a page is a slide with Panels, a panel is a slide with a picture or a clip, a bubble is a text layer.
+A page is a slide with the behaviour Comic, a panel is a slide with a picture or a clip, a bubble is a text layer.
 Bubbles work on any picture or clip, a page is not needed.
 
 **Script.** `script:` of the project holds what happens and who says what, read from top to bottom like a book. It is not drawn by itself:
@@ -398,11 +398,13 @@ clip they are followed. Heads thrown back, small and drawn faces can be missed: 
 faces and other bubbles, and inside what the panel shows. It does not know the order of reading: the first line belongs higher or more to the left.
 Agents use `find_mouths` and `bubble_spot`; the engine has `{"cmd": "mouths"}` and `{"cmd": "bubble_spot"}` in `--serve`.
 
-**Camera over the page.** `camera:` in `panels` comes close to one panel after another:
+**The page.** `comic:` is a behaviour of a slide. It places slides like `panels` (same `gap`, `margin`, `direction`, `widths`, `color`, `edge`; `shadow` is off), but
+begins as paper with ink frames, and has a camera that comes close to one panel after another:
 
 ```yaml
-panels:
-  gap: 22
+comic:
+  widths: [1, 1.5, 1]
+  edge: {kind: comic, params: {width: 5, style: double, shadow: 0.35}}
   camera:
     time: 1.0                          # how long a move takes
     room: 0.03                         # seen around the panel
@@ -412,8 +414,12 @@ panels:
       - {to: page, at: 21.6, time: 1.4}          # the whole page again
 ```
 
-`frame: true` keeps the whole frame of that panel on the screen: the sides that would be cut off move in at the speed of the camera. The picture stays where
-it is, a frame never gets larger than its panel. `dim: 0.45` makes the other panels darker meanwhile.
+The panel the camera is on leads. Its whole frame stays on the screen: sides that would be cut off move in at the speed of the camera, the picture stays
+where it is, and a frame never gets larger than its panel (`frame: false` in `camera` switches that off). The other panels get darker (`dim`, 0.45; 0 = not at all).
+A row of the page is a slide with `panels: {direction: down}`: it takes the gap and the frames of the page.
+
+The edge `comic` is in the library of edges, so any picture can have it: `width`, `color`, `radius`, `shadow` inside (`deep`: how far it reaches) and `style`:
+plain, double, corners, hand. Every other edge works on a page, too.
 
 **Bubbles over the page.** A bubble can lie in the slide of the page, after the panels, instead of inside one: `to: [Bar, Nova]`. Then it may cross the
 frame and lie on a dimmed neighbour, away from the figure. Its positions and sizes are those of the page. When the camera leaves its panel it goes back

@@ -9,11 +9,21 @@
       shadow: true
       edge: {kind: torn}       # one edge for all (motion/edges); a slide's own `edge` wins
 
+A page with rows of different panels is panels in panels: `direction: down` outside, a slide with `panels` of its own for every row.
+A slide in it can say `in_panels: over` (it is no panel but lies over them) or `in_panels: behind`: seen only through the
+panels, under their frames. Other layers are never panels, and can be `behind` too. A panel shows its slide as large as it
+takes to fill the panel; `focus: [0.5, 0.5]` is the part that is seen, `scale` more than 1 comes closer.
+
+    comic:                     # a page of a comic: panels, and a camera that goes from one to the next like eyes that read
+      gap: 22                  # gap, margin, direction, widths, color, shadow and edge as in `panels`, only that a page begins as paper
+      color: "#F3EAD6"         # with ink frames around its panels
+      edge: {kind: comic, params: {width: 5, style: double, shadow: 0.35}}
+
       camera:                  # it comes close to one panel after another; without it the whole page is seen
         time: 0.9              # s, a move
         room: 0.03             # how much is seen around the panel, a part of it
         close: 0.4             # 0 = the whole panel is seen, 1 = it fills the frame and is cut off: for a high panel in a wide frame
-        frame: true            # the panel it comes to keeps its whole frame on the screen: the sides that would be cut off move in. The picture
+        frame: true            # (default) the panel it comes to keeps its whole frame on the screen: the sides that would be cut off move in. The picture
                                # in it stays where it is, bubbles are pushed along. The other panels stay as they are
         dim: 0.45              # how much darker the other panels are while it is on one of them, 0 = not at all
         stops:
@@ -22,13 +32,11 @@
           - {to: [Row 2, Safe], at: 5, time: 1.2, easing: inOutQuint}
           - {to: page, at: 9}                # all of it again
 
-A page with rows of different panels is panels in panels: `direction: down` outside, a slide with `panels` of its own for every row.
 A bubble of the page itself (`to: [Bar, Nova]`) lies over the panels and may cross their frames. Without an `out` of its own it
 goes back into the mouth when the camera leaves its panel.
 The camera belongs to the page: everything in the slide moves with it, layers of the slide around it do not.
-A slide in it can say `in_panels: over` (it is no panel but lies over them) or `in_panels: behind`: seen only through the
-panels, under their frames. Other layers are never panels, and can be `behind` too. A panel shows its slide as large as it
-takes to fill the panel; `focus: [0.5, 0.5]` is the part that is seen, `scale` more than 1 comes closer.
+A row of a page is a slide with `panels` of its own; it takes the gap and the frames of the page, if it says nothing else, and is
+always as large as its place.
 
     carousel:                  # the slides are whole screens in a row that scrolls from one to the next
       time: 3.4                # s, a change: out of the screen, along the row, into the next. Its middle is the next one's start
@@ -50,9 +58,10 @@ from .presets import P, SCHEMA
 WAYS = ["across", "down"]
 SCHEMA["panels"] = {"gap": P(26, 0, 600, "between the panels", "px"), "margin": P(26, 0, 600, "around the panels", "px"),
                     "direction": P("across", choices=WAYS)}
+SCHEMA["comic"] = {**SCHEMA["panels"], "gap": P(22, 0, 600, "between the panels", "px")}
 SCHEMA["camera"] = {"time": P(0.9, 0, 10, "how long a move takes", "s"), "room": P(0.03, 0, 1, "seen around the panel, a part of it"),
                     "close": P(0.4, 0, 1, "0 = the whole panel is seen, 1 = the panel fills the frame; matters for a high panel in a wide frame"),
-                    "dim": P(0, 0, 1, "how much darker the other panels are while it is on one of them")}
+                    "dim": P(0.45, 0, 1, "how much darker the other panels are while it is on one of them")}
 SCHEMA["carousel"] = {"time": P(3.4, 0.4, 20, "how long a change takes", "s"), "front": P(0.66, 0.1, 1, "size of the current screen in the row"),
                       "side": P(0.46, 0.05, 1, "size of its neighbours"), "shade": P(0.38, 0, 1, "how bright the neighbours are"),
                       "gap": P(70, 0, 600, "between the screens", "px"), "direction": P("across", choices=WAYS),
@@ -60,7 +69,7 @@ SCHEMA["carousel"] = {"time": P(3.4, 0.4, 20, "how long a change takes", "s"), "
 
 
 events.role("front", "Center"); events.role("side", "Neighbors")
-events.behaviour("panels")
+events.behaviour("panels"); events.behaviour("comic")
 events.behaviour("carousel", says=["in", "out", "moves", "starts", "stops", "grows", "grown", "shrinks"], roles=["front", "side"])
 
 
@@ -71,6 +80,15 @@ def _get(kind, o, key):
 
 
 # ---------- panels ----------
+
+PAGE = {"gap": 22, "color": "#F3EAD6", "shadow": False, "edge": {"kind": "comic"}}
+
+
+def laid(spec):
+    """The settings of what places slides side by side: `comic`, a page with paper and ink frames, or `panels`; None without."""
+    o = spec.get("comic")
+    return {**PAGE, **o} if isinstance(o, dict) else spec.get("panels")
+
 
 def is_panel(layer): return layer.get("type") == "slide" and layer.get("in_panels") not in ("over", "behind")
 
@@ -90,14 +108,19 @@ def boxes(o, n, size):
 
 def panels(layers, scene):
     """The layers with every panel told its box, or the same list when the slide has no panels."""
-    o = scene.get("panels")
+    o = laid(scene)
     if not isinstance(o, dict): return layers
     mine = [i for i, l in enumerate(layers) if is_panel(l)]; out = list(layers)
     for k, (i, (x, y, w, h)) in enumerate(zip(mine, boxes(o, len(mine), (scene["width"], scene["height"])))):
         l = {k_: v for k_, v in out[i].items() if k_ != "strip"}
         l.update(_box=(w, h), position=[x + w / 2, y + h / 2])
         if o.get("shadow", True): l.setdefault("ground_shadow", {})
-        if isinstance(o.get("edge"), dict) and "edge" not in l and not (isinstance(l.get("panels"), dict) and l["panels"].get("edge")):   # a row of such panels has none around it
+        if isinstance(l.get("panels"), dict):      # a row: its panels have edges, not the row itself
+            if "comic" in scene:
+                l["size"] = [w, h]     # nothing of it is cut off, its frames neither
+                l["panels"] = {"margin": 0, **{k_: o[k_] for k_ in ("gap", "shadow", "edge")}, **l["panels"]}
+            if l["panels"].get("edge"): out[i] = l; continue
+        if isinstance(o.get("edge"), dict) and "edge" not in l:
                 l["edge"] = {**o["edge"], "seed": int(o["edge"].get("seed", 1)) + 7 * k}
         out[i] = l
     return out
@@ -126,7 +149,7 @@ def leaves(scene, way=()):
     for i, l in enumerate(scene.layers):
         if not is_panel(l.spec) or not l.units: continue
         sp, n = l.units[0].sprite, (*way, i)
-        if isinstance(sp.scene.spec.get("panels"), dict): yield from leaves(sp.scene, n)
+        if isinstance(laid(sp.scene.spec), dict): yield from leaves(sp.scene, n)
         else: yield n, sp
 
 
@@ -151,7 +174,7 @@ class Camera:
         from .bubble import at_end, rect, way
         g = lambda k: _get("camera", o, k); W, H = self.size = (scene.w, scene.h); self.stops, self.framed = [], {}
         self.dim, self.all = g("dim"), list(leaves(scene)) if g("dim") else []
-        gap = _get("panels", scene.spec["panels"], "gap")
+        gap = _get("panels", laid(scene.spec), "gap")
         for s in sorted((s for s in o.get("stops") or [] if isinstance(s, dict)), key=lambda s: float(s.get("at", 0))):
             to = s.get("to", "page"); path = None if to == "page" else way(scene, to)
             if to != "page" and path is None: warn(f"Camera: there is no panel “{to if isinstance(to, str) else ' > '.join(map(str, to))}”"); continue
@@ -162,7 +185,7 @@ class Camera:
                 # what is seen lies inside the panel where the panel is larger, in its middle where it is smaller, and never past the page
                 see = lambda p, d, L, k: min(max(p + d / 2 if L / z >= d else p + L / z / 2 + (d - L / z) * min(max(float(k), 0), 1), L / z / 2), L - L / z / 2)
                 x, y = see(a, w, W, f[0]), see(b, h, H, f[1])
-                sp = at_end(scene, path).units[0].sprite if o.get("frame") else None
+                sp = at_end(scene, path).units[0].sprite if o.get("frame", True) else None
                 if hasattr(sp, "inset"):     # how far each side moves in, parts of the panel; outside of it as much is seen as between the panels
                     l, u = x - W / z / 2 + gap, y - H / z / 2 + gap; r, d = l + W / z - 2 * gap, u + H / z - 2 * gap; self.framed[numbers(scene, path)] = sp
                     frame = {numbers(scene, path): tuple(min(max(v, 0.0), 0.45) for v in ((l - a) / w, (u - b) / h, (a + w - r) / w, (b + h - d) / h))}
@@ -206,7 +229,7 @@ class Camera:
 
 
 def camera(scene, warn):
-    o = (scene.spec.get("panels") or {}).get("camera") if isinstance(scene.spec.get("panels"), dict) else None
+    o = scene.spec["comic"].get("camera") if isinstance(scene.spec.get("comic"), dict) else None
     c = Camera(o, scene, warn) if isinstance(o, dict) else None
     return c if c and c.stops else None
 

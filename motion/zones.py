@@ -21,7 +21,7 @@ else it stands as usual. Zones lie above those of the slides under them, later o
 the same name at different times. A line keeps its zone to its end and goes with it. Rows break to the width of the zone, and the
 plates get smaller when they still do not fit.
 Only plates know zones: scrolling lines, lines around a figure, titles and backing vocals stand where they always do."""
-from . import around, looks
+from . import arrange, around, looks
 
 GAP = 14            # between plates, px
 PAD = 0.04          # free at the edges of a zone, of its shorter side
@@ -107,7 +107,7 @@ def rooms(spec, layers, place=(0.0, 0.0, 1.0), clock=0.0, span=(float("-inf"), f
         if seen[1] <= seen[0]: continue
         got = rooms(inner.spec, inner.layers, (x0 + x * k, y0 + y * k, z * k), a - float(s.get("from", 0.0)), seen)
         out += [c for r in got if r["name"] != FREE and (c := _cut(r, _panel_box(s, place)))] if s.get("_box") else got
-    if isinstance(spec.get("panels"), dict):
+    if isinstance(arrange.laid(spec), dict):
         mine = [l for l in slides if l.spec.get("_box")]
         if len(mine) > 1 and (walk := _walk(layers, [_panel_box(l.spec, (0, 0, 1)) for l in mine], (W, H), spec.get("duration", 0.0))):
             out.append({"name": FREE, "from": span[0], "to": span[1], "all": False, "box": None, "walk": [(clock + a, clock + b, n) for a, b, n in walk],

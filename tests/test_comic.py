@@ -3,7 +3,8 @@ Run: .venv/bin/python tests/test_comic.py"""
 import copy, math, os, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
-from motion import agent, check, script, tools
+from PIL import Image
+from motion import agent, check, edges, script, tools
 from motion.bubble import BubbleSprite, rect, where
 from motion.scene import Scene
 
@@ -25,7 +26,7 @@ def page(camera=None):
     slide = lambda name, *ls: {"type": "slide", "name": name, "start": 0, "duration": 6, "size": [600, 800], "layers": [{"type": "shape", "size": [600, 800], "color": "#208080"}, *ls]}
     return {"width": 960, "height": 540, "fps": 24, "duration": 6, "script": {"cast": {"Nova": {"color": "#C6453A"}, "Ada": {}}, "scenes": [
         {"name": "One", "lines": [{"what": "They stand."}, {"id": "d1", "who": "Nova", "say": "Smile. He is looking."}, {"id": "d2", "who": "Ada", "say": "I always smile."}]}]},
-        "layers": [{"type": "slide", "name": "Page", "start": 0, "duration": 6, "panels": {"gap": 20, "margin": 20, "color": PAPER, **({"camera": camera} if camera else {})},
+        "layers": [{"type": "slide", "name": "Page", "start": 0, "duration": 6, "comic": {"gap": 20, "margin": 20, "color": PAPER, **({"camera": camera} if camera else {})},
                     "layers": [slide("Left", box("Nova", "#C03030", [200, 500]), say("d1", "Nova")), slide("Middle"), slide("Right", box("Ada", "#30C030", [400, 500]))]}]}
 
 
@@ -61,16 +62,16 @@ def test_tail_follows():
 
 
 def test_camera():
-    s = page({"time": 1, "room": 0, "close": 0, "stops": [{"to": "Right", "at": 1}, {"to": "page", "at": 3}]}); assert errors(s) == [], errors(s)
+    s = page({"time": 1, "room": 0, "close": 0, "dim": 0, "frame": False, "stops": [{"to": "Right", "at": 1}, {"to": "page", "at": 3}]}); assert errors(s) == [], errors(s)
     sc = Scene(s); assert not sc.warnings, sc.warnings
     green = lambda t: (np.abs(np.asarray(sc.render(t))[:, :, :3].astype(int) - (0x30, 0xC0, 0x30)).sum(2) < 40).sum()
     a, b, c = green(0), green(2.5), green(4.5); assert b > 1.05 * a and abs(c - a) < 0.02 * a, (a, b, c)
-    s["layers"][0]["panels"]["camera"].update(close=1, stops=[{"to": "Right", "at": 1, "focus": [0.5, 0.7]}]); big = (np.abs(np.asarray(Scene(s).render(2.5))[:, :, :3].astype(int) - (0x30, 0xC0, 0x30)).sum(2) < 40).sum(); assert big > 1.5 * b, (big, b)      # the panel fills the frame
+    s["layers"][0]["comic"]["camera"].update(close=1, stops=[{"to": "Right", "at": 1, "focus": [0.5, 0.7]}]); big = (np.abs(np.asarray(Scene(s).render(2.5))[:, :, :3].astype(int) - (0x30, 0xC0, 0x30)).sum(2) < 40).sum(); assert big > 1.5 * b, (big, b)      # the panel fills the frame
 
 
 def test_frame():
     """The panel the camera is on keeps its frame on the screen, its picture stays where it is, a bubble is pushed along and stays whole."""
-    s = page({"time": 1, "close": 1, "stops": [{"to": "Right", "at": 1, "focus": [0.5, 0.5]}, {"to": "page", "at": 3}]}); o = s["layers"][0]["panels"]; o["edge"] = {"kind": "line", "params": {"width": 6, "color": "#0000FF"}}
+    s = page({"time": 1, "close": 1, "frame": False, "stops": [{"to": "Right", "at": 1, "focus": [0.5, 0.5]}, {"to": "page", "at": 3}]}); o = s["layers"][0]["comic"]; o["edge"] = {"kind": "line", "params": {"width": 6, "color": "#0000FF"}}
     rim = lambda im: [(np.abs(np.asarray(x)[..., :3].astype(int) - (0, 0, 255)).sum(-1) < 60).any(1).mean() for x in (np.asarray(im)[:60], np.asarray(im)[-60:])]
     cut = Scene(s); o["camera"]["frame"] = True; assert errors(s) == [], errors(s); sc = Scene(s)
     blue = lambda sc, t: (np.abs(np.asarray(sc.render(t))[:, :, :3].astype(int) - (0, 0, 255)).sum(2) < 60)
@@ -79,6 +80,19 @@ def test_frame():
     assert not (full(blue(cut, 2.5), top) and full(blue(cut, 2.5), bottom))
     for t in np.arange(1, 4.2, 0.2): b = blue(sc, float(t)); assert full(b, slice(0, sc.h // 2)) and full(b, slice(sc.h // 2, None)), t
     assert np.array_equal(np.asarray(sc.render(4.5)), np.asarray(cut.render(4.5)))      # nothing is left of it
+
+
+def test_rows_and_frames():
+    """A row takes the frames of the page and has none around itself; every decoration is drawn, and a shorter frame has no seam."""
+    s = page(); row = {"type": "slide", "name": "Row", "start": 0, "duration": 6, "size": [300, 500], "panels": {"direction": "down"}, "layers": [s["layers"][0]["layers"].pop(1)]}; s["layers"][0]["layers"].insert(1, row)
+    sc = Scene(s); mid = sc.layers[0].units[0].sprite.scene.layers[1]; assert "edge" not in mid.spec and mid.units[0].sprite.scene.layers[0].spec["edge"]["kind"] == "comic"
+    assert (mid.units[0].sprite.scene.w, mid.units[0].sprite.scene.h) == tuple(mid.spec["_box"])
+    seen = []
+    for style in ("plain", "double", "corners", "hand"):
+        m = edges.around({"kind": "comic", "params": {"style": style, "width": 6}}, (300, 200)); im = np.asarray(m.put(Image.new("RGBA", (300, 200), "white")).convert("L")).astype(int); seen.append(im)
+        assert im[1, 150] < 60 and im[100, 1] < 60 and im[100, 150] > 250, style
+        cut = np.asarray(m.shorter((300, 140)).put(Image.new("RGBA", (300, 140), "white")).convert("L")).astype(int); assert abs(cut[69, :12] - cut[70, :12]).max() < 40, style
+    assert all(np.abs(a - b).max() > 50 for i, a in enumerate(seen) for b in seen[:i])
 
 
 def test_bubble_of_the_page():
