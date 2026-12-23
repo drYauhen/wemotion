@@ -11,6 +11,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var savedProject = SceneDoc.blank()
     /// The slides around the open one, from the root down. Empty = the root itself is open.
     @Published private(set) var trail: [Opened] = []
+    var zoneMemo: (scene: SceneDoc, trail: [Opened], sections: [SongSection], plan: ZonePlan)?     // see zonePlan
     struct Opened: Equatable { var doc: SceneDoc; var id: Layer.ID }   // id: the layer of `doc` that was opened
     /// Part of the timeline to focus on: Video mode renders only this part, Animate mode loops in it.
     /// Times are on the timeline of the open slide. Not saved.

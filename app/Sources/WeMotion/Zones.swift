@@ -207,34 +207,119 @@ struct ZoneAbove: Equatable {
     let id: Layer.ID, name: String
     let depth: Int, path: [String]      // the slide it lies in: 0 = the project, and the names on the way there
     var owner: String { depth == 0 ? "Project" : path.last ?? "Slide" }
+    let only: Bool
     let start: Double, end: Double
+}
 
-    /// The parts of a..b that these zones cover, joined.
-    static func taken(_ zones: [ZoneAbove], _ a: Double, _ b: Double) -> [Range<Double>] {
-        zones.sorted { $0.start < $1.start }.reduce(into: []) { out, z in
-            let x = max(z.start, a), y = min(z.end, b)
-            guard y > x else { return }
-            if let l = out.last, x <= l.upperBound + 0.001 { out[out.count - 1] = l.lowerBound..<max(l.upperBound, y) } else { out.append(x..<y) }
+/// Who takes the lines at every moment, in the time of the open slide. The same rules as `find` in motion/zones.py: the zone that the
+/// lines of the section are sent to, when it is on; else the highest one that takes all lines. Single lines with a zone of their own
+/// are not counted.
+struct ZonePlan: Equatable {
+    struct Room: Equatable { let id: Layer.ID, name: String, start: Double, end: Double, all: Bool }
+    struct Want: Equatable { let start: Double, end: Double, zone: String? }       // a section of the song and where its lines are sent
+    struct Pale: Equatable { let start: Double, end: Double, to: String? }         // the lines go there; nil = no zone at all
+    var rooms: [Room] = []      // the highest last
+    var wants: [Want] = []
+    var usual: String?          // for lines when the song has no sections
+
+    func winner(_ t: Double) -> Room? {
+        let far = { (w: Want) in max(w.start - t, t - w.end, 0) }
+        let want = wants.min { far($0) < far($1) }.map(\.zone) ?? usual
+        if want == LinePlace.usual { return nil }
+        let now = rooms.filter { $0.start <= t && t < $0.end }
+        return now.last { $0.name == want } ?? now.last { $0.all }
+    }
+
+    /// The parts of a zone's time when lines go somewhere else.
+    func pale(_ id: Layer.ID) -> [Pale] {
+        guard let r = rooms.first(where: { $0.id == id }) else { return [] }
+        let cuts = Set(rooms.flatMap { [$0.start, $0.end] } + wants.flatMap { [$0.start, $0.end] } + zip(wants, wants.dropFirst()).map { ($0.end + $1.start) / 2 })
+            .filter { $0 > r.start && $0 < r.end }.sorted()
+        var out: [Pale] = []
+        for (a, b) in zip([r.start] + cuts, cuts + [r.end]) where b - a > 0.001 {
+            let w = winner((a + b) / 2)
+            if w?.id == id { continue }
+            if let l = out.last, l.to == w?.name, a - l.end < 0.002 { out[out.count - 1] = Pale(start: l.start, end: b, to: l.to) }
+            else { out.append(Pale(start: a, end: b, to: w?.name)) }
         }
+        return out
+    }
+    /// Does it take any lines between a and b?
+    func takes(_ id: Layer.ID, _ a: Double, _ b: Double) -> Bool {
+        guard let r = rooms.first(where: { $0.id == id }) else { return false }
+        let x = max(a, r.start), y = min(b, r.end)
+        return y > x && pale(id).reduce(0) { $0 + max(min($1.end, y) - max($1.start, x), 0) } < y - x - 0.002
     }
 }
 
 extension AppModel {
-    /// Zones around the open slide that take its lines before its own zones do: a list for every level that has any, the project first.
-    /// Like in the engine, lyrics know the zones of their own level and below: zones above the nearest Lyrics layer change nothing here.
-    /// Zones that wait for the lines sent to them take nothing away.
+    /// The level of the lyrics whose lines come to the open slide, counted up from it: the nearest one that has a Lyrics layer.
+    private var lyricsLevel: Int? { upwards.firstIndex { $0.doc.layers.contains { $0.type == "lyrics" } } }
+
+    /// Zones around the open slide that take lines sung here: a list for every level that has any, the project first. Like in the engine,
+    /// lyrics know the zones of their own level and below, so zones above the nearest Lyrics layer change nothing here.
     var zonesAbove: [[ZoneAbove]] {
         guard !trail.isEmpty else { return [] }
-        let up = upwards, reach = up.firstIndex { $0.doc.layers.contains { $0.type == "lyrics" } } ?? up.count - 1, long = scene.duration
+        let up = upwards, reach = lyricsLevel ?? up.count - 1, long = scene.duration
         guard reach > 0 else { return [] }
+        let plan = zonePlan
         return up[1...reach].reversed().compactMap { level in
             let path = Array(pathNames.prefix(level.depth + 1))
-            let got = level.doc.zones.filter { !$0.zoneOnly }.compactMap { z -> ZoneAbove? in
+            let got = level.doc.zones.compactMap { z -> ZoneAbove? in
                 let s = z.zoneSpan(level.doc.duration), a = max(s.start - level.origin, 0), b = min(s.end - level.origin, long)
-                return b - a > 0.001 ? ZoneAbove(id: z.id, name: z.title, depth: level.depth, path: path, start: a, end: b) : nil
+                guard b - a > 0.001, !z.zoneOnly || plan.takes(z.id, a, b) else { return nil }
+                return ZoneAbove(id: z.id, name: z.title, depth: level.depth, path: path, only: z.zoneOnly, start: a, end: b)
             }
             return got.isEmpty ? nil : got
         }
+    }
+
+    var zonePlan: ZonePlan {
+        let up = upwards, level = lyricsLevel ?? up.count - 1
+        let singer = up[level...].first { $0.doc.song != nil }, secs = singer.flatMap { s in s.doc.song.map(sections(of:)) } ?? []
+        if let m = zoneMemo, m.scene == scene, m.trail == trail, m.sections == secs { return m.plan }
+        let ly = up[level].doc.layers.first { $0.type == "lyrics" }?.d ?? [:], usual = LinePlace.zone(ly, "sections", "default")
+        var plan = ZonePlan(usual: usual), n: [String: Int] = [:]
+        plan.wants = secs.map { s in
+            n[s.name, default: 0] += 1
+            let keys = ["\(s.name) #\(n[s.name]!)", s.name, s.kind], o = singer?.origin ?? 0
+            return .init(start: s.start - o, end: s.end - o, zone: keys.lazy.compactMap { LinePlace.zone(ly, "sections", $0) }.first ?? usual)
+        }
+        plan.rooms = zoneRooms(up[level].doc, depth: trail.count - level, clock: -up[level].origin, from: -.infinity, to: .infinity)
+        zoneMemo = (scene, trail, secs, plan)
+        return plan
+    }
+
+    /// The zones of a slide and of all slides in it, the highest last; see `rooms` in motion/zones.py. depth: where it is on the way to
+    /// the open slide, nil = not on it.
+    private func zoneRooms(_ doc: SceneDoc, depth: Int?, clock: Double, from: Double, to: Double) -> [ZonePlan.Room] {
+        var out: [ZonePlan.Room] = []
+        let starts = doc.starts
+        func add(_ id: Layer.ID, _ name: String, _ a: Double, _ b: Double, _ all: Bool) {
+            let a = max(a, from), b = min(b, to)
+            if b > a { out.append(.init(id: id, name: name, start: a, end: b, all: all)) }
+        }
+        for (i, l) in doc.layers.enumerated() where l.isSlide && l.d["strip"] == nil {
+            let a = clock + (starts[i] ?? 0), b = a + l.slideDuration
+            guard min(b, to) > max(a, from) else { continue }
+            let on = depth.flatMap { $0 < trail.count && trail[$0].id == l.id ? $0 + 1 : nil }
+            let inner = on.map { $0 == trail.count ? scene : trail[$0].doc } ?? doc.opened(l)
+            let got = zoneRooms(inner, depth: on, clock: a - l.slideFrom, from: max(a, from), to: min(b, to))
+            out += doc.isPanel(l) ? got.filter { $0.name != LinePlace.free } : got
+        }
+        let panels = doc.layers.filter(doc.isPanel)
+        if panels.count > 1, doc.layers.contains(where: { walks($0, doc) }) { add(UUID(), LinePlace.free, from, to, false) }
+        for (n, p) in panels.enumerated() { add(p.id, "panel \(n + 1)", from, to, false) }
+        for z in doc.zones { let s = z.zoneSpan(doc.duration); add(z.id, z.title, clock + s.start, clock + s.end, !z.zoneOnly) }
+        return out
+    }
+
+    /// A figure that passes over the panels, not a background with a slow camera.
+    private func walks(_ l: Layer, _ doc: SceneDoc) -> Bool {
+        guard !doc.isPanel(l), !["lyrics", "zone", "flight"].contains(l.type), l.d["strip"] == nil,
+              ["over", "behind"].contains(l.d["in_panels"]?.string ?? "") || l.d["move"]?.object != nil else { return false }
+        let wide = l.isSlide ? (l.d["size"]?.array?.first?.double ?? doc.width) * (l.d["scale"]?.double ?? 1) : Double(imageFrame(l)?.width ?? 0)
+        return wide < 0.7 * doc.width
     }
 
     /// Goes up to the slide where the zone lies and selects it there.
@@ -269,7 +354,7 @@ struct ZoneLane: View {
     @State private var pointed: ZoneAbove?      // the strip under the pointer
 
     var body: some View {
-        let above = model.zonesAbove, rows = model.scene.zoneRows, h = Self.height(model.scene, above: above.count), pps = Double(width) / duration
+        let above = model.zonesAbove, plan = model.zonePlan, rows = model.scene.zoneRows, h = Self.height(model.scene, above: above.count), pps = Double(width) / duration
         HStack(alignment: .top, spacing: 0) {
             HStack(spacing: 4) {
                 Button { model.showZones.toggle() } label: { Image(systemName: model.showZones ? "eye" : "eye.slash").font(.system(size: 9)) }
@@ -284,26 +369,29 @@ struct ZoneLane: View {
             .frame(width: labelWidth - 8, height: Self.rowHeight, alignment: .leading)
             .padding(.leading, 8)
             .help("Where lyric lines stand. A zone is not seen in the clip. Drag it to move, an edge to trim, right-click to split."
-                  + (above.isEmpty ? "" : " Thin strips are zones of the slides around this one: they take the lines first."))
+                  + (above.isEmpty ? "" : " Thin strips are zones of the slides around this one: where they are not pale, they take the lines."))
             ZStack(alignment: .topLeading) {
                 Color.clear.contentShape(Rectangle()).onTapGesture { p in
                     model.time = (Double(p.x / width) * duration).clamped(0, duration)
                     if model.selection.map({ id in rows[id] != nil }) ?? false { model.selection = nil }
                 }
                 ForEach(model.scene.zones) { z in
-                    ZoneBlock(zone: z, pps: pps, height: Self.rowHeight - 2, above: z.zoneOnly ? [] : above.flatMap { $0 })
+                    ZoneBlock(zone: z, pps: pps, height: Self.rowHeight - 2, pale: z.zoneOnly ? [] : plan.pale(z.id))
                         .offset(y: Self.strips(above.count) + CGFloat(rows[z.id] ?? 0) * (Self.rowHeight + 1) + 1)
                 }
                 ForEach(above.indices, id: \.self) { k in
                     ForEach(above[k], id: \.id) { z in
-                        RoundedRectangle(cornerRadius: 2).fill(Color.pink)
+                        let pale = plan.pale(z.id)
+                        Rectangle().fill(z.only ? Color.indigo : .pink)
+                            .overlay(alignment: .topLeading) { PaleParts(parts: pale, start: z.start, end: z.end, pps: pps) }
+                            .clipShape(RoundedRectangle(cornerRadius: 2))
                             .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color(nsColor: .controlBackgroundColor), lineWidth: 0.5))
                             .frame(width: max(CGFloat((z.end - z.start) * pps) - 1, 2), height: Self.stripHeight)
                             .contentShape(Rectangle())
                             .onTapGesture { p in model.time = (z.start + Double(p.x) / pps).clamped(0, duration) }
                             .simultaneousGesture(TapGesture(count: 2).onEnded { pointed = nil; model.goToZone(z) })
                             .onHover { on in if on { pointed = z } else if pointed == z { pointed = nil } }
-                            .help("Zone “\(z.name)” in \(z.path.joined(separator: " › ")). It takes the lines before the zones of this slide do, except those sent to a zone by its name. Double-click goes to it.")
+                            .help("Zone “\(z.name)” in \(z.path.joined(separator: " › ")). \(PaleParts.said(pale, z.start, z.end) ?? "It takes the lines sung here.") Double-click goes to it.")
                             .offset(x: CGFloat(z.start * pps), y: CGFloat(k) * (Self.stripHeight + 1) + 1)
                     }
                 }
@@ -318,12 +406,39 @@ struct ZoneLane: View {
     }
 }
 
+/// The parts of a zone that get no lines, laid over its color.
+struct PaleParts: View {
+    let parts: [ZonePlan.Pale]
+    let start: Double, end: Double, pps: Double
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            ForEach(Self.seen(parts, start, end), id: \.start) { p in
+                Color(nsColor: .controlBackgroundColor).opacity(0.75)
+                    .frame(width: CGFloat((p.end - p.start) * pps)).offset(x: CGFloat((p.start - start) * pps))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    static func seen(_ parts: [ZonePlan.Pale], _ a: Double, _ b: Double) -> [ZonePlan.Pale] {
+        parts.compactMap { max($0.start, a) < min($0.end, b) ? .init(start: max($0.start, a), end: min($0.end, b), to: $0.to) : nil }
+    }
+    /// nil: it takes all lines.
+    static func said(_ parts: [ZonePlan.Pale], _ a: Double, _ b: Double) -> String? {
+        let p = seen(parts, a, b); if p.isEmpty { return nil }
+        var names: [String] = []; for n in p.map({ $0.to.map { "“\($0)”" } ?? "no zone" }) where !names.contains(n) { names.append(n) }
+        return "Where it is pale, lines go to \(names.joined(separator: ", "))."
+    }
+}
+
 struct ZoneBlock: View {
     @EnvironmentObject var model: AppModel
     let zone: Layer
     let pps: Double          // points per second
     let height: CGFloat
-    var above: [ZoneAbove] = []      // where zones of the slides around take its lines
+    var pale: [ZonePlan.Pale] = []      // where its lines go to another zone
     @State private var origin: SceneDoc?
     @State private var kind = AppModel.SlideDrag.move
     @State private var hoverEdge = false
@@ -340,10 +455,7 @@ struct ZoneBlock: View {
         .background(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 color.opacity(selected ? 0.55 : 0.28)
-                ForEach(taken(s.start, s.end), id: \.lowerBound) { r in
-                    Color(nsColor: .controlBackgroundColor).opacity(0.75)
-                        .frame(width: CGFloat((r.upperBound - r.lowerBound) * pps)).offset(x: CGFloat((r.lowerBound - s.start) * pps))
-                }
+                PaleParts(parts: pale, start: s.start, end: s.end, pps: pps)
             }
             .clipShape(RoundedRectangle(cornerRadius: 3))
         }
@@ -371,11 +483,10 @@ struct ZoneBlock: View {
             }
             .onEnded { _ in origin = nil })
         .contextMenu { LayerMenu(ids: model.selected.contains(zone.id) ? model.selected : [zone.id]) }
-        .help("\(zone.title): \(clock(s.start))–\(clock(s.end)). " + (zone.zoneOnly ? "Takes only the lines sent to it." : "Takes all lines sung in this time" + (taken(s.start, s.end).isEmpty ? "." : ", but where it is pale a zone around this slide takes them first.")) + " Drag to move, drag an edge to trim.")
+        .help("\(zone.title): \(clock(s.start))–\(clock(s.end)). " + (zone.zoneOnly ? "Takes only the lines sent to it." : PaleParts.said(pale, s.start, s.end) ?? "Takes all lines sung in this time.") + " Drag to move, drag an edge to trim.")
         .offset(x: CGFloat(s.start * pps))
     }
 
-    private func taken(_ a: Double, _ b: Double) -> [Range<Double>] { ZoneAbove.taken(above, a, b) }
     private func isEdge(_ x: CGFloat, _ w: CGFloat) -> Bool { let grip = min(7, w / 4); return x < grip || x > w - grip }
 }
 

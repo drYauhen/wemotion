@@ -98,10 +98,14 @@ final class WindowTests: XCTestCase {
         m.openSlide(trio); try await pause(3)
         m.scene.addZone(.left, at: 0); m.scene.layers[m.scene.layers.count - 1].setZoneSpan(4, 9, m.scene.duration); try await pause(1); try shot("around-1")
         let pink = try XCTUnwrap(m.scene.layers.first { m.scene.isPanel($0) && !m.scene.opened($0).zones.isEmpty }).id
-        m.openSlide(pink); try await pause(3); try shot("around-2"); XCTAssertEqual(m.zonesAbove.count, 2)
+        func names(_ id: Layer.ID) -> [String] { m.zonePlan.pale(id).map { $0.to ?? "-" } }
+        XCTAssertEqual(names(m.zonesAbove[0][0].id).last, "free panel")      // the demo sends all lines there
+        m.openSlide(pink); try await pause(3); try shot("around-free"); XCTAssertEqual(names(m.scene.zones[0].id), ["free panel"])
+        m.editAround { d in for i in d.layers.indices where d.layers[i].type == "lyrics" { LinePlace.setZone(&d.layers[i].d, "sections", "default", nil) } }
+        try await pause(1); try shot("around-2"); XCTAssertEqual(m.zonesAbove.count, 2)
         m.selection = m.scene.zones[0].id; try await pause(1); try shot("around-2-selected")
         m.scene.layers.removeAll(where: \.isZone); try await pause(1); try shot("around-2-none")
-        m.goToZone(m.zonesAbove[0][0]); try await pause(3); try shot("around-went"); XCTAssertEqual(m.scene.layers.first { $0.id == m.selection }?.title, "Titles 2")
+        m.goToZone(try XCTUnwrap(m.zonesAbove[0].first { $0.name == "Titles 2" })); try await pause(3); try shot("around-went"); XCTAssertEqual(m.scene.layers.first { $0.id == m.selection }?.title, "Titles 2")
         while m.canUndo { m.undo() }
         try await until { !m.isDirty }
     }

@@ -58,8 +58,17 @@ final class ZonesTests: XCTestCase {
         m.openSlide(o.id); XCTAssertEqual(seen(), [["Titles Project 0.0 3.0"]])
         m.openSlide(m.scene.layers[0].id)
         XCTAssertEqual(seen(), [["Titles Project 0.0 2.0"], ["Left Outer 2.0 7.0"]])     // the project first
-        XCTAssertEqual(ZoneAbove.taken(m.zonesAbove.flatMap { $0 }, 0, 7), [0..<7])
-        XCTAssertEqual(ZoneAbove.taken(m.zonesAbove[0], 1, 7), [1..<2]); XCTAssertEqual(ZoneAbove.taken(m.zonesAbove[0], 3, 7), [])
+        // pale: the own zone under both, the nearer one under the project's; the project's own takes all its time
+        func pale(_ id: Layer.ID) -> [String] { m.zonePlan.pale(id).map { "\($0.start) \($0.end) \($0.to ?? "-")" } }
+        let mine = m.scene.zones[0].id
+        XCTAssertEqual(pale(mine), ["1.0 2.0 Titles", "2.0 7.0 Left"]); XCTAssertEqual(pale(m.zonesAbove[0][0].id), [])
+        XCTAssertEqual(pale(m.zonesAbove[1][0].id), [])
+        // all lines sent to the own zone by its name: now it is the ones above that get nothing
+        m.editAround { d in for i in d.layers.indices where d.layers[i].type == "lyrics" { LinePlace.setZone(&d.layers[i].d, "sections", "default", "Zone") } }
+        XCTAssertEqual(pale(mine), []); XCTAssertEqual(m.zonePlan.pale(m.zonesAbove[1][0].id).map(\.to), ["Zone"])
+        m.editAround { d in for i in d.layers.indices where d.layers[i].type == "lyrics" { LinePlace.setZone(&d.layers[i].d, "sections", "default", LinePlace.usual) } }
+        XCTAssertEqual(pale(mine), ["1.0 7.0 -"])
+        m.editAround { d in for i in d.layers.indices where d.layers[i].type == "lyrics" { LinePlace.setZone(&d.layers[i].d, "sections", "default", nil) } }
         // a level without zones takes no strip; a double-click goes to the zone from any depth, at the same moment
         let was = m.trail
         m.editAround { $0.layers.removeAll { $0.title == "Left" } }
@@ -73,6 +82,16 @@ final class ZonesTests: XCTestCase {
         XCTAssertEqual(seen(), [["Left Outer 2.0 7.0"]])
         m.scene.layers.insert(ly, at: 0); XCTAssertEqual(seen(), [])
         XCTAssertEqual(ZoneLane.height(.blank(), above: 0), 0); XCTAssertGreaterThan(ZoneLane.height(.blank(), above: 1), 0)
+    }
+
+    func testWhoTakesTheLines() {
+        let a = Layer.ID(), b = Layer.ID(), c = Layer.ID()
+        var p = ZonePlan(rooms: [.init(id: a, name: "A", start: 0, end: 20, all: true), .init(id: b, name: "B", start: 0, end: 20, all: false), .init(id: c, name: "C", start: 15, end: 20, all: true)])
+        XCTAssertEqual(p.pale(a), [.init(start: 15, end: 20, to: "C")]); XCTAssertFalse(p.takes(b, 0, 20))
+        // the chorus is sent to B: that part of A is pale
+        p.wants = [.init(start: 0, end: 8, zone: nil), .init(start: 8, end: 12, zone: "B"), .init(start: 12, end: 20, zone: "Gone")]
+        XCTAssertEqual(p.pale(a), [.init(start: 8, end: 12, to: "B"), .init(start: 15, end: 20, to: "C")])
+        XCTAssertTrue(p.takes(b, 0, 20)); XCTAssertFalse(p.takes(b, 0, 8))
     }
 
     @MainActor func testInTheApp() {
