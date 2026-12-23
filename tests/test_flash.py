@@ -219,6 +219,19 @@ def test_presets():
         if was: os.environ["WEMOTION_EFFECTS"] = was
 
 
+def test_linked_sets():
+    sets = {"S": {"effects": [bn(weak=1, squash=0), sp(when="beat"), sp(when="in", id=2)], "relay": {"every": "bar"}}}; ref = lambda **own: [{"set": "S", **({"own": own} if own else {})}]
+    pic = lambda sc, t=0.2: np.asarray(sc.render(t))
+    entry = {"effects": ref()}; sc = scene(box(**entry), effect_sets=sets); assert np.array_equal(pic(sc), pic(scene(box(effects=[bn(weak=1, squash=0), sp(when="beat"), sp(when="in")]))))
+    assert entry == {"effects": [{"set": "S"}]} and [e.get("id") for e in sc.layers[1].fx] == [None] * 3        # what was given is not changed
+    assert feet(scene(box(effects=ref(bounce={"height": 20}, sparks={"off": True}, **{"sparks 2": {"off": True}})), effect_sets=sets), 0.2)[3] == 220
+    assert feet(scene(box(effects=ref(bounce={"height": None}, sparks={"off": True}, **{"sparks 2": {"off": True}})), effect_sets=sets), 0.2)[3] <= 170    # null: the usual value
+    inside = {"type": "slide", "start": 0, "duration": 8, "relay": {}, "inside_effects": ref(relay={"stay": 2}), "layers": [sheet()]}
+    sub = scene(inside, effect_sets=sets).layers[1].units[0].sprite.scene; assert sub.spec["relay"] == {"every": "bar", "stay": 2} and len(sub.layers[0].fx) == 3
+    plain = scene({**inside, "relay": None}, effect_sets=sets).layers[1].units[0].sprite.scene; assert not plain.relay       # a set does not bring the behavior
+    lost = Scene({"width": 64, "height": 36, "fps": 24, "duration": 1, "layers": [box(effects=ref())]}, TMP); assert "not in the project" in lost.warnings[0]
+
+
 def test_moments_a_layer_has():
     def has(*ls, k=1, **scene_keys): sc = scene(*ls, **scene_keys); return sc.has(sc.layers[k])
     song = {"beat", "section"}

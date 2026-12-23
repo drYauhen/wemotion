@@ -124,6 +124,7 @@ extension SceneDoc {
         for k in ["width", "height", "fps", "preview_bg", "styles"] { s.props[k] = props[k] }
         let used = uses(in: l.d["layers"]?.array ?? [])
         s.sharedSlides = sharedSlides.filter { used[$0.key] != nil }
+        let sets = effectSets; if !sets.isEmpty { s.everyLayer { EffectSets.detached($0, sets) }; s.sharedSlides = s.sharedSlides.mapValues { .object(EffectSets.detached($0.object ?? [:], sets)) } }   // links stay in their project
         return s
     }
 

@@ -22,12 +22,23 @@ final class MomentsTests: XCTestCase {
         XCTAssertEqual(Moments.missing(fx("line"), usual: "change", ["in"]), "no lines of a song here")
     }
 
-    func testPresetIsACopyInTheStack() {
-        let p = EffectPreset(name: "X", effects: [["effect": .string("bounce"), "roles": .array([.string("hero")])]], builtin: false, path: "")
+    func testLinkedSets() {
+        let p = EffectPreset(name: "X", effects: [fx("beat", ["effect": .string("bounce"), "height": .number(40)]), ["effect": .string("sparks")], ["effect": .string("sparks")]], builtin: false, path: "")
+        var sets: Dict = ["X": p.set]
+        XCTAssertEqual(EffectSets.effects(p.set).map(EffectSets.key), ["bounce", "sparks", "sparks 2"])
+        XCTAssertEqual(EffectSets.numbered(EffectSets.effects(p.set).filter { $0["id"] != nil } + [["effect": .string("sparks")], ["effect": .string("sparks")]]).map(EffectSets.key), ["sparks 2", "sparks", "sparks 3"])
         let stack: [JSONValue] = [.object(["effect": .string("glitch")]), .object(["effect": .string("bounce"), "height": .number(5)])]
-        XCTAssertEqual(p.onto(stack, words: true), [stack[0], .object(p.effects[0])])
-        XCTAssertEqual(p.onto(stack, words: false), [stack[0], .object(["effect": .string("bounce")])])
-        XCTAssertEqual(p.onto([], words: true).count, 1)
+        let on = EffectPreset.link("X", onto: stack, sets); XCTAssertEqual(on, [stack[0], .object(["set": .string("X")])]); XCTAssertEqual(EffectPreset.link("X", onto: on, sets), on)
+        XCTAssertEqual(EffectSets.unfolded(on, sets), [stack[0]] + p.effects.map { .object($0) })
+        // what is its own stays, the rest follows the set
+        let base = EffectSets.effects(p.set)[0]; var mine = base; mine["height"] = .number(90); mine["when"] = nil
+        let own = EffectSets.difference(mine, from: base); XCTAssertEqual(own, ["height": .number(90), "when": .null]); XCTAssertEqual(EffectSets.merged(base, own), mine)
+        let ref: Dict = ["set": .string("X"), "own": .object(["bounce": .object(own)])]
+        sets["X"] = .object(["effects": .array([.object(["effect": .string("bounce"), "height": .number(1), "tilt": .number(3)])]), "relay": .object(["every": .string("bar")])])
+        XCTAssertEqual(EffectSets.effects(of: ref, sets), [["effect": .string("bounce"), "height": .number(90), "tilt": .number(3)]])
+        let slide: Dict = ["relay": .object([:]), "inside_effects": .array([.object(ref)]), "layers": .array([.object(["effects": .array(on)])])]
+        XCTAssertEqual(EffectSets.detached(slide, sets)["relay"], .object(["every": .string("bar")])); XCTAssertEqual(EffectSets.places(["layers": .array([.object(slide)])]), ["X": 2])
+        XCTAssertEqual(EffectSets.free("X", sets), "X 2")
     }
 
     func testWhyNothingIsDrawn() {

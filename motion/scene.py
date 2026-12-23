@@ -670,7 +670,7 @@ class Scene:
         music.tune(spec); spec["_warnings"] += spec.pop("_heard", [])
         self.clock = spec.get("_clock")
         self.fps = spec.get("fps", 30)
-        layers = spec.get("layers") or []
+        layers = effects.unfold_all(spec, lambda m: Layer._warn(spec, m))
         layers, warns = slides.settle(layers, spec)
         spec["_warnings"] += warns; spec["layers"] = layers
         self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)

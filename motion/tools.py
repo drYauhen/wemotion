@@ -75,7 +75,7 @@ _ORDER = ["type", "name", "place", "text", "src", "shape", "font", "size", "widt
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "cutout", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
           "gap", "duration", "pin", "transition", "frame", "panels", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "use", "layers"]
-_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "music", "styles", "panels", "carousel", "relay", "inside_effects", "markers", "shared", "layers"]
+_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "music", "styles", "panels", "carousel", "relay", "inside_effects", "markers", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 
@@ -255,7 +255,7 @@ def serve():
                 resp = {"ok": True, "effects": effects.listing(), "dir": effects.user_dir(), "presets": effects.sets()}
             elif cmd == "save_effect_preset":
                 from . import effects
-                resp = {"ok": True, "path": effects.save_set(req["name"], req["effects"]), "presets": effects.sets()}
+                resp = {"ok": True, "path": effects.save_set(req["name"], req["effects"], req.get("behavior")), "presets": effects.sets()}
             elif cmd == "looks":
                 from . import looks
                 resp = {"ok": True, "looks": looks.listing(), "dir": looks.user_dir(), "schema": looks.SCHEMA}

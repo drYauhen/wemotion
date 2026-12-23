@@ -43,7 +43,7 @@ from . import frames, music
 from .graphics import Sprite, place
 
 CONTENT = ("panels", "carousel", "relay", "inside_effects", "music", "styles")   # part of a slide's content, like its layers
-SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "_base")   # a slide has them from the one around it
+SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "_base")   # a slide has them from the one around it
 
 
 def upgrade(spec):

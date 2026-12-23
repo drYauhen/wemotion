@@ -95,6 +95,12 @@ struct SceneDoc: Equatable {
         return o
     }
 
+    /// The linked sets of effects of the project (EffectSets.swift).
+    var effectSets: Dict {
+        get { props["effect_sets"]?.object ?? [:] }
+        set { props["effect_sets"] = newValue.isEmpty ? nil : .object(newValue) }
+    }
+
     var width: Double { props["width"]?.double ?? 1920 }
     var height: Double { props["height"]?.double ?? 1080 }
     var fps: Double { props["fps"]?.double ?? 30 }
@@ -137,7 +143,7 @@ struct SceneDoc: Equatable {
     // MARK: slides inside
 
     /// Settings that are the same for every slide of a project.
-    static let shared = ["width", "height", "fps", "preview_bg", "shared"]
+    static let shared = ["width", "height", "fps", "preview_bg", "shared", "effect_sets"]
     /// Settings that belong to the place where a slide stands, not to what is in it.
     static let ofThePlace = ["use", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow",
                              "pin", "transition", "collage", "in_collage", "seed", "frame", "focus", "in_panels", "in_carousel", "in_relay", "place"]

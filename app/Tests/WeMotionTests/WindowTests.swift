@@ -294,12 +294,51 @@ final class WindowTests: XCTestCase {
         await catalog.save("Test set", stack, model); let mine = try XCTUnwrap(catalog.presets.first { $0.name == "Test set" }); XCTAssertEqual(mine.effects.map { JSONValue.object($0) }, stack)
         model.scene.layers[song].d["effects"] = nil; try await pause(3)
         XCTAssertEqual(model.layout[song].implied?["effect"], .string("bounce")); try shot("words-by-themselves")
-        model.scene.layers[song].d["effects"] = .array(mine.onto([], words: true)); try await pause(2); XCTAssertTrue(model.warnings.isEmpty)
+        model.scene.layers[song].d["effects"] = .array(mine.effects.map { .object($0) }); try await pause(2); XCTAssertTrue(model.warnings.isEmpty)
         model.closeSlides(to: 0); model.openSlide(ids[0]); let girl = model.scene.layers[1].id; model.selected = [girl]
-        model.scene.layers[1].d["effects"] = .array(mine.onto(model.scene.layers[1].d["effects"]?.array ?? [], words: false)); try await pause(2); try shot("words-preset-on-a-girl")
+        model.scene.layers[1].d["effects"] = .array([.object(["set": .string("Test set"), "own": .object(["bounce": .object(["height": .number(200)])])])])
+        model.scene.effectSets["Test set"] = mine.set; try await pause(2); XCTAssertEqual(EffectSets.places(model.project.json)["Test set"], 1); try shot("words-preset-on-a-girl")
         XCTAssertTrue(model.warnings.isEmpty); XCTAssertNil(model.previewError)
         catalog.remove(mine, model); try await until { !catalog.presets.contains { $0.name == "Test set" } }
         model.closeSlides(to: 0)
+    }
+
+    /// Needs "Linked Sets Demo": three girls on one set, two relays on another.
+    func testLinkedSets() async throws {
+        try await open("Linked Sets Demo"); XCTAssertTrue(model.warnings.isEmpty)
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(model).frame(width: 1440, height: 1500))
+        window.setContentSize(NSSize(width: 1440, height: 1500)); model.mode = .animate; let m = model!
+        try await until { !EffectCatalog.shared.presets.isEmpty }
+        let ids = m.scene.layers.map(\.id), start = m.project
+        func girls(_ i: Int) -> EffectList { EffectList(model: m, d: Binding(get: { m.scene.layers[i].d }, set: { m.scene.layers[i].d = $0 })) }
+        func height(_ i: Int) -> Double? { girls(i).all.first { $0["effect"] == .string("bounce") }?["height"]?.double }
+        m.openSlide(ids[0]); m.selected = [m.scene.layers[2].id]; m.time = 1; try await pause(2); try shot("sets-own")
+        // a change goes to all the places, but not over what is only here
+        XCTAssertEqual(height(2), 230); var e = girls(1).entry(0, 0).wrappedValue; e["height"] = .number(33); e["tilt"] = .number(4); girls(1).entry(0, 0).wrappedValue = e
+        XCTAssertEqual([height(1), height(2), height(3)], [33, 230, 33]); XCTAssertEqual(girls(2).all[0]["tilt"], .number(4))
+        girls(2).onlyHere(0, 0).wrappedValue = false; XCTAssertEqual(height(2), 33)
+        girls(3).onlyHere(0, 1).wrappedValue = true; e = girls(3).entry(0, 1).wrappedValue; e["off"] = .bool(true); girls(3).entry(0, 1).wrappedValue = e
+        XCTAssertNil(girls(1).all[1]["off"]); XCTAssertEqual(girls(3).all[1]["off"], .bool(true))
+        // detached it is on its own, taken off it has nothing; an own set, a preset of the library twice
+        girls(1).takeOff(0, keep: true); girls(2).change("Dancers") { $0.append(["effect": .string("flash")]) }
+        XCTAssertEqual(girls(1).all.count, 2); XCTAssertEqual(girls(3).all.count, 3); girls(3).takeOff(0, keep: false); XCTAssertNil(m.scene.layers[3].d["effects"])
+        let p = try XCTUnwrap(EffectCatalog.shared.presets.first { $0.name == "Poses in Light" }); girls(3).bring(p); girls(1).bring(p)
+        XCTAssertEqual(EffectSets.places(m.project.json)["Poses in Light"], 2); girls(2).makeSet("Dancers"); XCTAssertNotNil(m.scene.effectSets["Dancers 2"])
+        m.time = 1; try await pause(2); XCTAssertTrue(m.warnings.isEmpty); XCTAssertNil(m.previewError); m.closeSlides(to: 0)
+        XCTAssertNotNil(m.project.effectSets["Dancers 2"])      // seen from the project, too
+        // the settings of a relay in a set, from outside of the slide
+        func relay(_ i: Int) -> EffectList {
+            EffectList(model: m, inside: true, of: ids[i], d: Binding(get: { m.scene.opened(m.scene.layers[i]).props }, set: { v in m.inside(ids[i]) { s in for k in ["inside_effects", "effect_sets", "relay", "carousel"] { s.props[k] = v[k] } } }))
+        }
+        m.selected = [ids[2]]; m.time = 8; try await pause(2); try shot("sets-relay")
+        var o = relay(1).settings("relay").wrappedValue; o["every"] = .string("bar"); relay(1).settings("relay").wrappedValue = o
+        XCTAssertEqual([1, 2].map { relay($0).settings("relay").wrappedValue["every"] }, [.string("bar"), .string("bar")]); XCTAssertEqual(relay(2).settings("relay").wrappedValue["direction"], .string("left"))
+        relay(2).takeOff(0, keep: true); XCTAssertEqual(m.scene.layers[2].d["relay"], .object(["every": .string("bar"), "direction": .string("left"), "stay": .number(1.6)]))
+        // a slide without a behavior gets the one the set is for
+        relay(3).link("Relay in Light"); XCTAssertEqual(m.behavior(of: m.scene.layers[3]), "relay"); try await pause(2); XCTAssertTrue(m.warnings.isEmpty); XCTAssertNil(m.previewError)
+        // a template takes plain effects along
+        let t = m.scene.alone(m.scene.layers[1]); XCTAssertNil(t.props["effect_sets"]); XCTAssertTrue(EffectSets.places(t.json).isEmpty); XCTAssertEqual(t.layers[0].d["relay"]?.object?["every"], .string("bar"))
+        try await until { !m.isDirty }; try await open("Linked Sets Demo"); XCTAssertNotNil(m.project.effectSets["Dancers 2"]); XCTAssertNotEqual(m.project, start)
     }
 
     /// Needs "Panels Demo" and no templates yet: two of its screens become templates, one is put into a new project and filled.

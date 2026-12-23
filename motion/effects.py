@@ -100,7 +100,43 @@ def listing():
 
 
 # ---------- presets: sets of effects with their settings, under a name ----------
-# A file per set: {effects: [entries as in a layer]}. Taken onto a layer as a copy: a finished project never changes by itself.
+# In the library: a file per set, {effects: [entries as in a layer], relay: {...}}. It comes into a project as a copy, so a finished
+# project never changes by itself.
+# In a project: `effect_sets: {name: {effects: [...], relay: {...}}}`, once for the whole project. Any list of effects names one with
+# {set: name}; a change of the set is seen wherever it is named. `own: {bounce: {height: 120}}` is what is different in this place, by
+# effect (null: as if the set did not say it). An effect that is in a set twice has an `id`, its name there is "sparks 2".
+# relay / carousel: settings of the behavior, for slides that have this behavior and name the set in `inside_effects`.
+
+BEHAVIORS = ("relay", "carousel")
+
+
+def _with(x, own): return {k: v for k, v in {**x, **(own if isinstance(own, dict) else {})}.items() if v is not None and k != "id"}
+
+
+def unfold(stack, sets, warn=lambda m: None):
+    """A list of effects with the entries of its sets in place of their names."""
+    out = []
+    for e in stack or []:
+        if not isinstance(e, dict): continue
+        if "set" not in e: out.append(e); continue
+        s = (sets or {}).get(e["set"]); own = e.get("own") or {}
+        if not isinstance(s, dict): warn(f"The set of effects \"{e['set']}\" is not in the project"); continue
+        if e.get("off"): continue
+        out += [_with(x, own.get(f"{x['effect']} {x['id']}" if x.get("id") else x["effect"])) for x in s.get("effects") or [] if isinstance(x, dict) and "effect" in x]
+    return out
+
+
+def unfold_all(spec, warn):
+    """Unfolds the sets a scene names: what its layers take is returned, what is for everything inside is put into `spec`."""
+    sets = spec.get("effect_sets"); named = lambda l: any(isinstance(e, dict) and "set" in e for e in l or [])
+    if named(spec.get("inside_effects")):
+        for e in spec["inside_effects"]:
+            s = (sets or {}).get(e.get("set")) if isinstance(e, dict) and not e.get("off") else None
+            for k in BEHAVIORS:
+                if isinstance(s, dict) and isinstance(s.get(k), dict) and isinstance(spec.get(k), dict): spec[k] = _with({**spec[k], **s[k]}, (e.get("own") or {}).get(k))
+        spec["inside_effects"] = unfold(spec["inside_effects"], sets, warn)
+    return [{**l, "effects": unfold(l["effects"], sets, warn)} if isinstance(l, dict) and named(l.get("effects")) else l for l in spec.get("layers") or []]
+
 
 READY_SETS = os.path.join(BUILTIN, "presets")
 
@@ -115,16 +151,16 @@ def sets():
     for d in (READY_SETS, sets_dir()):
         for p in sorted(glob.glob(os.path.join(glob.escape(d), "*.yaml"))) if d else ():
             e = _load(p, os.path.getmtime(p)); l = [x for x in e.get("effects") or [] if isinstance(x, dict)] if isinstance(e, dict) else []
-            if l: n = os.path.splitext(os.path.basename(p))[0]; out[n] = {"name": n, "effects": l, "builtin": d == READY_SETS, "path": p}
+            if l: n = os.path.splitext(os.path.basename(p))[0]; out[n] = {"name": n, "effects": l, "behavior": {k: e[k] for k in BEHAVIORS if isinstance(e.get(k), dict)}, "builtin": d == READY_SETS, "path": p}
     return list(out.values())
 
 
-def save_set(name, entries):
+def save_set(name, entries, behavior=None):
     """Writes a preset, over the one of the same name. Returns its path."""
     name = re.sub(r"[/:\\\x00-\x1f]", "-", name).strip().lstrip(".")
     if not name or not sets_dir(): raise ValueError("a preset needs a name and a library")
     os.makedirs(sets_dir(), exist_ok=True); p = os.path.join(sets_dir(), name + ".yaml")
-    with open(p + ".new", "w", encoding="utf-8") as f: yaml.safe_dump({"effects": entries}, f, allow_unicode=True, sort_keys=False)
+    with open(p + ".new", "w", encoding="utf-8") as f: yaml.safe_dump({"effects": entries, **(behavior or {})}, f, allow_unicode=True, sort_keys=False)
     os.replace(p + ".new", p); return p
 
 

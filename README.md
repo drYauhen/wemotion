@@ -438,7 +438,22 @@ section of the word's line. Words bob on the beat by themselves: this is a `boun
 layer has one of its own; `beat: false` in a section leaves it out there. Checks: `tests/test_words.py`.
 
 **Presets** are sets of effects with their settings under a name: `motion/effects/presets/*.yaml` and the user's `<library>/Effects/Presets`,
-each `{effects: [...]}`. A layer gets a copy, so a finished project does not change when a preset does.
+each `{effects: [...], relay: {...}}`. A project gets a copy, so a finished project does not change when a preset does.
+
+**Linked sets**, inside one project: the set is written once, any list of effects names it, a change is seen in all its places.
+
+```yaml
+effect_sets:                                  # of the project
+  Dancers: {effects: [{effect: bounce, height: 60}, {effect: sparks, when: beat}]}
+  Relay in Light: {effects: [{effect: flash}], relay: {stay: 1.6}}
+layers:
+- {type: image, effects: [{set: Dancers}]}
+- {type: image, effects: [{set: Dancers, own: {bounce: {height: 230}}}]}     # different here; null: as if the set did not say it
+- {type: slide, relay: {}, inside_effects: [{set: Relay in Light, own: {relay: {direction: left}}}]}
+```
+
+A set may hold the settings of a relay or a carousel, for slides that have this behavior. Panels and Collage are not in sets: their settings
+belong to the slides they were made for. A slide saved as a template takes plain effects along. Code: `unfold` in `motion/effects.py`.
 
 Effects that bend the picture look past the frame edge. `reach: {x: ..., y: ...}` in the effect file says how far, in
 scene pixels, as a formula over its params, `amount`, `w` and `h`; the layer is drawn that much larger, then cropped, so

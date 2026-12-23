@@ -152,6 +152,11 @@ struct BehaviorSection: View {
         if let layer { model.inside(layer.id, f) } else { f(&model.scene) }
     }
 
+    private var props: Binding<Dict> {
+        Binding(get: { self.doc.props }, set: { v in change { s in for k in ["inside_effects", "effect_sets"] + EffectSets.behaviors { s.props[k] = v[k] } } })
+    }
+    private var list: EffectList { EffectList(model: model, inside: true, of: layer?.id, d: props) }
+
     var body: some View {
         let doc = doc, kind = doc.behavior.nonEmpty ?? (holder?.d["collage"] != nil ? "collage" : ""), project = layer == nil && holder == nil
         Section(layer == nil ? "Behavior of \(model.openName)" : "Behavior") {
@@ -169,7 +174,13 @@ struct BehaviorSection: View {
                     Text("This slide also moves as a Collage, and it is still drawn that way. A slide has one behavior now: choose Collage to keep only that, or").font(.caption).foregroundStyle(.secondary)
                     Button("Remove the Collage Motion") { model.setBehavior(kind, of: layer?.id) }
                 }
-                let o = Binding<Dict>(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } })
+                if let i = list.linked(kind) {
+                    let r = doc.props["inside_effects"]?.array?[safe: i]?.object ?? [:]
+                    LabeledContent("Settings from the set", value: r["set"]?.string ?? "")
+                    Toggle("Only here", isOn: Binding(get: { r["own"]?.object?[kind] != nil }, set: { on in list.own(kind, i, on ? .object([:]) : nil) }))
+                        .help("On: what you change stays in this place. Off: as in the set, and a change is a change in all its places.")
+                }
+                let o = list.settings(kind)
                 if kind == "panels" { panels(o, doc) } else if kind == "relay" { relay(o) } else { carousel(o) }
             }
         }
@@ -177,7 +188,7 @@ struct BehaviorSection: View {
             FrameSection(title: "Frame of the Panels", none: "none",
                          d: Binding(get: { self.doc.props["panels"]?.object ?? [:] }, set: { v in change { $0.props["panels"] = .object(v) } }))
         }
-        EffectsSection(inside: true, of: layer?.id, d: Binding(get: { self.doc.props }, set: { v in change { $0.props["inside_effects"] = v["inside_effects"] } }))
+        EffectsSection(inside: true, of: layer?.id, d: props)
     }
 
     private func about(_ project: Bool) -> String {
