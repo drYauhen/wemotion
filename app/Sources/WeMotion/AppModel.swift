@@ -33,6 +33,10 @@ final class AppModel: ObservableObject {
             if videoPercent != oldValue, mode == .video { ensureVideo() }
         }
     }
+    /// Size of the picture while editing, percent of the canvas; everything in it is drawn at that size.
+    @Published var previewPercent = AppModel.videoPercents.first { $0 == UserDefaults.standard.integer(forKey: "previewPercent") } ?? 50 {
+        didSet { UserDefaults.standard.set(previewPercent, forKey: "previewPercent"); if previewPercent != oldValue { schedulePreview() } }
+    }
     /// The size the current preview video was rendered at.
     @Published var videoRenderedPercent = 0
     private static var storedVideoPercent: Int {
@@ -195,7 +199,8 @@ final class AppModel: ObservableObject {
     /// The scene when the drag on the timeline began: rows are counted from it, so a slide dragged across others comes back.
     var rowsOrigin: SceneDoc?
     private let previewPath = FileManager.default.temporaryDirectory
-        .appendingPathComponent("wemotion-preview-\(ProcessInfo.processInfo.processIdentifier).png")
+        .appendingPathComponent("wemotion-preview-\(ProcessInfo.processInfo.processIdentifier).rgba")
+    private var sharpTask: Task<Void, Never>?
 
     private let defaults = UserDefaults.standard
 
@@ -586,18 +591,20 @@ final class AppModel: ObservableObject {
 
     private struct Frame: Equatable { var scene: Dict; var t: Double; var rest: Bool; var opened: Int }
 
-    /// `after`: the frame that was just drawn; the same one is not drawn again.
-    private func requestPreview(after done: Frame?) {
+    /// `after`: the frame that was just drawn; the same one is not drawn again. `sharp`: at full size, once nothing moves.
+    private func requestPreview(after done: Frame?, sharp: Bool = false) {
+        sharpTask?.cancel()
         guard docOpen, screen == .editor else { return }
         if previewBusy { previewPending = true; return }
         let f = Frame(scene: activeJSON, t: time, rest: mode == .edit, opened: opened)
         if f == done { return }
         previewBusy = true
-        if drawingTask == nil {
+        let percent = sharp ? 100 : previewPercent
+        if drawingTask == nil, !sharp {
             drawingTask = Task { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled { drawing = true } }
         }
         let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(f.scene).any,
-                                  "t": f.t, "path": previewPath.path, "max_width": 1280, "quick": true,
+                                  "t": f.t, "path": previewPath.path, "preview": Double(percent) / 100,
                                   "rest": f.rest,
                                   "base": assetBase?.path ?? root.path]
         Task {
@@ -610,7 +617,7 @@ final class AppModel: ObservableObject {
                     let inside = (r["inside_moments"] as? [String]).map(Set.init)
                     if inside != insideMoments { insideMoments = inside }
                     let roles = r["inside_roles"] as? [String] ?? []; if roles != insideRoles { insideRoles = roles }
-                    if let data = try? Data(contentsOf: previewPath) { previewImage = NSImage(data: data) }
+                    if let size = r["size"] as? [Int], let data = try? Data(contentsOf: previewPath) { previewImage = NSImage(rgba: data, size) }
                     previewError = nil; drawn = f
                 }
             } catch {
@@ -619,6 +626,9 @@ final class AppModel: ObservableObject {
             if f.opened == opened { waiting = nil }
             previewBusy = false
             if previewPending { previewPending = false; requestPreview(after: drawn) }
+            if !previewBusy, drawn != nil, percent < 100, !playing {
+                sharpTask = Task { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled { requestPreview(after: nil, sharp: true) } }
+            }
             if !previewBusy { drawingTask?.cancel(); drawingTask = nil; if drawing { drawing = false } }
         }
     }
@@ -631,7 +641,7 @@ final class AppModel: ObservableObject {
         if mode != .animate { mode = .animate }
         playing.toggle()
         playTask?.cancel()
-        guard playing else { return }
+        guard playing else { schedulePreview(); return }
         playTask = Task {
             var last = Date()
             while !Task.isCancelled && playing {
@@ -715,5 +725,15 @@ final class AppModel: ObservableObject {
 
     func alert(_ title: String, _ text: String) {
         let a = NSAlert(); a.messageText = title; a.informativeText = String(text.suffix(2000)); a.runModal()
+    }
+}
+
+extension NSImage {
+    /// A picture from plain RGBA bytes, `size` = [width, height].
+    convenience init?(rgba: Data, _ size: [Int]) {
+        guard size.count == 2, rgba.count == size[0] * size[1] * 4, let p = CGDataProvider(data: rgba as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let im = CGImage(width: size[0], height: size[1], bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size[0] * 4, space: space,
+                               bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: p, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return nil }
+        self.init(cgImage: im, size: NSSize(width: size[0], height: size[1]))
     }
 }

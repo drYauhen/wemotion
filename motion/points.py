@@ -63,7 +63,7 @@ def inside(layer, sprite, name, pose=None, box=None):
     mine = layer.pose_list(); at = place(own, mine[pose] if mine and pose is not None else None)
     if at is None: return None
     x, y, w, h = layer.part(pose); ox, oy = sprite.pos[0] - sprite.pivot[0], sprite.pos[1] - sprite.pivot[1]
-    fx, fy, fw, fh = layer.frame or (ox, oy, *sprite.img.size)
+    fx, fy, fw, fh = layer.frame or (ox, oy, *sprite.pixels()[1])
     p = fx - ox + (at[0] - x) / w * fw, fy - oy + (at[1] - y) / h * fh
     return p if len(layer.units) == 1 or 0 <= p[0] < sprite.img.width and 0 <= p[1] < sprite.img.height else False
 

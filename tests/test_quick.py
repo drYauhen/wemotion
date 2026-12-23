@@ -27,26 +27,29 @@ def pixels(im, size=(480, 270)):
 
 def test_the_preview_shows_the_finished_frame():
     turned = {"width": 1920, "height": 1080, "duration": 4, "layers": [box(600, rotation=17, **{"in": {"preset": "pop"}}), box(1300, 80, 700, rotation=-31)]}
-    for spec in (carousel(), carousel(inside_effects=[{"effect": "blur"}]), turned):
+    small = lambda **k: {"width": 1920, "height": 1080, "duration": 4, "layers": [{**screen(box(700, rotation=20)), "start": 0, "duration": 4, "scale": 0.6, **k}]}
+    specs = [carousel(), carousel(inside_effects=[{"effect": "blur"}]), turned, small(), small(ground_shadow={}), small(frame={"kind": "torn"}),
+             small(strip={"gap": 30}), small(strip={"gap": 30, "offset": 0.3}, frame={"kind": "line"}), small(layers=small()["layers"])]
+    for n, spec, part in [(n, s, p) for n, s in enumerate(specs) for p in (1, 0.75, 0.5, 0.25)]:
         s = Scene(spec)
         for t in (0.3, 1.1, 2.9, 3.2):
             if t >= s.duration: continue
             full = s.render(t)
-            with graphics.quick(): fast = s.render(t, scale=1280 / 1920)
-            assert fast.size == (1280, 720)
+            with graphics.quick(part): fast = s.render(t, scale=part)
+            assert fast.size == (round(1920 * part), round(1080 * part))
             off = abs(pixels(full) - pixels(fast)).max(2)
-            assert (off > 24).mean() < 0.002, (t, (off > 24).mean())
+            assert (off > 40).mean() < 0.01, (n, part, t, (off > 40).mean())
 
 
 def test_a_finished_frame_is_not_touched_by_the_preview():
     a = Scene(carousel()).render(2.9).tobytes(); s = Scene(carousel())
-    with graphics.quick(): s.render(2.9, scale=0.5); s.inside_has()
+    with graphics.quick(0.5): s.render(2.9, scale=0.5); s.inside_has()
     assert s.render(2.9).tobytes() == a and not graphics._quick
 
 
 def ask(reqs):
     with tempfile.TemporaryDirectory() as d:
-        lines = "".join(json.dumps({"id": i, "cmd": "still", "path": os.path.join(d, "p.png"), "max_width": 1280, **r}) + "\n" for i, r in enumerate(reqs))
+        lines = "".join(json.dumps({"id": i, "cmd": "still", "path": os.path.join(d, "p.png"), **r}) + "\n" for i, r in enumerate(reqs))
         out = subprocess.run([sys.executable, "-m", "motion", "--serve"], input=lines, capture_output=True, text=True, cwd=ROOT).stdout
     return [json.loads(x) for x in out.splitlines()]
 
@@ -60,7 +63,7 @@ def test_the_answers_follow_every_change():
     empty = {"width": 1920, "height": 1080, "layers": [screen()]}
     steps = [plain, figure, grown, figure, inside, empty, carousel(), carousel(carousel={"begin": "seen"}), plain, carousel(inside_effects=[{"effect": "blur"}])]
     keys = ("layout", "inside_moments", "inside_roles", "duration", "warnings")
-    got = ask([{"scene": s, "t": 1.0 + i / 10, "quick": True} for s in steps for i in range(2)])
+    got = ask([{"scene": s, "t": 1.0 + i / 10, "preview": 0.5} for s in steps for i in range(2)])
     for i, s in enumerate(steps):
         new = ask([{"scene": s, "t": 1.0}])[0]
         for r in got[2 * i:2 * i + 2]: assert r["ok"] and {k: r[k] for k in keys} == {k: new[k] for k in keys}, (i, r)

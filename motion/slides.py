@@ -40,7 +40,7 @@ Files written before nesting had a top-level `slides:` list; `upgrade` turns the
 import copy, math
 from PIL import Image
 from . import frames, music
-from .graphics import Sprite, place
+from .graphics import MovingSprite, detail, place, scale_matrix
 
 CONTENT = ("panels", "carousel", "relay", "inside_effects", "music", "styles")   # part of a slide's content, like its layers
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "_base")   # a slide has them from the one around it
@@ -173,14 +173,13 @@ def inner(layer, scene):
     return sub
 
 
-class SlideSprite(Sprite):
+class SlideSprite(MovingSprite):
     """The picture of a slide at its own time. `scene` draws straight at the wanted size, so an enlarged slide stays sharp."""
     def __init__(self, scene, first, scale, pivot, pos):
         self.scene, self.first, self.k = scene, first, scale
         self.ahead = 0.0  # it plays for this long before its start already (motion/arrange.py)
         self.tail = 0.0   # it plays on for this long after its end, under the transition of the next slide
-        self.size = (max(1, round(scene.w * scale)), max(1, round(scene.h * scale)))
-        super().__init__(None, pivot, pos)
+        super().__init__((max(1, round(scene.w * scale)), max(1, round(scene.h * scale))), pivot, pos)
 
     def play_on(self, seconds):
         """Keeps the slide, and the slides inside that last to its end, moving for a while after it is over."""
@@ -189,19 +188,11 @@ class SlideSprite(Sprite):
         for l in self.scene.layers:
             if l.end is not None and l.end >= self.scene.duration - 0.05: l.tail = max(l.tail, seconds); l.units[0].sprite.play_on(seconds)
 
-    @property
-    def img(self):
-        if self._img is None: self._img = Image.new("RGBA", self.size)   # only its size is asked before the first frame
-        return self._img
-
-    @img.setter
-    def img(self, v): self._img = v
-
     def time(self, t):
         return self.first + min(max(t + self.ahead, 0.0), self.scene.duration + self.tail - self.first - 1e-6)
 
     def at(self, t, rest=False):
-        self.img = self.scene.render(self.time(t), rest, self.k)
+        self.show(self.scene.render(self.time(t), rest, self.k * detail()))
 
 
 STRIP = {"direction": "left", "speed": 150, "gap": 40, "rows": 1, "row_gap": 20, "counter": True, "stagger": True, "offset": 0.0}
@@ -244,8 +235,8 @@ class StripSprite(SlideSprite):
     def play_on(self, seconds): super().play_on(seconds + max(self.heads))
 
     def at(self, t, rest=False):
-        o, made = self.o, {}
-        img = Image.new("RGBA", self.size); fw, fh = self.fig
+        o, made, q = self.o, {}, detail()
+        img = Image.new("RGBA", [max(1, round(v * q)) for v in self.size]); fw, fh = self.fig; p = 2 * self.made[0] if self.made else 0
         for r in range(self.rows):
             back = (o["direction"] in ("left", "up")) != bool(o["counter"] and r % 2)
             run = (0 if rest else t * float(o["speed"])) * (-1 if back else 1)
@@ -254,9 +245,9 @@ class StripSprite(SlideSprite):
             for i in range(math.ceil((-half - x0) / self.step), math.floor((self.len + half - x0) / self.step) + 1):
                 k = (i + 3 * r) % len(self.heads)
                 if k not in made:
-                    im = frames.put(self.scene.render(self.time(max(t, 0.0) + self.heads[k]), rest, self.k), self.made)
-                    made[k] = Sprite(im, (im.width / 2, im.height / 2), (0, 0))
+                    im = frames.put(self.scene.render(self.time(max(t, 0.0) + self.heads[k]), rest, self.k * q), self.made)
+                    made[k] = MovingSprite((fw + p, fh + p), (fw / 2 + p / 2, fh / 2 + p / 2), (0, 0)); made[k].show(im)
                 a, b = x0 + i * self.step, r * max(self.pitch, 1) + (fh if self.flat else fw) / 2
                 made[k].pos = (a, b) if self.flat else (b, a)
-                place(img, made[k], {})
-        self.img = img
+                place(img, made[k], {}, None if q == 1 else scale_matrix(q))
+        self.show(img)

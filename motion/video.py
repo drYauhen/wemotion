@@ -18,6 +18,7 @@ from collections import OrderedDict
 from functools import lru_cache
 from PIL import Image, ImageChops
 from . import cache, masks, paper
+from .graphics import detail
 
 CHUNK = 2.0
 TIERS = (480, 960, 1920)
@@ -170,17 +171,19 @@ class VideoSource:
         """The picture at a moment of the clip itself (seconds), whatever from, to and speed say; None = nothing."""
         return self._frame(None if moment is None else min(max(int(moment * self.clip.info["fps"] + 1e-4), 0), self.clip.count - 1))
 
-    def frame(self, t): return self._frame(self.index(t))
+    def frame(self, t):
+        """The picture at layer time t. In a rough preview it is drawn smaller; a cut-out one never is, its paper is made in full pixels."""
+        return self._frame(self.index(t), 1.0 if self.cut else detail())
 
-    def _frame(self, i):
-        done = _ready.get((self._id, i))
+    def _frame(self, i, part=1.0):
+        done = _ready.get((self._id, i, part))
         if done is not None: return done
-        im = Image.new("RGBA", self.size) if i is None else self._draw(i)
-        if not self._failed: _ready.put((self._id, i), im)   # a failed one is tried, and warned about, again
+        im = Image.new("RGBA", self.size) if i is None else self._draw(i, part)
+        if not self._failed: _ready.put((self._id, i, part), im)   # a failed one is tried, and warned about, again
         return im
 
-    def _draw(self, i):
-        pic = self.picture(i).resize((self.w, self.h), Image.LANCZOS)
+    def _draw(self, i, part=1.0):
+        pic = self.picture(i).resize((max(1, round(self.w * part)), max(1, round(self.h * part))), Image.LANCZOS)
         if not self.cut: return pic.convert("RGBA")
         if self.cut["mask"] == "auto":
             try: m = _tidy(self.mask(i).resize((self.w, self.h), Image.BILINEAR))

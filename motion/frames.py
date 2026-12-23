@@ -10,7 +10,7 @@ import json
 import numpy as np
 from PIL import Image, ImageDraw
 from . import paper
-from .graphics import Sprite, rgba
+from .graphics import MovingSprite, detail, rgba
 from .presets import P, SCHEMA
 
 FRAMES = {}
@@ -91,10 +91,13 @@ def put(img, made):
     """The picture in its frame, `pad` px larger on every side."""
     if made is None: return img
     pad, opening, sheet = made
+    q = img.width / (opening.width - 2 * pad)
+    if q != 1:   # a rough preview: a smaller picture, and a smaller frame for it
+        pad = round(pad * q); size = (img.width + 2 * pad, img.height + 2 * pad); opening, sheet = (x.resize(size, Image.BILINEAR) for x in (opening, sheet))
     return Image.composite(paper.spread(img, pad), sheet, opening)
 
 
-class ViewSprite(Sprite):
+class ViewSprite(MovingSprite):
     """A slide seen through a window: a part of it (`window`, a box in its picture), in a frame, darker when it stands aside.
     `still`: it always shows the same moment, drawn once."""
     def __init__(self, slide, frame=None, window=None, still=False):
@@ -102,21 +105,15 @@ class ViewSprite(Sprite):
         self.still, self.kept = still, None
         self.pad = p = frame[0] if frame else 0
         w, h = (window[2] - window[0], window[3] - window[1]) if window else slide.size
-        self.size = (w + 2 * p, h + 2 * p)
+        size = (w + 2 * p, h + 2 * p)
         fx, fy = slide.pivot[0] / slide.size[0], slide.pivot[1] / slide.size[1]
         # the middle of the window stands where the middle of the slide would
         mid = (slide.pos[0] - slide.pivot[0] + slide.size[0] / 2, slide.pos[1] - slide.pivot[1] + slide.size[1] / 2)
         pv = (p + fx * w, p + fy * h)
-        super().__init__(None, pv, (mid[0] - self.size[0] / 2 + pv[0], mid[1] - self.size[1] / 2 + pv[1]))
+        super().__init__(size, pv, (mid[0] - size[0] / 2 + pv[0], mid[1] - size[1] / 2 + pv[1]))
 
     @property
     def scene(self): return self.slide.scene
-    @property
-    def img(self):
-        if self._img is None: self._img = Image.new("RGBA", self.size)
-        return self._img
-    @img.setter
-    def img(self, v): self._img = v
 
     def time(self, t): return self.slide.time(t)
     def play_on(self, seconds): self.slide.play_on(seconds)
@@ -125,11 +122,11 @@ class ViewSprite(Sprite):
         if self.bare:   # only where the slide is seen: for a figure that goes behind the frames
             hole = self.made[1] if self.made else Image.new("L", self.size, 255)
             self.img = Image.merge("RGBA", (hole, hole, hole, hole)); return
-        im = self.kept
+        im = self.kept[1] if self.kept and self.kept[0] == detail() else None
         if im is None:
-            self.slide.at(t, rest); im = self.slide.img
-            if self.window: im = im.crop(self.window)
+            self.slide.at(t, rest); im, (w, _) = self.slide.pixels()
+            if self.window: im = im.crop([round(v * im.width / w) for v in self.window])
             im = put(im, self.made)
-            if self.still: self.kept = im
+            if self.still: self.kept = (detail(), im)
         if self.shade < 0.999 and not rest: im = im.point([round(v * self.shade) for v in range(256)] * 3 + list(range(256)))
-        self.img = im
+        self.show(im)

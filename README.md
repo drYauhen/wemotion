@@ -461,9 +461,10 @@ when no common one fits ("it stops", not "the carousel has arrived"). An effect'
 for: the app puts effects that fit a layer first and the others below them. `tests/test_together.py` tries every effect on every behaviour and
 way in at every moment there is; it takes them from the engine's lists, so a new one is tried by itself.
 
-The editor's preview (`{"cmd": "still", "quick": true}`) is drawn at its own size at once and laid down with OpenCV (`graphics.quick`); a finished
-video never is. What can take effects is found once for a built scene, not for every frame. `tests/test_quick.py` holds the preview against the
-finished frame, and the answers after every edit against a project opened anew.
+The editor's preview (`{"cmd": "still", "preview": 0.5}`) is one number, the part of the size to draw at. It reaches everything inside
+(`graphics.quick`, `graphics.detail`): slides and clips at any depth are drawn at that size at once, only cut-out clips stay at full size. The
+frame is handed over as plain RGBA bytes. A finished video never takes this way. What can take effects is found once for a built scene.
+`tests/test_quick.py` holds the preview against the finished frame at every size, and the answers after every edit against a project opened anew.
 
 Three kinds, in one library:
 - **around the figure**, drawn from its outline: `flash` (the outline lights up 0.19 s before, the figure comes in over-bright and cools down

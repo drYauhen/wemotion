@@ -1,7 +1,6 @@
 """Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
 import ast, copy, glob, inspect, json, math, os, re, shutil, sys, traceback
 from collections import OrderedDict
-from contextlib import nullcontext
 from . import arrange, collage, easing, frames, presets, relay, transitions
 from .graphics import FONT_DIRS
 
@@ -243,19 +242,20 @@ def serve():
                 scenes.move_to_end(key); scene = scenes[key]
                 while len(scenes) > 2: scenes.popitem(last=False)
                 at, rest = float(req.get("t", 0)), bool(req.get("rest"))
-                if req.get("quick"):   # the editor's preview: drawn at its own size at once, the fast way
-                    with graphics.quick(): img = scene.render(at, rest, min(1.0, (req.get("max_width") or scene.w) / scene.w))
-                else: img = scene.render(at, rest)
-                if req.get("bg"):  # flatten onto a color (thumbnails)
-                    from PIL import Image
-                    flat = Image.new("RGBA", img.size, req["bg"]); flat.alpha_composite(img); img = flat
-                if req.get("max_width") and img.width > req["max_width"]:
-                    k = req["max_width"] / img.width
-                    img = img.resize((round(img.width * k), round(img.height * k)))
-                img.save(req["path"], compress_level=1 if req.get("quick") else 6)
-                with graphics.quick() if req.get("quick") else nullcontext():   # what can take effects is found by drawing it once
-                    boxes, m, roles = scene.layout(), scene.inside_has(), scene.inside_roles()
-                resp = {"ok": True, "path": req["path"], "frames": scene.frames, "warnings": scene.warnings,
+                if req.get("preview"):   # the editor: drawn at this part of its size, handed over as plain RGBA bytes
+                    with graphics.quick(req["preview"]):
+                        img = scene.render(at, rest, req["preview"]); boxes, m, roles = scene.layout(), scene.inside_has(), scene.inside_roles()
+                    with open(req["path"], "wb") as f: f.write(img.tobytes())
+                else:
+                    img = scene.render(at, rest); boxes, m, roles = scene.layout(), scene.inside_has(), scene.inside_roles()
+                    if req.get("bg"):  # flatten onto a color (thumbnails)
+                        from PIL import Image
+                        flat = Image.new("RGBA", img.size, req["bg"]); flat.alpha_composite(img); img = flat
+                    if req.get("max_width") and img.width > req["max_width"]:
+                        k = req["max_width"] / img.width
+                        img = img.resize((round(img.width * k), round(img.height * k)))
+                    img.save(req["path"])
+                resp = {"ok": True, "path": req["path"], "size": img.size, "frames": scene.frames, "warnings": scene.warnings,
                         "layout": boxes, "inside_moments": None if m is None else sorted(m), "inside_roles": roles, "duration": scene.duration, "slides": scene.slide_times()}
             elif cmd == "outline":   # the figure's outline as points a person can drag
                 resp = {"ok": True, "points": _outline(req["layer"], req.get("base"))}

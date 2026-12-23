@@ -92,17 +92,43 @@ class Sprite:
     def at(self, t, rest=False):
         """Prepare the image for layer-local time t (static sprites have nothing to do)."""
 
+    def pixels(self):
+        """(the picture as it was drawn, its full size)."""
+        return self.img, self.img.size
 
-class LiveSprite(Sprite):
+
+class MovingSprite(Sprite):
+    """A sprite with a new picture for every frame. In a rough preview (`quick`) the picture is drawn smaller than its `size`;
+    `place` takes it as it is, and whoever asks for `img` gets it at full size."""
+    def __init__(self, size, pivot, pos):
+        self.size, self._img, self._rough = size, None, None
+        self.pivot, self.pos = pivot, pos
+
+    def show(self, im):
+        if detail() < 1 and im.size != self.size: self._img, self._rough = None, im
+        else: self.img = im
+
+    @property
+    def img(self):
+        if self._img is None: self._img = self._rough.resize(self.size, Image.BILINEAR) if self._rough else Image.new("RGBA", self.size)   # only its size is asked before the first frame
+        return self._img
+
+    @img.setter
+    def img(self, v): self._img, self._rough = v, None
+
+    def pixels(self): return (self._rough, self.size) if self._rough else (self.img, self.img.size)
+
+
+class LiveSprite(MovingSprite):
     """A sprite whose pixels come from a time-varying source: anything with .size and .frame(t) -> RGBA
     (an animated SVG today; an HTML page or a Lottie file later). The layer's in/idle/out still move the
     whole sprite on top of what the source draws."""
     def __init__(self, source, pivot, pos):
-        super().__init__(source.frame(0.0), pivot, pos)
-        self.source = source
+        super().__init__(source.size, pivot, pos)
+        self.source = source; self.at(0.0)
 
     def at(self, t, rest=False):
-        self.img = self.source.frame(0.0 if rest else max(t, 0.0))
+        self.show(self.source.frame(0.0 if rest else max(t, 0.0)))
 
 def text_sprite(text, style, pivot_mode):
     font = load_font(style["font"], style["size"])
@@ -183,17 +209,22 @@ def _prepared(sprite, img, k, cache=True):
     return out, _PAD
 
 
-_quick = False
+_quick = None
 
 
 @contextmanager
-def quick():
-    """Inside it sprites are laid down the fast way (OpenCV, on all cores): for the editor's preview, never for a finished
-    video. The same places and colors, edges and fine detail differ a little."""
+def quick(part=1.0):
+    """For the editor's preview, never for a finished video: inside it slides and clips, however deep, are drawn at this
+    part of their size, and sprites are laid down with OpenCV. The same places and colors, less fine detail."""
     global _quick
-    was, _quick = _quick, True
+    was, _quick = _quick, part
     try: yield
     finally: _quick = was
+
+
+def detail():
+    """The part of its size that a slide or a clip is drawn at now."""
+    return _quick or 1.0
 
 
 def _warp(img, size, c):
@@ -211,11 +242,11 @@ def place(canvas, sprite, st, parent=None, alpha=1.0):
     alpha: opacity inherited from the parents."""
     op = max(0.0, min(1.0, st.get("opacity", 1.0) * alpha))
     if op <= 0.003: return
-    img = sprite.img
+    img, (w0, h0) = sprite.pixels()
     if st.get("blur", 0) > 0.5:
-        b = int(st["blur"]) + 2
+        img = sprite.img; b = int(st["blur"]) + 2
         big = Image.new("RGBA", (img.width + 2 * b, img.height + 2 * b)); big.paste(img, (b, b))
-        img = big.filter(ImageFilter.GaussianBlur(st["blur"])); pv = (sprite.pivot[0] + b, sprite.pivot[1] + b)
+        img = big.filter(ImageFilter.GaussianBlur(st["blur"])); pv = (sprite.pivot[0] + b, sprite.pivot[1] + b); w0, h0 = img.size
     else:
         pv = sprite.pivot
     if abs(st.get("sx", 1.0)) < 1e-3 or abs(st.get("sy", 1.0)) < 1e-3: return
@@ -225,9 +256,8 @@ def place(canvas, sprite, st, parent=None, alpha=1.0):
     if abs(det) < 1e-8: return
     # smooth edges: premultiplied alpha, a transparent border to blend into, and a proper
     # (Lanczos) downscale first when the sprite is drawn much smaller than its pixels
-    k = math.sqrt(abs(det))
+    k = math.sqrt(abs(det)) * w0 / img.width
     k = 1.0 if k > 0.8 else max(round(k / 0.05) * 0.05, 0.05)
-    w0, h0 = img.size
     img, pad = _prepared(sprite, img, k, cache=st.get("blur", 0) <= 0.5)
     kx, ky = (img.width - 2 * pad) / w0, (img.height - 2 * pad) / h0
     m = mul(m, (1 / kx, 0, -pad / kx, 0, 1 / ky, -pad / ky))
@@ -266,7 +296,7 @@ def ground_shadow(canvas, sprite, st, options, parent=None, alpha=1.0, scale=1.0
         q = min(max((age - 0.15) / 0.45, 0.0), 1.0); rest *= 1 - q * q * (3 - 2 * q)
     dark = rest * (1 - near) + o["air"] * max(0.0, 1 - h) ** 1.3 * near
     dark *= max(0.0, min(1.0, st.get("opacity", 1.0) * alpha))
-    img = sprite.img
+    img, (iw, ih) = sprite.pixels()
     if dark < 0.01 or abs(st.get("sx", 1.0)) < 1e-3 or abs(st.get("sy", 1.0)) < 1e-3: return
     m = transform(st, sprite.pivot, sprite.pos)
     if parent is not None: m = mul(parent, m)
@@ -276,8 +306,8 @@ def ground_shadow(canvas, sprite, st, options, parent=None, alpha=1.0, scale=1.0
     dx, dy = (6 + 190 * h) * o["distance"] * scale, (8 + 230 * h) * o["distance"] * scale
     blur = max((3.5 + 46 * h) * o["softness"] * scale, 0.1)
     m = (m[0], m[1], m[2] + dx, m[3], m[4], m[5] + dy)
-    xs = [m[0] * u + m[1] * v + m[2] for u in (0, img.width) for v in (0, img.height)]
-    ys = [m[3] * u + m[4] * v + m[5] for u in (0, img.width) for v in (0, img.height)]
+    xs = [m[0] * u + m[1] * v + m[2] for u in (0, iw) for v in (0, ih)]
+    ys = [m[3] * u + m[4] * v + m[5] for u in (0, iw) for v in (0, ih)]
     room = 3 * blur + Q; W, H = canvas.size
     x0, y0 = max(math.floor((min(xs) - room) / Q), 0), max(math.floor((min(ys) - room) / Q), 0)
     x1, y1 = min(math.ceil((max(xs) + room) / Q), math.ceil(W / Q)), min(math.ceil((max(ys) + room) / Q), math.ceil(H / Q))
@@ -286,9 +316,9 @@ def ground_shadow(canvas, sprite, st, options, parent=None, alpha=1.0, scale=1.0
     f = max(min(round(math.sqrt(det) / Q / 0.05) * 0.05, 1.0), 0.05)
     c = sprite.__dict__.get("_shade")
     if not c or c[0] is not img or c[1] != f:
-        a = img.getchannel("A").resize((max(1, round(img.width * f)), max(1, round(img.height * f))), Image.BOX)
+        a = img.getchannel("A").resize((max(1, round(iw * f)), max(1, round(ih * f))), Image.BOX)
         small = Image.new("L", (a.width + 4, a.height + 4)); small.paste(a, (2, 2))
-        c = sprite.__dict__["_shade"] = (img, f, small, a.width / img.width, a.height / img.height)
+        c = sprite.__dict__["_shade"] = (img, f, small, a.width / iw, a.height / ih)
     _, _, small, kx, ky = c
     a, b, cc, d, e, g = mul((1 / Q, 0, -x0, 0, 1 / Q, -y0), mul(m, (1 / kx, 0, -2 / kx, 0, 1 / ky, -2 / ky)))
     det = a * e - b * d

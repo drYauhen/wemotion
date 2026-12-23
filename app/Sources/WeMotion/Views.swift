@@ -313,6 +313,13 @@ struct TimelineBar: View {
             Button { model.togglePlay() } label: {
                 Image(systemName: model.playing ? "pause.fill" : "play.fill").frame(width: 16)
             }
+            if model.mode != .video {
+                Picker("Quality", selection: $model.previewPercent) {
+                    ForEach(AppModel.videoPercents, id: \.self) { p in Text(p == 100 ? "Full" : "\(p)%").tag(p) }
+                }
+                .labelsHidden().fixedSize()
+                .help("Size of the picture while you edit and play. Smaller is faster. When nothing moves, the frame is drawn at full size. The final render is always full size.")
+            }
             Slider(value: $model.time, in: 0...max(model.activeDuration, 0.01))
             Text("\(fmt(model.time)) / \(fmt(model.activeDuration)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
             if !model.trail.isEmpty {

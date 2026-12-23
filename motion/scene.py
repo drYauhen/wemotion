@@ -966,7 +966,7 @@ class Scene:
                 spot = lambda name, box=None, sp=sp, pose=stay.pose: points.inside(layer, sp, name, pose, box)
                 def push(s, moves, u=u, sp=sp, live=live, spot=spot):
                     for m in moves if not u.carried else ():
-                        s = bounce.moved(s, m, sp, (layer.frame or [sp.pos[0] - sp.pivot[0], sp.pos[1] - sp.pivot[1], *sp.img.size]) if live else None, u.marks is not None, spot)
+                        s = bounce.moved(s, m, sp, (layer.frame or [sp.pos[0] - sp.pivot[0], sp.pos[1] - sp.pivot[1], *sp.pixels()[1]]) if live else None, u.marks is not None, spot)
                     return s
                 def placed(x, then=then, still=still, parent=parent, stay=stay, push=push):
                     s, p = then(x) if then else (still, parent); return push(s, lights.seen(stay, glows, x)[2]), p
@@ -1034,7 +1034,7 @@ class Scene:
         frame = (0, 0, w, h); bounds = None
         if len(layer.units) == 1 and layer.units[0].group is None:
             u = layer.units[0]; u.sprite.at(t - layer.start, False)
-            iw, ih = u.sprite.img.size
+            iw, ih = u.sprite.pixels()[1]
             m = transform(layer.state(u, t), u.sprite.pivot, u.sprite.pos)
             if base is not None: m = mul(base, m)
             if abs(m[1]) < 1e-3 and abs(m[3]) < 1e-3:
@@ -1080,7 +1080,7 @@ class Scene:
             for u in layer.units:
                 sp = u.sprite
                 p = getattr(sp, "pad", 0)   # the slide, not the room around it for a torn edge
-                x0, y0, x1, y1 = (p, p, sp.img.width - p, sp.img.height - p)
+                w, h = sp.pixels()[1]; x0, y0, x1, y1 = p, p, w - p, h - p
                 if layer.spec.get("cutout") and not layer.spec.get("guides"):   # the figure, not the empty picture around it
                     x0, y0, x1, y1 = sp.img.getchannel("A").getbbox() or (x0, y0, x1, y1)
                 boxes.append([sp.pos[0] - sp.pivot[0] + x0, sp.pos[1] - sp.pivot[1] + y0, x1 - x0, y1 - y0])

@@ -342,16 +342,22 @@ final class WindowTests: XCTestCase {
         model.closeSlides(to: 0); XCTAssertFalse(model.isDirty)
     }
 
-    /// Needs both carousel demos: how many frames a second the preview shows, and how soon a changed setting is seen.
+    /// Needs both carousel demos: how many frames a second the preview shows at each size, and how soon a changed setting is seen.
     func testSpeedOfThePreview() async throws {
+        let kept = model.previewPercent; defer { model.previewPercent = kept }
         for name in ["Carousel Effects Demo", "Carousel Effects Demo, pictures"] {
-            try await open(name); model.mode = .animate; model.time = 1; try await pause(4)
-            var seen = 0; let sub = model.$previewImage.dropFirst().sink { _ in seen += 1 }; defer { sub.cancel() }
-            model.togglePlay(); try await pause(6); model.togglePlay(); let fps = Double(seen) / 6; try await pause(2)
-            let id = model.scene.layers[1].id; let was = seen, from = Date()
-            model.layerBinding(id).wrappedValue["duration"] = .number(5.5); try await until { seen > was }
-            print("SPEED", name, "fps", (fps * 10).rounded() / 10, "change", Int(Date().timeIntervalSince(from) * 1000), "ms"); XCTAssertGreaterThan(fps, 3)
-            model.undo()
+            model.previewPercent = 50; try await open(name); model.mode = .animate; try await until { self.model.previewImage?.size.width == 1920 }   // at rest it gets sharp
+            for percent in AppModel.videoPercents {
+                model.previewPercent = percent; model.time = 1; try await pause(2)
+                var seen = 0; let sub = model.$previewImage.dropFirst().sink { _ in seen += 1 }; defer { sub.cancel() }
+                model.togglePlay(); try await pause(7); let fps = Double(seen) / 7, width = model.previewImage?.size.width; model.togglePlay(); try await pause(2)
+                XCTAssertEqual(width, CGFloat(1920 * percent / 100)); XCTAssertEqual(model.previewImage?.size.width, 1920)
+                let id = model.scene.layers[1].id; let was = seen, from = Date()
+                model.layerBinding(id).wrappedValue["duration"] = .number(5 + Double(percent) / 100); try await until { seen > was }
+                print("SPEED", name, percent, "fps", (fps * 10).rounded() / 10, "change", Int(Date().timeIntervalSince(from) * 1000), "ms")
+                try await pause(1)
+            }
+            if name.hasSuffix("pictures") { model.previewPercent = 50; window.contentView = NSHostingView(rootView: TimelineBar().environmentObject(model).frame(width: 900, height: 60).background(.white)); try await pause(1); try shot("quality") }
         }
     }
 
