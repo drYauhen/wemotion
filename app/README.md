@@ -108,7 +108,8 @@ Dropping images on the Projects grid starts a new Image project with them.
   and others. Each row has its own moment (it comes, goes, a new pose, on the beat, at times, always), ready kinds and its own settings;
   several add up. The list of moments shows only what happens to this layer; an effect whose moment is gone (its poses were taken away,
   no song is heard) keeps its settings and says so in its row. A slide and the project also have **Effects on Everything Inside**: one list for all layers in it, a layer can switch
-  one off or take Its Own Settings. Effects are seen in Animate, Edit shows everything at rest.
+  one off or take Its Own Settings. On lyrics every word is a figure: A word is sung / goes, A line begins / goes, and **Words** keeps an effect to some
+  roles. The bobbing of the words is a Bounce in the same list. **Presets** puts a saved set of effects on as a copy, or saves the ones here. Effects are seen in Animate, Edit shows everything at rest.
 - Slices: select an image layer, add horizontal/vertical guides, drag them in Edit mode (right-click a guide to remove it).
   Click a region to give it its own In / Idle / Out, or leave it on “Same as layer”.
 - Video layers: drop a clip or Add → Video…; from / to, speed, what happens at the end. The file is referenced, not copied.

@@ -1,0 +1,5 @@
+# a new pose: a halo, a small jump, sparks
+effects:
+- {effect: flash}
+- {effect: bounce, when: change, height: 50}
+- {effect: sparks}

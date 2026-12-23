@@ -13,7 +13,12 @@ lies on but its outline. In the stack of a layer (motion/effects.py):
   in       it is there: where a way in has brought it to its place, a collage dropped it, a relay or a carousel has its turn
   out      it goes
   pose     a new pose
+  line     a line of the song begins: its first word is there (lyrics)
+  line_out a line goes, all its words at once (lyrics)
   beat, at, always   as for every effect
+
+On lyrics every word is a figure of its own: `in` is the word that is sung, `out` the word that goes. `roles: [hero, name]` keeps an
+effect to words of these roles, `sections` asks for the section of the word's line.
 
 Without a way in an effect on `in` or `change` lets the layer appear at its start. `in: {preset: appear}` has a time of its own.
 
@@ -30,7 +35,7 @@ import bisect, math
 from . import bounce, effects, flash, sparks
 
 DRAWN = {"flash": flash, "sparks": sparks, "bounce": bounce}
-KINDS = {"change": {"in", "out", "pose"}, "in": {"in"}, "out": {"out"}, "pose": {"pose"}}
+KINDS = {"change": {"in", "out", "pose"}, "in": {"in"}, "out": {"out"}, "pose": {"pose"}, "line": {"line"}, "line_out": {"line_out"}}
 EARLY = 0.17     # s: a figure that melts begins to go before the next pose is there
 
 
@@ -44,29 +49,39 @@ class Moment:
 
 class Stay:
     """One figure from its coming to its going: a unit of a layer, one pose of it, one turn in a relay. pic: its picture, None
-    = the unit's own. on, off: where it appears and goes by a plain cut."""
-    __slots__ = ("n", "pic", "extra", "on", "off", "moments")
+    = the unit's own. on, off: where it appears and goes by a plain cut. there: (from, to), when it can be seen although nothing is cut;
+    word: the unit of a sung word (role, section, bob)."""
+    __slots__ = ("n", "pic", "extra", "on", "off", "moments", "there", "word")
     def __init__(self, n, pic=None, extra=None, on=None, off=None, moments=()):
-        self.n, self.pic, self.extra, self.on, self.off, self.moments = n, pic, extra or {}, on, off, list(moments)
+        self.n, self.pic, self.extra, self.on, self.off, self.moments = n, pic, extra or {}, on, off, list(moments); self.there, self.word = (None, None), None
 
     def has(self, t): return (self.on is None or t >= self.on - 1e-6) and (self.off is None or t < self.off - 1e-6)
 
 
 class Look:
     """What an effect needs to draw: the figure (sprite, its transform, the parent's matrix, opacity), the state, a number."""
-    __slots__ = ("sprite", "st", "parent", "alpha", "state", "o", "n", "seed", "scale")
-    def __init__(self, sprite, st, parent, alpha, state, o, n, seed, scale):
+    __slots__ = ("sprite", "st", "parent", "alpha", "state", "o", "n", "seed", "scale", "then")
+    def __init__(self, sprite, st, parent, alpha, state, o, n, seed, scale, then=None):
+        self.then = then     # (its transform, its parent's matrix) at another time, None = as it is now
         self.sprite, self.st, self.parent, self.alpha, self.state, self.o, self.n, self.seed, self.scale = sprite, st, parent, alpha, state, o, n, seed, scale
 
 
 class Glow:
     """One drawn effect of a layer, ready for use."""
-    def __init__(self, entry, fx, clock, seed):
+    def __init__(self, entry, fx, clock, seed, implied=False):
+        self.implied = implied      # the bobbing that words have by themselves
         self.spec = {**{k: fx[k] for k in effects.TIMING if k in fx}, **entry}
         self.how = DRAWN[fx["draw"]]; self.o = effects.options(fx, entry); self.clock, self.seed = clock, seed
         self.when = self.spec.get("when", "change"); self.lead, self.tail = self.how.span(self.o)
+        self.anywhere = {k: v for k, v in self.spec.items() if k != "sections"}
 
-    def hears(self, m): return bool(m.kinds & KINDS.get(self.when, {self.when})) and effects.allowed(self.spec, m.time, self.clock)
+    def takes(self, word):
+        """Whether the effect is for this word at all."""
+        if self.implied: return word.bob
+        if self.spec.get("roles") and word.role not in self.spec["roles"]: return False
+        return not self.spec.get("sections") or bool(set(word.section) & set(self.spec["sections"]))
+
+    def hears(self, m, spec): return bool(m.kinds & KINDS.get(self.when, {self.when})) and effects.allowed(spec, m.time, self.clock)
 
     def _tick(self, x):
         if self.when == "at": return Moment(x, {"at"}, n=bisect.bisect_left(sorted(self.spec["at"]), x))
@@ -76,20 +91,24 @@ class Glow:
 
     def at(self, stay, t):
         """The state of this effect on a stay at t, or None."""
-        hits = [m for m in stay.moments if self.hears(m) and (self.when not in ("change", "pose") or not self.how.ONCE or not (m.leaving and m.handed))]
+        if stay.word is not None and not self.takes(stay.word): return None
+        spec = self.spec if stay.word is None else self.anywhere; a, b = (x if x is not None else y for x, y in zip((stay.on, stay.off), stay.there))
+        hits = [m for m in stay.moments if self.hears(m, spec) and (self.when not in ("change", "pose") or not self.how.ONCE or not (m.leaving and m.handed))]
         for m in hits: m.n = stay.n
         if self.when in ("beat", "at"):
             whole = getattr(self.how, "WHOLE", False)
-            hits += [self._tick(x) for x in effects.times(self.spec, t - self.tail, t + self.lead, self.clock)
-                     if whole or (stay.on is None or x >= stay.on - 0.02) and (stay.off is None or x < stay.off)]
-        elif self.when == "always": hits += [Moment(x, {"always"}) for x in self.how.steady(self.o, t)]
+            hits += [self._tick(x) for x in effects.times(spec, t - self.tail, t + self.lead, self.clock)
+                     if whole or (a is None or x >= a - 0.02) and (b is None or x < b)]
+        elif self.when == "always": hits += [Moment(x, {"always"}) for x in self.how.steady(self.o, t) if whole or (stay.there[0] is None or x >= a) and (stay.there[1] is None or x < b)]
         hits = [(m, t - (m.time - (EARLY * m.k if m.leaving and m.handed and m.kinds == {"pose"} and not self.how.ONCE else 0.0))) for m in hits]
-        return self.how.at(self.o, hits, t) if hits else None
+        s = self.how.at(self.o, hits, t) if hits else None
+        if s and "move" in s and stay.word is not None and self.when == "beat": s["grows_in"] = True      # a word that still arrives is not kicked in full
+        return s
 
 
-def ready(stack, clock, seed, warn):
-    """The drawn effects of a stack."""
-    out = []
+def ready(stack, clock, seed, warn, implied=None):
+    """The drawn effects of a stack. implied: one more that is there without being in the file."""
+    out = [Glow(implied, effects.get(implied["effect"]), clock, seed, True)] if implied else []
     for i, e in enumerate(stack):
         fx = effects.get(e.get("effect", ""))
         if not fx or not fx.get("draw"): continue

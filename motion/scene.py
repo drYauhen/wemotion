@@ -1,5 +1,5 @@
 """Scene: loads YAML/JSON, splits layers into units and computes their transforms over time."""
-import copy, json, math, os
+import collections, copy, json, math, os
 from PIL import Image, ImageChops, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
@@ -92,12 +92,14 @@ class Unit:
     `anims` overrides the layer's in/idle/out for this unit (used by image slices).
     `cues` gives the unit its own times in layer time: {"in": 12.3, "out": 15.0} (a sung word); without them the
       layer's delay + order * stagger and out.at are used.
+    `word` = (role, kinds and names of its section, whether it bobs by itself), `marks` = {"in", "out", "line", "line_out": when} for a sung
+      word: what effects answer to, layer time. `carried`: a group moves it, effects do not move it once more; `quiet`: takes no effects.
     `reactions` are impulses [(t, name, params), ...] in layer time, added on top (e.g. shaken when a neighbour lands).
     `group` is a parent (a Group) whose transform moves the unit with its siblings (a lyric line).
     `uid` is a stable id (e.g. "L12.W3") for seeds and overrides.
     `offset` is where the unit rests, from the layer's center (a piece of a torn picture)."""
     def __init__(self, sprite, order, anims=None, cues=None, reactions=None, group=None, uid=None, offset=(0.0, 0.0)):
-        self.offset = offset
+        self.offset = offset; self.role, self.section, self.bob, self.marks, self.carried, self.quiet = None, (), False, None, False, False
         self.sprite, self.order, self.anims = sprite, order, anims or {}
         self.cues, self.reactions, self.group, self.uid = cues or {}, reactions or [], group, uid
 
@@ -213,7 +215,11 @@ class Layer:
         """The stack of the layer: what the slide gives everything inside it, then its own; an own one of the same name wins."""
         own = [e for e in self.spec.get("effects") or [] if isinstance(e, dict)]; mine = {e.get("effect") for e in own}
         self.fx = [e for e in [*(e for e in inherited if e.get("effect") not in mine), *own] if not e.get("off")]
-        self.glows = lights.ready(self.fx, self.clock, self.spec.get("seed", 1), lambda m: self._warn(scene, m))
+        self.implied = None       # words bob on the beat by themselves, until a Bounce of the layer says otherwise
+        if self.spec["type"] == "lyrics" and "bounce" not in mine and any(u.bob for u in self.units):
+            some = {u.section[0] for u in self.units if u.bob}; every = {u.section[0] for u in self.units if u.section}
+            self.implied = {**lyrics.BOB, **({"sections": sorted(some)} if some != every else {})}
+        self.glows = lights.ready(self.fx, self.clock, self.spec.get("seed", 1), lambda m: self._warn(scene, m), lyrics.BOB if self.implied else None)
         if self.glows and self.end is not None: self.units[0].sprite.play_on(self.after)   # it melts after its end
 
     @property
@@ -248,6 +254,9 @@ class Layer:
 
     def stays(self, u, t):
         """The figures of a unit whose picture or light is seen at t."""
+        if u.marks is not None:
+            ms = self.word_moments(u); at = lambda k: min([m.time for m in ms if k in m.kinds], default=None)
+            s = lights.Stay(u.order, moments=ms); s.word, s.there = u, (at("in"), at("out")); return [s]
         came, gone = self.coming(u), self.going(u)
         if self.pose_time is not None: out = lights.poses(self, t, self.glows, came, gone)
         else:
@@ -255,10 +264,29 @@ class Layer:
         for s in out: s.moments += [m for m in self.events if (s.on is None or m.time >= s.on - 0.02) and (s.off is None or m.time < s.off)]
         return out
 
+    def word_moments(self, u):
+        """What happens to a sung word."""
+        m = {k: self.start + v for k, v in u.marks.items() if v is not None and k != "line"}; came = None if "in" in m else self.coming(u)
+        out = [came or lights.Moment(m["in"], {"in"})] if came or "in" in m else []
+        if out and u.marks.get("line"): out[0].kinds.add("line")
+        return out + [lights.Moment(m[k], {k}, True) for k in ("out", "line_out") if k in m]
+
+    def words(self):
+        """For the app: the roles its words have, the most frequent first, and the effect they have by themselves."""
+        n = collections.Counter(u.role for u in self.units if u.marks is not None)
+        return {"roles": [r for r, _ in n.most_common()], "implied": self.implied}
+
+    def pushed(self, u, st, t):
+        """The transform of a word that carries others along (its wings), with the push of its effects."""
+        for s in self.stays(u, t) if self.glows else ():
+            for m in lights.seen(s, self.glows, t)[2]: st = bounce.moved(st, m, u.sprite, pivot=True)
+        return st
+
     def has(self, turns=None):
         """The kinds of moments this layer has at all, whatever effects lie on it: in, out, pose, beat, section.
         turns: its moments in a relay, where its own way in, out and poses are not used."""
         if turns is not None: kinds = set().union(*(m.kinds for m in turns))
+        elif self.spec["type"] == "lyrics": kinds = set().union(*(m.kinds for u in self.units if u.marks is not None for m in self.word_moments(u)))
         else:
             kinds = set().union(*(m.kinds for m in self.events)); moves = lambda n: any((self._anim(u, n)[0] or {}).get("preset") in presets.ENTER for u in self.units)
             if moves("in") or not self.events and any(not u.cues for u in self.units): kinds.add("in")    # without a way in it appears at its start
@@ -272,6 +300,7 @@ class Layer:
         """The times in (a, b] of the moments of one kind, for effects that work on the whole layer."""
         kinds = lights.KINDS.get(when, set()); ms = [*self.events, *turns]
         for u in self.units if not turns else ():
+            if u.marks is not None: ms += self.word_moments(u); continue
             ms += [m for m in (self.coming(u) if "in" in kinds else None, self.going(u) if "out" in kinds else None) if m]
         if self.pose_time is not None and "pose" in kinds and not turns:
             i, on = self.pose_time.at(b)
@@ -613,7 +642,7 @@ class Layer:
         if a:
             name = a["preset"]; ease = easing.get(a.get("easing", presets.DEFAULTS[name]["easing"]))
             t0, dur = self._in_time(unit); at = now if name == "appear" and now is not None else t
-            pin = min(1.0, max(0.0, (at - t0) / dur)); st["age"] = at - t0 - dur
+            pin = min(1.0, max(0.0, (at - t0) / dur)); st["age"] = at - t0 - dur; st["pin"] = pin
             if name != "appear": st = combine(st, presets.ENTER[name](ease(pin), a.get("params", {}), ctx))
             elif not self.glows and at < t0 - 1e-6: st["opacity"] = 0.0      # with drawn effects its stay says so
         i, own = self._anim(unit, "idle")
@@ -841,7 +870,7 @@ class Scene:
             st = {} if rest else layer.state(u, tu, t)
             if turns is None and not glows: many = [None]
             elif turns is not None and (turns or part): many = turns
-            elif not glows: many = [None]
+            elif not glows or u.quiet: many = [None]
             else:
                 many = layer.stays(u, t)
                 if layer.pose_time is not None: shift = None
@@ -850,10 +879,11 @@ class Scene:
                 seen, got, moves = (1.0, [], []) if rest else lights.seen(stay, glows, t)
                 more = stay.extra if part or rest or stay.pic is None else layer._by_hand(u, stay.n) or {}
                 s1 = combine(combine(combine(st, more), shift or {}), {"opacity": seen}); still = s1
-                for m in moves:
+                then = (lambda x, u=u: (layer.state(u, x), self._parent(layer, u, x, base))) if turns is None and layer.pose_time is None and not shift else None
+                for m in moves if not u.carried else ():
                     sp = stay.pic or u.sprite; live = stay.pic is None and layer.spec["type"] in ("video", "slide", "svg")
-                    s1 = bounce.moved(s1, m, sp, (layer.frame or [sp.pos[0] - sp.pivot[0], sp.pos[1] - sp.pivot[1], *sp.img.size]) if live else None)
-                drawn.append((u, s1, parent, alpha, tu - layer.start, stay.pic, [(g, lights.Look(stay.pic or u.sprite, still if getattr(g.how, "LOOSE", False) else s1, parent, alpha, v, g.o, stay.n, g.seed, scale)) for g, v in got]))
+                    s1 = bounce.moved(s1, m, sp, (layer.frame or [sp.pos[0] - sp.pivot[0], sp.pos[1] - sp.pivot[1], *sp.img.size]) if live else None, u.marks is not None)
+                drawn.append((u, s1, parent, alpha, tu - layer.start, stay.pic, [(g, lights.Look(stay.pic or u.sprite, still if getattr(g.how, "LOOSE", False) else s1, parent, alpha, v, g.o, stay.n, g.seed, scale, then)) for g, v in got]))
         drawn = [d for d in drawn if d[6] or d[1].get("opacity", 1.0) * d[3] > 0.003]
         if layer.spec.get("pieces"): drawn.sort(key=lambda d: d[1].get("h", 0.0))   # the higher piece covers the lower
         def show(u, lu):
@@ -894,6 +924,12 @@ class Scene:
         if s.get("scale", 1) != 1 or "position" in s or s.get("strip") or s.get("frame") or s.get("_box") or not layer.full: return False
         return rest or not any(s.get(k) for k in ("in", "idle", "out", "move", "ground_shadow")) and \
             not layer.fx
+
+    @staticmethod
+    def _parent(layer, u, t, base):
+        """What moves a unit with its siblings, as it is at t."""
+        if u.group is None: return base
+        m = u.group.matrix(t, presets.Ctx(t, t - layer.start, u, layer.clock))[0]; return m if base is None else mul(base, m)
 
     def _fx_room(self, layer, stack, t, base, scale, warn, moments=None):
         """Room around the frame for the layer's effects: (matrix, pad, bounds).
@@ -971,5 +1007,5 @@ class Scene:
                 x0, y0 = min(b[0] for b in bs), min(b[1] for b in bs)
                 box = [x0, y0, max(b[2] for b in bs) - x0, max(b[3] for b in bs) - y0]; boxes = [box]
             out.append({"box": box, "units": boxes, "sliced": bool(layer.spec.get("guides")) and not layer.spec.get("pieces") and not layer.spec.get("figures"),
-                        "frame": layer.frame, "moments": sorted(self.has(layer)), "inside_moments": inside(layer)})
+                        "frame": layer.frame, "moments": sorted(self.has(layer)), "inside_moments": inside(layer), **(layer.words() if layer.spec["type"] == "lyrics" else {})})
         return out

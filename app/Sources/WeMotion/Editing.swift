@@ -15,6 +15,9 @@ struct LayerBox: Equatable {
     var moments: Set<String>? = nil         // what happens to the layer at all: in, out, pose, beat, section (nil: not known)
     var insideMoments: Set<String>? = nil   // the same for everything inside a slide, together
 
+    var roles: [String]? = nil              // lyrics: the roles of the words, the most frequent first
+    var implied: Dict? = nil                // lyrics: the effect the words have by themselves (they bob on the beat)
+
     static func parse(_ any: Any?) -> [LayerBox] {
         guard let arr = any as? [[String: Any]] else { return [] }
         func rect(_ a: Any?) -> CGRect {
@@ -24,7 +27,8 @@ struct LayerBox: Equatable {
         return arr.map { o in
             LayerBox(box: rect(o["box"]), units: (o["units"] as? [Any] ?? []).map(rect), sliced: o["sliced"] as? Bool ?? false,
                      frame: o["frame"] is [Any] ? rect(o["frame"]) : nil,
-                     moments: (o["moments"] as? [String]).map(Set.init), insideMoments: (o["inside_moments"] as? [String]).map(Set.init))
+                     moments: (o["moments"] as? [String]).map(Set.init), insideMoments: (o["inside_moments"] as? [String]).map(Set.init),
+                     roles: o["roles"] as? [String], implied: o["implied"] is [String: Any] ? JSONValue(any: o["implied"]).object : nil)
         }
     }
 }

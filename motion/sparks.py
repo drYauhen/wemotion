@@ -60,10 +60,12 @@ def top(canvas, l):
     import cv2
     rim = _outline(l.sprite); o = l.o
     if rim is None or l.alpha <= 0.003 or o["strength"] <= 0: return
-    m = transform({k: v for k, v in l.st.items() if k != "opacity"}, l.sprite.pivot, l.sprite.pos)
-    if l.parent is not None: m = mul(l.parent, m)
+    def where_it_was(time):
+        st, parent = l.then(time) if l.then else (l.st, l.parent)
+        m = transform({k: v for k, v in st.items() if k != "opacity"}, l.sprite.pivot, l.sprite.pos); return m if parent is None else mul(parent, m)
     pts, ways = rim; segs = []; colors = _colors(o); W, H = canvas.size
     for time, age, share in l.state["bursts"]:
+        m = where_it_was(time)
         r = np.random.default_rng(rng(l.seed, l.n, round(time * 1000), "sparks").getrandbits(63))
         n = max(1, round(o["count"] * share)); u = lambda a, b: r.uniform(a, b, n)
         if o["from"] >= 0.5:         # from under the feet, low and to both sides

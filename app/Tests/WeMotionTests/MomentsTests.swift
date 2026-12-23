@@ -15,6 +15,21 @@ final class MomentsTests: XCTestCase {
         XCTAssertEqual(Moments.name("change", nil), "It comes, goes or changes its pose")
     }
 
+    func testWords() {
+        let has: Set = ["in", "out", "line", "line_out", "beat"]
+        XCTAssertEqual(Moments.list(has, chosen: "in"), ["change", "in", "out", "line", "line_out", "beat", "at", "always"])
+        XCTAssertEqual(["in", "out", "line", "line_out"].map { Moments.name($0, has) }, ["A word is sung", "A word goes", "A line begins", "A line goes"])
+        XCTAssertEqual(Moments.missing(fx("line"), usual: "change", ["in"]), "no lines of a song here")
+    }
+
+    func testPresetIsACopyInTheStack() {
+        let p = EffectPreset(name: "X", effects: [["effect": .string("bounce"), "roles": .array([.string("hero")])]], builtin: false, path: "")
+        let stack: [JSONValue] = [.object(["effect": .string("glitch")]), .object(["effect": .string("bounce"), "height": .number(5)])]
+        XCTAssertEqual(p.onto(stack, words: true), [stack[0], .object(p.effects[0])])
+        XCTAssertEqual(p.onto(stack, words: false), [stack[0], .object(["effect": .string("bounce")])])
+        XCTAssertEqual(p.onto([], words: true).count, 1)
+    }
+
     func testWhyNothingIsDrawn() {
         XCTAssertEqual(Moments.missing(fx("pose"), usual: "change", ["in"]), "no poses here")
         XCTAssertEqual(Moments.missing(fx(), usual: "beat", ["in"]), "no song here")

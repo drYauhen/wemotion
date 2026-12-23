@@ -250,6 +250,7 @@ def plan(s, look, leads, W, H):
 def build(s, look, row, W, H, seed):
     """Units of one row (a list of lines from plan)."""
     from .scene import Unit
+    from .lyrics import _tell
     c = row[0]["cfg"]
     size, xs = measure(look, row, W, H, c, s)
     mv = Row([(L["mode"], L["words"], [(a + b) / 2 for a, b in x]) for L, x in zip(row, xs)], 0.0, W, row[-1]["out"] - 0.05)
@@ -263,5 +264,7 @@ def build(s, look, row, W, H, seed):
             face = (font, w["text"], size, letter_color(look, p, over.get(w["id"])), line, round(rng(seed, w["id"], "row").uniform(-1.8, 1.8), 2))
             show, gone = mv.window(a - pad, b + pad)
             sp = Word(face, (fw, fh), mv, a - pad + fw / 2, center)
-            units.append(Unit(sp, 0, {"in": {}, "idle": {}, "out": {}}, cues={"show": show, "gone": gone}, uid=w["id"]))
+            u = Unit(sp, 0, {"in": {}, "idle": {}, "out": {}}, cues={"show": show, "gone": gone}, uid=w["id"]); out = row[-1]["out"] - 0.05
+            _tell(u, L, p["role"], False, **{"in": w["start_s"] + 0.06}, line=w is L["plan"][0]["w"], **({"out": out, "line_out": out} if gone > out else {}))
+            units.append(u)
     return units

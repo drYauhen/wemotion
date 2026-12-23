@@ -1,0 +1,4 @@
+# lyrics: the main words fly sparks as they are sung and jump on the beat
+effects:
+- {effect: bounce, when: beat, height: 26, squash: 0.08, time: 0.34, weak: 0.4, roles: [hero]}
+- {effect: sparks, when: in, roles: [hero]}

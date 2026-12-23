@@ -252,7 +252,10 @@ def serve():
                 resp = {"ok": True, **video.probe(req["path"])}
             elif cmd == "effects":
                 from . import effects
-                resp = {"ok": True, "effects": effects.listing(), "dir": effects.user_dir()}
+                resp = {"ok": True, "effects": effects.listing(), "dir": effects.user_dir(), "presets": effects.sets()}
+            elif cmd == "save_effect_preset":
+                from . import effects
+                resp = {"ok": True, "path": effects.save_set(req["name"], req["effects"]), "presets": effects.sets()}
             elif cmd == "looks":
                 from . import looks
                 resp = {"ok": True, "looks": looks.listing(), "dir": looks.user_dir(), "schema": looks.SCHEMA}

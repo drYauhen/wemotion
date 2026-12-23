@@ -278,6 +278,30 @@ final class WindowTests: XCTestCase {
         try await open("Effects Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
     }
 
+    /// Needs "Bounce and Words Demo": the effects of words, and presets saved from one layer and put onto another.
+    func testEffectsOnWordsAndPresets() async throws {
+        try await open("Bounce and Words Demo"); XCTAssertTrue(model.warnings.isEmpty)
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(model).frame(width: 1440, height: 1500))
+        window.setContentSize(NSSize(width: 1440, height: 1500)); model.mode = .animate
+        let catalog = EffectCatalog.shared; catalog.load(model, force: true); try await until { catalog.presets.contains { $0.builtin } }
+        let ids = model.scene.layers.map(\.id)
+        model.openSlide(ids[4]); let song = try XCTUnwrap(model.scene.layers.firstIndex { $0.type == "lyrics" })
+        model.selected = [model.scene.layers[song].id]; model.time = 3; try await pause(3)
+        let box = try XCTUnwrap(model.layout[safe: song])
+        XCTAssertEqual(box.moments?.isSuperset(of: ["in", "out", "line", "line_out"]), true); XCTAssertEqual(box.roles?.contains("hero"), true); XCTAssertNil(box.implied)
+        try shot("words-preset")
+        let stack = try XCTUnwrap(model.scene.layers[song].d["effects"]?.array)
+        await catalog.save("Test set", stack, model); let mine = try XCTUnwrap(catalog.presets.first { $0.name == "Test set" }); XCTAssertEqual(mine.effects.map { JSONValue.object($0) }, stack)
+        model.scene.layers[song].d["effects"] = nil; try await pause(3)
+        XCTAssertEqual(model.layout[song].implied?["effect"], .string("bounce")); try shot("words-by-themselves")
+        model.scene.layers[song].d["effects"] = .array(mine.onto([], words: true)); try await pause(2); XCTAssertTrue(model.warnings.isEmpty)
+        model.closeSlides(to: 0); model.openSlide(ids[0]); let girl = model.scene.layers[1].id; model.selected = [girl]
+        model.scene.layers[1].d["effects"] = .array(mine.onto(model.scene.layers[1].d["effects"]?.array ?? [], words: false)); try await pause(2); try shot("words-preset-on-a-girl")
+        XCTAssertTrue(model.warnings.isEmpty); XCTAssertNil(model.previewError)
+        catalog.remove(mine, model); try await until { !catalog.presets.contains { $0.name == "Test set" } }
+        model.closeSlides(to: 0)
+    }
+
     /// Needs "Panels Demo" and no templates yet: two of its screens become templates, one is put into a new project and filled.
     func testTemplates() async throws {
         guard model.templates().isEmpty else { throw XCTSkip("the copy of the library has templates already") }

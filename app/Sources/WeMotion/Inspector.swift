@@ -94,7 +94,7 @@ struct LayerInspector: View {
         case "flight": FlightSection(d: $d)
         default: Text("Unknown layer type: \(type)")
         }
-        if type == "flight" { EffectsSection(d: $d) } else if type != "lyrics" { otherSections }
+        if type == "flight" || type == "lyrics" { EffectsSection(d: $d) } else { otherSections }
     }
 
     @ViewBuilder private var otherSections: some View {
@@ -251,11 +251,6 @@ struct LyricsSection: View {
                 set: { setSection(kind, "exit", .string($0)) })
     }
 
-    private func beat(_ kind: String) -> Binding<Bool> {
-        Binding(get: { sectionValue(kind, "beat").map { $0 == .bool(true) } ?? (kind != "bridge") },
-                set: { setSection(kind, "beat", .bool($0)) })
-    }
-
     var body: some View {
         Section("Lyrics") {
             Text("Words, timing and sections come from the song (music in the project). Change the seed for another take of the random tilts and delays.")
@@ -281,7 +276,6 @@ struct LyricsSection: View {
                 Picker(label, selection: exit(kind)) {
                     ForEach(Self.exits, id: \.0) { Text($0.1).tag($0.0) }
                 }
-                Toggle("\(label): bob on the beat", isOn: beat(kind))
             }
         }
     }

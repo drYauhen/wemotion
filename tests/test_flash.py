@@ -181,7 +181,7 @@ def test_bounce():
         s = scene(box(effects=[bn(**l)])); a, b = s.layers[1], None; g = a.glows[0]; stay = a.stays(a.units[0], 1)[0]; last = None
         for t in np.arange(0.4, 2.6, 0.004):                                               # it never jumps
             m = (g.at(stay, t) or {"move": {"x": 0, "y": 0, "rot": 0, "sx": 1, "sy": 1}})["move"]
-            if last: assert abs(m["y"] - last["y"]) < 10 and abs(m["x"] - last["x"]) < 5 and abs(m["rot"] - last["rot"]) < 0.4 and abs(m["sy"] - last["sy"]) < 0.02, (name, t)
+            if last: assert abs(m["y"] - last["y"]) < 10 and abs(m["x"] - last["x"]) < 5 and abs(m["rot"] - last["rot"]) < 0.4 and (name == "Bob" or abs(m["sy"] - last["sy"]) < 0.02), (name, t)     # only a kick in size is there at once
             last = m
     flat = scene(box(effects=[bn(height=0, squash=0.4)])); x0, y0, x1, y1 = feet(flat, 0.12); assert y1 == 240 and y0 > 130 and x1 - x0 > 85     # the feet stay
     grow = scene(box(effects=[bn(height=0, squash=0, swell=0.3, anchor=1)])); x0, y0, x1, y1 = feet(grow, 0.05); assert abs(y0 + y1 - 360) <= 2 and y1 > 250
@@ -200,6 +200,23 @@ def test_bounce_with_others():
     r = both.render(0, rest=True); assert np.array_equal(np.asarray(r), np.asarray(scene(box()).render(0, rest=True)))
     once = scene(sheet(effects=[sp(when="pose")])).layers[1]; g = once.glows[0]
     assert sum(len((g.at(x, 0.6) or {"bursts": []})["bursts"]) for x in once.stays(once.units[0], 0.6)) == 1      # one burst for a new pose, not two
+
+
+def test_presets():
+    import tempfile
+    d = tempfile.mkdtemp(); was = os.environ.get("WEMOTION_EFFECTS"); os.environ["WEMOTION_EFFECTS"] = d
+    try:
+        ready = effects.sets(); assert len(ready) == 3 and all(s["builtin"] and effects.get(e["effect"]) for s in ready for e in s["effects"])
+        p = effects.save_set("Мой / набор", [{"effect": "bounce", "height": 40}]); assert os.path.basename(p) == "Мой - набор.yaml" and len(effects.listing()) == len(effects._files())
+        effects.save_set("Main Words", [{"effect": "sparks"}]); got = {s["name"]: s for s in effects.sets()}
+        assert got["Мой - набор"]["effects"] == [{"effect": "bounce", "height": 40}] and not got["Main Words"]["builtin"] and len(got) == 4
+        for s in ready: assert not scene(sheet(effects=s["effects"])).warnings
+        for bad in ("", " ", "."):
+            try: effects.save_set(bad, []); assert False
+            except ValueError: pass
+    finally:
+        os.environ.pop("WEMOTION_EFFECTS")
+        if was: os.environ["WEMOTION_EFFECTS"] = was
 
 
 def test_moments_a_layer_has():

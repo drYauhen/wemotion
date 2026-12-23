@@ -1,0 +1,4 @@
+# hops on every beat, sparks from under the feet on the strong ones
+effects:
+- {effect: bounce, when: beat}
+- {effect: sparks, when: beat, strong: true, from: 1, count: 110, speed: 1500, gravity: 1800, life: 0.7}

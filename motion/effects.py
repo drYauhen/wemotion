@@ -29,7 +29,7 @@ so an effect that bends the picture finds the real picture behind the frame edge
 `moves: true` it pushes the figure itself. `looks` {name: values}
 are ready settings of an effect; a param may have a `label`, and `list: true` for several colors.
 """
-import ast, bisect, functools, glob, operator, os
+import ast, bisect, functools, glob, operator, os, re
 import numpy as np
 import yaml
 from PIL import Image
@@ -97,6 +97,35 @@ def listing():
                     "timing": {k: e[k] for k in TIMING if k in e}, "order": list(e.get("params") or {}), "draw": bool(e.get("draw")), "moves": bool(e.get("moves")),
                     "looks": [{"name": n, "values": v or {}} for n, v in (e.get("looks") or {}).items()], "builtin": p.startswith(BUILTIN), "path": p})
     return out
+
+
+# ---------- presets: sets of effects with their settings, under a name ----------
+# A file per set: {effects: [entries as in a layer]}. Taken onto a layer as a copy: a finished project never changes by itself.
+
+READY_SETS = os.path.join(BUILTIN, "presets")
+
+
+def sets_dir():
+    d = user_dir(); return os.path.join(d, "Presets") if d else None
+
+
+def sets():
+    """The presets: the ready ones, then the user's; one of the user's takes the place of a ready one of the same name."""
+    out = {}
+    for d in (READY_SETS, sets_dir()):
+        for p in sorted(glob.glob(os.path.join(glob.escape(d), "*.yaml"))) if d else ():
+            e = _load(p, os.path.getmtime(p)); l = [x for x in e.get("effects") or [] if isinstance(x, dict)] if isinstance(e, dict) else []
+            if l: n = os.path.splitext(os.path.basename(p))[0]; out[n] = {"name": n, "effects": l, "builtin": d == READY_SETS, "path": p}
+    return list(out.values())
+
+
+def save_set(name, entries):
+    """Writes a preset, over the one of the same name. Returns its path."""
+    name = re.sub(r"[/:\\\x00-\x1f]", "-", name).strip().lstrip(".")
+    if not name or not sets_dir(): raise ValueError("a preset needs a name and a library")
+    os.makedirs(sets_dir(), exist_ok=True); p = os.path.join(sets_dir(), name + ".yaml")
+    with open(p + ".new", "w", encoding="utf-8") as f: yaml.safe_dump({"effects": entries}, f, allow_unicode=True, sort_keys=False)
+    os.replace(p + ".new", p); return p
 
 
 # ---------- timing: how strong the effect is at time t ----------

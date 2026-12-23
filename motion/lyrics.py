@@ -25,6 +25,8 @@ The compositor learns nothing new: units carry cues, reactions and a group.
       lines:   {L14: {...}}                # per line overrides (stable ids from the song data)
       wings: auto                          # auto = no wings while a flight layer is on screen | always
       words:   {L24.W6: {role: hero}}      # per word overrides (set by hand; win over cast rules)
+      effects: [{effect: sparks, when: in, roles: [hero]}]   # every word is a figure of its own, see motion/lights.py. Words bob on the
+                                           # beat by themselves (BOB, `beat: false` in a section: not there) until there is a bounce here
 
 Cast rules apply in order, later ones win. A rule's selectors are all optional and must all hold:
 `match` (words, any form: "Cinderella's" matches cinderella), `ids` (word ids like L24.W6 or line ids like L14),
@@ -52,6 +54,7 @@ SECTION_DEFAULTS = {
     "bridge": {"y": 520, "alt": 0, "small": True, "soft": True, "enter": "fade_up", "exit": "float", "beat": False},
     "intro": {}, "outro": {}, "post": {}, "other": {},
 }
+BOB = {"effect": "bounce", "when": "beat", "height": 0, "squash": 0, "swell": 0.045, "weak": 0.02 / 0.045, "time": 0.3, "anchor": 1}   # words by themselves
 CORNERS = [((1560, 200), 9), ((360, 220), -8), ((1540, 880), -6), ((380, 870), 7)]
 
 
@@ -551,7 +554,8 @@ def build(layer, s, scene):
                 anims["in"] = {"preset": "fade_up", "duration": 0.6, "params": {"dur": 0.6}}
             else:
                 anims["in"] = {"preset": "plate_pop", "duration": 0.8, "params": {"dur": 0.8, "spin": it["spin"]}}
-            anims["idle"] = {"preset": "beat_bob"} if c.get("beat", True) else {}
+            anims["idle"] = {}
+            leaves = len(reactions)
             if L.get("fade"):
                 reactions.append((out, "fade_out", {"time": 0.6}))
             elif apart:
@@ -569,12 +573,13 @@ def build(layer, s, scene):
             u = Unit(sp, idx, anims, cues={"in": t_in, "show": t_in - 0.05, "gone": L["out"] + 1.4},
                      reactions=reactions, group=group, uid=w["id"])
             u.rest_rot = it["rot"]
+            _tell(u, L, it["role"], bool(c.get("beat", True)), out=reactions[leaves][0], line=w is L["words"][0], line_out=out)
             wing = looks.wing(look, it["role"], it["ph"])
             if both: wing = None    # it would cover the figure
             if wing and any(t_in < b and a < L["out"] + 0.6 for a, b in birds): wing = None   # 0.6 = its exit
             if wing:   # the plate, its wings and its motion become one group, so they stay together
                 center = sp.pos
-                body = Group(center, rest={"rot": it["rot"]}, fn=lambda t, ctx, u=u: layer.state(u, t), parent=group)
+                body = Group(center, rest={"rot": it["rot"]}, fn=lambda t, ctx, u=u: layer.pushed(u, layer.state(u, t), t), parent=group)
                 show = {k: u.cues[k] for k in ("show", "gone")}
                 for side, img in ((1, wing[0]), (-1, wing[1])):
                     root = (img.width * (0.2 if side > 0 else 0.8), img.height * 0.55)
@@ -582,10 +587,12 @@ def build(layer, s, scene):
                     pre = {"in": {"preset": "wing_open", "duration": 0.9, "params": {"dur": 0.9, "side": side}},
                            "idle": {"preset": "wing_beat", "params": {"side": side}}, "out": {}}
                     tilt = Group(at, rest={"rot": side * wing[2]}, parent=body)
-                    wings.append(Unit(Sprite(img, root, at), idx, pre, cues=dict(show, **{"in": t_in}), group=tilt, uid=f"{w['id']}.wing{side:+d}"))
+                    wings.append(_quiet(Unit(Sprite(img, root, at), idx, pre, cues=dict(show, **{"in": t_in}), group=tilt, uid=f"{w['id']}.wing{side:+d}")))
                 u.rest_rot = 0
-                units.append(Unit(sp, idx, {"in": {}, "idle": {}, "out": {}}, cues=show, group=body, uid=w["id"]))
-                continue
+                plate = Unit(sp, idx, {"in": {}, "idle": {}, "out": {}}, cues=show, group=body, uid=w["id"])
+                plate.role, plate.section, plate.bob, plate.carried = u.role, u.section, u.bob, True
+                plate.marks = {**u.marks, "in": layer.coming(u).time - layer.start}
+                units.append(plate); continue
             units.append(u)
         if wings: units[len(units) - len(items):len(units) - len(items)] = wings   # wings go behind the whole line
         # each landing shakes the plates that landed before it
@@ -602,11 +609,11 @@ def build(layer, s, scene):
             spots = [((360, 190), 8), ((960, 130), -5), ((1570, 200), -9)]
             for j, (pos, rot) in enumerate(spots):
                 units.append(_badge("Perfect!", look, looks.size_of(look, "backing", "badge"), pos, rot, t0 + j * 0.28, t_out, f"{L['id']}.S{j}",
-                                    L.get("fade")))
+                                    L.get("fade"))); _tell(units[-1], L, "backing", True, out=t_out, line=j == 0, line_out=t_out)
             continue
         pos, rot = L.get("pos") or CORNERS[bi % 4]
         if not L.get("pos"): bi += 1
-        units.append(_badge(text, look, big, pos, rot, t0, t_out, L["id"], L.get("fade"), brole))
+        units.append(_badge(text, look, big, pos, rot, t0, t_out, L["id"], L.get("fade"), brole)); _tell(units[-1], L, brole, True, out=t_out, line=True, line_out=t_out)
 
     # static tilt of each plate as its rest rotation (part of the layout, shown in the editor too)
     for u in units:
@@ -615,10 +622,19 @@ def build(layer, s, scene):
     return units
 
 
+def _tell(u, L, role, bob, **marks):
+    """What effects have to know about a word."""
+    sec = L.get("sec_info") or {}
+    u.role, u.section, u.bob, u.marks = role, tuple(k for k in (L["sec"], sec.get("name")) if k), bob, marks
+
+
+def _quiet(u): u.quiet = True; return u
+
+
 def _badge(text, look, size, pos, rot, t_in, t_out, uid, fade, role="backing"):
     from .scene import Unit
     img, pv, _ = looks.plate(look, role, text, size)
-    anims = {"in": {"preset": "sticker_pop", "duration": 0.6, "params": {"dur": 0.6}}, "idle": {"preset": "beat_bob"}}
+    anims = {"in": {"preset": "sticker_pop", "duration": 0.6, "params": {"dur": 0.6}}, "idle": {}}
     reactions = [(t_out, "fade_out", {"time": 0.6})] if fade else []
     if not fade: anims["out"] = {"preset": "pop", "duration": 0.35, "easing": "linear"}
     u = Unit(Sprite(img, pv, pos), 0, anims, cues={"in": t_in, "out": t_out, "show": t_in - 0.05, "gone": t_out + 0.7},

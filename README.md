@@ -100,7 +100,7 @@ none in the project. What is heard when songs meet:
 slide, the pins inside it on the slide's own song. Code: `motion/sound.py`; checks: `tests/test_songs.py`.
 
 ## Lyrics layer
-Turns the song into paper plates: every word pops in when it is sung, bobs on the beat and leaves in its section's
+Turns the song into paper plates: every word pops in when it is sung, bobs on the beat (a `bounce`, see [Effects](#effects)) and leaves in its section's
 style. Backing vocals become oval stickers; a line with two or more `stair_words` slams down as a staircase.
 Settings cascade: defaults → `sections` by kind (`verse`, `pre`, `chorus`, `bridge`, …) → `lines` by id → `words` by id.
 
@@ -431,6 +431,14 @@ Timing keys: `when`, `every` (N-th beat, or N-th bar with `strong: true`), `stro
 kinds: {name: values}), and either `draw: flash | sparks` | bounce` (your own variant of it; `moves: true` for bounce) or `shader:`
 GLSL defining `vec4 fx(vec2 uv)` with `src(uv)`, `amount`, `progress`, `time`, `res`, `px`, `scale`, `seed`,
 the params as uniforms (numbers → float, "#RRGGBB" → vec3) and `hash12`/`hash13`/`vnoise`. See `motion/effects.py`.
+
+**On lyrics** every word is a figure of its own: `in` is the word that is sung, `out` the word that goes, `line` the first word of a line,
+`line_out` all words of a line that goes. `roles: [hero, winged]` keeps a drawn or moving effect to words of these roles, `sections` asks for the
+section of the word's line. Words bob on the beat by themselves: this is a `bounce` (`BOB` in `motion/lyrics.py`) that is there until the
+layer has one of its own; `beat: false` in a section leaves it out there. Checks: `tests/test_words.py`.
+
+**Presets** are sets of effects with their settings under a name: `motion/effects/presets/*.yaml` and the user's `<library>/Effects/Presets`,
+each `{effects: [...]}`. A layer gets a copy, so a finished project does not change when a preset does.
 
 Effects that bend the picture look past the frame edge. `reach: {x: ..., y: ...}` in the effect file says how far, in
 scene pixels, as a formula over its params, `amount`, `w` and `h`; the layer is drawn that much larger, then cropped, so
