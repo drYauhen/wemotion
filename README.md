@@ -408,7 +408,7 @@ effects:
 ```
 
 `when`: always, beat, at, or a moment of the layer: `in` (it is there: a drop has landed, a collage put it down, a relay or a carousel has
-its turn), `out`, `pose`, `change` (all three). Without a way in, an effect on `in` or `change` lets the layer appear at its start.
+its turn), `out`, `pose`, `change` (all three), `land` (it is on the ground again after a jump of a `bounce` that lies on it, too). Without a way in, an effect on `in` or `change` lets the layer appear at its start.
 An effect whose moment does not exist on its layer draws nothing; `Scene.layout()` tells which moments a layer has (`moments`, `inside_moments`).
 
 `inside_effects:` of a slide or of the project has the same form and goes to every layer inside but the base, lyrics and flights (in a relay:
@@ -424,6 +424,13 @@ Three kinds, in one library:
   beats (`weak`); its halo and shadow go along, sparks that flew off do not. Code: `motion/bounce.py`. The older `idle: {preset: beat_bob}`
   still works.
 - **over the whole layer**, GPU shader passes (ModernGL): `grain`, `vignette_leak`, `wave`, `glitch`, `punch`, `depth` (2.5D parallax).
+
+**Points.** A layer of type image, video or svg can have named places on its figure: `points: {mouth: [0.42, 0.31]}`, or one for every pose,
+`hand: [{pose: 1.26, at: [0.52, 0.20]}, ...]` (`pose`: the moment in the clip or the window from `figures`; places are fractions of the whole
+file). `left`, `right`, `top`, `bottom`, `middle` are there by themselves on every figure and word. A setting with `points: true` in the
+effect's file takes a name in place of its number: `{effect: sparks, when: pose, from: hand}`, `{effect: bounce, tilt: 9, anchor: heel}`; a
+figure without that point gets the usual start. An effect's module finds the place with `look.spot(name)` and `look.placed(time)`. See
+`motion/points.py`; checks: `tests/test_points.py`.
 
 Timing keys: `when`, `every` (N-th beat, or N-th bar with `strong: true`), `strong`, `offset`, `at`, `duration`, `attack`, `sections`
 (kinds or names), `start`/`end`, `amount`, `off`. Each effect is one YAML file (`motion/effects/`, or the user's

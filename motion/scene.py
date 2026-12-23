@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bounce, collage, effects, frames, music, paper, cache, slides, transitions, poses, figures, lights, relay
+from . import arrange, around, bounce, collage, effects, frames, music, paper, cache, slides, transitions, poses, figures, lights, points, relay
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -176,6 +176,16 @@ class Layer:
         if self.pose_time is None or self.source is None: return []
         return self.source.windows if self.spec["type"] == "image" else self.pose_time.frames
 
+    def pose_number(self, i):
+        """The number in the list of the pose that is the i-th one played, or None."""
+        n = len(self.pose_list()); return poses.turn(i, n, self.source.end) if n else None
+
+    def part(self, pose=None):
+        """The part of the file the layer's picture shows (in this pose of a picture): x, y, width, height as fractions of it."""
+        if self.spec["type"] == "image" and pose is not None and hasattr(self.source, "part"): return self.source.part(pose)
+        from .video import part
+        return (part(self.spec.get("crop")) if self.spec["type"] in ("image", "video") else None) or (0.0, 0.0, 1.0, 1.0)
+
     def pose_picture(self, i, on=0.0):
         """A sprite with pose i of the row (it began at `on`), or None when the poses are over."""
         src, mine = self.source, self.pose_list()
@@ -252,13 +262,13 @@ class Layer:
     @property
     def lasts(self): return self.tail > 0 and bool(self.next) or self.end >= self._until - 1e-6   # a transition takes it over, or nothing comes after it
 
-    def stays(self, u, t):
-        """The figures of a unit whose picture or light is seen at t."""
+    def stays(self, u, t, back=0.0):
+        """The figures of a unit whose picture or light is seen at t, or was `back` seconds before."""
         if u.marks is not None:
             ms = self.word_moments(u); at = lambda k: min([m.time for m in ms if k in m.kinds], default=None)
             s = lights.Stay(u.order, moments=ms); s.word, s.there = u, (at("in"), at("out")); return [s]
         came, gone = self.coming(u), self.going(u)
-        if self.pose_time is not None: out = lights.poses(self, t, self.glows, came, gone)
+        if self.pose_time is not None: out = lights.poses(self, t, self.glows, came, gone, back)
         else:
             out = [lights.Stay(u.order, on=came.time if came and came.cut else None, off=gone.time if gone and gone.cut else None, moments=[m for m in (came, gone) if m])]
         for s in out: s.moments += [m for m in self.events if (s.on is None or m.time >= s.on - 0.02) and (s.off is None or m.time < s.off)]
@@ -279,11 +289,11 @@ class Layer:
     def pushed(self, u, st, t):
         """The transform of a word that carries others along (its wings), with the push of its effects."""
         for s in self.stays(u, t) if self.glows else ():
-            for m in lights.seen(s, self.glows, t)[2]: st = bounce.moved(st, m, u.sprite, pivot=True)
+            for m in lights.seen(s, self.glows, t)[2]: st = bounce.moved(st, m, u.sprite, pivot=True, spot=lambda n, box: points.inside(self, u.sprite, n, box=box))
         return st
 
     def has(self, turns=None):
-        """The kinds of moments this layer has at all, whatever effects lie on it: in, out, pose, beat, section.
+        """The kinds of moments this layer has at all: in, out, pose, land (when a Bounce lets it jump), beat, section.
         turns: its moments in a relay, where its own way in, out and poses are not used."""
         if turns is not None: kinds = set().union(*(m.kinds for m in turns))
         elif self.spec["type"] == "lyrics": kinds = set().union(*(m.kinds for u in self.units if u.marks is not None for m in self.word_moments(u)))
@@ -292,6 +302,7 @@ class Layer:
             if moves("in") or not self.events and any(not u.cues for u in self.units): kinds.add("in")    # without a way in it appears at its start
             if moves("out") or self.end is not None and not self.events and not self.lasts: kinds.add("out")
             if self.pose_time is not None and len(self.pose_list()) != 1: kinds.add("pose")
+        if any(lights.jumps(g) for g in self.glows): kinds.add("land")
         if self.clock and self.clock.beats: kinds.add("beat")
         if self.clock and self.clock.sections: kinds.add("section")
         return kinds
@@ -299,6 +310,9 @@ class Layer:
     def happened(self, when, a, b, turns=()):
         """The times in (a, b] of the moments of one kind, for effects that work on the whole layer."""
         kinds = lights.KINDS.get(when, set()); ms = [*self.events, *turns]
+        if when == "land":
+            stays = [lights.Stay(0, moments=turns)] if turns else [s for u in self.units if not u.quiet for s in self.stays(u, b, b - a)] if self.glows else []
+            return sorted({round(x, 6) for s in stays for x in lights.landed(self.glows, s, a, b)})
         for u in self.units if not turns else ():
             if u.marks is not None: ms += self.word_moments(u); continue
             ms += [m for m in (self.coming(u) if "in" in kinds else None, self.going(u) if "out" in kinds else None) if m]
@@ -880,10 +894,16 @@ class Scene:
                 more = stay.extra if part or rest or stay.pic is None else layer._by_hand(u, stay.n) or {}
                 s1 = combine(combine(combine(st, more), shift or {}), {"opacity": seen}); still = s1
                 then = (lambda x, u=u: (layer.state(u, x), self._parent(layer, u, x, base))) if turns is None and layer.pose_time is None and not shift else None
-                for m in moves if not u.carried else ():
-                    sp = stay.pic or u.sprite; live = stay.pic is None and layer.spec["type"] in ("video", "slide", "svg")
-                    s1 = bounce.moved(s1, m, sp, (layer.frame or [sp.pos[0] - sp.pivot[0], sp.pos[1] - sp.pivot[1], *sp.img.size]) if live else None, u.marks is not None)
-                drawn.append((u, s1, parent, alpha, tu - layer.start, stay.pic, [(g, lights.Look(stay.pic or u.sprite, still if getattr(g.how, "LOOSE", False) else s1, parent, alpha, v, g.o, stay.n, g.seed, scale, then)) for g, v in got]))
+                sp = stay.pic or u.sprite; live = stay.pic is None and layer.spec["type"] in ("video", "slide", "svg")
+                spot = lambda name, box=None, sp=sp, pose=stay.pose: points.inside(layer, sp, name, pose, box)
+                def push(s, moves, u=u, sp=sp, live=live, spot=spot):
+                    for m in moves if not u.carried else ():
+                        s = bounce.moved(s, m, sp, (layer.frame or [sp.pos[0] - sp.pivot[0], sp.pos[1] - sp.pivot[1], *sp.img.size]) if live else None, u.marks is not None, spot)
+                    return s
+                def placed(x, then=then, still=still, parent=parent, stay=stay, push=push):
+                    s, p = then(x) if then else (still, parent); return push(s, lights.seen(stay, glows, x)[2]), p
+                s1 = push(s1, moves)
+                drawn.append((u, s1, parent, alpha, tu - layer.start, stay.pic, [(g, lights.Look(sp, still if getattr(g.how, "LOOSE", False) else s1, parent, alpha, v, g.o, stay.n, g.seed, scale, then, spot, placed)) for g, v in got]))
         drawn = [d for d in drawn if d[6] or d[1].get("opacity", 1.0) * d[3] > 0.003]
         if layer.spec.get("pieces"): drawn.sort(key=lambda d: d[1].get("h", 0.0))   # the higher piece covers the lower
         def show(u, lu):

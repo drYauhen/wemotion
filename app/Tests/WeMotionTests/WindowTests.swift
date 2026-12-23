@@ -341,6 +341,29 @@ final class WindowTests: XCTestCase {
         try await until { !m.isDirty }; try await open("Linked Sets Demo"); XCTAssertNotNil(m.project.effectSets["Dancers 2"]); XCTAssertNotEqual(m.project, start)
     }
 
+    /// Needs "Points Demo": points on a figure with five poses, sparks from them and as she lands.
+    func testPoints() async throws {
+        try await open("Points Demo"); XCTAssertTrue(model.warnings.isEmpty)
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(model).frame(width: 1440, height: 1500))
+        window.setContentSize(NSSize(width: 1440, height: 1500)); model.mode = .animate; let m = model!
+        try await until { !EffectCatalog.shared.effects.isEmpty }
+        XCTAssertEqual(EffectCatalog.shared.info("sparks")?.params.filter(\.points).map(\.key), ["from"])
+        let ids = m.scene.layers.map(\.id); m.openSlide(ids[0]); m.selected = [m.scene.layers[1].id]; m.time = 1.25; try await pause(3); try shot("points-inspector")
+        XCTAssertTrue(m.layout[1].moments?.contains("land") ?? false); m.closeSlides(to: 0)
+        m.openSlide(ids[1]); let girl = m.scene.layers[1].id; m.selected = [girl]; m.time = 1; try await pause(2)
+        XCTAssertFalse(m.layout[1].moments?.contains("land") ?? true)
+        let pics = try await m.pointPictures(m.scene.layers[1].d); XCTAssertEqual(pics.count, 5)
+        let points = try XCTUnwrap(m.scene.layers[1].d["points"]?.object)
+        for p in pics { let q = try XCTUnwrap(FigurePoints.place(points["hand"], p.pose)); XCTAssertTrue(p.box.contains(q)) }
+        window.contentView = NSHostingView(rootView: PointsEditor(d: m.layerBinding(girl), chosen: "hand").environmentObject(m).background(Color(nsColor: .windowBackgroundColor)))
+        window.setContentSize(NSSize(width: 816, height: 740)); try await pause(4); try shot("points-editor")
+        // another place in one pose, the others stay
+        m.scene.layers[1].d["points"] = .object(points.merging(["hand": FigurePoints.put(points["hand"], CGPoint(x: 0.1, y: 0.4), pics[0].pose, of: pics.compactMap(\.pose))]) { $1 })
+        let now = try XCTUnwrap(m.scene.layers[1].d["points"]?.object); XCTAssertEqual(FigurePoints.place(now["hand"], pics[0].pose), CGPoint(x: 0.1, y: 0.4))
+        XCTAssertEqual(FigurePoints.place(now["hand"], pics[1].pose), FigurePoints.place(points["hand"], pics[1].pose))
+        try await pause(1); XCTAssertTrue(m.warnings.isEmpty); XCTAssertNil(m.previewError)
+    }
+
     /// Needs "Panels Demo" and no templates yet: two of its screens become templates, one is put into a new project and filled.
     func testTemplates() async throws {
         guard model.templates().isEmpty else { throw XCTSkip("the copy of the library has templates already") }

@@ -108,6 +108,7 @@ struct LayerInspector: View {
         if type == "slide", let i = model.selectedIndex { SongInspector(layer: model.scene.layers[i]); BehaviorSection(layer: model.scene.layers[i]) }
         if type == "slide" { FrameSection(none: panel && model.scene.props["panels"]?.object?["frame"] != nil ? "as the others" : "none", d: $d) }
         if type == "image" { FiguresSection(d: $d) }
+        if FigurePoints.kinds.contains(type) { PointsSection(d: $d) }
         if type == "image" || type == "video" { CutoutSection(d: $d) }
         if type == "image", !sheet { PiecesSection(d: $d) }
         if type == "image", !sheet, d["pieces"] == nil { SlicesSection(d: $d) }

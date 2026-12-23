@@ -9,7 +9,7 @@ params:
   life: {default: 0.8, min: 0.1, max: 6, label: "Live for, s", help: The longest a spark is seen}
   size: {default: 3, min: 1, max: 24, label: "Size, px", help: How thick a spark is}
   strength: {default: 1, min: 0, max: 3, label: Brightness, help: How bright they are and how much they glow}
-  from: {default: 0, choices: [the outline, the feet], label: Fly off, help: Where they start}
+  from: {default: 0, choices: [the outline, the feet], points: true, label: Fly off, help: Where they start}
 looks:
   Sparks: {}
   Shower: {count: 300, speed: 1900, gravity: 1700, life: 1.2}

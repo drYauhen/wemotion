@@ -5,7 +5,8 @@ import AppKit
 /// `draw`: drawn around the figure from its outline (flash, sparks) or, with `moves`, a push of the figure itself (bounce); the others are filters over the whole layer.
 struct EffectInfo: Identifiable {
     struct Param { let key: String; let def: JSONValue; let min: Double?; let max: Double?; let help: String; let choices: [String]
-        let label: String; let list: Bool }
+        let label: String; let list: Bool
+        var points = false }   // it can also be the name of a point of the figure
     let name: String
     let description: String
     let params: [Param]
@@ -65,7 +66,7 @@ final class EffectCatalog: ObservableObject {
                     return .init(key: k, def: JSONValue(any: o["default"]), min: (o["min"] as? NSNumber)?.doubleValue,
                                  max: (o["max"] as? NSNumber)?.doubleValue, help: o["help"] as? String ?? "",
                                  choices: o["choices"] as? [String] ?? [],
-                                 label: o["label"] as? String ?? k.replacingOccurrences(of: "_", with: " ").capitalized, list: o["list"] as? Bool ?? false)
+                                 label: o["label"] as? String ?? k.replacingOccurrences(of: "_", with: " ").capitalized, list: o["list"] as? Bool ?? false, points: o["points"] as? Bool ?? false)
                 }.sorted { (order.firstIndex(of: $0.key) ?? 99) < (order.firstIndex(of: $1.key) ?? 99) }
                 let looks = (JSONValue(any: e["looks"]).array ?? []).compactMap(\.object).map { (name: $0["name"]?.string ?? "?", values: $0["values"]?.object ?? [:]) }
                 return EffectInfo(name: e["name"] as? String ?? "?", description: e["description"] as? String ?? "",
@@ -125,6 +126,12 @@ struct EffectsSection: View {
     }
 
     private var box: LayerBox? { inside ? nil : model.selectedIndex.flatMap { model.layout[safe: $0] } }
+    /// The named points effects can use here: the layer's own, or those of everything inside.
+    private var points: [String] {
+        guard inside else { return FigurePoints.names(d) }
+        let layers = of == nil ? model.scene.layers.map(\.d) : (d["layers"]?.array ?? []).compactMap(\.object)
+        return Set(layers.flatMap(FigurePoints.names)).sorted()
+    }
     private var words: Bool { !inside && d["type"] == .string("lyrics") }
 
     private func entry(_ i: Int) -> Binding<Dict> {
@@ -164,7 +171,7 @@ struct EffectsSection: View {
                     let rows = EffectSets.effects(of: stack[i].object ?? [:], sets)
                     ForEach(Array(rows.indices), id: \.self) { j in
                         let at = 1000 * (i + 1) + j, here = list.onlyHere(i, j)
-                        EffectRow(e: list.entry(i, j), info: catalog.info(rows[j]["effect"]?.string ?? ""), has: has, inside: inside, roles: words ? box?.roles ?? [] : nil, only: here,
+                        EffectRow(e: list.entry(i, j), info: catalog.info(rows[j]["effect"]?.string ?? ""), has: has, inside: inside, roles: words ? box?.roles ?? [] : nil, points: points, only: here,
                                   expanded: Binding(get: { open.contains(at) }, set: { if $0 { open.insert(at) } else { open.remove(at) } }),
                                   up: j > 0 && !here.wrappedValue ? { change(n) { $0.swapAt(j, j - 1) } } : nil,
                                   down: j < rows.count - 1 && !here.wrappedValue ? { change(n) { $0.swapAt(j, j + 1) } } : nil,
@@ -172,7 +179,7 @@ struct EffectsSection: View {
                             .padding(.leading, 14)
                     }
                 } else {
-                EffectRow(e: entry(i), info: catalog.info(stack[i].object?["effect"]?.string ?? ""), has: has, inside: inside, roles: words ? box?.roles ?? [] : nil,
+                EffectRow(e: entry(i), info: catalog.info(stack[i].object?["effect"]?.string ?? ""), has: has, inside: inside, roles: words ? box?.roles ?? [] : nil, points: points,
                           expanded: Binding(get: { open.contains(i) }, set: { if $0 { open.insert(i) } else { open.remove(i) } }),
                           up: i > 0 ? { move(i, -1) } : nil, down: i < stack.count - 1 ? { move(i, 1) } : nil,
                           remove: { remove(i) })
@@ -261,7 +268,7 @@ enum Moments {
     static let own = ["in", "out", "pose", "line", "line_out"]
     private static let ofWords = ["in": "A word is sung", "out": "A word goes", "line": "A line begins", "line_out": "A line goes", "change": "A word is sung or goes"]
     private static func areWords(_ has: Set<String>?) -> Bool { has?.contains("line") ?? false }
-    private static let names = ["in": "It comes", "out": "It goes", "pose": "A new pose", "beat": "On the beat", "at": "At times", "always": "Always"]
+    private static let names = ["in": "It comes", "out": "It goes", "pose": "A new pose", "land": "It lands after a jump", "beat": "On the beat", "at": "At times", "always": "Always"]
 
     static func name(_ when: String, _ has: Set<String>?) -> String {
         if areWords(has), let n = ofWords[when] { return n }
@@ -274,6 +281,7 @@ enum Moments {
     static func list(_ has: Set<String>?, chosen: String) -> [String] {
         let some = own.filter { has?.contains($0) ?? !$0.hasPrefix("line") }
         var l = some.count > 1 ? ["change"] + some : chosen == "change" && !some.isEmpty ? ["change"] : some   // one thing is not said twice
+        if has?.contains("land") ?? false { l.append("land") }
         if has?.contains("beat") ?? true { l.append("beat") }
         l += ["at", "always"]
         if !l.contains(chosen) { l.insert(chosen, at: 0) }
@@ -289,6 +297,7 @@ enum Moments {
         case "pose": return has.contains("pose") ? nil : "no poses here"
         case "in": return has.contains("in") ? nil : "nothing comes here"
         case "out": return has.contains("out") ? nil : inside ? "nothing goes away here" : "it stays to the end"
+        case "land": return has.contains("land") ? nil : "no jump here, add a Bounce"
         case "line", "line_out": return has.contains(when) ? nil : "no lines of a song here"
         case "change": return has.isDisjoint(with: own) ? "nothing changes here" : nil
         case "beat": return has.contains("beat") ? nil : "no song here"
@@ -304,6 +313,7 @@ struct EffectRow: View {
     var has: Set<String>? = nil   // the moments there are
     var inside = false
     var roles: [String]? = nil    // lyrics: the roles there are
+    var points: [String] = []     // the named points of the figure
     var only: Binding<Bool>? = nil   // in a linked set: changes stay in this place
     @Binding var expanded: Bool
     let up: (() -> Void)?
@@ -332,7 +342,7 @@ struct EffectRow: View {
             }
             if info?.draw != true { slider("Amount", key: "amount", def: def("amount")?.double ?? 1, range: 0...1) }
             Picker("When", selection: when) {
-                ForEach(Moments.list(has, chosen: when.wrappedValue), id: \.self) { Text(Moments.name($0, has)).tag($0) }
+                ForEach(Moments.list(info?.moves == true ? has?.subtracting(["land"]) : has, chosen: when.wrappedValue), id: \.self) { Text(Moments.name($0, has)).tag($0) }
             }
             .help("Only what happens here is in the list. It comes: where it lands or stops, if something moves it in.")
             if let missing {
@@ -427,7 +437,7 @@ struct EffectRow: View {
             let n = Int(e["every"]?.double ?? def("every")?.double ?? 1)
             s = (n == 1 ? "every " : "every \(n) ") + (strong ? "bar" : "beat") + (n == 1 ? "" : "s")
         case "at": s = "\((e["at"]?.array ?? []).count) times"
-        case "change", "in", "out", "pose", "line", "line_out":
+        case "change", "in", "out", "pose", "land", "line", "line_out":
             s = Moments.name(when.wrappedValue, has).replacingOccurrences(of: "It ", with: "").replacingOccurrences(of: "A new", with: "new").replacingOccurrences(of: "A ", with: "a ")
         default: s = "always"
         }
@@ -453,6 +463,15 @@ struct EffectRow: View {
         let label = p.label
         if p.list {
             ColorList(value: Binding(get: { e[p.key] ?? p.def }, set: { e[p.key] = $0 == p.def ? nil : $0 })).help(p.help)
+        } else if p.points {
+            let usual = String(Int(p.def.double ?? 0)), now = e[p.key]?.string ?? e[p.key]?.double.map { String(Int($0)) } ?? usual, known = points + FigurePoints.sides
+            Picker(label, selection: Binding(get: { now }, set: { v in e[p.key] = v == usual ? nil : Int(v).map { .number(Double($0)) } ?? .string(v) })) {
+                ForEach(Array(p.choices.enumerated()), id: \.offset) { i, c in Text(c.capitalized).tag(String(i)) }
+                if !points.isEmpty { Section("Points") { ForEach(points, id: \.self) { Text($0).tag($0) } } }
+                Section("Sides") { ForEach(FigurePoints.sides, id: \.self) { Text($0.capitalized).tag($0) } }
+                if Int(now) == nil, !known.contains(now) { Text(now + " (no such point here)").tag(now) }
+            }
+            .help(p.help + ". Your own points: Place Points… of the layer.")
         } else if !p.choices.isEmpty {
             Picker(label, selection: Binding(get: { Int(e[p.key]?.double ?? p.def.double ?? 0) },
                                              set: { e[p.key] = .number(Double($0)) })) {

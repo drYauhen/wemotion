@@ -15,6 +15,7 @@ lies on but its outline. In the stack of a layer (motion/effects.py):
   pose     a new pose
   line     a line of the song begins: its first word is there (lyrics)
   line_out a line goes, all its words at once (lyrics)
+  land     it is on the ground again after a jump of a Bounce that the layer has, too
   beat, at, always   as for every effect
 
 On lyrics every word is a figure of its own: `in` is the word that is sung, `out` the word that goes. `roles: [hero, name]` keeps an
@@ -35,7 +36,7 @@ import bisect, math
 from . import bounce, effects, flash, sparks
 
 DRAWN = {"flash": flash, "sparks": sparks, "bounce": bounce}
-KINDS = {"change": {"in", "out", "pose"}, "in": {"in"}, "out": {"out"}, "pose": {"pose"}, "line": {"line"}, "line_out": {"line_out"}}
+KINDS = {"change": {"in", "out", "pose"}, "in": {"in"}, "out": {"out"}, "pose": {"pose"}, "line": {"line"}, "line_out": {"line_out"}, "land": {"land"}}
 EARLY = 0.17     # s: a figure that melts begins to go before the next pose is there
 
 
@@ -50,9 +51,10 @@ class Moment:
 class Stay:
     """One figure from its coming to its going: a unit of a layer, one pose of it, one turn in a relay. pic: its picture, None
     = the unit's own. on, off: where it appears and goes by a plain cut. there: (from, to), when it can be seen although nothing is cut;
-    word: the unit of a sung word (role, section, bob)."""
-    __slots__ = ("n", "pic", "extra", "on", "off", "moments", "there", "word")
-    def __init__(self, n, pic=None, extra=None, on=None, off=None, moments=()):
+    word: the unit of a sung word (role, section, bob). pose: the number in the list of the layer's poses, None = it has none."""
+    __slots__ = ("n", "pic", "extra", "on", "off", "moments", "there", "word", "pose")
+    def __init__(self, n, pic=None, extra=None, on=None, off=None, moments=(), pose=None):
+        self.pose = pose
         self.n, self.pic, self.extra, self.on, self.off, self.moments = n, pic, extra or {}, on, off, list(moments); self.there, self.word = (None, None), None
 
     def has(self, t): return (self.on is None or t >= self.on - 1e-6) and (self.off is None or t < self.off - 1e-6)
@@ -60,8 +62,10 @@ class Stay:
 
 class Look:
     """What an effect needs to draw: the figure (sprite, its transform, the parent's matrix, opacity), the state, a number."""
-    __slots__ = ("sprite", "st", "parent", "alpha", "state", "o", "n", "seed", "scale", "then")
-    def __init__(self, sprite, st, parent, alpha, state, o, n, seed, scale, then=None):
+    __slots__ = ("sprite", "st", "parent", "alpha", "state", "o", "n", "seed", "scale", "then", "spot", "placed")
+    def __init__(self, sprite, st, parent, alpha, state, o, n, seed, scale, then=None, spot=None, placed=None):
+        self.spot = spot         # a named point (motion/points.py) in the pixels of the picture, None = it has no such point
+        self.placed = placed     # like `then`, with everything that pushes the figure at that time
         self.then = then     # (its transform, its parent's matrix) at another time, None = as it is now
         self.sprite, self.st, self.parent, self.alpha, self.state, self.o, self.n, self.seed, self.scale = sprite, st, parent, alpha, state, o, n, seed, scale
 
@@ -73,6 +77,7 @@ class Glow:
         self.spec = {**{k: fx[k] for k in effects.TIMING if k in fx}, **entry}
         self.how = DRAWN[fx["draw"]]; self.o = effects.options(fx, entry); self.clock, self.seed = clock, seed
         self.when = self.spec.get("when", "change"); self.lead, self.tail = self.how.span(self.o)
+        self.jumps = []             # `when: land`: the bounces that make the layer jump
         self.anywhere = {k: v for k, v in self.spec.items() if k != "sections"}
 
     def takes(self, word):
@@ -89,18 +94,26 @@ class Glow:
         if self.spec.get("strong"): i = bisect.bisect_right(self.clock.strong_beats(), x + 1e-4 - self.clock.offset)
         return Moment(x, {"beat"}, n=i // max(1, int(self.spec.get("every", 1))), weight=1.0 if strong else 0.5)
 
-    def at(self, stay, t):
-        """The state of this effect on a stay at t, or None."""
-        if stay.word is not None and not self.takes(stay.word): return None
+    def hits(self, stay, t, back, ahead=0.0):
+        """The Moments on a stay that this effect answers to; its beats and times only between t - back and t + ahead."""
+        if stay.word is not None and not self.takes(stay.word): return []
         spec = self.spec if stay.word is None else self.anywhere; a, b = (x if x is not None else y for x, y in zip((stay.on, stay.off), stay.there))
         hits = [m for m in stay.moments if self.hears(m, spec) and (self.when not in ("change", "pose") or not self.how.ONCE or not (m.leaving and m.handed))]
         for m in hits: m.n = stay.n
+        whole = getattr(self.how, "WHOLE", False)
+        if self.when == "land":
+            for j in self.jumps:
+                for x, w in bounce.landings(j.o, j.hits(stay, t, back + 2 * j.o["time"], ahead)):
+                    if (whole or (a is None or x > a + 1e-3) and (b is None or x <= b + 1e-3)) and effects.allowed(spec, x, self.clock): hits.append(Moment(x, {"land"}, n=stay.n, weight=w))
         if self.when in ("beat", "at"):
-            whole = getattr(self.how, "WHOLE", False)
-            hits += [self._tick(x) for x in effects.times(spec, t - self.tail, t + self.lead, self.clock)
+            hits += [self._tick(x) for x in effects.times(spec, t - back, t + ahead, self.clock)
                      if whole or (a is None or x >= a - 0.02) and (b is None or x < b)]
-        elif self.when == "always": hits += [Moment(x, {"always"}) for x in self.how.steady(self.o, t) if whole or (stay.there[0] is None or x >= a) and (stay.there[1] is None or x < b)]
-        hits = [(m, t - (m.time - (EARLY * m.k if m.leaving and m.handed and m.kinds == {"pose"} and not self.how.ONCE else 0.0))) for m in hits]
+        elif self.when == "always": hits += [Moment(x, {"always"}) for x in self.how.steady(self.o, t) if (stay.there[0] is None or x >= a) and (stay.there[1] is None or x < b)]
+        return hits
+
+    def at(self, stay, t):
+        """The state of this effect on a stay at t, or None."""
+        hits = [(m, t - (m.time - (EARLY * m.k if m.leaving and m.handed and m.kinds == {"pose"} and not self.how.ONCE else 0.0))) for m in self.hits(stay, t, self.tail, self.lead)]
         s = self.how.at(self.o, hits, t) if hits else None
         if s and "move" in s and stay.word is not None and self.when == "beat": s["grows_in"] = True      # a word that still arrives is not kicked in full
         return s
@@ -114,7 +127,17 @@ def ready(stack, clock, seed, warn, implied=None):
         if not fx or not fx.get("draw"): continue
         if fx["draw"] not in DRAWN: warn(f"Effect {e['effect']}: nothing draws \"{fx['draw']}\""); continue
         out.append(Glow(e, fx, clock, f"{seed}:{i}"))
+    for g in out:
+        if g.when == "land": g.jumps = [j for j in out if jumps(j) and j.when != "land"]
     return out
+
+
+def jumps(g): return g.how is bounce and g.o["height"] > 0
+
+
+def landed(glows, stay, a, b):
+    """The times in (a, b] when the figure of a stay lands."""
+    return [x for g in glows if jumps(g) and g.when != "land" for x, _ in bounce.landings(g.o, g.hits(stay, b, b - a + 2 * g.o["time"])) if a < x <= b]
 
 
 def seen(stay, glows, t):
@@ -141,10 +164,10 @@ def touches(way, ease, params, ctx):
     return 1.0
 
 
-def poses(layer, t, glows, came, gone):
+def poses(layer, t, glows, came, gone, back=0.0):
     """The stays of a figure with poses that matter at t: the one that stands there, those whose light is still seen, and the
-    next one. came, gone: the Moments its coming and going make, or None."""
-    lead, tail = max(g.lead for g in glows), max(g.tail for g in glows)
+    next one. came, gone: the Moments its coming and going make, or None. back: how far back they matter at least."""
+    lead, tail = max(g.lead for g in glows), max(back, *(g.tail for g in glows))
     clock, n = layer.pose_time, len(layer.pose_list()) or None; last = n if layer.pose_end in ("hold", "hide") else None
     first = came.time if came and came.cut else None; end = gone.time if gone and gone.cut else None
     now = t if first is None else max(t, first + 1e-6)
@@ -164,7 +187,7 @@ def poses(layer, t, glows, came, gone):
         if first is not None and off_ is not None and off_ <= first or end is not None and on >= end: continue
         pic = layer.pose_picture(i, on)
         if pic is None: continue
-        s = Stay(i, pic, on=on if i else None, off=off_); quiet = came and on < came.time or gone and not gone.cut and on > gone.time
+        s = Stay(i, pic, on=on if i else None, off=off_, pose=layer.pose_number(i)); quiet = came and on < came.time or gone and not gone.cut and on > gone.time
         k = hurried(off_ - on) if off_ is not None else 1.0
         if i and not quiet: s.moments.append(Moment(on, {"pose"}, cut=True, k=k))
         if came and on - 1e-6 <= came.time and (off_ is None or came.time < off_):

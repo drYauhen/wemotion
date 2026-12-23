@@ -1,5 +1,5 @@
-"""Sparks, an effect of the library (motion/effects/sparks.yaml, motion/lights.py): they fly off the outline of a figure or from
-under its feet, slow down in the air, fall and go out. The same moment always gives the same sparks."""
+"""Sparks, an effect of the library (motion/effects/sparks.yaml, motion/lights.py): they fly off the outline of a figure, from
+under its feet or from a point of it (motion/points.py), slow down in the air, fall and go out. The same moment always gives the same sparks."""
 import math
 import numpy as np
 from PIL import Image
@@ -24,7 +24,7 @@ def steady(o, t):
 
 
 def at(o, hits, t):
-    live = [(m.time, u, 0.12 if "always" in m.kinds else 1.0) for m, u in hits if 0 <= u < o["life"] + 0.06]
+    live = [(m.time, u, 0.12 if "always" in m.kinds else m.weight if "land" in m.kinds else 1.0, "land" in m.kinds) for m, u in hits if 0 <= u < o["life"] + 0.06]
     return {"bursts": live} if live else None
 
 
@@ -60,18 +60,24 @@ def top(canvas, l):
     import cv2
     rim = _outline(l.sprite); o = l.o
     if rim is None or l.alpha <= 0.003 or o["strength"] <= 0: return
+    spot = l.spot(o["from"]) if isinstance(o["from"], str) else None; feet = o["from"] == 1
+    if spot is False: return
     def where_it_was(time):
-        st, parent = l.then(time) if l.then else (l.st, l.parent)
+        st, parent = l.placed(time) if spot else l.then(time) if l.then else (l.st, l.parent)
         m = transform({k: v for k, v in st.items() if k != "opacity"}, l.sprite.pivot, l.sprite.pos); return m if parent is None else mul(parent, m)
     pts, ways = rim; segs = []; colors = _colors(o); W, H = canvas.size
-    for time, age, share in l.state["bursts"]:
+    for time, age, share, land in l.state["bursts"]:
         m = where_it_was(time)
         r = np.random.default_rng(rng(l.seed, l.n, round(time * 1000), "sparks").getrandbits(63))
         n = max(1, round(o["count"] * share)); u = lambda a, b: r.uniform(a, b, n)
-        if o["from"] >= 0.5:         # from under the feet, low and to both sides
+        def low_ways():              # low and to both sides, as off the ground
+            a = u(-1.0, 1.0); a = np.sign(a) * (0.35 + 1.1 * np.abs(a)); return np.stack([np.sin(a), -np.cos(a)], 1)
+        if spot:
+            p = np.tile(np.array(spot, np.float64), (n, 1)); a = u(-math.pi, math.pi)
+            v = low_ways() if land else np.stack([np.sin(a), -np.cos(a) - 0.25], 1)
+        elif feet:                   # from under the feet
             low = pts[:, 1] > pts[:, 1].max() - 0.05 * max(np.ptp(pts[:, 1]), 1); foot = pts[low]
-            p = foot[r.integers(0, len(foot), n)]; a = u(-1.0, 1.0); a = np.sign(a) * (0.35 + 1.1 * np.abs(a))
-            v = np.stack([np.sin(a), -np.cos(a)], 1)
+            p = foot[r.integers(0, len(foot), n)]; v = low_ways()
         else:
             i = r.integers(0, len(pts), n); p, w = pts[i], ways[i]
             w = np.stack([w[:, 0] * m[0] + w[:, 1] * m[1], w[:, 0] * m[3] + w[:, 1] * m[4]], 1)

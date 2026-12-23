@@ -242,6 +242,7 @@ def options(fx, spec):
     out = _params(fx, spec)
     for k, p in (fx.get("params") or {}).items():
         v = out[k]
+        if isinstance(p, dict) and p.get("points") and isinstance(v, str) and v: continue      # a named point of the figure (motion/points.py)
         if isinstance(p, dict) and isinstance(p.get("default"), (int, float)):
             v = float(v) if isinstance(v, (int, float)) else float(p["default"]); out[k] = min(max(v, p.get("min", 0.0)), p.get("max", max(len(p.get("choices", ())) - 1, v)))
         elif not v: out[k] = p["default"]

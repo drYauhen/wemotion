@@ -112,7 +112,7 @@ class Relay:
     def moments(self, layer): return [m for s in self.spots if s.layer is layer for a, b, _ in s.turns for m in self._moments(s, a, b)]
 
     def _stay(self, s, n, a=None, b=None, moments=()):
-        return lights.Stay(n, None if s.pose is None else s.layer.pose_picture(s.pose), {"x": s.dx, "y": s.dy, "sx": s.k, "sy": s.k}, a, b, moments)
+        return lights.Stay(n, None if s.pose is None else s.layer.pose_picture(s.pose), {"x": s.dx, "y": s.dy, "sx": s.k, "sy": s.k}, a, b, moments, s.pose)
 
     def seen(self, layer, t):
         """The turns of a layer whose figure or light is seen at t, the older ones first."""

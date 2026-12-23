@@ -4,6 +4,7 @@ its halo and shadow along. A sum of closed curves that start and end at rest, so
 (only a kick in size is there at once, that is how words bob)."""
 import math
 from .graphics import transform
+from .points import seen as _box
 
 ONCE = True            # one push where one pose hands over to the next
 WHOLE = True           # it goes on over a change of pose
@@ -33,24 +34,28 @@ def at(o, hits, t):
         sq = o["squash"] * w; p = math.sin(math.pi * min(max((u - T if o["height"] else u) / (0.6 * T), 0.0), 1.0))
         if o["height"]: p -= 0.35 * math.sin(2 * math.pi * q) ** 2      # long in the air, flat on the ground
         sx *= 1 + 0.6 * sq * p; sy *= 1 - sq * p
-    return {"move": {"x": x, "y": y, "rot": rot, "sx": sx * (1 + kick), "sy": sy * (1 + kick)}, "middle": o["anchor"] >= 0.5} if some else None
+    return {"move": {"x": x, "y": y, "rot": rot, "sx": sx * (1 + kick), "sy": sy * (1 + kick)}, "middle": o["anchor"] == 1, "point": o["anchor"] if isinstance(o["anchor"], str) else None} if some else None
 
 
-def _box(sprite):
-    """What is seen of a picture, in its pixels."""
-    img = sprite.img; kept = sprite.__dict__.get("_seen")
-    if not kept or kept[0] is not img: kept = sprite.__dict__["_seen"] = (img, img.getchannel("A").getbbox() or (0, 0, *img.size))
-    return kept[1]
+def landings(o, hits):
+    """The Moments when the figure is on the ground again after a jump, from the moments it jumps at."""
+    out = []
+    for m in hits if o["height"] > 0 else ():
+        w = m.weight if m.weight == 1 else o["weak"]
+        if w > 0: out.append((m.time if m.leaving else m.time + o["time"] * m.k, w))      # a jump that ends as it goes lands as it goes
+    return out
 
 
-def moved(st, state, sprite, frame=None, pivot=False):
+def moved(st, state, sprite, frame=None, pivot=False, spot=None):
     """The transform `st` with the push on top, around the feet or the middle of the figure. frame: its box on the canvas where the
-    picture changes all the time (a video, a slide). pivot: the middle is the point the picture turns around (a word on its plate)."""
+    picture changes all the time (a video, a slide). pivot: the middle is the point the picture turns around (a word on its plate).
+    spot: gives a named point of the figure in the pixels of its picture, or None."""
     if frame: ox, oy = sprite.pos[0] - sprite.pivot[0], sprite.pos[1] - sprite.pivot[1]; x0, y0, x1, y1 = frame[0] - ox, frame[1] - oy, frame[0] + frame[2] - ox, frame[1] + frame[3] - oy
     else: x0, y0, x1, y1 = _box(sprite)
     p = (x0 + x1) / 2, (y0 + y1) / 2 if state["middle"] else y1; mv = state["move"]
     if state.get("grows_in"): c = st.get("pin", 1.0); mv = {k: 1 + (v - 1) * c if k in ("sx", "sy") else v * c for k, v in mv.items()}
     if pivot and state["middle"]: p = sprite.pivot
+    if state.get("point") and spot: p = spot(state["point"], (x0, y0, x1, y1)) or p
     out = {**st, "rot": st.get("rot", 0.0) + mv["rot"], "sx": st.get("sx", 1.0) * mv["sx"], "sy": st.get("sy", 1.0) * mv["sy"]}
     a, b = transform(st, sprite.pivot, sprite.pos), transform(out, sprite.pivot, sprite.pos)
     at = lambda m: (m[0] * p[0] + m[1] * p[1] + m[2], m[3] * p[0] + m[4] * p[1] + m[5])

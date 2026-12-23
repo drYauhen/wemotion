@@ -135,6 +135,11 @@ class FigureSource:
 
     def frame(self, t): return self.still(turn(math.floor(max(t, 0.0) * self.rate + 1e-4), len(self.windows), self.end))
 
+    def part(self, i):
+        """What `still(i)` shows of the whole picture, without the paper margin: x, y, width, height as fractions of it."""
+        f = self.windows[int(i)]; w, h = self.w / self.width, self.h / self.height
+        return f[0] + f[2] / 2 - w / 2, f[1] + f[3] - h, w, h
+
     def still(self, i):
         """Pose number i of the list; None = nothing."""
         if i is None: return Image.new("RGBA", self.size)

@@ -11,7 +11,7 @@ params:
   shake: {default: 0, min: 0, max: 120, label: "Shakes, px", help: Rattles sideways and calms down}
   time: {default: 0.4, min: 0.1, max: 2, label: "Takes, s", help: The length of one jump or rock}
   weak: {default: 0.6, min: 0, max: 1, label: On weak beats, help: "How strong it is on the beats between the strong ones. 1: all the same"}
-  anchor: {default: 0, choices: [the feet, the middle], label: Moves around, help: The point that stays in place when it squashes, grows or rocks}
+  anchor: {default: 0, choices: [the feet, the middle], points: true, label: Moves around, help: The point that stays in place when it squashes, grows or rocks}
 looks:
   Hop: {}
   Big Jump: {height: 200, squash: 0.2, time: 0.5}

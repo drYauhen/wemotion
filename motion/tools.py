@@ -168,6 +168,16 @@ def _figures(req):
     return {"figures": [list(f) for f in wins], "paths": paths}
 
 
+def _points(req):
+    """[{pose, path, box}]: a picture of every pose of a layer to mark points on (motion/points.py)."""
+    from . import points
+    from .scene import Scene
+    l = {k: v for k, v in req["layer"].items() if k not in ("in", "out", "idle", "effects", "pieces", "guides", "regions", "start", "end", "move")}
+    if req["layer"].get("type") == "video" and "end" in req["layer"]: l["end"] = req["layer"]["end"]
+    sc = Scene({"width": 1920, "height": 1080, "fps": 24, "duration": 1, "layers": [l]}, req.get("base"))
+    return {"pictures": points.pictures(sc.layers[0], req["dir"], int(req.get("height", 900))), "warnings": sc.warnings}
+
+
 def _clip_part(req):
     """The whole frame of a clip at `t`, to draw a frame on: {path, from, to, fps}; with `find` also the figures in it."""
     from .scene import resolve
@@ -243,6 +253,8 @@ def serve():
                 resp = {"ok": True, **_poses(req)}
             elif cmd == "figures":   # the poses of the figure in a still picture
                 resp = {"ok": True, **_figures(req)}
+            elif cmd == "points":   # the poses of a layer, to mark points on them
+                resp = {"ok": True, **_points(req)}
             elif cmd == "clip_part":   # the clip's whole frame and the figures in it, to choose one of them
                 resp = {"ok": True, **_clip_part(req)}
             elif cmd == "fit_slide":
