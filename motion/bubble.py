@@ -5,7 +5,7 @@
       position: [620, 240]             # the middle of the bubble
       size: 46
       bubble:
-        kind: speech                   # speech | thought | shout | whisper | caption (a box of the storyteller, no tail; `to` = the panel it goes with)
+        kind: speech                   # speech | thought | shout | whisper | caption (a box of the storyteller) | sound (KRAK!); these two have no tail, `to` = the panel they go with
         to: Nova                       # whose words: a layer of this slide or of one in it; [Bar, Nova] = the one in the slide Bar
         point: mouth                   # a point of that layer (motion/points.py); [x, y] = a place on this canvas, without `to`
         width: 420                     # the longest row, px; without it the bubble finds a good form by itself
@@ -27,11 +27,12 @@ from .presets import P, SCHEMA
 from .rand import rng
 
 FINE = 2           # drawn this much finer than the canvas
-KINDS = ["speech", "thought", "shout", "whisper", "caption"]
+KINDS = ["speech", "thought", "shout", "whisper", "caption", "sound"]
+SILENT = ("caption", "sound")      # nobody says them
 SCHEMA["bubble"] = {"kind": P("speech", choices=KINDS), "width": P(0, 0, 3000, "the longest row; 0 = by itself", "px"), "color": P("#FFFDF6"), "line": P(5, 0, 30, "how thick the line around it is", "px"),
                     "line_color": P("#1B1714"), "padding": P(26, 0, 200, "between the words and the line", "px"), "reach": P(0.8, 0.1, 1, "how far the tail goes towards the point")}
 FONTS = ("Comic Neue Bold", "Comic Sans MS Bold", "ChalkboardSE", "Inter-ExtraBold")
-SPEAKS = {"speech": "says", "thought": "thinks", "shout": "shouts", "whisper": "whispers", "caption": "tells"}
+SPEAKS = {"speech": "says", "thought": "thinks", "shout": "shouts", "whisper": "whispers", "caption": "tells", "sound": "sounds"}
 
 
 def font_name(): return next((f for f in FONTS if font_exists(f)), FONTS[-1])
@@ -74,7 +75,7 @@ def _walk(pts, count):
 def outline(kind, rx, ry, seed):
     """The form of a bubble around its middle."""
     if kind == "caption": return np.array([[-rx, -ry], [rx, -ry], [rx, ry], [-rx, ry]])
-    if kind == "shout":
+    if kind in ("shout", "sound"):
         r = rng(seed, "shout"); base, long = _walk(_oval(rx, ry), 2 * max(8, round((rx + ry) / 26)))
         spike = min(rx, ry) * 0.34; k = np.array([1 + spike * r.uniform(0.7, 1.25) / math.hypot(*p) if i % 2 else 1.0 for i, p in enumerate(base)]); return base * k[:, None]
     if kind == "thought":
@@ -105,7 +106,7 @@ class BubbleSprite(MovingSprite):
         self.words = (rs, fine, lh, s.get("color", "#1B1714"), s.get("align", "center"), tw)
         w, h = tw + 2 * self.pad, th + 2 * self.pad * (0.72 if self.kind != "caption" else 0.8)
         # the words lie inside the oval, so it is larger than their box
-        grow = {"caption": 1.0, "shout": 1.24, "thought": 1.2}.get(self.kind, 2 ** (1 / 2.5)); self.rx, self.ry = (v / 2 for v in around) if around else (w / 2 * grow, h / 2 * grow)
+        grow = {"caption": 1.0, "shout": 1.24, "sound": 1.24, "thought": 1.2}.get(self.kind, 2 ** (1 / 2.5)); self.rx, self.ry = (v / 2 for v in around) if around else (w / 2 * grow, h / 2 * grow)
         self.mid = tuple(float(v) for v in s.get("position", [scene["width"] / 2, scene["height"] / 2]))
         self.shape = outline(self.kind, self.rx, self.ry, self.seed); m = np.abs(self.shape).max(0) + self.line; self.out = (float(m[0]), float(m[1]))
         self.body = [self.mid[0] - self.out[0], self.mid[1] - self.out[1], 2 * self.out[0], 2 * self.out[1]]
@@ -124,10 +125,23 @@ class BubbleSprite(MovingSprite):
     # ---------- the tail ----------
     def aim(self, t, rest):
         """The point the tail looks at, on the canvas of the slide, or None."""
-        if self.kind == "caption": return None
+        if self.kind in SILENT: return None
         to, p = self.o.get("to"), self.o.get("point")
         if to is None: return tuple(map(float, p)) if isinstance(p, (list, tuple)) and len(p) == 2 else None
         return where(self.scene, self.way, p if isinstance(p, str) else None, t, rest) if self.scene and self.way else None
+
+    def span(self):
+        """(from, to) on the clock of its slide: when it stands there, come and not yet leaving."""
+        L = self.layer; a = L.anim_in or {}; t = L.start + float(a.get("delay") or 0) + float(a.get("duration") or 0) + 0.5; end = L._out_time(L.units[0])[0] if L.anim_out else self.scene.duration if self.scene else t
+        return t, max(t, min(end, self.scene.duration if self.scene else end) - 0.05)
+
+    def short(self, t):
+        """(how far from the point its tail ends, how far it would with the usual `reach`) in px, 0 = the bubble lies on the point; None = there is no tail."""
+        tip = self.aim(t, False)
+        if tip is None: return None
+        d = (tip[0] - self.mid[0], tip[1] - self.mid[1]); end = self._end(d)
+        if end is None: return 0.0, 0.0
+        gap = math.hypot(d[0] - end[0], d[1] - end[1]); return gap, gap * (1 - SCHEMA["bubble"]["reach"].default) / max(1 - self.reach, 1e-6)
 
     def covers(self, t):
         """The boxes [x, y, w, h] that the bubble and its tail take at t."""
@@ -192,7 +206,7 @@ class BubbleSprite(MovingSprite):
                 parts.append(np.vstack([line + side * thick, (line - side * thick)[::-1]]))
         def around(pts, r):     # a line around a form, drawn outside and inside of its edge
             p = to(pts); d.line([*p, p[0], p[1]], fill=self.ink, width=max(1, round(r * 2 * q)), joint="curve")
-            if self.kind in ("shout", "caption"):
+            if self.kind in ("shout", *SILENT):
                 for x, y in p: d.ellipse((x - r * q, y - r * q, x + r * q, y + r * q), fill=self.ink)
         if w > 0:
             if self.kind == "whisper":      # a broken line

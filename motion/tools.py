@@ -221,10 +221,10 @@ def fit_slide(layer, spec, base=None, room=0.03):
 
 
 def bubble_spot(spec, way, t=None, base=None):
-    """A free place [x, y] for a bubble near the one who speaks. way: numbers of layers from the project down to the bubble; t: own time
-    of the slide it lies in; without it, soon after the bubble comes. Only the part of the slide that its panel shows counts."""
+    """A free place [x, y] for a bubble near the one who speaks. way: numbers of layers from the project down to the bubble; t: one moment, own time
+    of the slide it lies in; without it, all the time that the bubble is there. It is read after the bubbles that came before it. Only the part of the slide that its panel shows counts."""
     from . import faces
-    from .bubble import BubbleSprite, on_canvas, where
+    from .bubble import BubbleSprite, at_end, on_canvas, where
     from .scene import Scene
     sc = Scene(spec, base); box = [0, 0, sc.w, sc.h]
     for i in way[:-1]:
@@ -235,20 +235,27 @@ def bubble_spot(spec, way, t=None, base=None):
         box = inner
     L = sc.layers[way[-1]]; sp = L.units[0].sprite if L.units else None
     if not isinstance(sp, BubbleSprite): raise ValueError("this layer is not a bubble")
-    if t is None: a = L.spec.get("in") or {}; t = L.start + float(a.get("delay") or 0) + float(a.get("duration") or 0) + 0.5
-    others = [o for o in sc.layers if o is not L and o.units and isinstance(o.units[0].sprite, BubbleSprite)]
-    seen = [o for o in others if o.state(o.units[0], t).get("opacity", 1) > 0.01]; taken = [b for o in seen for b in o.units[0].sprite.covers(t)]
-    hide = {id(L), *map(id, others)}; sc.order = [i for i in sc.order if id(sc.layers[i]) not in hide]
-    main = None
-    if sc.camera and sp.way:      # a bubble of the page: what the camera sees, and the panel of the one who speaks
-        from . import arrange
-        from .bubble import rect
-        sc.camera.open(t); z, x, y, sides = sc.camera.view(t); box = [x - sc.w / z / 2, y - sc.h / z / 2, x + sc.w / z / 2, y + sc.h / z / 2]
-        if len(sp.way) > 1: a, b, w, h = rect(sc, sp.way[:-1]); l, u, r, d = sides.get(arrange.numbers(sc, sp.way[:-1]), (0,) * 4); main = [a + l * w, b + u * h, w * (1 - l - r), h * (1 - u - d)]
-    sc.camera = None; tip = sp.aim(t, False); x, y = [max(0, math.floor(v)) for v in box[:2]]; img = sc.render(t)
-    img = img.crop((x, y, min(sc.w, math.ceil(box[2])), min(sc.h, math.ceil(box[3]))))
-    known = [p for o in sc.layers if o.units and o.spec.get("name") for n in o.spec.get("points") or {} if n.startswith("mouth") and (p := where(sc, [o.spec["name"]], n, t))]
-    px, py = faces.spot(img, sp.body[2:], tip and (tip[0] - x, tip[1] - y), [[a - x, b - y, w, h] for a, b, w, h in taken], [(a - x, b - y) for a, b in known], main and [main[0] - x, main[1] - y, *main[2:]])
+    if t is not None: ts = [t]
+    else: a, b = sp.span(); ts = [a, (a + b) / 2, b] if b - a > 0.6 else [a]
+    others = [o for o in sc.layers if o is not L and o.units and isinstance(o.units[0].sprite, BubbleSprite)]; come = lambda o: o.units[0].sprite.span()[0]
+    more = any(come(L) < come(o) < ts[-1] for o in others)      # somebody answers while it is there
+    hide = {id(L), *map(id, others)}; sc.order = [i for i in sc.order if id(sc.layers[i]) not in hide]; camera, views = sc.camera, []
+    for t in ts:
+        here, main = box, None; sc.camera = camera
+        if camera and sp.way:      # a bubble of the page: what the camera sees, and the panel of the one who speaks
+            from . import arrange
+            from .bubble import rect
+            camera.open(t); z, x, y, sides = camera.view(t); here = [x - sc.w / z / 2, y - sc.h / z / 2, x + sc.w / z / 2, y + sc.h / z / 2]
+            if len(sp.way) > 1: a, b, w, h = rect(sc, sp.way[:-1]); l, u, r, d = sides.get(arrange.numbers(sc, sp.way[:-1]), (0,) * 4); main = [a + l * w, b + u * h, w * (1 - l - r), h * (1 - u - d)]
+        seen = [o for o in others if o.state(o.units[0], t).get("opacity", 1) > 0.01 and (come(o) <= come(L) or len(ts) == 1 or t == ts[0])]
+        known = [p for o in (L, *others) if (p := o.units[0].sprite.aim(t, False))]      # who speaks on this slide, and the other mouths of the one who does now
+        if sp.way: known += [p for n in at_end(sc, sp.way).spec.get("points") or {} if "mouth" in n.lower() and (p := where(sc, sp.way, n, t))]
+        sc.camera = None; views.append((here, main, sc.render(t), sp.aim(t, False), [b for o in seen for b in o.units[0].sprite.covers(t)], known, [o.units[0].sprite.body for o in seen if come(o) < come(L)]))
+    each = [v[0] for v in views]; x, y, r, d = max(b[0] for b in each), max(b[1] for b in each), min(b[2] for b in each), min(b[3] for b in each)      # what is seen all the time
+    if r - x < sp.body[2] or d - y < sp.body[3]: views = views[:1]; x, y, r, d = views[0][0]
+    x, y, r, d = max(0, math.floor(x)), max(0, math.floor(y)), min(sc.w, math.ceil(r)), min(sc.h, math.ceil(d)); off = lambda b: [b[0] - x, b[1] - y, *b[2:]]
+    px, py = faces.spot([{"img": img.crop((x, y, r, d)), "main": main and off(main), "to": tip and off(tip), "taken": [off(b) for b in taken], "mouths": [off(p) for p in known], "before": [off(b) for b in before]}
+                         for _, main, img, tip, taken, known, before in views], sp.body[2:], more)
     return [px + x, py + y]
 
 

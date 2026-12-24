@@ -556,8 +556,8 @@ TOOLS = [
     _t("look", "Frames of the live scene as a picture. `times`: one moment large, or up to 12 on a sheet; or `count` frames between `start` and `end`. Without anything: where the playhead is. "
        "With `slide` the seconds are of that slide, the picture is still the whole one.", {"times": {"type": "array", "items": NUM_}, "start": NUM_, "end": NUM_, "count": INT, "slide": AT, "project": WHICH}),
     _t("find_mouths", "Finds the mouths in a picture or a clip, for the tails of speech bubbles: gives `points` to set on that layer. Changes nothing.", {"at": AT}, ["at"]),
-    _t("bubble_spot", "Proposes a free place for a speech bubble that is in the scene already: near its speaker, off the faces and other bubbles. Changes nothing.",
-       {"at": AT, "time": {**NUM_, "description": "Second of the slide the bubble lies in; without it, soon after it comes"}}, ["at"]),
+    _t("bubble_spot", "Proposes a free place for a speech bubble that is in the scene already: near its speaker, off the faces and other bubbles, as long as it is there, and read after the bubbles before it. Go line by line in the order they are said and set each place before the next. Changes nothing.",
+       {"at": AT, "time": {**NUM_, "description": "Only this second of the slide the bubble lies in; without it, all the time that it is there"}}, ["at"]),
     _t("show", "Takes the person to a place in the app: opens a slide, sets the playhead, selects a layer in it. Changes nothing in the project.", {"slide": AT, "time": NUM_, "layer": {"type": ["string", "integer"]}}, (), False),
     _t("undo", "Takes back your last change. The person's own changes are never taken back.", read=False),
     _t("check", "What is wrong in the scene: misspelled settings, unknown names, missing files and fonts.", {"project": WHICH}),

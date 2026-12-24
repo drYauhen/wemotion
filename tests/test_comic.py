@@ -112,6 +112,27 @@ def test_spot():
     assert 0 < x - b[2] / 2 and x + b[2] / 2 < 600 and not (140 < x < 260 and 420 < y < 580), (x, y)       # inside, not on Nova
 
 
+def test_spot_in_order():
+    """An answer is read after the line before it, and a place is free all the time that the bubble is there."""
+    s = page(); ls = s["layers"][0]["layers"][0]["layers"]; ls.append(box("Ada", "#30C030", [430, 520]))
+    ls[2].update(position=[150, 300]); ls[2]["in"] = {"preset": "pop", "delay": 0.2, "duration": 0.2}
+    ls.append(say("d2", "Ada", **{"in": 0})); ls[-1]["bubble"].pop("in"); ls[-1]["in"] = {"preset": "pop", "delay": 1.5, "duration": 0.2}
+    assert errors(s) == [], errors(s)
+    x, y = tools.bubble_spot(s, [0, 0, 4]); b = Scene(s).layers[0].units[0].sprite.scene.layers[0].units[0].sprite.scene.layers[2].units[0].sprite.body; mid = b[1] + b[3] / 2
+    assert y > mid + 10 or abs(y - mid) <= b[3] / 2 and x > 150, (x, y)
+    late = copy.deepcopy(s); late["layers"][0]["layers"][0]["layers"][3]["move"] = {"y": [[0, 0], [3, 0], [3.1, -400]]}      # she jumps later, the place has to be free then too
+    x, y = tools.bubble_spot(late, [0, 0, 4]); assert not (370 < x < 490 and 60 < y < 200), (x, y)
+
+
+def test_sound():
+    """KRAK! has no tail and nobody says it; a tail that stops too early is named by the check."""
+    s = page(); l = s["layers"][0]["layers"][0]["layers"][2]; notes = lambda: " ".join(x["text"] for x in check.check(s, None))
+    assert "tail" not in notes(); l["bubble"]["reach"] = 0.1; l["position"] = [420, 90]; assert "its tail ends" in notes() and "`mouth`" in notes(), notes()
+    l["bubble"] = {"kind": "sound"}; assert errors(s) == [] and "tail" not in notes()
+    sp = Scene(s).layers[0].units[0].sprite.scene.layers[0].units[0].sprite.scene.layers[2].units[0].sprite; assert sp.aim(1, False) is None and len(sp.shape) >= 16
+    l["bubble"] = {"to": "Nova", "point": "mouth"}; l["position"] = [200, 460]; assert "lies on `mouth`" in notes(), notes()
+
+
 def test_agent():
     s = page(); seen = agent.outline(s); assert "Nova: “Smile. He is looking.”" in seen and "bubble speech to Nova" in seen and "points mouth" in seen
     assert agent.find(s, ["Page", "Left", "d1"])[2] == [0, 0, 2]

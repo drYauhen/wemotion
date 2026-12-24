@@ -265,7 +265,7 @@ class Reader:
             a = v.at + num(l.get("start")) + (num(l["in"].get("delay")) if isinstance(l.get("in"), dict) and l.get("type") != "slide" else 0.0)
             gone = min(end, float("inf") if o.get("bubbles") == "stay" else v.end, v.at + l["out"]["at"] if isinstance(l.get("out"), dict) and _n(l["out"].get("at")) else float("inf"))
             if a >= gone: self.note(at, f"is never seen: it comes at {a:g} s, and its visit is over at {gone:g} s"); continue
-            n = len(scripts.words(l, self.spec).split()) if l.get("type") == "text" else 0; need = max(1.5, 0.4 * n)
+            n = len(scripts.words(l, self.spec).split()) if l.get("type") == "text" and (l.get("bubble") or {}).get("kind") != "sound" else 0; need = max(1.5, 0.4 * n)
             if n and gone - a < 0.8 * need: self.note(at, f"{n} word{'s' * (n != 1)}, seen for {gone - a:.1f} s; reading takes about {need:.1f} s")
 
     def script(self, o):
@@ -434,9 +434,28 @@ def check(spec, base=None, build=True):
     if build and not any(x["level"] == "error" for x in found):
         from .scene import Scene
         try:
-            for w in Scene(spec, base).warnings: r.note([], w)
+            sc = Scene(spec, base)
+            for w in sc.warnings: r.note([], w)
+            tails(sc, r, [])
         except Exception as e: r.error([], f"the engine cannot build it: {type(e).__name__}: {e}")
     return found
+
+
+def tails(sc, r, where):
+    """Bubbles whose tail does not get to the one who speaks, or that lie on the mouth."""
+    from .bubble import BubbleSprite, _inner
+    for i, L in enumerate(sc.layers):
+        if not L.units: continue
+        at = [*where, f"layers[{i}] {L.spec.get('name') or L.spec.get('type')}"]; sp = L.units[0].sprite
+        if isinstance(sp, BubbleSprite):
+            t = sp.span()[0]
+            if sc.camera: sc.camera.open(t)      # the panels as they are then
+            got = sp.short(t)
+            if got is None: continue
+            gap, usual = got; what = f"`{sp.o['point']}`" if isinstance(sp.o.get("point"), str) else "its point"
+            if gap == 0: r.note(at, f"the bubble lies on {what}, so it has no tail")
+            elif gap > 1.5 * usual and gap > L.spec.get("size", 46): r.note(at, f"its tail ends {gap:.0f} px before {what}, so it is not clear who speaks; without `reach: {sp.reach:g}` it ends {usual:.0f} px before it")
+        elif L.spec.get("type") == "slide" and (inner := _inner(L)): tails(inner, r, at)
 
 
 def report(found):

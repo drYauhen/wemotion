@@ -92,12 +92,14 @@ struct BubbleFields: View {
     @EnvironmentObject var model: AppModel
     @State private var looking = false
 
-    static let kinds = [("speech", "says"), ("thought", "thinks"), ("shout", "shouts"), ("whisper", "whispers"), ("caption", "caption, no tail")]
+    static let kinds = [("speech", "says"), ("thought", "thinks"), ("shout", "shouts"), ("whisper", "whispers"), ("caption", "caption, no tail"), ("sound", "sound, no tail")]
+    /// Nobody says them (SILENT in motion/bubble.py).
+    static let silent = ["caption", "sound"]
 
     var body: some View {
         let b = $d.obj("bubble"), all = Speaker.all(in: model.scene), to = Speaker.way(b.wrappedValue["to"]), who = all.first { $0.way == to || to.count == 1 && $0.way.last == to[0] }
         Picker("Kind", selection: b.str("kind", "speech")) { ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) } }
-        if b.wrappedValue["kind"]?.string != "caption" {
+        if !Self.silent.contains(b.wrappedValue["kind"]?.string ?? "") {
             Picker("Points at", selection: Binding(get: { who?.id ?? to.joined(separator: " > ") }, set: { choose($0, all) })) {
                 Text("nobody").tag("")
                 if who == nil, !to.isEmpty { Text("“\(to.joined(separator: " > "))”, not here").tag(to.joined(separator: " > ")) }

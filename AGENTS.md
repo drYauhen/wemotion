@@ -64,9 +64,15 @@ A whole small one that works is at the end of `README.md`, "Comics" (`guide` wit
 3. `find_mouths` on each picture where somebody speaks, look which mouth is whose, set the points under clear names (`nova mouth`).
    Without the MCP tools: `--mouths Page Bar "Bar clip"` and `--bubble-spot Page d1` after the scene file.
 4. A line is a text layer with `line: <id>` and `bubble: {to, point}`, never a copy of the words. Put it into the slide of the page, over the
-   panels (`to: [Bar, Nova]`, `visit: Bar`: its delay counts from that visit), then `bubble_spot`, then `look`.
+   panels (`to: [Bar, Nova]`, `visit: Bar`: its delay counts from that visit), then `bubble_spot` and set what it gives, line by line in the order they are said, then `look`.
+   Leave the tail as long as it is by itself, it shows who speaks. A noise is `bubble: {kind: sound}`: no speaker, no tail, and it leaves after a moment (`out: {preset: pop, at: 3}`).
 5. Look at every bubble while the camera is on it: is it whole, off the faces, and is the first line read first (higher, or more to the left)?
    Leave time to read: about 0.4 s a word, and never less than 1.5 s. The check says when a bubble is too short or never seen.
+6. Let it be a comic, not a row of slides. Give the whole page a moment, about 1.5 s, before the first visit, and end on it when it tells something (`{}` in the route).
+   Not every frame has to open: one that stays small next to its neighbors shows the page. Change the number and the form of panels from page to page.
+   Use what the story asks for, not everything: somebody far away who listens or calls = an inset; two things at once = two active panels; a reply to an earlier frame =
+   a visit that comes back; a blow or a flash = an effect; a new place or time = a `transition` between pages.
+7. Finish: watch the whole at a low size (`-f preview --draft`), render it into `renders/` (step 7 above), and say so if you made a project that you did not use.
 
 ## A small scene that works
 ```yaml

@@ -388,14 +388,16 @@ the layer (`in: {delay: 2.4}`), not of the script.
   in: {preset: pop, delay: 2.4, duration: 0.3}
 ```
 
-`kind`: speech, thought, shout, whisper, caption (a box without a tail). `to` is a layer of this slide, or a way into a slide in it
+`kind`: speech, thought, shout, whisper, caption (a box of the storyteller), sound (KRAK!, a burst of its own). The last two have no tail, and their line in the script has no `who`.
+A bubble stays until its visit is over; what lasts a moment leaves by itself: `out: {preset: pop, at: 3, duration: 0.2}`, seconds of the visit. `to` is a layer of this slide, or a way into a slide in it
 (`[Bar, Nova]`); `point` is one of its Points (see Effects), or a place `[x, y]` on this canvas, without `to`. The tail follows the point through a
 clip, poses and moves. More: `width` (longest row, else it finds a good form itself), `color`, `line`, `line_color`, `padding`, `reach` (how far
 the tail goes to the point).
 
 **Mouths and a free place** are found by macOS Vision, offline (`motion/faces.py`). Mouths become points `mouth`, `mouth 2`... from left to right, and in a
 clip they are followed. Heads thrown back, small and drawn faces can be missed: set such a point by eye. The free place is near the speaker, off
-faces and other bubbles, and inside what the panel shows. It does not know the order of reading: the first line belongs higher or more to the left.
+faces and other bubbles, inside what the panel shows, and free all the time that the bubble is there. It is read after the bubbles that came before it, so ask for the places
+in the order in which the lines are said, and set each one before you ask for the next.
 Agents use `find_mouths` and `bubble_spot`; on the command line `--mouths Page Bar "Bar clip"` and `--bubble-spot Page d1`, the way to the layer; the engine has `{"cmd": "mouths"}` and `{"cmd": "bubble_spot"}` in `--serve`.
 
 **The page.** `living_frame:` is a behaviour of a slide, for a comic and for any panels that live one after another. It places slides like `panels` (same `gap`,
@@ -564,7 +566,8 @@ layers:
 ```
 
 **What the check says of a comic**: a bubble that comes when its visit is over, words that are seen for less time than reading takes, two visits with one name, an inset that is
-made active when it is not there, lines of the script that nobody says yet, more numbers in `slant` than there are dividers.
+made active when it is not there, lines of the script that nobody says yet, a tail that
+ends too early to say who speaks, a bubble that lies on the mouth, more numbers in `slant` than there are dividers.
 
 ## Slicing an image
 Guides cut a static image into a grid of regions; each region can have its own in/idle/out.
