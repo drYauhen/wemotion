@@ -53,6 +53,7 @@ assets, `edit_scene` changes and checks, `look` gives frames of what is open, sa
 language that says what and why: he learns from it. Rendering stays with the command line (step 7); the app saves about a second after a change.
 
 ## A comic, or somebody speaks
+A whole small one that works is at the end of `README.md`, "Comics" (`guide` with the topic `A whole small comic`). Copy its form, not its story.
 1. Write the **script** first, all of it, into `script:` of the project: scenes, what happens, lines with an `id`. Read it as a book before you draw.
 2. A page is a slide with the behaviour Living Frame (`living_frame: {route: [{active: Bar, at: 1, stay: 5}, ...]}`), a panel is a slide with a picture or a clip. Name the slides, the route and the bubbles go by names.
    A frame can open: `states: {inactive: {zoom: 2, focus: [0.5, 0.9]}, active: {open: 1}}`, on the page or on one panel: first a detail, then the whole scene.
@@ -61,10 +62,11 @@ language that says what and why: he learns from it. Rendering stays with the com
    A visit that names the inset lets it grow into the whole picture. A visit with two panels (`active: [Bar, Office]`) shows both, open ones split the page.
    Only the active panel plays; a panel can be visited again and goes on. A clip shorter than its talk keeps its last frame, choose `to` so that it is a good one.
 3. `find_mouths` on each picture where somebody speaks, look which mouth is whose, set the points under clear names (`nova mouth`).
+   Without the MCP tools: `--mouths Page Bar "Bar clip"` and `--bubble-spot Page d1` after the scene file.
 4. A line is a text layer with `line: <id>` and `bubble: {to, point}`, never a copy of the words. Put it into the slide of the page, over the
    panels (`to: [Bar, Nova]`, `visit: Bar`: its delay counts from that visit), then `bubble_spot`, then `look`.
 5. Look at every bubble while the camera is on it: is it whole, off the faces, and is the first line read first (higher, or more to the left)?
-   Leave time to read: about 0.4 s a word, and never less than 1.5 s.
+   Leave time to read: about 0.4 s a word, and never less than 1.5 s. The check says when a bubble is too short or never seen.
 
 ## A small scene that works
 ```yaml

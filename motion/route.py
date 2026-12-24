@@ -98,8 +98,10 @@ class Route:
 
     def visit(self, name):
         """The first visit of that name; one without a name goes by its panel."""
-        def called(v): a = _names(v.spec.get("active")); return v.spec.get("name") or (a[-1] if a and isinstance(a[-1], str) else a[-1][-1] if a else None)
-        return next((v for v in self.visits if called(v) == name), None)
+        return next((v for v in self.visits if self.called(v) == name), None)
+
+    @staticmethod
+    def called(v): a = _names(v.spec.get("active")); return v.spec.get("name") or (a[-1] if a and isinstance(a[-1], str) else a[-1][-1] if a else None)
 
     def state(self, n, k):
         """What the panel at `n` is during visit k; -1 = before the first."""

@@ -114,7 +114,7 @@ extension AppModel {
             agentApply(SceneDoc(json: p), by: who, summary: what, place: r["place"] as? [Int] ?? [])
             return agentState
         case "engine":
-            let does = ["scene", "check", "projects", "put", "reviews", "look", "add_files", "add_song", "catalog", "guide"]
+            let does = ["scene", "check", "projects", "put", "reviews", "look", "add_files", "add_song", "catalog", "guide", "mouths", "bubble_spot"]
             guard let what = r["do"] as? String, does.contains(what) else { throw AgentError("unknown work") }
             return try await agentEngine.call(["cmd": "agent", "do": what, "args": r["args"] ?? [:]])
         case "undo":

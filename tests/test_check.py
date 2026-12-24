@@ -1,6 +1,7 @@
 """The strict reader of scenes (motion/check.py): what is right passes, what is wrong is named.
 Run: .venv/bin/python tests/test_check.py"""
-import copy, glob, os, sys
+import copy, glob, os, re, sys
+import yaml
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 from motion import check, edges, effects, tools
 from motion.scene import load
@@ -56,6 +57,18 @@ def test_page_for_agents():
     text = open(os.path.join(ROOT, "AGENTS.md"), encoding="utf-8").read(); s = yaml.safe_load(re.search(r"```yaml\n(.*?)```", text, re.S)[1])
     errors = [x for x in check.check(s, ROOT, build=False) if not x["text"].startswith("font not found")]
     assert not errors, errors
+
+
+def test_the_comic_of_the_manual():
+    """So is the whole comic of README.md, and the check sees what goes wrong with a page."""
+    text = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read(); s = yaml.safe_load(re.search(r"\*\*A whole small comic\*\*.*?```yaml\n(.*?)```", text, re.S)[1])
+    assert check.check(s, None) == []
+    def said(change):
+        c = copy.deepcopy(s); p = c["layers"][0]; change(p, p["layers"], p["living_frame"], p["living_frame"]["route"]); return " ".join(x["text"] for x in check.check(c, None))
+    assert "never seen" in said(lambda p, ls, o, r: ls[4]["in"].update(delay=9)) and "reading takes" in said(lambda p, ls, o, r: ls[5]["in"].update(delay=4))
+    assert "2 visits are called `Tower`" in said(lambda p, ls, o, r: r.insert(3, {"active": "Tower", "stay": 1})) and "after the slide is over" in said(lambda p, ls, o, r: r[0].update(stay=90))
+    assert "not on the page then" in said(lambda p, ls, o, r: ls[3].update(duration=1)) and "nobody says the line `d3`" in said(lambda p, ls, o, r: ls.pop())
+    assert "there are 2 dividers" in said(lambda p, ls, o, r: o.update(slant=[1, 2, 3])) and "up to 40" in said(lambda p, ls, o, r: o.update(slant=60)) and "no `route`" in said(lambda p, ls, o, r: (o.pop("route"), o.update(states={"active": {"open": 1}})))
 
 
 def test_nothing_forgotten():

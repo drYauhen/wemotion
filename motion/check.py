@@ -235,6 +235,39 @@ class Reader:
             self.states(s.get("states"), [*w, "states"])
             if i and "at" in s and _n(o["route"][i - 1].get("at") if isinstance(o["route"][i - 1], dict) else None) and s["at"] < o["route"][i - 1]["at"]: self.note(w, "begins before the visit above it")
 
+    def lean(self, o, d, where):
+        k = o.get("slant") if isinstance(o, dict) else None; ks = k if isinstance(k, list) else [k]; n = sum(isinstance(l, dict) and arrange.is_panel(l) for l in d.get("layers") or []) - 1
+        if isinstance(k, list) and len(k) > n: self.note(where, f"`slant` has {len(k)} numbers, there {'is 1 divider' if n == 1 else f'are {max(n, 0)} dividers'}")
+        if any(_n(v) and abs(v) > 40 for v in ks): self.note(where, "`slant` goes up to 40 degrees, more is not drawn")
+
+    def story(self, d, where):
+        """A page read as somebody who watches it: is everything seen, and long enough?"""
+        o = d["living_frame"]; layers = [l for l in d.get("layers") or [] if isinstance(l, dict)]; end = d["duration"] if _n(d.get("duration")) else float("inf"); living = [*where, "living_frame"]
+        num = lambda v: float(v) if _n(v) else 0.0
+        r = route.Route(o if isinstance(o.get("route"), list) else {**o, "route": []}, [], lambda m: None); vs = r.visits
+        if not vs:
+            if any(isinstance(s, dict) and s.get("open") for q in (o, *layers) for s in (q["states"].values() if isinstance(q.get("states"), dict) else ())): self.note(living, "a frame opens in a visit, and there is no `route`")
+            return
+        for v in vs:
+            if v.at >= end: self.note(living, f"the visit at {v.at:g} s begins after the slide is over ({end:g} s)")
+        for i, l in enumerate(d.get("layers") or []):
+            if not isinstance(l, dict): continue
+            at = [*where, f"layers[{i}] {l.get('name') or l.get('type') or ''}".rstrip()]; v = r.visit(l["visit"]) if l.get("visit") is not None else None
+            if inset.is_inset(l) and l.get("name"):      # is it there when it is active?
+                for k, w in enumerate(vs):
+                    if [l["name"]] not in [[n] if isinstance(n, str) else n for n in route._names(w.spec.get("active"))]: continue
+                    a = num(l.get("start")) + (v.at if v else 0.0); j = vs.index(v) if v else 0
+                    stays = v and not _n(l.get("duration")) and j <= k and all(l["name"] in route._names(x.spec.get("active")) for x in vs[j + 1:k])
+                    if not stays and not (a < w.end and a + (l["duration"] if _n(l.get("duration")) else 3.0) > w.at): self.note(at, f"a visit at {w.at:g} s makes it active, but it is not on the page then")
+            if not v: continue
+            same = [w for w in vs if route.Route.called(w) == l["visit"]]
+            if len(same) > 1: self.note(at, f"{len(same)} visits are called `{l['visit']}`, it belongs to the first one. Give the other a `name` to use that one")
+            a = v.at + num(l.get("start")) + (num(l["in"].get("delay")) if isinstance(l.get("in"), dict) and l.get("type") != "slide" else 0.0)
+            gone = min(end, float("inf") if o.get("bubbles") == "stay" else v.end, v.at + l["out"]["at"] if isinstance(l.get("out"), dict) and _n(l["out"].get("at")) else float("inf"))
+            if a >= gone: self.note(at, f"is never seen: it comes at {a:g} s, and its visit is over at {gone:g} s"); continue
+            n = len(scripts.words(l, self.spec).split()) if l.get("type") == "text" else 0; need = max(1.5, 0.4 * n)
+            if n and gone - a < 0.8 * need: self.note(at, f"{n} word{'s' * (n != 1)}, seen for {gone - a:.1f} s; reading takes about {need:.1f} s")
+
     def script(self, o):
         if o is None or not self.keys(o, {"about": TEXT, "cast": DICT, "scenes": LIST}, ["script"]): return
         cast = o.get("cast") if isinstance(o.get("cast"), dict) else {}; ids = set()
@@ -257,7 +290,8 @@ class Reader:
         """What the project and every slide have: a song, behaviours, layers."""
         for b, more in (("panels", MORE_PANELS), ("living_frame", MORE_LIVING), ("carousel", MORE_CAROUSEL), ("relay", {})): self.behaviour(d.get(b), b, [*where, b], more)
         if sum(isinstance(d.get(b), dict) for b in ("panels", "living_frame", "carousel", "relay")) > 1: self.note(where, "has more than one behaviour (panels, living_frame, carousel, relay); a slide is meant to have one")
-        if isinstance(d.get("living_frame"), dict): self.living(d["living_frame"], [*where, "living_frame"])
+        if isinstance(d.get("living_frame"), dict): self.living(d["living_frame"], [*where, "living_frame"]); self.story(d, where)
+        for b in ("panels", "living_frame"): self.lean(d.get(b), d, [*where, b])
         m = d.get("music")
         if isinstance(m, dict) and self.keys(m, MUSIC, [*where, "music"]):
             for k in ("audio", "song", "beats"): self.file(m.get(k), [*where, "music"])
@@ -385,6 +419,8 @@ class Reader:
             if self.keys(o, {"effects": LIST, "relay": DICT, "carousel": DICT}, w):
                 self.effects(o.get("effects"), w, {}); self.behaviour(o.get("relay"), "relay", [*w, "relay"], {}); self.behaviour(o.get("carousel"), "carousel", [*w, "carousel"], MORE_CAROUSEL)
         self.script(s.get("script"))
+        if isinstance(s.get("script"), dict) and scripts.used(s):      # somebody speaks already
+            for l in scripts.waiting(s): self.note(["script"], f"nobody says the line `{l.get('id')}` yet: a text layer does it with `line: {l.get('id')}`")
         self.content(s, [], styles, sets, shared, self.markers(s))
         for n, o in shared.items():
             w = [f"shared {n}"]

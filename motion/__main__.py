@@ -28,6 +28,8 @@ def main():
     ap.add_argument("--progress", action="store_true", help="print PROGRESS i n while rendering")
     ap.add_argument("--catalog", action="store_true")
     ap.add_argument("--check", action="store_true", help="say what is wrong in the scene and stop; exit code 1 when there are errors")
+    ap.add_argument("--mouths", nargs="+", metavar="LAYER", help='find the mouths in a picture or a clip, the way to it by names or numbers: --mouths Page Bar "Bar clip"')
+    ap.add_argument("--bubble-spot", nargs="+", metavar="LAYER", help="propose a free place for a speech bubble that is in the scene, the way to it by names or numbers")
     ap.add_argument("--json", action="store_true", help="with --check: the findings as JSON")
     ap.add_argument("--reviews", nargs="?", const="", metavar="PROJECT", help="stars and notes of the projects in the library, one line each, or all notes of one")
     ap.add_argument("--projects", action="store_true", help="the projects of the library by workspaces")
@@ -55,6 +57,11 @@ def main():
     if a.to_json: print(json.dumps(spec, ensure_ascii=False)); return
     if a.save_yaml: tools.save_yaml(spec, a.save_yaml); print(a.save_yaml); return
 
+    if a.mouths or a.bubble_spot:
+        from .agent import Say, Work
+        try: print((Work().mouths if a.mouths else Work().bubble_spot)(spec, a.base or os.path.dirname(os.path.abspath(a.scene)), a.mouths or a.bubble_spot))
+        except Say as e: sys.exit(str(e))
+        return
     if a.check:
         from . import check
         found = check.check(spec, a.base or os.path.dirname(os.path.abspath(a.scene)))

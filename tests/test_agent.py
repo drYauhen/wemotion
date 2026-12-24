@@ -71,6 +71,14 @@ def test_editing():
     app.dir = tempfile.mkdtemp(); fails(lambda: a.edit_scene("x", big), "not read")
 
 
+def test_the_app_lets_all_work_through():
+    """What the tools ask of the engine goes through the app, and it has a list of its own (Agent.swift)."""
+    import re
+    asked = set(re.findall(r"""self\.work\(["'](\w+)""", open(agent.__file__, encoding="utf-8").read()))
+    lets = re.search(r"let does = \[(.*?)\]", open(os.path.join(agent.ROOT, "app/Sources/WeMotion/Agent.swift"), encoding="utf-8").read())[1]
+    assert "mouths" in asked and asked == set(re.findall(r'"(\w+)"', lets)), asked ^ set(re.findall(r'"(\w+)"', lets))
+
+
 def test_look_and_files():
     app = agent.ask = App(); a = Agent()
     for args in ({}, {"times": [0, 1, 2]}, {"slide": ["Trio", "Deep"], "count": 2}, {"slide": ["Copy"], "times": [0.5]}):
@@ -78,6 +86,7 @@ def test_look_and_files():
     f = os.path.join(tempfile.mkdtemp(), "a.png"); open(f, "wb").write(b"1")
     assert a.add_files([f]) == a.add_files([f]) == "src: assets/a.png"; open(f, "wb").write(b"2"); assert a.add_files([f]) == "src: assets/a 2.png"
     assert "sparks" in a.catalog() and "color" in a.catalog("sparks") and "Slides" in a.guide() and a.guide("Slides").startswith("## Slides")
+    assert "clock" in a.catalog("inset") and "living_frame.slant" in a.catalog("slant") and "route" in a.catalog("living_frame") and "burst" in a.catalog() and "magnifying" in a.guide("insets") and "yaml" in a.guide("a whole small comic")
 
 
 def test_protocol():

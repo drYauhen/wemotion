@@ -206,12 +206,14 @@ def _line(i, l, spec):
     out = [f"{i} {l.get('type')} “{title(l)}”"]
     if l.get("name") and l["name"] != title(l): out.append(f"name “{l['name']}”")
     if l.get("type") == "slide":
-        out.append((f"gap {_num(l['gap'])}" if "gap" in l else f"start {_num(l.get('start', 0))}") + f", {_num(l.get('duration', 3))} s" + (f", from {_num(l['from'])}" if l.get("from") else ""))
+        out.append((f"gap {_num(l['gap'])}" if "gap" in l else f"start {_num(l.get('start', 0))}") + (", until its visit is over" if "duration" not in l and l.get("visit") and l.get("inset") else f", {_num(l.get('duration', 3))} s") + (f", from {_num(l['from'])}" if l.get("from") else ""))
         if l.get("use") is not None: out.append(f"linked copy of “{l['use']}”")
     if l.get("line") is not None: said = script.find(spec.get("script"), l["line"]) or {}; out.append(f"{said.get('who') or 'says'}: “{said.get('say', '')}”")
     if isinstance(l.get("bubble"), dict): to = l["bubble"].get("to"); out.append(f"bubble {l['bubble'].get('kind', 'speech')}" + (f" to {' > '.join(map(str, to)) if isinstance(to, list) else to}" if to else ""))
     if l.get("points"): out.append("points " + ", ".join(l["points"]))
     if (l.get("living_frame") or {}).get("route"): out.append("route " + ", ".join(str(v.get("name") or v.get("active") or "page") for v in l["living_frame"]["route"] if isinstance(v, dict)))
+    if isinstance(l.get("inset"), dict): out.append("inset" + (f" of {' > '.join(of) if isinstance(of, list) else of}" if (of := l["inset"].get("of")) else ""))
+    if l.get("shape") and l.get("type") == "slide": out.append(f"form {l['shape']}")
     if l.get("visit"): out.append(f"visit “{l['visit']}”")
     out += [k for k in ("panels", "living_frame", "carousel", "relay", "collage", "strip", "pin", "edge", "move", "place", "music") if l.get(k)]
     for k in ("in", "idle", "out", "transition"):
@@ -344,19 +346,21 @@ class Work:
         return "The files are in the project. Now set this as `music` of the project or of a slide with edit_scene:\n" + json.dumps({k: v for k, v in block.items() if v is not None}, ensure_ascii=False)
 
     def catalog(self, search=None):
-        from motion import effects, shapes, tools
+        from motion import effects, form, shapes, tools
         c = tools.catalog(); every = []
         def put(kind, l): every.extend((kind, x["name"], x.get("doc") or x.get("description") or "", x) for x in l)
         for k, kind in (("enter", "preset of in / out"), ("idle", "preset of idle"), ("react", "react"), ("transitions", "transition"), ("edges", "edge"), ("svg_behaviors", "svg behaviour")): put(kind, c[k])
         for k, l in c["collage"].items(): put(f"collage {k}", l)
         put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())
-        for k in ("panels", "living_frame", "state", "camera", "bubble", "carousel", "relay"): every.append((f"settings of", k, "", c[k]))
+        put("form of a panel or an inset", [{"name": n} for n in form.FORMS])
+        more = {"panels": check.MORE_PANELS, "living_frame": check.MORE_LIVING, "carousel": check.MORE_CAROUSEL}      # settings that are no single number or choice
+        for k in ("panels", "living_frame", "state", "camera", "bubble", "inset", "carousel", "relay"): every.append(("settings of", k, "", {**c[k], **{n: what for n, (what, _) in more.get(k, {}).items() if n not in c[k]}}))
         if not search:
             by = {}
             for kind, n, *_ in every: by.setdefault(kind, []).append(n)
             return "\n".join([*(f"{k}: {', '.join(v)}" for k, v in by.items()), f"easings: {', '.join(c['easings'])}", f"fonts: {len(c['fonts'])}, search for a name",
                               "`search` with a name gives its settings"])
-        q = search.lower().strip(); hits = [e for e in every if q == e[1].lower()] or [e for e in every if q in f"{e[0]} {e[1]} {e[2]}".lower()]
+        q = search.lower().strip(); hits = [e for e in every if q == e[1].lower()] or [(kind, f"{n}.{q}", "", x[q] if isinstance(x[q], dict) else {"value": x[q]}) for kind, n, _, x in every if kind == "settings of" and q in x] or [e for e in every if q in f"{e[0]} {e[1]} {e[2]}".lower()]
         fonts = [f for f in c["fonts"] if q in f.lower()]
         if not hits and not fonts: raise Say(f"Nothing is called “{search}”. Without `search` you get all names")
         out = [f"{kind} {n}: {doc}\n{json.dumps({k: v for k, v in x.items() if k not in ('name', 'doc', 'description', 'path', 'builtin', 'label')}, ensure_ascii=False)}" if len(hits) <= 8 else f"{kind} {n}: {doc}" for kind, n, doc, x in hits[:60]]
@@ -376,6 +380,10 @@ class Work:
         for pool in (notes, parts):
             hit = next((k for k in pool if k.lower() == q), None) or next((k for k in pool if q in k.lower()), None)
             if hit: return read(pool[hit]) if pool is notes else "\n".join(pool[hit])
+        hit = [k for k, ls in parts.items() if any(l.lower().startswith(f"**{q}") for l in ls)]      # a part of a chapter
+        if hit:
+            ls = parts[hit[0]]; i = next(i for i, l in enumerate(ls) if l.lower().startswith(f"**{q}")); j = next((j for j in range(i + 1, len(ls)) if ls[j].startswith("**")), len(ls))
+            return f"From the chapter “{hit[0]}”:\n" + "\n".join(ls[i:j])
         raise Say(f"There is no topic “{topic}”. Without `topic` you get the page with the list")
 
 
@@ -557,7 +565,7 @@ TOOLS = [
        {"files": {"type": "array", "items": STR, "description": "Full paths"}}, ["files"], False),
     _t("add_song", "Brings a song into the open project and finds its beats. `word_timing_file`: the JSON answer of WeSuno's get_word_timing saved as a file (words and sound); `audio`: only a sound file. Gives the `music` block to set.",
        {"word_timing_file": STR, "audio": STR, "name": {**STR, "description": "Folder name for a second song"}}, (), False),
-    _t("catalog", "Every name that exists: presets, transitions, effects, edges, shapes, looks, fonts. Without `search` only names; with it the settings of what matches.", {"search": STR}),
+    _t("catalog", "Every name that exists: presets, transitions, effects, edges, shapes, looks, fonts, behaviours. Without `search` only names; with it the settings of what matches, also of one setting by its name (\"slant\").", {"search": STR}),
     _t("reviews", "Stars and notes the person gave to finished projects. Only when they ask what worked before: first the list (without the workspace Tests), then one `project`.", {"project": STR, "without": WITHOUT}),
 ]
 NAMES = {t["name"]: t for t in TOOLS}

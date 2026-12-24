@@ -396,7 +396,7 @@ the tail goes to the point).
 **Mouths and a free place** are found by macOS Vision, offline (`motion/faces.py`). Mouths become points `mouth`, `mouth 2`... from left to right, and in a
 clip they are followed. Heads thrown back, small and drawn faces can be missed: set such a point by eye. The free place is near the speaker, off
 faces and other bubbles, and inside what the panel shows. It does not know the order of reading: the first line belongs higher or more to the left.
-Agents use `find_mouths` and `bubble_spot`; the engine has `{"cmd": "mouths"}` and `{"cmd": "bubble_spot"}` in `--serve`.
+Agents use `find_mouths` and `bubble_spot`; on the command line `--mouths Page Bar "Bar clip"` and `--bubble-spot Page d1`, the way to the layer; the engine has `{"cmd": "mouths"}` and `{"cmd": "bubble_spot"}` in `--serve`.
 
 **The page.** `living_frame:` is a behaviour of a slide, for a comic and for any panels that live one after another. It places slides like `panels` (same `gap`,
 `margin`, `direction`, `widths`, `color`, `edge`; `shadow` is off), but begins as paper with ink frames. A **route** says who is active and when:
@@ -493,6 +493,78 @@ its time from the beginning of that visit, moves along with it and goes when it 
 not active any more, if it has no `out` of its own. A bubble inside a panel is cut off by it, and pushed along when its frame moves in.
 
 Code: `motion/route.py`, `motion/window.py`, `motion/lines.py`, `motion/form.py`, `motion/inset.py`, `motion/arrange.py`, `motion/script.py`, `motion/bubble.py`; checks: `tests/test_route.py`, `tests/test_window.py`, `tests/test_inset.py`, `tests/test_lines.py`, `tests/test_comic.py`.
+
+**A whole small comic** that works as it is, with drawn shapes in the place of pictures: a phone call in a circle that grows, an answer, a split page.
+
+```yaml
+width: 1920
+height: 1080
+fps: 24
+duration: 25
+preview_bg: "#F3EAD6"
+script:
+  about: Nova climbs a tower. Ada watches her on the radar.
+  cast: {Nova: {about: the climber}, Ada: {about: the voice on the phone}}
+  scenes:
+  - name: The call
+    lines:
+    - {what: "Nova hangs on a rope. A phone call from the office."}
+    - {id: d1, who: Ada, say: You have company.}
+    - {id: d2, who: Nova, say: I know. Say something nice.}
+    - {id: d3, who: Ada, say: One helicopter. Yours.}
+layers:
+- type: slide
+  name: Page
+  start: 0
+  duration: 25
+  living_frame:
+    widths: [1, 1.2, 1]
+    slant: [9, -7]                       # the dividers lean
+    route:
+    - {active: Tower, at: 1.5, stay: 5}
+    - {active: Call, stay: 4, name: Ada calls}                 # the inset grows into the whole picture
+    - {active: Tower, stay: 4.5, name: Answer}                 # the same panel again, with a name of its own
+    - {active: [Tower, Office], stay: 5, name: Both, states: {active: {open: 1, opens_to: page}}}      # they split the page
+    - {}                                                       # the whole page
+  layers:
+  - type: slide                          # a panel. In a real one lies an image or a video, and bubbles point at a `mouth` that `find_mouths` gave it
+    name: Tower
+    start: 0
+    duration: 25
+    size: [900, 1200]
+    layers:
+    - {type: shape, size: [900, 1200], color: "#2E5E8C", position: [450, 600]}
+    - {type: shape, name: Nova, shape: ellipse, size: [260, 260], color: "#D9583B", position: [420, 380]}
+  - type: slide
+    name: Office
+    start: 0
+    duration: 25
+    size: [900, 1200]
+    layers:
+    - {type: shape, size: [900, 1200], color: "#4F7A5B", position: [450, 600]}
+    - {type: shape, name: Ada, shape: ellipse, size: [260, 260], color: "#3A2A24", position: [500, 380]}
+  - type: slide
+    name: Disco
+    start: 0
+    duration: 25
+    size: [900, 1200]
+    layers: [{type: shape, size: [900, 1200], color: "#C98A2B", position: [450, 600]}]
+  - type: slide                          # over the panels: Ada in a circle while Nova is active
+    name: Call
+    visit: Tower
+    position: [640, 330]
+    scale: 1.6
+    focus: [0.6, 0.2]
+    in: {preset: pop, delay: 0.8, duration: 0.4}
+    inset: {of: Office, size: [280, 280], shape: circle}
+    states: {active: {opens_to: page}}
+  - {type: text, line: d1, visit: Tower, position: [880, 230], size: 30, bubble: {to: [Call, Ada], point: right}, in: {preset: pop, delay: 1.6, duration: 0.3}}
+  - {type: text, line: d2, visit: Answer, position: [600, 210], size: 30, bubble: {to: [Tower, Nova], point: right}, in: {preset: pop, delay: 1.2, duration: 0.3}}
+  - {type: text, line: d3, visit: Both, position: [1130, 180], size: 40, bubble: {to: [Office, Ada], point: left}, in: {preset: pop, delay: 1.3, duration: 0.3}}
+```
+
+**What the check says of a comic**: a bubble that comes when its visit is over, words that are seen for less time than reading takes, two visits with one name, an inset that is
+made active when it is not there, lines of the script that nobody says yet, more numbers in `slant` than there are dividers.
 
 ## Slicing an image
 Guides cut a static image into a grid of regions; each region can have its own in/idle/out.
