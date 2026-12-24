@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, graphics, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bounce, bubble, script, collage, edges, effects, events, inset, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
+from . import arrange, around, bounce, bubble, script, collage, edges, effects, events, form, inset, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -610,8 +610,9 @@ class Layer:
         sprite = slides.SlideSprite(sc, float(s.get("from", 0.0)), k, self._pv(size), self._pos(s, scene, size)); sprite.ahead = lead
         if s.get("_times"): sprite.lives(*s["_times"])
         if window:   # the edge goes around the panel, not around the slide it shows
-            if not s.get("_shape"): return [Unit(slides.ViewSprite(sprite, edges.around(edge, s["_box"]), window, edge=edge), 0)]
-            out = [Unit(slides.ViewSprite(sprite, inset.frame(edge, s["_box"], *s["_shape"]), window), 0)]; o = s["inset"].get("tail")
+            f = form.of(s); made = f.made(s["_box"], s["_form"].get("box")) if f else edges.around(edge, s["_box"]); view = slides.ViewSprite(sprite, made, window, edge=edge, form=f, box=f and s["_form"].get("box"))
+            if not inset.is_inset(s): return [Unit(view, 0)]
+            out = [Unit(view, 0)]; o = s["inset"].get("tail")
             if isinstance(o, dict): out.append(Unit(bubble.BubbleSprite(self, {"text": "", "position": s.get("position", self._center), "seed": s.get("seed", 1), "bubble": {**o, "kind": "thought"}}, scene, s["_box"]), 0))
             return out
         if edge or s.get("_row"): sprite = slides.ViewSprite(sprite, edges.around(edge, (sc.w, sc.h), k))
@@ -911,6 +912,7 @@ class Scene:
                 if at: self._draw(canvas, layer, t, rest, scale, root, at)
                 continue
             if not self.on_screen(layer, t, rest) or near and layer.spec.get("_box") and self.camera.misses(layer, near): continue
+            if not rest and layer.spec.get("_box") and layer.units[0].sprite.gone: continue
             if arrange.laid(self.spec) is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
             if not rest: arrange.clear(canvas, layer, root)
             fx = None if rest or layer.end is None else self._taking_over(layer, t, canvas.size, scale)

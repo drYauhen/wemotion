@@ -20,16 +20,11 @@ clip in it, a magnifying glass, a screen that shows another panel.
 The picture and the clock belong to what is seen, the window only looks at it. So one panel can be seen in several places at once, and
 two windows with the time of the scene always show the same moment. The panel moves on with it, on the page too, for as long as the
 inset is there. A song in it is heard from the panel only."""
-import json
-from functools import lru_cache
-import numpy as np
-from PIL import Image, ImageOps
-from . import edges, shapes
-from .graphics import rgba
+from . import form
+from .form import FORMS
 from .presets import P, SCHEMA
 from .route import Route, Times
 
-FORMS = ["box", "circle", "cloud", "burst"]
 SCHEMA["inset"] = {"shape": P("circle", doc="box, circle, cloud, burst or a figure of the library"), "clock": P("scene", doc="scene: the time of the panel it shows; own: a time of its own", choices=["scene", "own"]),
                    "clip_end": P("hold", doc="what a clip in it does when it is over", choices=["hold", "loop", "bounce"])}
 TAIL = ("color", "line", "line_color", "reach")      # settings that the small clouds share with a bubble
@@ -41,37 +36,6 @@ def is_inset(layer): return isinstance(layer.get("inset"), dict)
 
 
 def _size(o): s = o.get("size") or SIZE; return tuple(max(8, round(float(v))) for v in s)
-
-
-# ---------- its form ----------
-
-def mask(shape, size, seed=1):
-    """The form of the window, 255 inside; None = the whole box."""
-    import cv2
-    from .bubble import outline
-    w, h = size; q = 4
-    if shape == "box": return None
-    if shape in ("cloud", "burst"): cs = [outline("thought" if shape == "cloud" else "shout", w / 2, h / 2, seed)]
-    else:
-        path = shapes.files().get(shape); a = np.linspace(0, 2 * np.pi, 240, endpoint=False)
-        cs = shapes.outlines(path) if path and shape != "circle" else [np.stack([np.cos(a), np.sin(a)], 1)]
-    pts = np.concatenate(cs); lo, hi = pts.min(0), pts.max(0); big = np.zeros((h * q, w * q), np.uint8)
-    cv2.fillPoly(big, [np.round((c - lo) / (hi - lo) * (w * q - 1, h * q - 1)).astype(np.int32) for c in cs], 255)
-    return Image.fromarray(big).resize((w, h), Image.BOX)
-
-
-@lru_cache(48)
-def _frame(edge, size, shape, seed, paper):
-    o = json.loads(edge); m = mask(shape, size, seed); whole = m is None; more = 0 if whole else 2      # with nothing around it the form would have no side where it touches the box
-    m = Image.new("L", size, 255) if whole else ImageOps.expand(m, more); made = edges.make(o, m, whole); pad = made.pad + more
-    if paper and getattr(edges.EDGES.get((o or {}).get("kind")), "open", False):      # between the lines lies its own paper, not the picture under it
-        back = Image.new("RGBA", made.sheet.size, rgba(paper)); back.putalpha(ImageOps.expand(m, made.pad)); back.alpha_composite(made.sheet); made.sheet = back
-    return edges.Made(size, pad, made.share, made.sheet, None, made.mask)
-
-
-def frame(edge, size, shape, seed=1, paper=None):
-    """Its edge, ready to go around the picture (edges.Made); None for a box without one. paper: the color of the page."""
-    return None if shape == "box" and not edges.known(edge) else _frame(json.dumps(edge, sort_keys=True), size, shape, seed, paper)
 
 
 # ---------- what is seen in it, and when ----------
@@ -114,8 +78,8 @@ def fill(layers, scene, find, page, warn, route=None, way=(), zero=0.0):
         if not is_inset(l) or l.get("type") != "slide": continue
         o = l["inset"]; called = f"{l.get('name', 'Inset')}"; l = {k: v for k, v in l.items() if k != "strip"}; at = l["start"]; first = float(l.get("from", 0.0)); n = _of(o, find); scene_time = None
         shape = str(o.get("shape", "circle"))
-        if shape not in FORMS and shape not in shapes.files(): warn(f"{called}: no figure “{shape}” in the library, a circle stands in for it"); shape = "circle"
-        l.update(_box=_size(o), _shape=(shape, int(l.get("seed", 1)), page.get("color")))
+        if not form.known(shape): warn(f"{called}: no figure “{shape}” in the library, a circle stands in for it"); shape = "circle"
+        l.update(_box=_size(o), _form={"shape": shape, "ground": page.get("color")})
         if o.get("of") is not None and n is None: warn(f"{called}: there is no panel “{o['of'] if isinstance(o['of'], str) else ' > '.join(map(str, o['of']))}” to show"); l["layers"] = []
         if n:
             seen, begins, first, size = _seen(layers, scene, n, 0.0)

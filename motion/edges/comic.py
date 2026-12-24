@@ -1,3 +1,4 @@
+import cv2
 import numpy as np
 from PIL import Image
 from ..graphics import rgba
@@ -8,9 +9,14 @@ from . import edge
 STYLES = ["plain", "double", "corners", "hand"]
 
 
+def _round(d, r):
+    """The depth of a form whose corners are rounded."""
+    far = cv2.distanceTransform((d < r).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE); return np.where(d >= r, d, cv2.GaussianBlur(r - far, (0, 0), 0.8))
+
+
 @edge("comic", "Comic frame", {"width": P(5, 1, 60, "How thick the line is", "px", label="Width, px"),
       "color": P("#1B1714", doc="Color of the line", label="Color"),
-      "style": P("double", doc="plain: one line; double: a thin one inside it; corners: the corners are cut off; hand: drawn by hand, a little uneven", choices=STYLES, label="Decoration"),
+      "style": P("double", doc="plain: one line; double: a thin one inside it; corners: the corners are cut off, rounded where the lines lean; hand: drawn by hand, a little uneven", choices=STYLES, label="Decoration"),
       "radius": P(0, 0, 200, "Rounds the corners", "px", label="Round corners, px"),
       "shadow": P(0.35, 0, 1, "The picture gets darker towards its frame, as if it lay deeper", label="Shadow inside"),
       "deep": P(36, 4, 300, "How far the shadow reaches into the picture", "px", label="Shadow reaches, px")})
@@ -20,7 +26,10 @@ def comic(shape, k, seed):
     x, y = np.arange(W, dtype=np.float32) + 0.5, np.arange(H, dtype=np.float32)[:, None] + 0.5; x, y = np.minimum(x, W - x), np.minimum(y, H - y)     # px to the nearest side
     if shape.whole:
         r = min(k("radius"), min(W, H) / 2); a, b = r - x, r - y; d = r - np.hypot(np.maximum(a, 0), np.maximum(b, 0)) - np.minimum(np.maximum(a, b), 0)
-    else: d = shape.depth
+    else:
+        d = shape.depth; r = k("radius") or (w * 2 + 7 if style == "corners" else 0)
+        if r: d = _round(d, min(r, d.max() * 0.9))
+        if style == "hand": d = d - cv2.resize(np.random.default_rng(seed).uniform(0, 1.1, (H // 60 + 2, W // 60 + 2)).astype(np.float32), (W, H), interpolation=cv2.INTER_CUBIC) * w
     more = 0.0      # ink outside of the frame itself
     if style == "hand" and shape.whole:      # the same from both ends of a side, so a shorter frame (Made.shorter) still meets in the middle
         def along(n, name): r = rng(seed, name); at = np.arange(0, n + 60, 60); return np.interp(np.minimum(np.arange(n), n - 1 - np.arange(n)), at, [r.uniform(0, 1.1) for _ in at]).astype(np.float32) * w

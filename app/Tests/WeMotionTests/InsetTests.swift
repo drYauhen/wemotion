@@ -17,6 +17,11 @@ import XCTest
         s.tie(2, to: nil); XCTAssertEqual(s.starts[2], 4); XCTAssertNil(s.layers[2].d["visit"])
     }
 
+    func testLeaningDividers() {
+        var s = doc(); XCTAssertEqual(s.lean(0), 0); s.setLean(0, 60); XCTAssertEqual(s.props["living_frame"]?.object?["slant"], .array([.number(40)])); s.setLean(0, 0); XCTAssertNil(s.props["living_frame"]?.object?["slant"])
+        s.props["living_frame"] = .object(["slant": .number(12)]); s.layers.append(.slide("Yard", duration: 30)); XCTAssertEqual([s.lean(0), s.lean(1)], [12, 12]); s.setLean(1, -5); XCTAssertEqual([s.lean(0), s.lean(1)], [12, -5])
+    }
+
     func testRowsAndNoRoute() {
         var s = doc(); s.layers[1].d["panels"] = .object(["direction": .string("down")]); s.layers[1].d["layers"] = .array(["High", "Low"].map { .object(Layer.slide($0, duration: 30).d) })
         XCTAssertEqual(s.showable, [["Bar"], ["Office", "High"], ["Office", "Low"]])

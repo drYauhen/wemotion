@@ -30,8 +30,11 @@ def edge(name, title, params, margin=lambda k, whole: 0, back=None):
 
 
 class Shape:
-    """What an edge goes around. mask: uint8, 255 inside, with room for the edge; whole: it is the full rectangle, `pad` px in."""
-    def __init__(self, mask, pad, whole): self.mask, self.pad, self.whole = mask, pad, whole
+    """What an edge goes around. mask: uint8, 255 inside, with room for the edge; whole: it is the full rectangle, `pad` px in.
+    depth: its px to the outline, when somebody knows them better than the mask does."""
+    def __init__(self, mask, pad, whole, depth=None):
+        self.mask, self.pad, self.whole = mask, pad, whole
+        if depth is not None: self.depth = depth
 
     @cached_property
     def depth(self): return paper.sdf(self.mask)     # px to the outline, more than 0 inside
@@ -99,11 +102,11 @@ def margin(o, whole=False):
     return int(np.ceil(EDGES[o["kind"]].margin(setting(o), whole))) if known(o) else 0
 
 
-def make(o, mask, whole=False):
-    """The edge `o` around `mask` (L); without a known edge just the shape."""
+def make(o, mask, whole=False, depth=None):
+    """The edge `o` around `mask` (L); without a known edge just the shape. depth(pad) -> px to the outline, more than 0 inside, with `pad` px around."""
     if not known(o): return Made(mask.size, 0, None, None, mask=mask)
     fn, k, pad = EDGES[o["kind"]], setting(o), margin(o, whole)
-    m = np.pad(np.asarray(mask), pad); share, sheet = fn(Shape(m, pad, whole), k, int(o.get("seed", 1)))
+    m = np.pad(np.asarray(mask), pad); share, sheet = fn(Shape(m, pad, whole, depth and depth(pad)), k, int(o.get("seed", 1)))
     share = Image.fromarray((np.clip(share, 0, 1) * 255).round().astype(np.uint8))
     return Made(mask.size, pad, share, sheet, k(fn.back) if fn.back else None, None if fn.back or (whole and not pad) else Image.fromarray(m))
 

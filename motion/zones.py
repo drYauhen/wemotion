@@ -21,7 +21,7 @@ else it stands as usual. Zones lie above those of the slides under them, later o
 the same name at different times. A line keeps its zone to its end and goes with it. Rows break to the width of the zone, and the
 plates get smaller when they still do not fit.
 Only plates know zones: scrolling lines, lines around a figure, titles and backing vocals stand where they always do."""
-from . import arrange, around, looks
+from . import arrange, around, lines, looks
 
 GAP = 14            # between plates, px
 PAD = 0.04          # free at the edges of a zone, of its shorter side
@@ -47,7 +47,9 @@ def _box(o):
 
 def _panel_box(s, place):
     (w, h), (cx, cy), (x0, y0, k) = s["_box"], s["position"], place
-    return x0 + (cx - w / 2) * k, y0 + (cy - h / 2) * k, w * k, h * k
+    x, y = cx - w / 2, cy - h / 2
+    if (o := s.get("_form")) and not o.get("shape"): a, b, c, d = lines.inner(o["box"], o["leans"]); x, y, w, h = x + a, y + b, c - a, d - b      # between slanted lines: where a line of words is whole
+    return x0 + x * k, y0 + y * k, w * k, h * k
 
 
 def _cut(r, b):

@@ -152,6 +152,8 @@ struct RouteFields: View {
             .help("Everything in a panel stands still until it is active, and goes on from there")
         SliderField(label: "Brightness while not active", value: idle.num("bright", 0.55), range: 0...1, help: "1: as it is")
         OpenFields(states: $o.obj("states"), page: true)
+        Picker("Neighbors of an open frame", selection: $o.str("neighbors", "shrink")) { Text("make room for it").tag("shrink"); Text("lie under it").tag("under") }
+            .help("Make room: the dividers move and the others get smaller, those that have no room left go out over the border")
         NumField(label: "Pictures get at most, × their pixels", value: $o.num("enlarge", 2)).help("How far a frame opens and how close the camera comes depends on what is in the frame: a small clip would get blurred, a large picture may fill the screen. 0: no limit")
         Picker("A clip that is over", selection: $o.str("clip_end", "hold")) { Text("holds its last frame").tag("hold"); Text("starts again").tag("loop"); Text("plays back and forth").tag("bounce") }
             .help("Unless the clip says something else itself")
@@ -241,7 +243,7 @@ struct OpenFields: View {
             Text(page ? "stays as large as it is" : "as set for the page").tag(""); if !page || open == 0 { Text("stays as large as it is").tag("no") }
             Text("opens until its picture is seen").tag("picture"); Text("opens over the page").tag("page")
         }
-        .help("It lies over its neighbors while it is open")
+        .help("Its neighbors get smaller while it is open, or lie under it: a setting of the page")
         if let open, open > 0 { SliderField(label: "How far it opens", value: a.num("open", 1), range: 0.05...1, help: "1: as far as its picture lets it") }
         NumField(label: "Closer while not active, ×", value: Binding(get: { i.wrappedValue["zoom"]?.double ?? 1 }, set: { i.wrappedValue["zoom"] = $0 <= 1 && page ? nil : .number($0.clamped(1, 8)) }))
             .help("Only a part of the picture is seen until the panel is active: feet first, then the whole dance")

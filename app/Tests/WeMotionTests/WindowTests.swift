@@ -664,6 +664,17 @@ final class WindowTests: XCTestCase {
         try m.agentShow([0, 0], time: 3, select: nil); try await until(60) { m.waiting == nil }; XCTAssertTrue(m.inLivingFrame); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
     }
 
+    /// Needs "Slanted Lines Demo" (out/comic/lines.py): leaning dividers, neighbors that make room, frames of any form.
+    func testLines() async throws {
+        try await open("Slanted Lines Demo"); try await until(60) { self.model.waiting == nil }; let m = model!
+        try m.agentShow([0], time: 4, select: nil); try await until(60) { m.waiting == nil }; m.mode = .animate; try await pause(2); try shot("lines-page")
+        XCTAssertEqual(m.scene.lean(0), 9); m.scene.setLean(1, -20); XCTAssertEqual(m.scene.lean(1), -20); XCTAssertEqual(m.scene.lean(0), 9); m.scene.setLean(1, -7); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
+        let form = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 380, height: 1500), styleMask: [.titled], backing: .buffered, defer: false), page = Binding<Dict>(get: { m.scene.props }, set: { m.scene.props = $0 })
+        form.isReleasedWhenClosed = false; form.contentView = NSHostingView(rootView: Form { BehaviorFields(layer: nil, props: page) }.formStyle(.grouped).environmentObject(m)); form.orderFront(nil)
+        let whole = window; window = form; try await pause(1); try shot("lines-settings"); window = whole; form.close()
+        try m.agentShow([1], time: 3, select: nil); try await until(60) { m.waiting == nil }; m.selection = m.scene.layers[0].id; try await pause(2); try shot("lines-forms"); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
+    }
+
     /// Needs "Insets Demo" (out/comic/insets.py): a circle, a thought and a magnifying glass over a page.
     func testInset() async throws {
         try await open("Insets Demo"); try await until(60) { self.model.waiting == nil }; let m = model!

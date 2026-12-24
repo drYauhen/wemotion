@@ -193,7 +193,7 @@ def inner(layer, scene):
     long = layer.get("duration", 3.0); sub.update(duration=max(layer.get("from", 0.0) + long, times.own(at + long) if times else 0.0), layers=layer.get("layers") or [],
                markers=layer.get("markers") or [], _inside=(*scene.get("_inside", ()), layer.get("use")))
     sub.update({k: layer[k] for k in CONTENT if layer.get(k) is not None})
-    for k in ("_route", "_area"):
+    for k in ("_route", "_area", "_sides"):
         if layer.get(k): sub[k] = layer[k]
     if "_clip_end" in layer or "_clip_end" in scene: sub["_clip_end"] = layer.get("_clip_end", scene.get("_clip_end"))
     if layer.get("styles"): sub["styles"] = {**(scene.get("styles") or {}), **layer["styles"]}
@@ -251,31 +251,33 @@ class SlideSprite(MovingSprite):
 class ViewSprite(MovingSprite):
     """A slide seen through a window: a part of it (`window`, a box in its picture), with an edge, darker when it stands aside.
     `still`: it always shows the same moment, drawn once."""
-    def __init__(self, slide, made=None, window=None, still=False, edge=None):
+    def __init__(self, slide, made=None, window=None, still=False, edge=None, form=None, box=None):
+        self.form, self.gone = form, False      # a frame that is no straight box (motion/form.py); there is no room for it now
         self.edge, self.over, self.around = edge, 0.0, None      # the setting its edge is made from; how far it is open over its neighbours (motion/window.py)
         self.slide, self.made, self.window, self.shade, self.bare = slide, made, window, 1.0, False
         self.still, self.kept = still, None
         self.inset = None     # how far each side is moved in: left, top, right, bottom, parts of the window (the camera of a page, motion/arrange.py)
         self.pad = p = made.pad if made else 0
         w, h = (window[2] - window[0], window[3] - window[1]) if window else slide.size
-        size = (w + 2 * p, h + 2 * p)
+        size = (w + 2 * p, h + 2 * p); self.box = tuple(box or (0, 0, w, h))      # where the middles of its sides are, in what is seen
         fx, fy = slide.pivot[0] / slide.size[0], slide.pivot[1] / slide.size[1]
         # the middle of the window stands where the middle of the slide would
         mid = (slide.pos[0] - slide.pivot[0] + slide.size[0] / 2, slide.pos[1] - slide.pivot[1] + slide.size[1] / 2)
         pv = (p + fx * w, p + fy * h)
         super().__init__(size, pv, (mid[0] - size[0] / 2 + pv[0], mid[1] - size[1] / 2 + pv[1]))
-        self.built, self.mid, self.turn = (slide.k, slide.size, window, made, size, pv, self.pos), mid, (fx, fy)
+        self.built, self.mid, self.turn = (slide.k, slide.size, window, made, size, pv, self.pos, self.box), mid, (fx, fy)
 
     def widest(self, size):
         """How large its frame gets: the edge is made for that, a smaller frame takes parts of it."""
-        self.large = edges.around(self.edge, [round(v) for v in size]) if self.made else None
+        self.large = edges.around(self.edge, [round(v) for v in size]) if self.made and not self.form else None
 
     def stand(self, now):
-        """now: (how large the picture is drawn, the part of it in the frame, how far the middle of the frame is from its place) | None = in its place."""
-        if now is None: self.slide.k, self.slide.size, self.window, self.made, self.size, self.pivot, self.pos = self.built; return
-        k, w, by = now; size = (w[2] - w[0], w[3] - w[1]); p = self.pad; whole = tuple(round(v) for v in size); s = self.slide.scene
+        """now: (how large the picture is drawn, the part of it in the frame, how far the middle of the frame is from its place, its box in it) | None = in its place."""
+        if now is None: self.slide.k, self.slide.size, self.window, self.made, self.size, self.pivot, self.pos, self.box = self.built; return
+        k, w, by, self.box = now; size = (w[2] - w[0], w[3] - w[1]); p = self.pad; whole = tuple(round(v) for v in size); s = self.slide.scene
         self.slide.k, self.slide.size, self.window = k, (max(1, round(s.w * k)), max(1, round(s.h * k))), w
-        if self.large and self.made.size != whole: self.made = self.large.shorter(whole)
+        if self.form: self.made = self.form.made(whole, self.box)
+        elif self.large and self.made.size != whole: self.made = self.large.shorter(whole)
         self.size = (size[0] + 2 * p, size[1] + 2 * p); self.pivot = (p + self.turn[0] * size[0], p + self.turn[1] * size[1])
         self.pos = tuple(m + b - s / 2 + v for m, b, s, v in zip(self.mid, by, self.size, self.pivot))
 
@@ -285,6 +287,12 @@ class ViewSprite(MovingSprite):
     def time(self, t): return self.slide.time(t)
     def when(self, own): return self.slide.when(own)
     def play_on(self, seconds): self.slide.play_on(seconds)
+
+    def _part(self):
+        """Its box with the sides moved in."""
+        x0, y0, x1, y1 = self.box; l, u, r, d = self.inset or (0.0,) * 4; w, h = x1 - x0, y1 - y0; return x0 + l * w, y0 + u * h, x1 - r * w, y1 - d * h
+
+    def _formed(self): return self.form.made([round(v - 2 * self.pad) for v in self.size], self._part()) if self.inset else self.made
 
     def _moved_in(self, im, made):
         """The picture with its edge around a smaller part of it, everything where it was."""
@@ -296,17 +304,17 @@ class ViewSprite(MovingSprite):
 
     def at(self, t, rest=False):
         w, k = self.window or (0, 0, *self.slide.size), self.slide.k      # what is seen of the slide, on its own canvas: without and with the sides moved in
-        whole = [v / k for v in w]; l, u, r, d = self.inset or (0.0,) * 4; W, H = whole[2] - whole[0], whole[3] - whole[1]
-        self.slide.scene.seen = (whole, [whole[0] + l * W, whole[1] + u * H, whole[2] - r * W, whole[3] - d * H]) if self.inset and not rest else None
+        on = lambda b: [(v + w[q % 2]) / k for q, v in enumerate(b)]
+        self.slide.scene.seen = (on(self.box), on(self._part())) if self.inset and not rest else None
         if self.bare:   # only where the slide is seen: for a figure that goes behind the edges
-            hole = self.made.hole if self.made else Image.new("L", [round(v) for v in self.size], 255)
-            if self.inset: hole = self._moved_in(Image.new("RGBA", [round(v - 2 * self.pad) for v in self.size], "white"), self.made and self.made.only_hole()).getchannel("A")
+            made = self._formed() if self.form else self.made; hole = made.hole if made else Image.new("L", [round(v) for v in self.size], 255)
+            if self.inset and not self.form: hole = self._moved_in(Image.new("RGBA", [round(v - 2 * self.pad) for v in self.size], "white"), self.made and self.made.only_hole()).getchannel("A")
             self.img = Image.merge("RGBA", (hole, hole, hole, hole)); return
         im = self.kept[1] if self.kept and self.kept[0] == (detail(), zoom()) else None
         if im is None:
             self.slide.at(t, rest); im, (w, _) = self.slide.pixels()
             if self.window: im = im.crop([round(v * im.width / w) for v in self.window])
-            im = self._moved_in(im, self.made) if self.inset else self.made.put(im) if self.made else im
+            made = self._formed() if self.form else self.made; im = self._moved_in(im, made) if self.inset and not self.form else made.put(im) if made else im
             if self.still: self.kept = ((detail(), zoom()), im)
         if self.shade < 0.999 and not rest: im = im.point([round(v * self.shade) for v in range(256)] * 3 + list(range(256)))
         self.show(im)

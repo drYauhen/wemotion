@@ -13,7 +13,7 @@ Presets, effects, edges, looks and their settings come from the engine's own lis
 fixed keys of a scene are written down below; `tests/test_check.py` holds them against the scenes there are."""
 import difflib, os
 from . import script as scripts
-from . import arrange, collage, easing, edges, effects, events, flight, graphics, inset, looks, presets, route, shapes, slides, transitions
+from . import arrange, collage, easing, edges, effects, events, flight, form, graphics, inset, looks, presets, route, shapes, slides, transitions
 from .scene import resolve
 
 # ---------- kinds of values: each is (what it is called, a test) ----------
@@ -54,7 +54,7 @@ KINDS = {
     "svg": {**FILE, "animate": LIST},
     "shape": {"shape": one("rect", "ellipse"), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": DICT},
     "slide": {**CONTENT, "duration": NUM, "gap": NUM, "from": NUM, "pin": DICT, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": DICT,
-              "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT},
+              "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT, "shape": TEXT},
     "zone": {"box": BOX, "duration": NUM, "size": NUM, "only": YES},
     "flight": {"src": TEXT, "colors": COLORS, "path": one(*flight.PATHS), "when": ANY, "pick": LIST, "min_gap": NUM, "hold": NUM, "count": NUM, "size": NUM,
                "spread": NUM, "radius": NUM, "period": NUM, "tilt": NUM},
@@ -81,7 +81,7 @@ PIN = {"section": TEXT, "marker": TEXT, "n": NUM, "plus": NUM, "edge": one("star
 CAST = {"role": TEXT, "match": NAME, "ids": LIST, "kind": TEXT, "section": TEXT, "n": ANY, "lines": one("lead", "backing"), "why": TEXT, "plate": TEXT, "pairs": LIST, "from": ANY, "to": ANY}
 WORD = {"role": TEXT, "why": TEXT, "bg": COLOR, "fg": COLOR, "hero": YES, "plate": TEXT}
 SVG = {"target": TEXT, "behavior": TEXT, "params": DICT, "prop": TEXT, "keys": LIST, "loop": ANY, "yoyo": YES, "origin": ANY, "delay": NUM, "stagger": NUM}
-MORE_PANELS = {"widths": LIST, "color": COLOR, "shadow": YES, "edge": DICT}
+MORE_PANELS = {"widths": LIST, "slant": ("a number of degrees, or a list of them, one for every divider", lambda v: NUM[1](v) or isinstance(v, list) and all(NUM[1](x) for x in v)), "color": COLOR, "shadow": YES, "edge": DICT}
 STATES = ("inactive", *route.STATES)
 MORE_LIVING = {**MORE_PANELS, "route": LIST, "states": DICT, "begin": one("continue", "start"), "camera": DICT}
 PANELS = ("the name of a panel or a list of them, or `all`", lambda v: isinstance(v, str) or isinstance(v, list) and all(PATH[1](x) for x in v))
@@ -331,6 +331,7 @@ class Reader:
                 if k in o: self.note(where, f"`{k}` needs `clock: own`, now it has the time of the panel it shows")
 
     def slide(self, l, at, styles, sets, shared, markers):
+        if l["type"] == "slide" and isinstance(l.get("shape"), str): self.named(l["shape"], [*form.FORMS, *shapes.files()], at, "shape")
         if l.get("inset") is not None and self.keys(l["inset"], dict.fromkeys(l["inset"], ANY) if isinstance(l["inset"], dict) else {}, [*at, "inset"]): self.inset(l["inset"], l, [*at, "inset"])
         if l.get("use") is not None: self.named(l["use"], shared, at, "shared slide")
         elif not l.get("layers") and not isinstance(l.get("place"), dict) and not (inset.is_inset(l) and l["inset"].get("of") is not None): self.note(at, "is empty: no `layers`")

@@ -95,6 +95,14 @@ extension SceneDoc {
         return down ? [across, long] : [long, across]
     }
 
+    /// How the divider after panel k leans, degrees: one number for all, or a list.
+    func lean(_ k: Int) -> Double { let v = panelSettings["slant"]; return v?.double ?? v?.array?[safe: k]?.double ?? 0 }
+
+    mutating func setLean(_ k: Int, _ v: Double) {
+        var o = panelSettings, all = (0..<max(layers.filter(isPanel).count - 1, k + 1)).map { lean($0) }
+        all[k] = v.clamped(-40, 40); o["slant"] = all.allSatisfy { $0 == 0 } ? nil : .array(all.map { .number($0) }); props[panelsKey ?? "panels"] = .object(o)
+    }
+
     func share(_ k: Int) -> Double { max(panelSettings["widths"]?.array?[safe: k]?.double ?? 1, 0.05) }
 
     mutating func setShare(_ k: Int, _ v: Double) {
@@ -195,6 +203,8 @@ struct BehaviorFields: View {
         }
     }
 
+    private struct Divider: Identifiable { let k: Int; var id: String { "divider \(k)" } }
+
     @ViewBuilder private func panels(_ o: Binding<Dict>, _ doc: SceneDoc, living: Bool) -> some View {
         LabeledContent("Panels", value: "\(doc.layers.filter(doc.isPanel).count)")
         Button("Add Panel") {
@@ -203,6 +213,12 @@ struct BehaviorFields: View {
         way(o)
         NumField(label: "Between them, px", value: o.num("gap", living ? 22 : 26))
         NumField(label: "Around them, px", value: o.num("margin", 26))
+        let n = doc.layers.filter(doc.isPanel).count - 1
+        ForEach((0..<max(n, 0)).map { Divider(k: $0) }) { one in      // names of their own: the visits below are numbered, too
+            let k = one.k
+            NumField(label: n == 1 ? "The divider leans, °" : "Divider \(k + 1) leans, °", value: Binding(get: { self.doc.lean(k) }, set: { v in change { $0.setLean(k, v) } }))
+                .help("0: straight. More than 0: to the right, like /. Less: to the left. It keeps its angle when it moves. Up to 40")
+        }
         if living { ColorPicker("Paper", selection: o.color("color", "#F3EAD6"), supportsOpacity: false) } else {
         Toggle("Color between them", isOn: o.has("color") { .string("#FFFFFF") })
         if o.wrappedValue["color"] != nil { ColorPicker("Color", selection: o.color("color", "#FFFFFF"), supportsOpacity: false) }
@@ -282,6 +298,7 @@ struct InPanelsSection: View {
                 NumField(label: "Closer, ×", value: Binding(get: { max(d["scale"]?.double ?? 1, 1) }, set: { d["scale"] = $0 <= 1 ? nil : .number($0) }))
                 focus("Seen part: left to right, %", 0)
                 focus("Seen part: top to bottom, %", 1)
+                FormPicker(label: "Form of its frame", none: "as the lines around it", form: $d.str("shape", ""))
                 if model.inLivingFrame { OpenFields(states: Binding(get: { d["states"]?.object ?? [:] }, set: { d["states"] = $0.isEmpty ? nil : .object($0) })) }
             }
         }

@@ -34,30 +34,43 @@ extension SceneDoc {
     }
 }
 
-struct InsetFields: View {
-    let id: Layer.ID?
-    @Binding var d: Dict
+/// The form of a frame (motion/form.py).
+struct FormPicker: View {
+    let label: String
+    var none: String?
+    @Binding var form: String
     @EnvironmentObject var model: AppModel
     @ObservedObject private var library = ShapeCatalog.shared
 
     static let forms = [("circle", "a circle"), ("box", "a box"), ("cloud", "a cloud"), ("burst", "a burst")]
 
     var body: some View {
+        Picker(label, selection: $form) {
+            if let none { Text(none).tag("") }
+            ForEach(Self.forms, id: \.0) { Text($0.1).tag($0.0) }
+            let more = Set(library.shapes.map(\.name) + [form].filter { !$0.isEmpty }).subtracting(Self.forms.map(\.0)).sorted()
+            if !more.isEmpty { Divider(); ForEach(more, id: \.self) { Text($0).tag($0) } }
+        }
+        .help("The figures below the line are those of your library, the same as in the way in “Shapes”")
+        .onAppear { library.load(model) }
+    }
+}
+
+struct InsetFields: View {
+    let id: Layer.ID?
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
         let o = $d.obj("inset"), of = Speaker.way(o.wrappedValue["of"]), all = model.scene.showable, way = all.first { $0 == of || of.count == 1 && $0.last == of[0] } ?? of
-        let form = o.str("shape", "circle"), own = of.isEmpty || o.wrappedValue["clock"]?.string == "own"
+        let own = of.isEmpty || o.wrappedValue["clock"]?.string == "own"
         Picker("Shows", selection: Binding(get: { way }, set: { o.wrappedValue["of"] = Route.value([$0].filter { !$0.isEmpty }) })) {
             Text("its own layers").tag([String]())
             if !way.isEmpty, !all.contains(way) { Text("“\(way.joined(separator: " > "))”, not here").tag(way) }
             ForEach(all, id: \.self) { Text($0.joined(separator: " > ")).tag($0) }
         }
         .help("One panel can be seen in several places at once")
-        Picker("Form", selection: form) {
-            ForEach(Self.forms, id: \.0) { Text($0.1).tag($0.0) }
-            let more = Set(library.shapes.map(\.name) + [form.wrappedValue]).subtracting(Self.forms.map(\.0)).sorted()
-            if !more.isEmpty { Divider(); ForEach(more, id: \.self) { Text($0).tag($0) } }
-        }
-        .help("The figures below the line are those of your library, the same as in the way in “Shapes”")
-        .onAppear { library.load(model) }
+        FormPicker(label: "Form", form: o.str("shape", "circle"))
         NumField(label: "Width, px", value: o.item("size", 0, [320, 320])); NumField(label: "Height, px", value: o.item("size", 1, [320, 320]))
         NumField(label: "Closer, ×", value: Binding(get: { max(d["scale"]?.double ?? 1, 1) }, set: { d["scale"] = $0 <= 1 ? nil : .number($0) })).help("More than 1: a magnifying glass")
         focus("Seen part: left to right, %", 0); focus("Seen part: top to bottom, %", 1)
