@@ -23,6 +23,13 @@ struct Route {
         return v.isEmpty ? nil : v.count == 1 && ways[0].count == 1 ? v[0] : .array(v)
     }
 
+    /// When an inset that came with visit i may go: it stays while it is active itself, and until it is small again.
+    func stays(_ inset: String, _ i: Int, _ change: Double) -> Double? {
+        var k = i; let active = { (k: Int) in Self.active(visits[k]).contains([inset]) }
+        while k + 1 < visits.count, active(k + 1) { k += 1 }
+        return k + 1 < visits.count ? start(k + 1) + (active(k) ? visits[k + 1]["time"]?.double ?? change : 0) : nil
+    }
+
     /// What layers call it by: its name, else its panel.
     func name(_ i: Int) -> String? { visits[i]["name"]?.string?.nonEmpty ?? Self.active(visits[i]).last?.last }
     func index(of name: String) -> Int? { visits.indices.first { self.name($0) == name } }
@@ -137,10 +144,10 @@ struct RouteFields: View {
     ]
 
     var body: some View {
-        let route = Route(o), names = Self.targets(doc), c = $o.obj("camera"), idle = state("inactive"), active = state("active")
+        let route = Route(o), names = Self.targets(doc), insets = doc.layers.filter(\.isInset).map(\.title), c = $o.obj("camera"), idle = state("inactive"), active = state("active")
         Menu("Set Everything Like…") { ForEach(Self.sets, id: \.0) { s in Button("\(s.0): \(s.1)") { var d = o; s.2(&d); o = d } } }
         if route.visits.isEmpty { Text("Without a route all the panels play and are bright.").font(.caption).foregroundStyle(.secondary) }
-        ForEach(route.visits.indices, id: \.self) { i in visit(i, route, names) }
+        ForEach(route.visits.indices, id: \.self) { i in visit(i, route, names, insets) }
         Button("Add a Visit at the Playhead") {
             let last = route.index(at: now).flatMap { Route.active(route.visits[$0]).last?.last }, k = last.flatMap { names.firstIndex(of: $0) }
             change { $0.addVisit(at: now, k.map { names[safe: $0 + 1].map { [[$0]] } ?? [] } ?? names.first.map { [[$0]] } ?? []) }
@@ -173,7 +180,7 @@ struct RouteFields: View {
         return Binding(get: { all.wrappedValue[k]?.object ?? [:] }, set: { v in var s = all.wrappedValue; s[k] = v.isEmpty ? nil : .object(v); if s.isEmpty { o["states"] = nil } else { all.wrappedValue = s } })
     }
 
-    @ViewBuilder private func visit(_ i: Int, _ route: Route, _ names: [String]) -> some View {
+    @ViewBuilder private func visit(_ i: Int, _ route: Route, _ names: [String], _ insets: [String]) -> some View {
         let v = Binding<Dict>(get: { route.visits[i] }, set: { n in change { $0.setVisit(i) { $0 = n } } }), ways = Route.active(route.visits[i]), all = ways == [[Route.all]]
         DisclosureGroup {
             TextField("Name", text: Binding(get: { v.wrappedValue["name"]?.string ?? "" }, set: { v.wrappedValue["name"] = $0.isEmpty ? nil : .string($0) }), prompt: Text(route.title(i)))
@@ -181,8 +188,8 @@ struct RouteFields: View {
                 .help("The visits after it, and their bubbles, move along")
             NumField(label: "Gets there in, s", value: v.num("time", o["camera"]?.object?["time"]?.double ?? 0.9))
             Picker("Camera shows", selection: Binding(get: { v.wrappedValue["camera"].map { Speaker.way($0).joined(separator: " + ") } ?? "" }, set: { v.wrappedValue["camera"] = $0.isEmpty ? nil : .string($0) })) {
-                Text("what is active").tag(""); Text("whole page").tag(Route.page); ForEach(names, id: \.self) { Text($0).tag($0) }
-                if let s = v.wrappedValue["camera"].map({ Speaker.way($0).joined(separator: " + ") }), s != Route.page, !names.contains(s) { Text(s).tag(s) }
+                Text("what is active").tag(""); Text("whole page").tag(Route.page); ForEach(names + insets, id: \.self) { Text($0).tag($0) }
+                if let s = v.wrappedValue["camera"].map({ Speaker.way($0).joined(separator: " + ") }), s != Route.page, !(names + insets).contains(s) { Text(s).tag(s) }
             }
             if !ways.isEmpty {
                 let b = v.wrappedValue["begin"], kind = b == nil ? "" : b?.string == "start" || b?.string == "continue" ? b!.string! : "at"
@@ -202,14 +209,16 @@ struct RouteFields: View {
         } label: {
             HStack {
                 Menu(route.title(i)) {
-                    ForEach(names, id: \.self) { n in
-                        Toggle(n, isOn: Binding(get: { all || ways.contains { $0.last == n } }, set: { on in
+                    let pick = { (n: String, panel: Bool) in
+                        Toggle(n, isOn: Binding(get: { all && panel || ways.contains { $0.last == n } }, set: { on in
                             var w = all ? names.map { [$0] } : ways; w.removeAll { $0.last == n }; if on { w.append([n]) }; v.wrappedValue["active"] = Route.value(w)
                         }))
                     }
+                    ForEach(names, id: \.self) { pick($0, true) }
+                    if !insets.isEmpty { Section("Insets, they grow over the page") { ForEach(insets, id: \.self) { pick($0, false) } } }
                     Divider(); Button("All of Them") { v.wrappedValue["active"] = .string(Route.all) }; Button("Nobody, the Whole Page") { v.wrappedValue["active"] = nil }
                 }
-                .help("Who is active. It can be several at once")
+                .help("Who is active. It can be several at once, open frames share the page then")
                 TextField("", value: Binding(get: { route.start(i) }, set: { t in change { $0.setVisitStart(i, t) } }), format: .number.precision(.fractionLength(0...2)))
                     .multilineTextAlignment(.trailing).frame(width: 60); Text("s").foregroundStyle(.secondary)
             }

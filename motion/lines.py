@@ -65,14 +65,21 @@ def inner(box, leans=STRAIGHT):
 def inside(s, by): return tuple(apart(line, d) for line, d in zip(s, (by, by, -by, -by)))
 
 
+def spaces(gap, slants, far):
+    """How wide the space is at every divider, measured along the row. far: from its middle to its ends."""
+    return [gap * math.hypot(1, max(map(abs, k))) + abs(k[0] - k[1]) * far for k in slants]
+
+
 def split(s, down, shares, gap, slants, least=8.0):
-    """The sides of every panel between the lines `s`. slants: how the dividers between them lean, one less than there are panels."""
+    """The sides of every panel between the lines `s`. slants: how the dividers between them lean, one less than there are panels; two numbers
+    when its two sides lean differently."""
+    slants = [k if isinstance(k, tuple) else (k, k) for k in slants]
     lo, hi = (1, 3) if down else (0, 2); n = len(shares); b = box(s); mid = (b[0] + b[2]) / 2 if down else (b[1] + b[3]) / 2
-    gaps = [gap * math.hypot(1, k) for k in slants]; a = b[lo]; room = max(b[hi] - a - sum(gaps), n * least); out = []
+    gaps = spaces(gap, slants, (b[2] - b[0] if down else b[3] - b[1]) / 2); a = b[lo]; room = max(b[hi] - a - sum(gaps), n * least); out = []
     for i, w in enumerate(shares):
         one = list(s); e = a + room * w / sum(shares)
-        if i: one[lo] = through(round(a), mid, slants[i - 1])
-        if i < n - 1 or b[hi] < e: one[hi] = through(round(e), mid, slants[i] if i < n - 1 else s[hi][1])
+        if i: one[lo] = through(round(a), mid, slants[i - 1][1])
+        if i < n - 1 or b[hi] < e: one[hi] = through(round(e), mid, slants[i][0] if i < n - 1 else s[hi][1])
         out.append(tuple(one)); a = e + (gaps[i] if i < n - 1 else 0)
     return out
 
@@ -82,6 +89,25 @@ class Row:
     def __init__(self, of, down, shares, gap, margin, slants): self.of, self.down, self.shares, self.gap, self.margin, self.slants = of, down, shares, gap, margin, slants
 
     def names(self): return [n for x in self.of for n in (x.names() if isinstance(x, Row) else [x])]
+
+
+def share(row, s, want):
+    """{panel: its sides} when the panels of `want` {panel: (width, height, x, y)}, what it would like and the middle of its place, are to
+    stand side by side between the lines `s`: as large as they like when there is room, else each gets its part of it."""
+    if not isinstance(row, Row): return {row: s}
+    lo, hi, mid = (1, 3, 0) if row.down else (0, 2, 1)
+    def size(x):
+        """The same for a row in the row."""
+        if not isinstance(x, Row): return want.get(x)
+        got = [v for y in x.of if (v := size(y))]
+        if not got: return None
+        w, h, x0, y0 = zip(*got); return *((max(w), sum(h)) if x.down else (sum(w), max(h))), sum(x0) / len(got), sum(y0) / len(got)
+    mine = [(i, x, v) for i, x in enumerate(row.of) if (v := size(x))]; long = [v[1 - mid] for *_, v in mine]; s = inside(s, row.margin); b = box(s); first, last = mine[0][0], mine[-1][0]
+    slants = [(row.slants[i], row.slants[j - 1]) for (i, *_), (j, *_) in zip(mine, mine[1:])]; all_ = sum(long) + sum(spaces(row.gap, slants, (b[2 + mid] - b[mid]) / 2))
+    if all_ < b[hi] - b[lo]:
+        a = min(max(sum(v[3 - mid] for *_, v in mine) / len(mine) - all_ / 2, b[lo]), b[hi] - all_); at = (b[mid] + b[2 + mid]) / 2; s = list(s)
+        s[lo], s[hi] = through(a, at, row.slants[first - 1] if first else s[lo][1]), through(a + all_, at, row.slants[last] if last < len(row.of) - 1 else s[hi][1])
+    return {n: p for (_, x, _), part in zip(mine, split(tuple(s), row.down, long, row.gap, slants)) for n, p in share(x, part, want).items()}
 
 
 def lay(row, s, wide=None):

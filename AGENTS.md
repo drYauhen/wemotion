@@ -58,6 +58,7 @@ language that says what and why: he learns from it. Rendering stays with the com
    A frame can open: `states: {inactive: {zoom: 2, focus: [0.5, 0.9]}, active: {open: 1}}`, on the page or on one panel: first a detail, then the whole scene.
    Dividers can lean: `slant: [10, -8]`, degrees. A panel can be a circle or another figure: `shape: circle`. While a frame is open its neighbors make room.
    Another panel can be seen in a circle, a cloud or a magnifying glass over the page: a slide with `inset: {of: Bar, shape: circle}`, `README.md`, "Insets".
+   A visit that names the inset lets it grow into the whole picture. A visit with two panels (`active: [Bar, Office]`) shows both, open ones split the page.
    Only the active panel plays; a panel can be visited again and goes on. A clip shorter than its talk keeps its last frame, choose `to` so that it is a good one.
 3. `find_mouths` on each picture where somebody speaks, look which mouth is whose, set the points under clear names (`nova mouth`).
 4. A line is a text layer with `line: <id>` and `bubble: {to, point}`, never a copy of the words. Put it into the slide of the page, over the

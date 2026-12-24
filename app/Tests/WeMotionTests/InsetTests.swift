@@ -17,6 +17,12 @@ import XCTest
         s.tie(2, to: nil); XCTAssertEqual(s.starts[2], 4); XCTAssertNil(s.layers[2].d["visit"])
     }
 
+    func testStaysWhileItIsActive() {
+        var s = doc(); XCTAssertEqual(s.length(s.layers[2]), 3)
+        s.setVisit(1) { $0["active"] = .string("Inset") }; XCTAssertEqual(s.length(s.layers[2]), 10.9, accuracy: 0.001)      // from 2 until it is small again after 12
+        s.setVisit(2) { $0["active"] = .string("Inset") }; XCTAssertEqual(s.length(s.layers[2]), 28)
+    }
+
     func testLeaningDividers() {
         var s = doc(); XCTAssertEqual(s.lean(0), 0); s.setLean(0, 60); XCTAssertEqual(s.props["living_frame"]?.object?["slant"], .array([.number(40)])); s.setLean(0, 0); XCTAssertNil(s.props["living_frame"]?.object?["slant"])
         s.props["living_frame"] = .object(["slant": .number(12)]); s.layers.append(.slide("Yard", duration: 30)); XCTAssertEqual([s.lean(0), s.lean(1)], [12, 12]); s.setLean(1, -5); XCTAssertEqual([s.lean(0), s.lean(1)], [12, -5])

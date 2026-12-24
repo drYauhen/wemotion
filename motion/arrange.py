@@ -63,7 +63,7 @@ import math
 from PIL import Image
 from . import easing, events, form, inset, lines
 from .route import STAY, Route, covers
-from .window import ENLARGE, Window
+from .window import ENLARGE, Window, get as of_state
 from .graphics import rgba, transform
 from .presets import P, SCHEMA
 
@@ -158,7 +158,7 @@ def panels(layers, scene, warn=lambda m: None):
     mine = [l for l in layers if inset.is_inset(l)]; find = Route({}, list(leaves(layers, scene)), warn) if mine else None
     if not isinstance(o, dict): return inset.fill(layers, scene, find, {}, warn) if mine else layers
     living = isinstance(scene.get("living_frame"), dict)
-    if living and o.get("route"): scene["_route"] = Route(o, list(leaves(layers, scene)), warn), (), 0.0
+    if living and o.get("route"): scene["_route"] = Route(o, list(leaves(layers, scene)), warn, [((i,), (str(l.get("name")),), l) for i, l in enumerate(layers) if inset.is_inset(l)]), (), 0.0
     route, way, zero = scene.get("_route") or (None, (), 0.0)      # zero: when the time 0 of this slide is on the page
     mine = [i for i, l in enumerate(layers) if is_panel(l)]; out = list(layers); W, H = scene["width"], scene["height"]
     ax, ay, aw, ah = area = scene.get("_area") or (0, 0, W, H)      # a row whose frames open is as large as the page, its panels stand in their part of it
@@ -170,7 +170,7 @@ def panels(layers, scene, warn=lambda m: None):
         if v is None: warn(f"Route: there is no visit “{l['visit']}”"); continue
         out[i] = {**out[i], "start": float(l.get("start", 0.0)) + v.at, "_leaves": v.end}
         if "at" in (l.get("out") or {}): out[i]["out"] = {**l["out"], "at": l["out"]["at"] + v.at}
-        if inset.is_inset(l): out[i] = inset.lasts(out[i], v.end, scene["duration"])
+        if inset.is_inset(l): out[i] = inset.lasts(out[i], route.stays((i,), v), scene["duration"])
     if living and route and find: route.looks = inset.looks(out, find)
     for k, (i, sides) in enumerate(zip(mine, placed(o, len(mine), around) if mine else [])):
         at = lines.box(sides); leans = tuple(b for _, b in sides); shape = out[i].get("shape")
@@ -251,7 +251,11 @@ class Camera:
         self.panels = {n: self._at_end(scene, n).units[0].sprite for n, *_ in route.leaves}
         self.rows = {n[:d]: self._at_end(scene, n[:d]).units[0].sprite for n in self.panels for d in range(1, len(n))}
         self.windows = {n: self._window(n, l, scene) for n, _, l in route.leaves}
-        if self.page.get("neighbors") != "under": self._make_room(scene)
+        self._make_room(scene)
+        for n, _, l in route.insets:      # one that the route leads to grows over the page
+            if any(n in v.active for v in route.visits):
+                at = self._at_end(scene, n)
+                if at.units: self.windows[n] = self._window(n, l, scene, at.units[0].sprite)
         self.looks = [self._look(v, k, scene, warn) for k, v in enumerate(route.visits)]
 
     @staticmethod
@@ -259,19 +263,23 @@ class Camera:
         from .bubble import at_end
         return at_end(scene, n)
 
-    def _window(self, n, spec, scene):
+    def _window(self, n, spec, scene, over=None):
         from .bubble import rect
-        x, y, w, h = rect(scene, n); o = laid(scene.spec); sp = self.panels[n]
-        return Window(sp, spec, tuple(v + (y if q % 2 else x) for q, v in enumerate(sp.box)) if sp.form else (x, y, x + w, y + h), (*self.size, _get("panels", o, "margin")), [self.route.settings(n, k) for k in range(-1, len(self.route.visits))], _get("living_frame", o, "enlarge"))
+        x, y, w, h = rect(scene, n); o = laid(scene.spec); sp = over or self.panels[n]
+        return Window(sp, spec, tuple(v + (y if q % 2 else x) for q, v in enumerate(sp.box)) if sp.form else (x, y, x + w, y + h), (*self.size, _get("panels", o, "margin")), [self.route.settings(n, k) for k in range(-1, len(self.route.visits))], _get("living_frame", o, "enlarge"), bool(over))
 
     def _make_room(self, scene):
-        """While frames are open the lines around them move, and the panels beside them get smaller."""
+        """Active panels that open share the page. The lines around them move, and the panels beside them get smaller, if they do not lie under them."""
         def row(o, spec, way):
             mine = [i for i, l in enumerate(spec) if is_panel(l)]; at = [content(spec[i], scene.spec)[0] for i in mine]
             return lines.Row([row(row_of(o, l), l.get("layers") or [], (*way, i)) if is_row(l) else (*way, i) for i, l in zip(mine, at)], *divided(o, len(mine)))
         from .slides import content
         page = row(self.page, scene.spec["layers"], ()); W, H = self.size
         for k in range(len(self.route.visits) + 1):
+            both = [n for n in self.windows if self.route.state(n, k - 1) == "active"]; q = max((of_state(self.windows[n].states[k], "open") for n in both), default=0)
+            if len(both) > 1 and q:
+                for n, s in lines.share(page, lines.sides((0, 0, W, H)), {n: self.windows[n].wish(k) for n in both}).items(): self.windows[n].share(k, lines.box(s), q)
+            if self.page.get("neighbors") == "under": continue
             wide = {n: lines.sides(w.spots[k][:4], w.leans) for n, w in self.windows.items() if w.spots[k][7]}
             for n, s in lines.lay(page, lines.sides((0, 0, W, H)), wide).items() if wide else ():
                 if n not in wide: self.windows[n].squeeze(k, lines.box(s))
@@ -297,7 +305,7 @@ class Camera:
         shown = {n: self.windows[n] for n in self.windows if any(covers(w, n) for w in to)}
         rs = [r for w in to for r in ([x.box(k) for n, x in shown.items() if covers(w, n)] or [rect(scene, w)])]; a, b = min(r[0] for r in rs), min(r[1] for r in rs); w, h = max(r[0] + r[2] for r in rs) - a, max(r[1] + r[3] for r in rs) - b
         s = v.spec; g = lambda key: _get("camera", self.o, key); whole, full = sorted((W / w, H / h)); f = s.get("focus") or [0.5, 0.3]
-        close = _get("camera", {"close": s.get("close", self.o.get("close", 0.4) if len(rs) == 1 else 0)}, "close")      # of several panels all is seen
+        close = _get("camera", {"close": s.get("close", self.o.get("close", 0.4) if len(rs) == 1 and not (to[0] in self.windows and self.windows[to[0]].turns) else 0)}, "close")      # of several panels all is seen, of an inset, too
         z = min(max(whole / (1 + 2 * g("room")) * (full / whole) ** close, 1.0), self.MOST)
         z = max(min(z, *(x.closest(k) for x in shown.values())), 1.0) if shown else z      # what is seen stays sharp
         # what is seen lies inside the panel where the panel is larger, in its middle where it is smaller, and never past the page
@@ -340,7 +348,7 @@ class Camera:
     def open(self, t, z=1.0):
         """Every frame as open as it is at t."""
         moves = None if t is None else self.route.moves(t); gap, color = _get("panels", self.page, "gap"), self.page.get("color")
-        for w in self.windows.values(): w.stand(moves, math.ceil(z * 4) / 4 if z > 1.001 else 1.0); w.sprite.around = (color, gap * min(4 * w.sprite.over, 1)) if color else None
+        for w in self.windows.values(): w.stand(moves, math.ceil(z * 4) / 4 if z > 1.001 else 1.0); w.sprite.around = (color, gap * min(4 * w.sprite.over, 1)) if color and not w.turns else None
         for n, sp in self.rows.items(): sp.over = max(getattr(p, "over", 0) for m, p in self.panels.items() if covers(n, m))
 
     def misses(self, layer, m, around=70):

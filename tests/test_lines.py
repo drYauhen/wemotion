@@ -72,6 +72,20 @@ def test_room_in_rows():
     assert size(b, 150, "A") < size(a, 150, "A") and abs(size(b, 500, "D") - size(b, 100, "B")) <= 2 and tall(b, "D") < tall(a, "D") and tall(b, "B") > tall(a, "B")      # the row gets wider with it, the one below gets lower
 
 
+def test_two_share_the_page():
+    """Two active panels that open: side by side, none over the other, and the third one leaves."""
+    wide = {"active": {"open": 1, "opens_to": "page", "frame": "own"}, "inactive": {"bright": 1}}; size = lambda r, n: next((x[2] - x[1] for x in r if x[0] == n), 0)
+    for pair, slant, other in ((["A", "B"], 0, "C"), (["A", "C"], 0, "B"), (["A", "B"], [9, -7], "C"), (["B", "C"], [-12, 6], "A")):
+        sc = built(page(three(), [{"active": pair, "at": 1, "stay": 6}, {}], states=wide, slant=slant)); got = {t: [spans(pic(sc, t), y) for y in (60, 270, 480)] for t in (1.3, 1.5, 1.7, 4)}
+        for t, rs in got.items():
+            for r in rs: assert [x[0] for x in r if x[0] in pair] == pair, (pair, t, r)
+        r = got[4][1]; assert abs(size(r, pair[0]) - size(r, pair[1])) < 30 and size(r, pair[0]) > 400 and not size(r, other), r
+        assert spans(pic(sc, 9), 270) == spans(pic(sc, 0), 270)
+    small = lambda n, c: {**slide(n, c), "size": [450, 900], "layers": [{"type": "shape", "size": [450, 900], "color": c, "position": [225, 450]}]}      # they do not need the whole page
+    sc = built(page([small("A", RED), slide("B", GREEN), small("C", BLUE)], [{"active": ["A", "C"], "at": 1, "stay": 6}], states={"active": {"open": 1, "frame": "own"}, "inactive": {"bright": 1}})); r = spans(pic(sc, 4), 270)
+    a, c = (next(x for x in r if x[0] == n) for n in "AC"); assert 16 <= c[1] - a[2] <= 26 and a[1] > 100, r
+
+
 def test_forms():
     s = page(three(shape="circle")); im = pic(built(s), 1); assert of(im, 30, 30) == "-" and of(im, 170, 270) == "A" and spans(im, 270)[1][0] == "A"
     s = page(three(shape="circle"), [{"active": "A", "at": 1}], states={"active": {"open": 1, "frame": "own"}, "inactive": {"bright": 1}}, slant=9); sc = built(s); im = pic(sc, 4); assert of(im, 480, 270) == "A" and of(im, 30, 30) == "-"

@@ -447,6 +447,9 @@ between panels that stand one below the other it rises to the right. Up to 40. T
 of the page are straight. A line keeps its angle when it moves, for an open frame or for the camera: the middle of the side stays on the screen, a corner may leave it. When a frame opens
 (`neighbors: shrink`), the lines around it go along and the other panels share what is left, those that get no room go out over the border.
 
+**Several active panels** that open share the page: they stand side by side, each gets a part as large as what is in it needs, the others make room. With
+`states: {active: {open: 1, opens_to: page}}` in the visit two of them split the screen, a phone call. The camera shows both. One that is active is never pushed out by another one.
+
 **Any form.** `shape: circle` in the slide of a panel gives its frame another form in its place: box, circle, cloud, burst, or a figure of the library (`motion/form.py`). Every edge goes
 around slanted panels and figures; only the cut corners of the comic frame are rounded there.
 
@@ -476,7 +479,10 @@ Without a route all panels play. A row of the page is a slide with `panels: {dir
 | `tail: {to, point}` | small clouds that lead to the one who thinks it; also `color`, `line`, `line_color`, `reach` |
 
 It has the edge of the page, if it says nothing else. A bubble finds the one in it by its name: `bubble: {to: [Call, Office clip], point: mouth}`. The same panel as the active one
-with a larger `scale` is a magnifying glass. An inset is no panel: the route does not lead to it, and its place is on the page, so the camera moves over it. It works on slides without a page, too.
+with a larger `scale` is a magnifying glass. The place of an inset is on the page, so the camera moves over it. It works on slides without a page, too.
+
+**An inset grows.** A visit that names it, `{active: Call}`, makes it active: the window grows over the page and gets a straight frame, and goes back when the visit is over. In its slide
+`states: {active: {opens_to: page}}` fills the whole page, without it the frame opens until the picture is seen, `open: 0` leaves it as it is. Without a `duration` it stays until it is small again.
 
 The edge `comic` is in the library of edges, so any picture can have it: `width`, `color`, `radius`, `shadow` inside (`deep`: how far it reaches) and `style`:
 double (the usual one), plain, corners, hand. Every other edge works on a page, too.

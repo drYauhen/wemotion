@@ -46,10 +46,16 @@ def _depth(shape, leans, seed, size, box, pad=0):
 def _mask(depth): return Image.fromarray((np.clip(depth + 0.5, 0, 1) * 255).round().astype(np.uint8))
 
 
+def _turned(shape, leans, seed, size, box, turn, pad=0):
+    """The same on the way to a straight frame: turn 0 = the form, 1 = the box around it."""
+    straight = _depth(None, lines.STRAIGHT, seed, size, box, pad) if turn else 0.0
+    return straight if turn >= 1 else _depth(shape, leans, seed, size, box, pad) * (1 - turn) + straight * turn
+
+
 @lru_cache(48)
-def _made(edge, shape, leans, seed, ground, size, box):
+def _made(edge, shape, leans, seed, ground, size, box, turn=0.0):
     o = json.loads(edge); whole = shape == "box"; more = 0 if whole else 2      # with nothing around it the form would have no side where it touches the box
-    depth = None if whole else lambda pad: _depth(shape, leans, seed, size, box, pad + more)
+    depth = None if whole else lambda pad: _turned(shape, leans, seed, size, box, turn, pad + more)
     m = Image.new("L", size, 255) if whole else _mask(depth(0)); made = edges.make(o, m, whole, depth); pad = made.pad + more
     if ground and getattr(edges.EDGES.get((o or {}).get("kind")), "open", False):      # between the lines lies its own paper, not the picture under it
         back = Image.new("RGBA", made.sheet.size, rgba(ground)); back.putalpha(ImageOps.expand(m, made.pad)); back.alpha_composite(made.sheet); made.sheet = back
@@ -59,14 +65,14 @@ def _made(edge, shape, leans, seed, ground, size, box):
 class Form:
     """shape: a figure that fills the box of the frame; without it the frame lies between lines that lean."""
     def __init__(self, edge=None, shape=None, leans=lines.STRAIGHT, seed=1, ground=None):      # ground: the color of the page
-        self.edge, self.shape, self.leans, self.seed, self.ground = edge, shape, lines.STRAIGHT if shape else tuple(leans), seed, ground
+        self.edge, self.shape, self.leans, self.seed, self.ground = edge, shape, lines.STRAIGHT if shape else tuple(leans), seed, ground; self.turn = 0.0      # how far it is on the way to a straight frame
 
     def outer(self, box): return lines.outer(box, self.leans)
 
     def made(self, size, box=None):
         """Its edge, ready to go around a picture of `size` (edges.Made); box: where the middles of its sides are in it. None for a box without an edge."""
         if self.shape == "box" and not edges.known(self.edge): return None
-        return _made(json.dumps(self.edge, sort_keys=True), self.shape, self.leans, self.seed, self.ground, tuple(size), tuple(round(v * 2) / 2 for v in box or (0, 0, *size)))
+        return _made(json.dumps(self.edge, sort_keys=True), self.shape, self.leans, self.seed, self.ground, tuple(size), tuple(round(v * 2) / 2 for v in box or (0, 0, *size)), self.turn)
 
     def grown(self, box, by):
         """(mask, its left top) of the form `by` px larger on every side."""

@@ -17,6 +17,8 @@ looks, nor of what is in it; the camera (motion/arrange.py) asks it where to loo
         - {active: [Office, Terrace], stay: 5}      # two at once, both bright and alive
         - {active: all, camera: page}               # all of them; without `active` nobody is, and the whole page is seen
 
+        - {active: Boss}                            # an inset (motion/inset.py): it grows over the page, and goes back when the visit is over
+
 A visit begins at `at` (own time of the page), else when the one before it is over, so a longer visit moves the ones after it along.
 A panel may have `states` of its own, and a visit too, for as long as it lasts: page, panel, visit, the later one wins.
 `plays` is the clock of a panel: while it is off the panel stands still, all of it, and goes on from there. It plays, too, while an inset shows it
@@ -74,8 +76,8 @@ class Times:
 class Route:
     """leaves: [(way of numbers, way of names, the panel's spec)] of the page, those of its rows too. looks: {way of numbers: [(from, to)]},
     when a panel is seen somewhere else as well and plays for that (motion/inset.py)."""
-    def __init__(self, o, leaves, warn):
-        self.o, self.leaves, self.visits, self.warn, self.looks = o, leaves, [], warn, {}; t = 0.0
+    def __init__(self, o, leaves, warn, insets=()):      # insets: the same as leaves, of the insets of the page
+        self.o, self.leaves, self.visits, self.warn, self.looks, self.insets = o, leaves, [], warn, {}, list(insets); t = 0.0
         for s in (s for s in o.get("route") or [] if isinstance(s, dict)):
             at = _num(s.get("at"), t); v = Visit(s, at); self.visits.append(v); t = at + max(_num(s.get("stay"), _num(o.get("stay"), STAY)), 0.0)
         self.visits.sort(key=lambda v: v.at)
@@ -83,7 +85,7 @@ class Route:
         for v in self.visits:
             ways = [self.way(n) for n in _names(v.spec.get("active"))] if v.spec.get("active") != "all" else [n for n, *_ in leaves]
             for n, w in zip(_names(v.spec.get("active")), ways):
-                if w is None: warn(f"Route: there is no panel “{n if isinstance(n, str) else ' > '.join(map(str, n))}”")
+                if w is None: warn(f"Route: there is no panel and no inset “{n if isinstance(n, str) else ' > '.join(map(str, n))}”")
             v.active = tuple(w for w in ways if w is not None)
 
     def way(self, name):
@@ -92,6 +94,7 @@ class Route:
         for deep in range(max((len(n) for n, *_ in self.leaves), default=0)):       # the names of the page itself first
             for n, names, _ in self.leaves:
                 if len(names) > deep and list(names[max(deep + 1 - len(want), 0):deep + 1]) == want: return n[:deep + 1]
+        return next((n for n, names, _ in self.insets if list(names) == want), None)
 
     def visit(self, name):
         """The first visit of that name; one without a name goes by its panel."""
@@ -105,7 +108,23 @@ class Route:
         if k + 1 < len(self.visits) and has(self.visits[k + 1]): return "next"
         return "shown" if any(map(has, self.visits[:k + 1])) else "waiting"
 
+    def time(self, v):
+        """How long the change to a visit takes."""
+        return max(_num(v.spec.get("time"), _num((self.o.get("camera") or {}).get("time"), 0.9)), 0.0)
+
+    def stays(self, n, v):
+        """When an inset that came with visit v may go: it stays while it is active, and until it is small again."""
+        k = self.visits.index(v)
+        while k + 1 < len(self.visits) and n in self.visits[k + 1].active: k += 1
+        return self.visits[k].end + (self.time(self.visits[k + 1]) if n in self.visits[k].active and k + 1 < len(self.visits) else 0.0)
+
     def settings(self, n, k):
+        inset = next((l for m, _, l in self.insets if m == n), None)
+        if inset is not None:      # it is a window over the page: what the page says of its panels is not meant for it
+            said = (inset.get("states"), self.visits[k].spec.get("states")) if self.state(n, k) == "active" else (); out = {"open": 1.0} if said else {}
+            for o in said:
+                if isinstance(o, dict) and isinstance(o.get("active"), dict): out.update(o["active"])
+            return out
         state = self.state(n, k); kinds = [state] if state == "active" else ["inactive", state]; out = {}
         own = next((l.get("states") for m, _, l in self.leaves if m == n), None)
         for o in (USUAL, self.o.get("states"), own, self.visits[k].spec.get("states") if k >= 0 else None):
@@ -133,7 +152,7 @@ class Route:
         out = []
         for k, v in enumerate(self.visits):
             if t < v.at: break
-            time = max(_num(v.spec.get("time"), _num((self.o.get("camera") or {}).get("time"), 0.9)), 0.0)
+            time = self.time(v)
             p = 1.0 if t >= v.at + time else easing.get(v.spec.get("easing", "inOutCubic"))((t - v.at) / time)
             out = [(k, p)] if p >= 1 else [*out, (k, p)]
         return out

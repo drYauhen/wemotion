@@ -15,7 +15,8 @@ extension SceneDoc {
     /// How long a slide is there. An inset of a visit that says nothing stays until the visit is over.
     func length(_ l: Layer) -> Double {
         guard l.isInset, l.d["duration"] == nil, let v = visitSpan(l.d) else { return l.slideDuration }
-        return max(v.upperBound - v.lowerBound - (l.d["start"]?.double ?? 0), 0.1)
+        let r = route!, end = r.stays(l.title, r.index(of: l.d["visit"]!.string!)!, props["living_frame"]?.object?["camera"]?.object?["time"]?.double ?? 0.9)
+        return max(min(end ?? duration, duration) - v.lowerBound - (l.d["start"]?.double ?? 0), 0.1)
     }
 
     /// The panels an inset can show, those in rows of panels, too.
@@ -75,6 +76,7 @@ struct InsetFields: View {
         NumField(label: "Closer, ×", value: Binding(get: { max(d["scale"]?.double ?? 1, 1) }, set: { d["scale"] = $0 <= 1 ? nil : .number($0) })).help("More than 1: a magnifying glass")
         focus("Seen part: left to right, %", 0); focus("Seen part: top to bottom, %", 1)
         if let id { VisitPicker(id: id) }
+        if model.inLivingFrame { grows }
         if !of.isEmpty {
             Picker("Its time", selection: o.str("clock", "scene")) { Text("that of the panel").tag("scene"); Text("its own").tag("own") }
                 .help("That of the panel: both show the same moment, and the panel goes on while the inset is there. Its own: the panel stands still, the inset plays by itself")
@@ -86,6 +88,16 @@ struct InsetFields: View {
         }
         Picker("A clip that is over", selection: o.str("clip_end", "")) { Text("as on the page").tag(""); Text("holds its last frame").tag("hold"); Text("starts again").tag("loop"); Text("plays back and forth").tag("bounce") }
         tail(o)
+    }
+
+    /// What it does in a visit where it is active itself.
+    private var grows: some View {
+        let a = $d.obj("states").obj("active"), open = a.wrappedValue["open"]?.double
+        return Picker("When a visit makes it active", selection: Binding(get: { open == 0 ? "no" : a.wrappedValue["opens_to"]?.string ?? "picture" }, set: { v in
+            var s = a.wrappedValue; s["open"] = v == "no" ? .number(0) : nil; s["opens_to"] = v == "page" ? .string(v) : nil
+            var all = d["states"]?.object ?? [:]; all["active"] = s.isEmpty ? nil : .object(s); d["states"] = all.isEmpty ? nil : .object(all)
+        })) { Text("grows until its picture is seen").tag("picture"); Text("grows over the page").tag("page"); Text("stays as it is").tag("no") }
+            .help("Choose it in the menu of a visit in the route. It gets a straight frame as it grows, and goes back when the visit is over")
     }
 
     /// Small clouds that lead to the one who thinks it.

@@ -118,7 +118,8 @@ Tests: `swift test` in `app/`. `WindowTests` draw the real window off screen on 
   *Set Everything Like…* sets them all for a comic or a living collage. The active frame can open over
   its neighbors, on the page or for one panel (*Role in the Panels*), as far as the pixels of its picture allow. Every divider can lean, neighbors of an open
   frame make room for it or lie under it, and *Form of its frame* makes a panel a circle, a cloud or a figure of the library. *Add an Inset* lays a window over the page that shows
-  another panel in a circle, a cloud or another form, with the time of that panel or its own. A bubble over the panels belongs to a visit and moves along with it.
+  another panel in a circle, a cloud or another form, with the time of that panel or its own. A visit can
+  make an inset active, it grows into the whole picture then, or several panels, which share the page when they open. A bubble over the panels belongs to a visit and moves along with it.
 
 Code: `Script.swift`, `Comic.swift`, `Route.swift`; tests: `ComicTests`, `RouteTests`, `WindowTests.testComic`. The format: main README, "Comics".
 

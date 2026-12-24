@@ -675,6 +675,17 @@ final class WindowTests: XCTestCase {
         try m.agentShow([1], time: 3, select: nil); try await until(60) { m.waiting == nil }; m.selection = m.scene.layers[0].id; try await pause(2); try shot("lines-forms"); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
     }
 
+    /// Needs "Phone Call Demo" (out/comic/call.py): an inset that grows into the whole picture, two panels that share the page.
+    func testCall() async throws {
+        try await open("Phone Call Demo"); try await until(60) { self.model.waiting == nil }; let m = model!
+        try m.agentShow([0], time: 8.5, select: nil); try await until(60) { m.waiting == nil }; m.mode = .animate
+        let i = try XCTUnwrap(m.scene.layers.firstIndex(where: \.isInset)); m.selection = m.scene.layers[i].id; try await pause(2); try shot("call-grown")
+        XCTAssertEqual(m.scene.length(m.scene.layers[i]), 9.5, accuracy: 0.01)
+        let form = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 380, height: 900), styleMask: [.titled], backing: .buffered, defer: false), id = m.scene.layers[i].id, d = Binding<Dict>(get: { m.scene.layers[i].d }, set: { m.scene.layers[i].d = $0 })
+        form.isReleasedWhenClosed = false; form.contentView = NSHostingView(rootView: Form { InsetFields(id: id, d: d) }.formStyle(.grouped).environmentObject(m)); form.orderFront(nil)
+        let whole = window; window = form; try await pause(1); try shot("call-settings"); window = whole; form.close(); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
+    }
+
     /// Needs "Insets Demo" (out/comic/insets.py): a circle, a thought and a magnifying glass over a page.
     func testInset() async throws {
         try await open("Insets Demo"); try await until(60) { self.model.waiting == nil }; let m = model!

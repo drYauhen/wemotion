@@ -21,7 +21,21 @@ def test_a_circle_over_the_page():
     sc = built(page(THERE, boss(start=1, duration=2))); at = lambda t, x, y: tuple(np.asarray(sc.render(t).convert("RGB"))[y, x])
     assert at(2, 200, 215)[2] > 200 and at(2, 153, 153)[0] > 200      # blue in the circle, the red panel in its corners
     assert at(0.5, 200, 215)[0] > 200 and at(3.5, 200, 215)[0] > 200      # only while it is there
-    assert len(sc.camera.windows) == 2 and sc.camera.route.way("Boss") is None      # it is no panel
+    assert len(sc.camera.windows) == 2 and (2,) not in sc.camera.panels      # it is no panel
+
+
+def test_it_grows():
+    """A visit that makes the inset active: it covers the page with a straight frame, goes back and leaves with its visit."""
+    go = [{"active": "A", "at": 0, "stay": 4}, {"active": "Boss", "stay": 4, "name": "Big"}, {"active": "A", "stay": 4, "name": "Back"}, {}]
+    s = page(go, boss(visit="A", start=1)); sc = built(s); at = lambda t, x, y, sc=sc: tuple(np.asarray(sc.render(t).convert("RGB")).astype(int)[y, x])
+    assert at(2, 200, 215)[2] > 200 and at(2, 60, 330)[0] > 100 and at(6, 60, 330)[2] > 200 and at(6, 320, 330)[2] > 200      # as high as the page lets it, its corners are filled
+    assert sc.layers[2].end > 8.9 and at(8.95, 200, 215)[2] > 60 and at(8.95, 60, 330)[2] < 60 and at(10, 200, 215)[0] > 200      # small again, then gone
+    sp = sc.layers[2].units[0].sprite; widths = []
+    for t in (3.9, 4.2, 4.45, 4.7, 5): sc.camera.hold(t); widths.append(sp.size[0]); 
+    assert widths == sorted(widths) and widths[0] < 110 and widths[-1] > 330 and sp.form.turn == 1
+    assert [own(sc, 1, t) for t in (1, 6, 9)] == [0, 5, 8]      # the panel lives as long as it is looked at
+    stay = built(page(go, boss(visit="A", start=1, states={"active": {"open": 0}}))); assert at(6, 60, 330, stay)[2] < 60
+    s = page([{"active": "Bos"}]); assert "there is no panel and no inset" in " ".join(Scene(s).layers[0].units[0].sprite.scene.warnings + Scene(s).warnings)
 
 
 def test_the_time_of_the_scene():
