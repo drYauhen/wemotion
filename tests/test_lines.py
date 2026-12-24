@@ -65,6 +65,20 @@ def test_neighbors_make_room():
     assert [x[0] for x in spans(pic(sc, 11), 270) if x[0] != "-"] == ["A", "B", "C"]
 
 
+def test_a_sliver_leaves_the_page():
+    """What is left of a neighbor at the border is a part of a frame that went out, not a small frame: its outer line is not on the page, in every direction."""
+    from motion import lines
+    for down, slants in ((True, [lines.lean(-8)]), (True, [0.0]), (False, [lines.lean(8)])):
+        size = 1600 if down else 900; page_ = lines.sides((0, 0, 900, 1600)); row = lines.Row(["A", "B"], down, [1, 1], 16, 20, slants); lo, hi = (1, 3) if down else (0, 2)
+        rest = {n: lines.box(p) for n, p in lines.lay(row, page_).items()}; long = rest["A"][hi] - rest["A"][lo]
+        for open_, other, at in (("B", "A", 70), ("A", "B", size - 70)):
+            one = list(rest[open_]); one[lo if open_ == "B" else hi] = at; got = lines.box(lines.lay(row, page_, {open_: lines.sides(one)})[other])
+            assert abs(got[hi] - got[lo] - long) < 2 and (got[lo] < 0 if other == "A" else got[hi] > size), (down, other, got)
+            assert 0 < (got[hi] if other == "A" else size - got[lo]) < 70, got      # and a part of it is still seen
+            one[lo if open_ == "B" else hi] = size / 2 - 150 if open_ == "B" else size / 2 + 150; got = lines.box(lines.lay(row, page_, {open_: lines.sides(one)})[other])
+            assert got[lo] >= 19 and got[hi] <= size - 19, got      # with room enough it gets smaller, whole
+
+
 def test_room_in_rows():
     row = {"type": "slide", "name": "Row", "start": 0, "duration": 12, "panels": {"direction": "down"}, "layers": [slide("B", GREEN), slide("D", GOLD)]}
     s = page([slide("A", RED), row, slide("C", BLUE)], [{"active": "B", "at": 1, "stay": 4}], states={"active": {"open": 0.4, "frame": "own"}, "inactive": {"bright": 1}}); sc = built(s); a, b = pic(sc, 0), pic(sc, 4)

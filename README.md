@@ -447,7 +447,8 @@ pixels than their layer is wide are drawn from them when they are seen from near
 **Lines** (`motion/lines.py`). The dividers can lean, on a page and in `panels`: `slant: [12, -8]`, degrees, one for each, or one number for all. More than 0 leans like /, and
 between panels that stand one below the other it rises to the right. Up to 40. The space between the panels is as wide as before, rows follow the slanted lines around them, the outer borders
 of the page are straight. A line keeps its angle when it moves, for an open frame or for the camera: the middle of the side stays on the screen, a corner may leave it. When a frame opens
-(`neighbors: shrink`), the lines around it go along and the other panels share what is left, those that get no room go out over the border.
+(`neighbors: shrink`), the lines around it go along and the other panels share what is left, those of which only a sliver would be left keep their size and go out over the border: the part
+that is still seen has no line along the edge of the screen, so it reads as a neighbor and not as a frame of its own.
 
 **Several active panels** that open share the page: they stand side by side, each gets a part as large as what is in it needs, the others make room. With
 `states: {active: {open: 1, opens_to: page}}` in the visit two of them split the screen, a phone call. The camera shows both. One that is active is never pushed out by another one.

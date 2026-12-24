@@ -23,7 +23,7 @@ import math
 from . import lines
 from .presets import P, SCHEMA
 
-GONE = 14      # px: a frame that is smaller is not drawn
+GONE = 14      # px: a frame that is smaller is not drawn, nor one that is out of the page
 
 SCHEMA["state"] = {"bright": P(0.55, 0, 1, "how bright a panel is, 1 = as it is"), "frame": P("held", doc="held: all of the frame stays on the screen", choices=["held", "own"]),
                    "open": P(0, 0, 1, "how far the frame opens, 1 = as far as what is in it lets it"),
@@ -57,7 +57,7 @@ class Window:
         self.sprite, self.pic = sprite, (sprite.scene.w, sprite.scene.h); f = spec.get("focus") or [0.5, 0.5]
         px = fine(sprite.scene) if enlarge else None; self.most = px and enlarge * px
         self.rest = (*map(float, box), max(float(spec.get("scale", 1.0)), 1.0), float(f[0]), float(f[1]), 0.0)
-        self.leans = sprite.form.leans if sprite.form else lines.STRAIGHT; W, H, m = page; self.page, self.turns, self.states = (m, m, W - m, H - m), turns, states
+        self.leans = sprite.form.leans if sprite.form else lines.STRAIGHT; W, H, m = page; self.size = W, H; self.page, self.turns, self.states = (m, m, W - m, H - m), turns, states
         self.spots = [self._spot(s) for s in states]; self.ready()
 
     def share(self, k, room, q):
@@ -116,7 +116,7 @@ class Window:
         for k, p in moves or (): now = self.spots[k + 1] if p >= 1 else tuple(a + (b - a) * p for a, b in zip(now, self.spots[k + 1]))
         self.sprite.over = now[7]
         if self.turns and self.sprite.form: self.sprite.form.turn = round(now[7], 3)
-        self.sprite.gone = min(now[2] - now[0], now[3] - now[1]) < GONE
+        x0, y0, x1, y1 = lines.outer(now[:4], self.leans); self.sprite.gone = min(now[2] - now[0], now[3] - now[1]) < GONE or x1 <= 0 or y1 <= 0 or x0 >= self.size[0] or y0 >= self.size[1]
         if now == self.rest or self.sprite.gone: self.sprite.stand(None); return
         box = [round(v * grid) / grid for v in now[:4]]; k = self.scale((*box, now[4])); x0, y0, x1, y1 = self.around(box, grid); a, b, c, d = self.around(self.rest[:4]); w, h = x1 - x0, y1 - y0
         x, y = ((v * k - s) * min(max(f, 0.0), 1.0) for v, s, f in zip(self.pic, (w, h), now[5:7]))
