@@ -161,7 +161,7 @@ class Reader:
     def anim(self, a, key, where, styles):
         if a is None or a == {}: return
         known = {**ANIM, **({"at": NUM} if key == "out" else {})}
-        if key == "transition": known = {k: ANIM[k] for k in ("preset", "duration", "easing", "params")}
+        if key == "transition": known = {k: ANIM[k] for k in ("preset", "duration", "easing", "params")} | {"before": one("plays", "hold")}
         if not self.keys(a, known, where): return
         table, tag = {"idle": (presets.IDLE, ""), "transition": (transitions.TRANSITIONS, "transition:")}.get(key, (presets.ENTER, ""))
         style = a.get("style")

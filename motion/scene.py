@@ -132,6 +132,7 @@ class Layer:
         self.end = self.start + float(long) if isinstance(long, (int, float)) else None   # None = it stays until the scene is over
         self._until = scene.get("duration", 1e9)                        # when that is
         self.tail, self.next = 0.0, []   # a slide plays on under the transitions of the next ones (Scene._hand_over)
+        self.stopped = False             # under those transitions it stands still at its last moment
         self.after_whom = []             # the layers it takes over from with its transition
         self.rise, self.heirs = 0.0, []  # its sound takes over for so long, from the slides that have it as an heir (motion/sound.py)
         st = scene.get("styles") or {}
@@ -863,11 +864,11 @@ class Scene:
                 Layer._warn(self.spec, f"Unknown transition: {tr['preset']}")
             Layer._know_shapes(tr, self.spec)
             if d <= 0: continue
-            b.rise = d
+            holds = transitions.holds(tr); b.rise = 0.0 if holds else d      # what is trimmed off is not heard either
             for j, a in enumerate(ls):
                 if a is b or not (a.start < b.start and b.start - 0.05 <= a.end < b.start + d): continue
                 if j > i: Layer._warn(self.spec, f"{b.spec.get('name', 'Slide')}: the slide before it lies above it and hides its transition"); continue
-                a.tail = max(a.tail, b.start + d - a.end); a.units[0].sprite.play_on(a.tail)
+                a.tail = max(a.tail, b.start + d - a.end); a.units[0].sprite.play_on(a.tail); a.stopped = a.stopped or holds
                 a.next.append(b); a.heirs.append(b); b.after_whom.append(a)
         # any other layer takes over from the one before it on its track: the nearest below it in the list that ends where it starts
         ls = [] if self.spec.get("relay") else [l for l in self.layers if l.spec["type"] not in ("lyrics", "zone", "flight", "sound") and l.spec.get("visit") is None and l.spec.get("in_panels") != "behind"]
@@ -876,7 +877,8 @@ class Scene:
             if d <= 0 or b.after_whom: continue
             fits = [(l.spec.get("track") == b.spec.get("track"), j, l) for j, l in enumerate(ls[:i]) if l.end is not None and l.start < b.start and abs(l.end - b.start) <= 0.05]
             if not fits: continue
-            a = max(fits, key=lambda f: f[:2])[2]; a.tail = max(a.tail, b.start + d - a.end); a.next.append(b); a.heirs.append(b); b.after_whom.append(a); b.rise = d
+            a = max(fits, key=lambda f: f[:2])[2]; a.tail = max(a.tail, b.start + d - a.end); a.next.append(b); a.heirs.append(b); b.after_whom.append(a)
+            holds = transitions.holds(tr); b.rise = 0.0 if holds else d; a.stopped = a.stopped or holds
             sp = a.units[0].sprite if a.units else None
             if a.is_slide: sp.play_on(a.tail)
             elif hasattr(getattr(sp, "source", None), "over"): sp.source.over = a.end - a.start      # a clip that is over keeps its last frame, it does not begin again
@@ -976,6 +978,7 @@ class Scene:
         """One layer with its effects onto the canvas. stage: its place in a carousel (matrix, brightness); bare: only its
         shape, without effects and shadow; part: only the `light` or only the `figures` of a layer in a relay;
         now: the time for its effects when the layer itself stands still at t."""
+        if layer.stopped and not rest: t = min(t, layer.end - 1e-3)
         if now is None: now = t
         from .graphics import place
         if stage: layer.units[0].sprite.shade = stage[1]

@@ -60,6 +60,7 @@ Everything is a piece on a track, a picture, a clip, words, a shape, a slide, an
 - **A piece longer than its clip** keeps the last picture, that part is hatched. *At the end* in the inspector can let it start again, play back and forth or disappear. A clip that began again before goes on doing so.
 - **Close a gap**: right-click the empty place on a track → *Close This Gap*, or a piece → *Close the Gap Before It* (⌥⌘B). What comes after it on this track moves up, as far as the first locked or pinned piece; the other tracks stay.
 - **Transition from the One Before**: right-click a piece that begins where another one on its track ends. It replaces the way in of the one and the way out of the other.
+  *Hold the last frame of the one before* in the inspector: it stands still at the cut, nothing of what is trimmed off is seen or heard. Off, it plays on.
 - **New things** stand at the playhead: a clip as long as it is, anything else 5 s, or to the end when less is left. A project without a song becomes longer when something is put past its end.
 - **Sounds** lie on green tracks under the pictures. Drop a sound file like anything else, or *+ → Sound…*. They cover nothing, so they are added up. Trim, split and ⌥-drag work as for a clip; the
   inspector has the volume, the fades and the speed. The dark corners of a piece are its fades. A **clip** keeps its own sound: the speaker beside its name in the list lets it be heard or not, *Detach Sound*

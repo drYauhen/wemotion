@@ -156,6 +156,8 @@ final class PiecesTests: XCTestCase {
         let r = rows(m); m.setTransition(id(m, "B"), "push")
         XCTAssertEqual(names(m), ["Ground", "A", "B", "Far"]); XCTAssertEqual(rows(m), r)      // the one that takes over lies above the other
         XCTAssertNil(m.scene.layers[1].d["out"]); XCTAssertNotNil(m.scene.layers[1].d["in"]); XCTAssertNil(m.scene.layers[2].d["in"]); XCTAssertEqual(m.scene.layers[2].d["transition"]?.object?["preset"], .string("push"))
+        var held = m.scene.layers[2].d["transition"]!.object!; held["before"] = .string("hold"); m.scene.layers[2].d["transition"] = .object(held)
+        m.setTransition(id(m, "B"), "fade"); XCTAssertEqual(m.scene.layers[2].d["transition"]?.object?["before"]?.string, "hold")      // another preset keeps it
         m.setTransition(id(m, "B"), nil); XCTAssertNil(m.scene.layers[2].d["transition"])
     }
 

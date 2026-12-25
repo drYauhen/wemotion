@@ -1,5 +1,6 @@
 """Everything on the timeline is a piece with a start and an end: pictures, texts, shapes, not only slides."""
 import os, sys
+import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from motion.check import check
 from motion.scene import Scene
@@ -60,6 +61,20 @@ def test_a_piece_takes_over():
     for l in ([shape(RED, duration=1.5)], []): assert at(Scene(scene(*l, shape(BLUE, start=2, duration=2, transition=tr), duration=6)), 2.1)[:3] == (0, 0, 255)
     # the one on its track, not whatever else ends then
     sc = Scene(scene(shape(RED, duration=2, track=1), shape(GREEN, duration=2, track=0, size=[20, 20], position=[10, 10]), shape(BLUE, start=2, track=1, transition=tr), duration=6)); assert [bool(l.next) for l in sc.layers] == [True, False, False]
+
+
+def test_the_one_before_holds_its_last_moment():
+    """`before: hold`: it stays as it was at the cut, whatever it is; without it, it goes on."""
+    tr = {"preset": "fade", "duration": 1, "easing": "linear"}; run = {"x": [[0, 0], [4, 40]]}
+    inner = {"type": "slide", "duration": 2, "layers": [shape(RED, duration=4, size=[20, 20], move=run)]}
+    for one in (shape(RED, duration=2, size=[20, 20], move=run), inner):
+        def scenes(**k): return Scene(scene(one, shape(BLUE, start=2, duration=2, size=[4, 4], position=[2, 2], transition={**tr, **k}), duration=4))
+        left = lambda sc, t: np.nonzero(np.asarray(sc.render(t))[:, :, 0] > 0)[1].min()
+        cut, on, hold = left(scenes(), 1.99), left(scenes(), 2.5), left(scenes(before="hold"), 2.5)
+        assert on > cut + 2 and abs(hold - cut) <= 1, (cut, on, hold)
+        assert scenes().render(1.9).tobytes() == scenes(before="hold").render(1.9).tobytes() and scenes().render(3.1).tobytes() == scenes(before="hold").render(3.1).tobytes()
+    said = [x["text"] for x in check(scene(shape(RED, duration=2), shape(BLUE, start=2, transition={**tr, "before": "stop"}), duration=4), build=False)]
+    assert said and "before" in said[0]
 
 
 def test_every_transition_between_pieces():

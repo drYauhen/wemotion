@@ -7,6 +7,7 @@ A transition starts at the slide's `start` (so a slide pinned to a song mark cha
 there plays on underneath until the transition is over; nothing has to be overlapped by hand. Layers above the slides
 (lyrics) are not touched. Any other layer takes over from the one before it on its track, the nearest below it in the list
 that ends where it starts; without such a one its transition does nothing.
+`before: hold` = the one before stands still at the last moment it was trimmed to, nothing of what is trimmed off is seen or heard.
 
 A transition is a function (p, size, k, z, seed) -> dict: p = 0..1 with easing, size = the frame in pixels, k = its params,
 z = pixels per canvas pixel (0.5 in a half-size preview):
@@ -39,6 +40,11 @@ def length(tr):
     """Seconds a slide's transition takes; 0 without one."""
     if not isinstance(tr, dict) or tr.get("preset") not in TRANSITIONS: return 0.0
     return max(float(tr.get("duration", DEFAULTS[tr["preset"]]["duration"])), 0.0)
+
+
+def holds(tr):
+    """Does the one before stand still under it?"""
+    return isinstance(tr, dict) and tr.get("before") == "hold"
 
 
 def look(tr, lt, size, k, seed, longest=1e9):

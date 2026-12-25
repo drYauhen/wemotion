@@ -192,6 +192,17 @@ def test_strip():
     assert up.layout()[0]["box"] == [W / 2 - 10, 0, 20, H]
 
 
+def test_strip_without_a_gap_has_no_seam():
+    """Edge to edge it is one endless picture: nothing behind shows through between two figures while they run, at any size, in any direction."""
+    wall = {"type": "shape", "size": [400, 400], "color": "#C04020", "position": [30, 30]}
+    for more in ({}, {"direction": "up"}, {"rows": 2, "row_gap": 0}, {"offset": 0.3}):
+        for scale in (1, 0.37):
+            sc = scene([slide([wall], size=[61, 60], duration=10, scale=scale, strip={"gap": 0, "speed": 13, "counter": False, **more})])
+            for t in (0, 0.11, 0.37, 1.7):
+                p = px(sc, t); line = (p[:, W // 2] if more.get("direction") else p[H // 2])[2:-2].astype(int)
+                assert line[:, 3].min() >= 254 and np.ptp(line[:, :3], axis=0).max() <= 3, (more, scale, t, line[:, 3].min(), np.ptp(line[:, :3], axis=0))
+
+
 def test_strip_figures_out_of_step():
     move = {**RED, "size": [10, 10], "position": [10, 5], "move": {"y": [[0, 0], [100, 100, "linear"]]}}
     sc = scene([slide([move], size=[20, 60], duration=10, strip={"gap": 20, "speed": 0, "offset": 5})]); sp = sc.layers[0].units[0].sprite

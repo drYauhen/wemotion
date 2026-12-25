@@ -357,7 +357,7 @@ class StripSprite(SlideSprite):
         strip:
           direction: left     # right, up, down
           speed: 150          # px a second; 0 = the row stands still
-          gap: 40             # px between the figures (less than 0 = they overlap)
+          gap: 40             # px between the figures (0 = one endless picture, less than 0 = they overlap)
           rows: 1             # several rows (columns when it runs up or down), `row_gap` px apart
           counter: true       # every other row runs the other way
           stagger: true       # every other row is shifted by half a step
@@ -373,6 +373,7 @@ class StripSprite(SlideSprite):
         self.flat = o["direction"] not in ("up", "down"); self.rows = max(1, int(o["rows"]))
         along, across = (fw, fh) if self.flat else (fh, fw)
         self.step = max(along + float(o["gap"]), along * 0.1, 4.0); self.pitch = across + float(o["row_gap"])
+        self.joined = float(o["gap"]) == 0 and not self.made   # edge to edge: one endless picture
         thick = max(1, math.ceil(across + (self.rows - 1) * max(self.pitch, 1)))
         self.len = canvas[0 if self.flat else 1]
         self.size = (self.len, thick) if self.flat else (thick, self.len)
@@ -395,12 +396,27 @@ class StripSprite(SlideSprite):
             run = (0 if rest else t * float(o["speed"])) * (-1 if back else 1)
             x0 = self.len / 2 + self.phase + run + (self.step / 2 if o["stagger"] and r % 2 else 0)   # center of figure 0
             half = (fw if self.flat else fh) / 2
-            for i in range(math.ceil((-half - x0) / self.step), math.floor((self.len + half - x0) / self.step) + 1):
+            first, last = math.ceil((-half - x0) / self.step), math.floor((self.len + half - x0) / self.step)
+            if self.joined: first, last = first - 1, last + 1; row = []   # its own ends stay out of sight
+            for i in range(first, last + 1):
                 k = (i + 3 * r) % len(self.heads)
                 if k not in made:
                     im = self.scene.render(self.time(max(t, 0.0) + self.heads[k]), rest, self.k * q); im = self.made.put(im) if self.made else im
                     made[k] = MovingSprite((fw + p, fh + p), (fw / 2 + p / 2, fh / 2 + p / 2), (0, 0)); made[k].show(im)
+                if self.joined: row.append(made[k].img); continue
                 a, b = x0 + i * self.step, r * max(self.pitch, 1) + (fh if self.flat else fw) / 2
                 made[k].pos = (a, b) if self.flat else (b, a)
                 place(img, made[k], {}, None if q == 1 else scale_matrix(q))
+            if self.joined: place(img, self._row(row, x0 + (first + last) / 2 * self.step, r * max(self.pitch, 1) + (fh if self.flat else fw) / 2, q), {}, None if q == 1 else scale_matrix(q))
         self.show(img)
+
+    def _row(self, figures, a, b, q):
+        """Figures that stand edge to edge as one picture with its middle at (a, b): laid pixel to pixel and moved together. Moved one by one,
+        each has soft edges between two pixels, and what lies behind shows through there as a thin line."""
+        ends = [round(i * self.step * q) for i in range(len(figures) + 1)]; thick = max(im.size[1 if self.flat else 0] for im in figures)
+        whole = Image.new("RGBA", (ends[-1], thick) if self.flat else (thick, ends[-1]))
+        for im, x, end in zip(figures, ends, ends[1:]):
+            size = (end - x, thick) if self.flat else (thick, end - x)
+            whole.paste(im if im.size == size else im.resize(size, Image.LANCZOS), (x, 0) if self.flat else (0, x))
+        long = len(figures) * self.step; size = (long, self.fig[1]) if self.flat else (self.fig[0], long)
+        out = MovingSprite(size, (size[0] / 2, size[1] / 2), (a, b) if self.flat else (b, a)); out.show(whole); return out

@@ -91,6 +91,12 @@ def test_transitions_cross_over():
         assert heard(x, 1320, 2.5, 4.5) == [0.5, 0] and heard(x, 2200, 2.5, 4.5) == [0, 0.5] and abs(a - 0.35) < 0.06 and abs(b - 0.35) < 0.06, (a, b)
 
 
+def test_a_held_picture_is_silent():
+    t = {"preset": "fade", "duration": 1, "before": "hold"}; two = [video(sound=True, start=0, duration=3), video(hz=2200, sound=True, start=3, duration=3, transition=t)]
+    for layers in (two, [slide(0, 3, two[:1]), slide(3, 3, [{**two[0], "src": two[1]["src"]}], transition=t)]):
+        x = sounds(project(layers, duration=8)); assert heard(x, 1320, 2.5, 3.4) == [0.5, 0] and heard(x, 2200, 2.5, 3.4) == [0, 0.5]
+
+
 def test_a_muted_track():
     ls = [{"type": "sound", "src": tone("n880-2", 880, 2), "track": -1}, {"type": "sound", "src": tone("n880-2", 880, 2), "track": -2, "volume": 0.5}]
     def loud(**more): sc = Scene({"width": 64, "height": 36, "fps": 10, "duration": 1, "layers": ls, **more}, "."); return [round(float(x[3].max()), 2) for x in sound.heard(sc, np.array([0.5]))[2]]

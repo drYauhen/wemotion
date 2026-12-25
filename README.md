@@ -351,6 +351,8 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   one in the list. Layers above both (lyrics) are not touched. Add one in `motion/transitions.py`.
   A picture, a clip, words, a shape or an SVG can have one, too: it takes over from the nearest layer below it in the list that ends where it
   starts (of the same `track`, when there is one). That one stays under the transition, a clip goes on or holds its last frame; `--check` says when there is none.
+  `before: hold` in the transition stops the one before at the moment it was trimmed to: a clip whose next shot begins right after the cut does not show it. Its sound ends at the cut, too.
+  Without it (`before: plays`) it goes on into what was trimmed off.
 - **One slide in several places.** The content lies once in `shared: {dancer: {size, layers, markers}}` of the project, and every
   place is `{type: slide, use: dancer, start: …, duration: …}`. A change in the content is seen everywhere; time, length, position,
   scale, motion, effects and transition belong to the place. Shared slides that stand nowhere are dropped on saving.

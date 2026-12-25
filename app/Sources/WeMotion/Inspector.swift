@@ -410,6 +410,10 @@ struct AnimFields: View {
                     ForEach(model.catalog.easings, id: \.self) { Text($0).tag($0) }
                 }
             }
+            if kind == .transition {
+                Toggle("Hold the last frame of the one before", isOn: Binding(get: { a.wrappedValue["before"]?.string == "hold" }, set: { a.wrappedValue["before"] = $0 ? .string("hold") : nil }))
+                    .help("Off: it plays on into what was trimmed off. On: it stands still at the cut, nothing after it is seen or heard")
+            }
             if kind == .enter {
                 NumField(label: "Delay, s", value: a.num("delay", 0))
             }
