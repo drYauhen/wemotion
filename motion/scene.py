@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, graphics, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bounce, bubble, script, collage, edges, effects, events, form, inset, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
+from . import arrange, around, bounce, bubble, script, collage, edges, effects, events, form, frames, inset, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -162,7 +162,7 @@ class Layer:
         for a in [self.anim_in, self.anim_out, *(a for u in self.units for a in u.anims.values())]: self._know_shapes(a, scene)
         # what is cut out or has an edge throws a shadow unless told otherwise; any other layer, slides too, can ask for one
         o = spec.get("ground_shadow", {} if spec["type"] != "slide" and any(spec.get(k) for k in ("outline", "edge", "pieces")) else None)
-        if spec.get("edge") and not edges.known(spec["edge"]): self._warn(scene, f"{spec.get('name', spec['type'].capitalize())}: unknown edge: {spec['edge']}")
+        if spec.get("edge") and not edges.known(spec["edge"]) and spec["edge"].get("kind") != "none": self._warn(scene, f"{spec.get('name', spec['type'].capitalize())}: unknown edge: {spec['edge']}")
         self.shadow = (o if isinstance(o, dict) else {}) if o not in (None, False) else None
         if self.whole:
             self._whole_from = max([sum(self._in_time(u)) for u in self.units if self._anim(u, "in")[0]] or [-1e9])
@@ -746,7 +746,7 @@ class Scene:
     def __init__(self, spec, base=None):
         """base: folder that relative asset paths are resolved against (the scene's project folder)."""
         self.args = (spec, base)   # to rebuild the same scene in another process (parallel export)
-        spec = dict(slides.upgrade(spec)); spec["_base"] = base; spec["_warnings"] = []
+        said = []; spec = frames.filled(slides.upgrade(spec), said.append); spec["_base"] = base; spec["_warnings"] = said
         self.spec = spec; self.w, self.h = spec["width"], spec["height"]
         self.audio = self._audio(spec)
         music.tune(spec); spec["_warnings"] += spec.pop("_heard", [])

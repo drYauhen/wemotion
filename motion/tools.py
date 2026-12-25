@@ -1,7 +1,7 @@
 """Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
 import ast, copy, glob, inspect, json, math, os, re, shutil, sys, traceback
 from collections import OrderedDict
-from . import arrange, bubble, collage, easing, edges, presets, relay, transitions
+from . import arrange, bubble, collage, easing, edges, frames, presets, relay, transitions
 from .graphics import FONT_DIRS
 
 _PARAM_RE = re.compile(r'k\.get\(\s*"(\w+)"\s*,\s*([^()]+?|\[[^\]]*\])\s*\)')
@@ -53,7 +53,7 @@ def catalog():
                         for n, fn in transitions.TRANSITIONS.items()],
         "collage": {k: [{"name": n, "params": _params(fn, "collage:" + n), "schema": _schema(fn, "collage:" + n), "doc": _doc(fn)} for n, fn in w.items()]
                     for k, w in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT))},
-        "edges": edges.listing(),
+        "edges": edges.listing(), "frames": frames.listing(),
         **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "living_frame", "state", "camera", "carousel", "relay", "bubble", "inset")},
         "easings": list(easing.EASINGS),
         "formats": ["mov", "webm", "png", "preview"],
@@ -277,7 +277,7 @@ def serve():
             cmd = req.get("cmd")
             if req.get("looks_dir"): os.environ["WEMOTION_LOOKS"] = req["looks_dir"]
             if cmd == "still":
-                key = json.dumps([req["scene"], req.get("base")], sort_keys=True)
+                key = json.dumps([req["scene"], req.get("base"), frames.stamp()], sort_keys=True)
                 if key not in scenes: scenes[key] = Scene(req["scene"], req.get("base"))
                 scenes.move_to_end(key); scene = scenes[key]
                 while len(scenes) > 2: scenes.popitem(last=False)
@@ -331,6 +331,10 @@ def serve():
                 names = shapes.add(req["paths"]) if cmd == "add_shapes" else []
                 if names: scenes.clear()    # a figure that was missing may be there now
                 resp = {"ok": True, "shapes": shapes.listing(), "dir": shapes.user_dir(), "added": names}
+            elif cmd in ("save_frame", "archive_frame"):   # frames of the library (motion/frames.py)
+                if cmd == "save_frame": frames.save(req["name"], req["edge"], req.get("about", ""))
+                else: frames.archive(req["name"], bool(req["on"]))
+                resp = {"ok": True, "frames": frames.listing()}
             elif cmd == "looks":
                 from . import looks
                 resp = {"ok": True, "looks": looks.listing(), "dir": looks.user_dir(), "schema": looks.SCHEMA}

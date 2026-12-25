@@ -427,7 +427,9 @@ Everything a panel does is a setting. The usual ones make a comic:
 | `states: {inactive: {bright: …}}` | 0.55 / 1 = as it is. While nobody is active all are bright |
 | `states: {active: {open: …}}` | 0: the frame stays in its place / 1: it opens, as far as what is in it lets it. In between: a part of the way |
 | `states: {active: {opens_to: …}}` | picture: until the whole picture is seen, in the form the picture has / page: over the whole page, the picture is cut off to fit |
-| `neighbors` | shrink: while a frame is open the dividers move and the others make room / under: it lies over them |
+| `neighbors`, of the page or of one visit | shrink: while a frame is open the dividers move, the others get smaller and stay whole / leave: they keep their size and move out, the border of the page cuts them / under: it lies over them |
+| `states: {active: {view: …}}` | which view of its frame, when the frame has several, see Frames with views |
+| `color` | the paper, `#F3EAD6` / null: none, what lies under the page is seen between the frames |
 | `states: {inactive: {zoom: …, focus: …}}` | 1 / 2 = twice as close, `focus: [0.5, 0.9]` = its lower part: first only the feet are seen, then the whole dance |
 | `enlarge` | 2: frames open and the camera comes close until a picture is twice as large as its own pixels / 0 = no limit |
 | `states: {active: {frame: …}}` | held: its whole frame stays on the screen, sides that would be cut off move in, the picture stays where it is / own |
@@ -447,8 +449,16 @@ pixels than their layer is wide are drawn from them when they are seen from near
 **Lines** (`motion/lines.py`). The dividers can lean, on a page and in `panels`: `slant: [12, -8]`, degrees, one for each, or one number for all. More than 0 leans like /, and
 between panels that stand one below the other it rises to the right. Up to 40. The space between the panels is as wide as before, rows follow the slanted lines around them, the outer borders
 of the page are straight. A line keeps its angle when it moves, for an open frame or for the camera: the middle of the side stays on the screen, a corner may leave it. When a frame opens
-(`neighbors: shrink`), the lines around it go along and the other panels share what is left, those of which only a sliver would be left keep their size and go out over the border: the part
-that is still seen has no line along the edge of the screen, so it reads as a neighbor and not as a frame of its own.
+(`neighbors: shrink`), the lines around it go along and the other panels share what is left, however little it is; one that has no room at all goes out over the border. With `neighbors: leave`
+they keep their size and slide out: the part that is still seen has no line along the edge of the screen, so it reads as a neighbor and not as a small frame of its own. Inside the page,
+between two open frames, there is no border to leave over, there they share the room.
+
+**Pages that turn.** Pages can be the screens of a `carousel` in the slide around them: end the route of each with `{}`, so that the whole page is seen when it turns, and put something under
+the carousel, it is seen between the pages. When the paper should stay and only the frames fly, give the pages `color: null` and the carousel
+`{front: 1, side: 1, shade: 1, gap: 0, fill: false}`, and lay the paper under it as a layer of its own.
+
+**Somebody who shows the pictures.** A hostess who walks over the empty page and points at the frames needs no frame herself. Either she is a panel with `edge: {kind: none}` and
+`states: {inactive: {plays: true, bright: 1}}`, and is active together with the clip she shows, or she is a cut-out figure over the page, `in_panels: over`.
 
 **Several active panels** that open share the page: they stand side by side, each gets a part as large as what is in it needs, the others make room. With
 `states: {active: {open: 1, opens_to: page}}` in the visit two of them split the screen, a phone call. The camera shows both. One that is active is never pushed out by another one.
@@ -610,6 +620,30 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
 | `line` | width, radius, color | inside a full picture or a slide, outside around a figure, like on a sticker |
 | `film` | width, color | perforations along the long sides; around a figure the strip follows its outline |
 | `flowers` | size, count, color, second, middle, leaf | small flowers all along the outline |
+| `comic` | width, style, color, radius, shadow, deep | the ink line of a comic page |
+| `none` | | no edge at all: for a panel on a page whose panels have one, or for a whole page |
+
+**Frames with views** (`motion/frames.py`). A frame of the library is an edge with any number of views on one base: thinner, thicker, another color, a shadow under it, even another kind of
+edge. Each view says in words what it is meant for, and `roles` is the advice which one goes with which state, so the frame works on a page as it is. The ready ones lie in
+`motion/frames/*.yaml`, the user's in `<library>/Frames`; one with the same name takes the place of a ready one.
+
+```yaml
+name: Ink
+about: The double ink line of a comic page. The active frame is heavier and lies on a shadow
+kind: comic
+params: {width: 5, style: double}
+views:                                # only what differs from the base
+  thin: {about: quiet, for frames that wait, params: {width: 3.5}}
+  thick: {about: for the frame that matters now, params: {width: 7.5}, shadow: {rest: 0.55, distance: 2.2, softness: 2}}
+roles: {inactive: thin, active: thick}     # also waiting, next, shown; rest = nobody is active; moving = on the way
+```
+
+A project names it wherever an `edge` can stand: `edge: Ink`, or with changes `edge: {extends: Ink, params: {color: "#1D3FBB"}, roles: {active: thin}}`. `view: thick` is always that view, on a
+picture for example. On a Living Frame `states: {active: {view: thick}}` gives the roles as well, for the page, one panel or one visit, the nearest wins; the frame goes smoothly from one view to
+the next along with the change. `states: {rest: …}` and `{moving: …}` take only a `view`.
+
+It is a reference: a change of the file is seen in every project that names it. When the old projects should stay as they are, save the better one under a new name and archive the old one,
+`archived: true` in its file: it is left out of the lists and of the catalog, projects that use it do not notice. Never rename or delete one that is in use; `--check` says when a frame is missing.
 
 **A new edge** is one file in `motion/edges/` with one function that gets the shape and returns the edge and how much of the picture is
 seen over it (`motion/edges/__init__.py`). It is found by itself, the editor takes its title and settings from it, and

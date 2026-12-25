@@ -128,6 +128,7 @@ struct RouteFields: View {
     let doc: SceneDoc               // the slide with the panels
     let now: Double                 // the playhead, in the slide's own time
     let change: ((inout SceneDoc) -> Void) -> Void
+    @EnvironmentObject var model: AppModel
 
     /// The panels, and those in a row of panels.
     static func targets(_ doc: SceneDoc) -> [String] {
@@ -142,6 +143,9 @@ struct RouteFields: View {
             o["states"] = .object(["inactive": .object(["plays": .bool(true), "bright": .number(1)])]); o["clip_end"] = .string("loop")
             var c = o["camera"]?.object ?? [:]; c["follow"] = .bool(false); o["camera"] = .object(c) }),
     ]
+
+    @ViewBuilder static var neighbors: some View { Text("get smaller").tag("shrink"); Text("leave").tag("leave"); Text("lie under it").tag("under") }
+    static let aboutNeighbors = "Get smaller: the dividers move, all frames stay whole. Leave: they keep their size and move out, the edge of the page cuts them. Under: nothing moves"
 
     var body: some View {
         let route = Route(o), names = Self.targets(doc), insets = doc.layers.filter(\.isInset).map(\.title), c = $o.obj("camera"), idle = state("inactive"), active = state("active")
@@ -159,8 +163,8 @@ struct RouteFields: View {
             .help("Everything in a panel stands still until it is active, and goes on from there")
         SliderField(label: "Brightness while not active", value: idle.num("bright", 0.55), range: 0...1, help: "1: as it is")
         OpenFields(states: $o.obj("states"), page: true)
-        Picker("Neighbors of an open frame", selection: $o.str("neighbors", "shrink")) { Text("make room for it").tag("shrink"); Text("lie under it").tag("under") }
-            .help("Make room: the dividers move and the others get smaller, those that have no room left go out over the border")
+        Picker("Neighbors of an open frame", selection: $o.str("neighbors", "shrink")) { Self.neighbors }
+            .help(Self.aboutNeighbors)
         NumField(label: "Pictures get at most, × their pixels", value: $o.num("enlarge", 2)).help("How far a frame opens and how close the camera comes depends on what is in the frame: a small clip would get blurred, a large picture may fill the screen. 0: no limit")
         Picker("A clip that is over", selection: $o.str("clip_end", "hold")) { Text("holds its last frame").tag("hold"); Text("starts again").tag("loop"); Text("plays back and forth").tag("bounce") }
             .help("Unless the clip says something else itself")
@@ -192,6 +196,13 @@ struct RouteFields: View {
                 if let s = v.wrappedValue["camera"].map({ Speaker.way($0).joined(separator: " + ") }), s != Route.page, !(names + insets).contains(s) { Text(s).tag(s) }
             }
             if !ways.isEmpty {
+                Picker("Neighbors", selection: Binding(get: { v.wrappedValue["neighbors"]?.string ?? "" }, set: { v.wrappedValue["neighbors"] = $0.isEmpty ? nil : .string($0) })) { Text("as for all").tag(""); Self.neighbors }.help(Self.aboutNeighbors)
+                if let f = model.catalog.frames.first(where: { $0.name == FrameInfo.edge(o["edge"])["extends"]?.string }), !f.views.isEmpty {
+                    EdgeFields.view("Frame while active", f, "", Binding(get: { v.wrappedValue["states"]?.object?["active"]?.object?["view"]?.string }, set: { n in
+                        var s = v.wrappedValue["states"]?.object ?? [:], a = s["active"]?.object ?? [:]; a["view"] = n.map { .string($0) }
+                        s["active"] = a.isEmpty ? nil : .object(a); v.wrappedValue["states"] = s.isEmpty ? nil : .object(s)
+                    }))
+                }
                 let b = v.wrappedValue["begin"], kind = b == nil ? "" : b?.string == "start" || b?.string == "continue" ? b!.string! : "at"
                 Picker("Its picture", selection: Binding(get: { kind }, set: { v.wrappedValue["begin"] = $0.isEmpty ? nil : $0 == "at" ? .number(0) : .string($0) })) {
                     Text("as for all").tag(""); Text("goes on where it stopped").tag("continue"); Text("starts again").tag("start"); Text("goes on from").tag("at")
@@ -252,7 +263,7 @@ struct OpenFields: View {
             Text(page ? "stays as large as it is" : "as set for the page").tag(""); if !page || open == 0 { Text("stays as large as it is").tag("no") }
             Text("opens until its picture is seen").tag("picture"); Text("opens over the page").tag("page")
         }
-        .help("Its neighbors get smaller while it is open, or lie under it: a setting of the page")
+        .help("Its neighbors get smaller while it is open, leave, or lie under it: a setting of the page")
         if let open, open > 0 { SliderField(label: "How far it opens", value: a.num("open", 1), range: 0.05...1, help: "1: as far as its picture lets it") }
         NumField(label: "Closer while not active, ×", value: Binding(get: { i.wrappedValue["zoom"]?.double ?? 1 }, set: { i.wrappedValue["zoom"] = $0 <= 1 && page ? nil : .number($0.clamped(1, 8)) }))
             .help("Only a part of the picture is seen until the panel is active: feet first, then the whole dance")

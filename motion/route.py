@@ -9,7 +9,8 @@ looks, nor of what is in it; the camera (motion/arrange.py) asks it where to loo
         waiting: {}                                 # was not visited yet
         next: {}                                    # its visit is the next one
         shown: {}                                   # was visited
-        active: {plays: true, bright: 1, frame: held}
+        active: {plays: true, bright: 1, frame: held, view: thick}      # view: of a frame with several (motion/frames.py)
+        rest, moving: {view: thin}                  # only that: nobody is active; on the way from one state to the next
       route:                   # one visit after another
         - {active: Terrace, at: 1.2, stay: 6}
         - {active: Office, stay: 4, name: The call}
@@ -25,9 +26,10 @@ A panel may have `states` of its own, and a visit too, for as long as it lasts: 
 with the time of the scene (motion/inset.py). Its beats are those of the
 song at the time when it plays. While nobody is active all panels are equally bright.
 Without a route all panels are bright and play, as in `panels`."""
-from . import easing
+from . import easing, frames
 
 STATES = ("waiting", "next", "active", "shown")
+LOOKS = ("rest", "moving")      # only for the view of the frame: nobody is active; the change from one state to the next
 USUAL = {"active": {"plays": True, "bright": 1.0, "frame": "held"}, "inactive": {"plays": False, "bright": 0.55}}
 STAY = 4.0
 
@@ -120,14 +122,27 @@ class Route:
         while k + 1 < len(self.visits) and n in self.visits[k + 1].active: k += 1
         return self.visits[k].end + (self.time(self.visits[k + 1]) if n in self.visits[k].active and k + 1 < len(self.visits) else 0.0)
 
-    def settings(self, n, k):
+    def view(self, n, k, edge, state=None):
+        """The view of its frame (motion/frames.py) during visit k: what the page, the panel or the visit says, else what the frame is meant for."""
+        state = state or (self.state(n, k) if k >= 0 and self.visits[k].active else "rest"); return self.settings(n, k, state).get("view") or frames.role(edge, state)
+
+    def wears(self, n, t, edge):
+        """(view, the next view, how far on the way to it)"""
+        moves = [] if t is None else self.moves(t)
+        if not moves: v = self.view(n, -1, edge); return v, v, 0.0
+        k, p = moves[-1]; b = self.view(n, k, edge)
+        if p >= 1: return b, b, 1.0
+        a = self.view(n, k - 1, edge); m = self.view(n, k, edge, "moving") if a != b else None
+        return (a, b, p) if not m else (a, m, 2 * p) if p < 0.5 else (m, b, 2 * p - 1)
+
+    def settings(self, n, k, state=None):
         inset = next((l for m, _, l in self.insets if m == n), None)
         if inset is not None:      # it is a window over the page: what the page says of its panels is not meant for it
             said = (inset.get("states"), self.visits[k].spec.get("states")) if self.state(n, k) == "active" else (); out = {"open": 1.0} if said else {}
             for o in said:
                 if isinstance(o, dict) and isinstance(o.get("active"), dict): out.update(o["active"])
             return out
-        state = self.state(n, k); kinds = [state] if state == "active" else ["inactive", state]; out = {}
+        state = state or self.state(n, k); kinds = [state] if state in ("active", *LOOKS) else ["inactive", state]; out = {}
         own = next((l.get("states") for m, _, l in self.leaves if m == n), None)
         for o in (USUAL, self.o.get("states"), own, self.visits[k].spec.get("states") if k >= 0 else None):
             for kind in kinds:

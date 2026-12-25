@@ -351,6 +351,7 @@ class Work:
         def put(kind, l): every.extend((kind, x["name"], x.get("doc") or x.get("description") or "", x) for x in l)
         for k, kind in (("enter", "preset of in / out"), ("idle", "preset of idle"), ("react", "react"), ("transitions", "transition"), ("edges", "edge"), ("svg_behaviors", "svg behaviour")): put(kind, c[k])
         for k, l in c["collage"].items(): put(f"collage {k}", l)
+        put("frame of the library, `edge: <name>`", [{"name": f["name"], "doc": f["about"], **{k: f[k] for k in ("kind", "params", "views", "roles")}} for f in c["frames"] if not f["archived"]])
         put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())
         put("form of a panel or an inset", [{"name": n} for n in form.FORMS])
         more = {"panels": check.MORE_PANELS, "living_frame": check.MORE_LIVING, "carousel": check.MORE_CAROUSEL}      # settings that are no single number or choice

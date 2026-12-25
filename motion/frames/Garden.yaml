@@ -1,0 +1,8 @@
+name: Garden
+about: Little flowers around the frame, in full bloom while it is active
+kind: flowers
+params: {size: 34}
+views:
+  buds: {about: "small flowers, for frames that wait", params: {size: 22}}
+  bloom: {about: "large flowers, for the active frame", params: {size: 58}}
+roles: {inactive: buds, active: bloom}

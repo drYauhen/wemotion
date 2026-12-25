@@ -1,0 +1,8 @@
+name: Ink
+about: The double ink line of a comic page. The active frame is heavier and lies on a shadow, the others are thin
+kind: comic
+params: {width: 5, style: double}
+views:
+  thin: {about: "quiet, for frames that wait or were shown", params: {width: 3.5, shadow: 0.25}}
+  thick: {about: "heavier and lifted from the page, for the frame that matters now", params: {width: 7.5}, shadow: {rest: 0.55, distance: 2.2, softness: 2}}
+roles: {inactive: thin, active: thick}
