@@ -142,11 +142,25 @@ struct EdgeFields: View {
     }
 }
 
-/// The edge of a layer. Only a panel on a page has states.
-struct PlacedEdge: View {
+/// The edge of a layer. Only a panel on a page has states. Around a figure that is found in a clip there is one choice more: what happens when the figure comes nearer.
+struct LayerEdgeFields: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
-    var body: some View { EdgeFields(none: nil, bare: true, states: d["type"]?.string == "slide" && model.inLivingFrame, d: $d) }
+
+    private var followsFigure: Bool {
+        guard d["type"]?.string == "video", let o = d["outline"]?.object else { return false }
+        return (o["mask"]?.string ?? "auto") == "auto"
+    }
+
+    var body: some View {
+        EdgeFields(none: nil, bare: true, states: d["type"]?.string == "slide" && model.inLivingFrame, d: $d)
+        if followsFigure {
+            Picker("When the figure grows", selection: Binding(get: { FrameInfo.edge(d["edge"])["grow"] == .bool(true) }, set: { v in var e = FrameInfo.edge(d["edge"]); e["grow"] = v ? .bool(true) : nil; d["edge"] = .object(e) })) {
+                Text("edge stays the same").tag(false); Text("edge grows with it").tag(true)
+            }
+            .help("Stays the same: every frame is cut out anew, with a rim of one width. Grows with it: as if the camera came nearer to one paper cutout, the rim and the snips get larger with the figure. The settings above are for the first frame shown.")
+        }
+    }
 }
 
 /// The shadow a thing throws on what lies below it. What is cut out or has an edge throws one unless told otherwise, a slide never does by itself.

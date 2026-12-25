@@ -74,6 +74,17 @@ def test_reference():
     img = {"width": 400, "height": 300, "duration": 1, "layers": [{"type": "shape", "size": [200, 100], "color": GREEN, "edge": {"extends": "Lines", "view": "thick"}}]}; assert (pic(built(img), 0)[..., 0] > 200).sum() > 1000      # not only panels
 
 
+def test_around_figures():
+    """A frame of the library around a figure is the same as the plain edge, only with more empty room; also when it grows."""
+    from PIL import Image, ImageDraw
+    m = Image.new("L", (300, 260)); ImageDraw.Draw(m).ellipse((60, 40, 240, 220), fill=255); im = Image.new("RGBA", m.size, RED)
+    for kind in edges.EDGES:
+        put("Cut", kind=kind, params={}, views={"big": {"kind": "flowers", "params": {"size": 80}}}, roles={}); o = frames.whole("Cut"); a, b = edges.make({"kind": kind}, m), edges.make(o, m); n = b.pad - a.pad; assert n > 0
+        x, y = np.asarray(a.put(im)).astype(int), np.asarray(b.put(im)).astype(int); inside = y[n:-n, n:-n]; assert np.abs(x[..., 3] - inside[..., 3]).max() <= 1 and y[..., 3].sum() == inside[..., 3].sum(), kind
+        g, h = edges.grown({"kind": kind}, m, 1.5, a.pad * 2), edges.grown(o, m, 1.5, b.pad * 2); k = h.pad - g.pad
+        x, y = np.asarray(g.put(im)).astype(int), np.asarray(h.put(im)).astype(int)[k:-k, k:-k]; assert np.abs(x[..., 3] - y[..., 3]).mean() < 1, kind
+
+
 def test_archive_and_save():
     put(); frames.archive("Lines"); x = next(x for x in frames.listing() if x["name"] == "Lines"); assert x["archived"] and x["own"]; built(page())
     frames.archive("Lines", False); assert not next(x for x in frames.listing() if x["name"] == "Lines")["archived"]

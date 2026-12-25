@@ -681,7 +681,7 @@ final class WindowTests: XCTestCase {
         try m.agentShow([0], time: 7.5, select: nil); try await until(60) { m.waiting == nil }; m.mode = .animate; try await pause(2); try shot("frames-page")
         XCTAssertTrue(m.catalog.frames.contains { $0.name == "Ink" && !$0.archived }); let whole = window
         let page = Binding<Dict>(get: { m.scene.props }, set: { m.scene.props = $0 }), panel = m.scene.layers[0].id; m.selection = panel; m.layerBinding(panel).wrappedValue["edge"] = .object(["extends": .string("Blue Pop")])
-        for (n, h, v) in [("frames-settings", 1900.0, AnyView(Form { BehaviorFields(layer: nil, props: page) })), ("frames-panel", 700.0, AnyView(Form { PlacedEdge(d: m.layerBinding(panel)) }))] {
+        for (n, h, v) in [("frames-settings", 1900.0, AnyView(Form { BehaviorFields(layer: nil, props: page) })), ("frames-panel", 700.0, AnyView(Form { LayerEdgeFields(d: m.layerBinding(panel)) }))] {
             let form = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 380, height: h), styleMask: [.titled], backing: .buffered, defer: false)
             form.isReleasedWhenClosed = false; form.contentView = NSHostingView(rootView: v.formStyle(.grouped).environmentObject(m)); form.orderFront(nil); window = form; try await pause(1); try shot(n); window = whole; form.close()
         }
