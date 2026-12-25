@@ -195,8 +195,10 @@ class Reader:
     def effects(self, l, where, sets):
         for i, e in enumerate(l if isinstance(l, list) else []): self.effect(e, [*where, f"effects[{i}]" if not isinstance(e, dict) else f"effect {e.get('effect') or e.get('set') or i}"], sets)
 
-    def edge(self, o, where):
-        if o is None or not self.keys(o, {"kind": TEXT, "params": DICT, "seed": NUM}, where): return
+    def edge(self, o, where, figure=False):
+        """figure: it goes around a figure that is found in every frame of a clip."""
+        if o is None or not self.keys(o, {"kind": TEXT, "params": DICT, "seed": NUM, "grow": YES}, where): return
+        if o.get("grow") and not figure: self.note(where, "`grow` works only around a figure that is found in a clip: a video with `outline: {mask: auto}`")
         if self.named(o.get("kind"), edges.EDGES, where, "edge") and o.get("params"):
             self.params(o["params"], {n: p.to_json() for n, p in edges.EDGES[o["kind"]].params.items()}, where)
 
@@ -320,7 +322,7 @@ class Reader:
         if kind == "text" and (l.get("font") or isinstance(l.get("text"), str) and not isinstance(l.get("bubble"), dict)): self.font(l.get("font", "Inter-ExtraBold"), at)
         here = {**styles, **(l["styles"] if kind == "slide" and isinstance(l.get("styles"), dict) else {})}
         for k in ("in", "idle", "out", "transition"): self.anim(l.get(k), k, [*at, k], styles)
-        self.effects(l.get("effects"), at, sets); self.edge(l.get("edge"), [*at, "edge"])
+        self.effects(l.get("effects"), at, sets); self.edge(l.get("edge"), [*at, "edge"], kind == "video" and isinstance(l.get("outline"), dict) and l["outline"].get("mask", "auto") == "auto")
         for k, keys in BLOCKS.items():
             if isinstance(l.get(k), dict): self.keys(l[k], keys, [*at, k])
         if isinstance(l.get("pieces"), dict): self.edge(l["pieces"].get("edge"), [*at, "pieces", "edge"])

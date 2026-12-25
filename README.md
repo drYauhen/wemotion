@@ -668,6 +668,13 @@ params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, s
       outline: {mask: auto}       # cuts the moving figure out of every frame; mask: points = a fixed torn or cut piece
       crop: [0.34, 0.05, 0.3, 0.9]   # only this part of the clip: x, y, width, height as fractions of it
 
+**A figure that comes nearer.** Every frame is cut out anew, so the rim and the snips stay as wide as they are set, however large the
+figure gets. `edge: {kind: scissors, params: {rim: 12}, grow: true}` lets them grow with it, as if the camera came nearer to one
+paper cutout: the settings are for the first frame shown, a figure twice as large gets a rim twice as wide. Works with every edge,
+around the main figure of a clip (`outline: {mask: auto}`). In the editor: Edge → When the figure grows. The size is measured by
+following points on the figure (`_growth` in `motion/video.py`), so it is also right when the frame cuts the figure off. The first time
+the masks of the whole part between `from` and `to` are made at once.
+
 **Several figures in one clip.** `crop` puts a frame around one of them: the cutout and the search for poses look only inside,
 a neighbour's hand that reaches in is left out. The frame's center stands at `position` and `width` stays the width of the whole
 clip, so figures from frames of one size follow each other on the same spot at the same scale. One file, any number of places.

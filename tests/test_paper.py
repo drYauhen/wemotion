@@ -144,6 +144,27 @@ def test_one_figure_of_a_group():
     k = np.asarray(_alone(Image.fromarray(m))); assert k[45, 3] == 0 and k[45, 74] == 255 and k[50, 45] == 255
 
 
+def test_edge_grows_with_the_figure():
+    """A figure comes twice as near and is cut off by the frame: its size is measured right, and the rim, the snips and the room for them follow."""
+    from motion import video
+    r = np.random.default_rng(3); big = Image.fromarray(r.integers(0, 255, (60, 40), np.uint8)).resize((400, 600), Image.BICUBIC)
+    def shot(k):
+        im, m = Image.new("L", (300, 300), 90), Image.new("L", (300, 300)); to = (round(100 * k), round(200 * k)); at = (150 - to[0] // 2, 60)
+        im.paste(big.resize(to, Image.LANCZOS), at); m.paste(255, (*at, at[0] + to[0], at[1] + to[1])); return im.convert("RGB"), m
+    shots = [shot(1 + i / 8) for i in range(9)]; sizes = video._growth(shots)
+    assert all(abs(s - (1 + i / 8)) < 0.08 for i, s in enumerate(sizes)), sizes
+    pic, m = shots[-1]
+    for kind in edges.EDGES:
+        o = {"kind": kind}; pad = edges.margin(o) * 2; a, b = edges.make(o, m).put(pic), edges.grown(o, m, 2.0, pad).put(pic)
+        assert b.size == (300 + 2 * pad, 300 + 2 * pad), kind
+    def rim(piece, pad):    # paper left of the figure, in the middle of its height
+        row = np.asarray(piece)[pad + 180, :, 3]; return pad + 50 - int(np.argmax(row > 127))
+    o = {"kind": "scissors", "params": {"rim": 12}}; pad = edges.margin(o)
+    one, two = rim(edges.make(o, m).put(pic), pad), rim(edges.grown(o, m, 2.0, 2 * pad).put(pic), 2 * pad)
+    assert 8 <= one <= 14 and abs(two - 2 * one) <= 2, (one, two)
+    assert same(edges.grown(o, m, 1, pad).put(pic), edges.make(o, m).put(pic))
+
+
 def test_missing_files_are_warnings():
     for kw in ({"type": "video", "src": "nope.mp4"}, {"type": "video", "src": picture() + ".txt"}, {"cutout": {}, "src": "nope.png"}):
         sc = scene(**kw); assert sc.warnings and sc.render(0).size == (W, H)

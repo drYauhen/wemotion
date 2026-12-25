@@ -150,12 +150,14 @@ class VideoSource:
         self.warn = warn or (lambda m: None)
         self.whole = self.outline[0] != "auto" and not (self.outline[0] == "points" and len(self.outline[1]) >= 3)
         self.pad = edges.margin(self.edge, self.whole)
+        self.sizes = self._sizes() if self.outline[0] == "auto" and edges.known(self.edge) and self.edge.get("grow") else None
+        if self.sizes: self.pad = math.ceil(self.pad * max(self.sizes[1]))
         self.fine = min(info["width"] / w, 1.0 if self.cut else 99.0)      # how many pixels of its own it has for every px here; a cut-out one is made at its size
         self.size = (self.w + 2 * self.pad, self.h + 2 * self.pad)
         self.near = None        # the same clip with more pixels, for when it is seen from near
         self._fixed = None      # the edge of an outline that does not move is made once
         # the same frames for every layer that shows the clip in the same way, also when the scene is built again
-        self._id = (cache.stamp(path), self.w, self.h, self.box, json.dumps([self.outline, self.edge], sort_keys=True)); self._failed = False
+        self._id = (cache.stamp(path), self.w, self.h, self.box, json.dumps([self.outline, self.edge, self.sizes], sort_keys=True)); self._failed = False
 
     def index(self, t):
         """Clip frame at layer time t, or None when the clip is over (end: hide)."""
@@ -174,6 +176,25 @@ class VideoSource:
     def mask(self, i):
         """The figure in `picture(i)`."""
         m = self.clip.mask(i, self.box); return _alone(m) if self.box else m
+
+    def grown(self, i):
+        """How many times larger the figure is in clip frame i than in the first one that is shown."""
+        import numpy as np
+        return float(np.interp(i, *self.sizes)) if self.sizes else 1.0
+
+    def _sizes(self):
+        """([clip frames], [size of the figure in them, 1 = in the first]), measured once and kept beside the clip's masks."""
+        fps = self.clip.info["fps"]; a = min(int(round(self.a * fps)), self.clip.count - 1); b = min(max(a + 1, int(round(self.b * fps))), self.clip.count)
+        p = os.path.join(self.clip.dir, "-".join(map(str, ("sizes", a, b, *(self.box or ())))) + ".json")
+        with open(p + ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if os.path.exists(p):
+                with open(p) as f: return json.load(f)
+            step = max(1, round(fps / 8)); ids = sorted({*range(a, b, step), b - 1})
+            try: r = [ids, _growth((self.picture(i), self.mask(i)) for i in ids)]
+            except RuntimeError as e: self.warn(f"Cutout: {e}"); return None
+            with open(p + ".tmp", "w") as f: json.dump(r, f)
+            os.replace(p + ".tmp", p); return r
 
     def still(self, moment):
         """The picture at a moment of the clip itself (seconds), whatever from, to and speed say; None = nothing."""
@@ -205,7 +226,7 @@ class VideoSource:
         if self.outline[0] == "auto":
             try: m = _tidy(self.mask(i).resize((self.w, self.h), Image.BILINEAR))
             except RuntimeError as e: self._failed = True; self.warn(f"Cutout: {e}"); m = Image.new("L", (self.w, self.h), 255)
-            return edges.make(self.edge, m).put(pic)
+            return (edges.grown(self.edge, m, self.grown(i), self.pad) if self.sizes else edges.make(self.edge, m)).put(pic)
         if self._fixed is None:
             size = (self.w, self.h); m = Image.new("L", size, 255) if self.whole else paper.polygon(size, self.outline[1])
             self._fixed = edges.make(self.edge, m, self.whole)
@@ -268,6 +289,29 @@ def figures(source):
     w = min(max(o[2] - o[0] for o in boxes) + 2 * room * ratio, 1.0)
     low = min(room, min(1 - o[3] for o in boxes)); h = min(max(o[3] - o[1] for o in boxes) + room + low, 1.0)
     return [[round(float(v), 4) for v in (min(max((o[0] + o[2] - w) / 2, 0), 1 - w), min(max(o[3] + low - h, 0), 1 - h), w, h)] for o in boxes]
+
+
+def _growth(frames, wide=540):
+    """The size of a figure through [(picture, mask)], the first = 1. Points on the figure are followed from frame to frame: how far
+    they move apart says how much nearer it came, also when the frame cuts the figure off or it changes its pose. Where they are
+    lost (a cut in the clip) the area of the figure has to do."""
+    import cv2, numpy as np
+    out, last, look = [], None, dict(winSize=(25, 25), maxLevel=4)
+    for pic, mask in frames:
+        to = (wide, max(2, round(wide * pic.height / pic.width)))
+        im, m = np.asarray(pic.convert("L").resize(to)), np.asarray(_tidy(mask.resize(to))); area = int((m > 127).sum())
+        if last is None: out.append(1.0); last = (im, m, area); continue
+        k = None; p = cv2.goodFeaturesToTrack(last[0], 300, 0.01, 6, mask=cv2.erode(last[1], np.ones((7, 7)))) if area and last[2] else None
+        if p is not None and len(p) >= 12:
+            q, there, _ = cv2.calcOpticalFlowPyrLK(last[0], im, p, None, **look); r, back, _ = cv2.calcOpticalFlowPyrLK(im, last[0], q, None, **look)
+            ok = (there[:, 0] > 0) & (back[:, 0] > 0) & (np.abs(r - p).max((1, 2)) < 1)
+            if ok.sum() >= max(8, len(p) * 0.2):
+                move, fits = cv2.estimateAffinePartial2D(p[ok], q[ok], method=cv2.RANSAC, ransacReprojThreshold=3)
+                if move is not None and fits.sum() >= 8: k = float(np.hypot(move[0, 0], move[1, 0]))
+        if k is None: k = math.sqrt(area / last[2]) if area and last[2] else 1.0
+        out.append(min(max(out[-1] * k, 1 / 3), 8.0))
+        if area: last = (im, m, area)        # a frame where the figure is not found is passed over
+    return [round(v, 4) for v in out]
 
 
 def _tidy(mask):
