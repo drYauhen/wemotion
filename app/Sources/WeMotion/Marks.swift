@@ -64,6 +64,11 @@ extension AppModel {
     }
 }
 
+extension AppModel {
+    /// The lanes that are there: those of the song only when one is heard here, or in a slide.
+    var markLayers: [MarkLayer] { musicBlock != nil || scene.layers.contains { scene.ownSong($0) != nil } ? MarkLayer.allCases : [.app] }
+}
+
 /// Expanded mark lanes, between the ruler and the layer rows.
 struct MarkLanes: View {
     @EnvironmentObject var model: AppModel
@@ -76,7 +81,7 @@ struct MarkLanes: View {
 
     var body: some View {
         VStack(spacing: 1) {
-            ForEach(MarkLayer.allCases) { layer in
+            ForEach(model.markLayers) { layer in
                 HStack(spacing: 0) {
                     header(layer)
                     lane(layer)

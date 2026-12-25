@@ -61,7 +61,7 @@ struct PoseRhythm: View {
                         d["poses"] = .number(rate > 0 ? rate : isSheet ? 5 : 12)
                     }
                 })) {
-                Text("evenly").tag("even"); Text("on the beat").tag("beat")
+                Text("evenly").tag("even"); if onBeat || model.musicBlock != nil { Text("on the beat").tag("beat") }
             }
             .help("On the beat: the figure stands still and jumps to its next pose with the music, wherever the layer stands on the timeline.")
         }

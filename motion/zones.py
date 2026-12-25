@@ -64,7 +64,7 @@ def _walk(layers, boxes, size, end):
     who = []
     for l in layers:
         s = l.spec
-        if s.get("off") is True or s.get("_box") or s["type"] in ("lyrics", "zone", "flight") or not (s.get("in_panels") in ("over", "behind") or s.get("move")): continue
+        if s.get("off") is True or s.get("_box") or s["type"] in ("lyrics", "zone", "flight", "sound") or not (s.get("in_panels") in ("over", "behind") or s.get("move")): continue
         if s["type"] == "slide":      # its canvas: what is in it may come later
             if s.get("strip") or not l.units: continue
             sc, k, (x, y) = l.units[0].sprite.scene, float(s.get("scale", 1.0)), s.get("position", (size[0] / 2, size[1] / 2))

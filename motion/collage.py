@@ -24,7 +24,7 @@ from .rand import rng
 from .lights import Moment
 
 IN, MIDDLE, OUT = {}, {}, {}
-APART = ("lyrics", "flight", "zone")   # layers that are no elements of a collage
+APART = ("lyrics", "flight", "zone", "sound")   # layers that are no elements of a collage
 FALL, LANDS = 0.62, 0.8        # a fall takes so long, and touches down after this part of it
 JUMP, JUMP_UP = 0.9, 0.45      # the sheet jumps in; after JUMP_UP it covers what was there before
 

@@ -65,6 +65,16 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
     return outputs
 
 
+def new_sound(scene, old, path, t0=0.0, t1=None):
+    """The preview `old` with the sound the scene has now. Its picture is copied, so this takes a second and not minutes."""
+    t0 = max(0.0, t0); audio, mixed = sound.source(scene, t0, scene.duration if t1 is None else min(t1, scene.duration))
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", old, *(audio or []), "-map", "0:v", "-c:v", "copy", *(["-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-shortest"] if audio else []), "-movflags", "+faststart", path]
+    try: subprocess.run(cmd, check=True)
+    finally:
+        if mixed: os.remove(mixed)
+    return path
+
+
 def _frame(scene, t, scale, w, h):
     img = scene.render(t, scale=scale)
     if img.size != (w, h):

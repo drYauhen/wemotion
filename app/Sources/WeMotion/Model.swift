@@ -50,7 +50,7 @@ struct Layer: Identifiable, Equatable {
             if let line { return d["name"]?.string?.nonEmpty ?? Script.words[line]?.nonEmpty ?? "Line \(line)" }
             let t = (d["text"]?.string ?? "").split(separator: "\n").joined(separator: " ")
             return t.isEmpty ? "Text" : t
-        case "image", "svg", "video":
+        case "image", "svg", "video", "sound":
             if let n = d["name"]?.string, !n.isEmpty { return n }
             if d["src"] == nil, let n = d["place"]?.object?["name"]?.string, !n.isEmpty { return n }
             return URL(fileURLWithPath: d["src"]?.string ?? type).lastPathComponent
@@ -75,6 +75,7 @@ struct Layer: Identifiable, Equatable {
         case "slide": return "rectangle.stack"
         case "zone": return "character.textbox"
         case "flight": return "bird"
+        case "sound": return "waveform"
         default: return "questionmark"
         }
     }
@@ -152,7 +153,7 @@ struct SceneDoc: Equatable {
     static let shared = ["width", "height", "fps", "preview_bg", "shared", "effect_sets", "script"]
     /// Settings that belong to the place where a slide stands, not to what is in it.
     static let ofThePlace = ["use", "strip", "row", "track", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow",
-                             "pin", "transition", "collage", "in_collage", "seed", "edge", "focus", "states", "visit", "inset", "shape", "in_panels", "in_carousel", "in_relay", "place", "off", "hidden", "locked", AddOn.off]
+                             "pin", "transition", "sound", "collage", "in_collage", "seed", "edge", "focus", "states", "visit", "inset", "shape", "in_panels", "in_carousel", "in_relay", "place", "off", "hidden", "locked", AddOn.off]
 
     /// The slide layer `l` of this scene, opened.
     func opened(_ l: Layer) -> SceneDoc {

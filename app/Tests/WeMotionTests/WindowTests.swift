@@ -56,6 +56,30 @@ final class WindowTests: XCTestCase {
         }
     }
 
+    /// Needs "Sound Demo": two clips with their sound, music and a bell. With the toolbar of the window, too.
+    func testSounds() async throws {
+        let c = NSHostingController(rootView: ContentView().environmentObject(model).frame(width: 1440, height: 868)); c.sceneBridgingOptions = .all
+        window.styleMask.insert([.titled, .fullSizeContentView]); window.contentViewController = c; window.setContentSize(NSSize(width: 1440, height: 900))
+        func all(_ name: String) throws {
+            let v = window.contentView!.superview!; v.layoutSubtreeIfNeeded(); let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r)
+            try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/\(name).png"))
+        }
+        try await open("Sound Demo"); let m = model!; m.joinsCommand = false; XCTAssertFalse(m.isDirty); let start = m.project
+        m.mode = .animate; m.time = 3; try await pause(2); try all("sound-open"); XCTAssertEqual(m.markLayers, [.app])
+        func id(_ n: String) -> Layer.ID { m.scene.layers.first { $0.title == n }!.id }
+        m.selection = id("Music"); try await pause(1); try all("sound-selected")
+        m.selection = id("Heels"); try await pause(1); try all("sound-clip")
+        // only the sound changes: the picture of the video stays
+        m.previewPercent = 25; m.videoPercent = 25; m.mode = .video; try await until(60) { m.videoURL != nil && !m.videoRendering }; let first = m.videoURL, t = Date()
+        m.mute(true, [id("Music")]); try await until(60) { m.videoURL != first && !m.videoRendering }; print("SOUND ONLY", Date().timeIntervalSince(t))
+        m.scene.clipsMuted = true; try await pause(1); try all("sound-muted")
+        m.mode = .animate; m.mute(false, [id("Music")]); await m.makeSong(id("Music")); XCTAssertNotNil(m.scene.song?["beats"]); XCTAssertEqual(m.markLayers, MarkLayer.allCases); try await pause(3); try all("sound-song")
+        m.selection = nil; try await pause(1); m.unmakeSong(); XCTAssertNil(m.scene.song); try await pause(1)
+        m.detachSound(id("Bike")); XCTAssertEqual(m.scene.layers.filter(\.isSound).count, 4); try await pause(1); try all("sound-detached"); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
+        while m.canUndo { m.undo() }
+        XCTAssertTrue(m.project == start); try await until { !m.isDirty }
+    }
+
     /// Any library with a few projects.
     func testWorkspaces() async throws {
         let m = model!; m.showWorkspaces = true; m.openWorkspace = nil

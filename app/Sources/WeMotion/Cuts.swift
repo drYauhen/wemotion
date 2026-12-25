@@ -71,8 +71,8 @@ extension AppModel {
             if !b.isInset { b.cutHead(t - span.lowerBound) }
             b.d["pin"] = nil; b.setStart(t - zero); if !a.isOpen { b.setDuration(span.upperBound - t) }
             if let ends { b.d["pin"] = .object(["end": ends]) }
-            for k in ["in", "transition"] { b.d[k] = nil }; without("in", &b)
-            a.setDuration(t - span.lowerBound); a.d["out"] = nil; without("out", &a)
+            for k in ["in", "transition", "fade_in"] { b.d[k] = nil }; without("in", &b)
+            a.setDuration(t - span.lowerBound); a.d["out"] = nil; a.d["fade_out"] = nil; without("out", &a)
             s.layers[i] = a; s.layers.insert(b, at: i + 1); new.insert(b.id)
             if let r = rows[id] { want[id] = Double(r); want[b.id] = Double(r) }
         }
@@ -89,14 +89,14 @@ extension AppModel {
     // MARK: another part of a clip in the same piece
 
     func canSlip(_ l: Layer) -> Bool {
-        !l.isLocked && !scene.isPlaced(l) && (l.isSlide ? !l.isInset : l.type == "video" && l.d["poses"] == nil && l.d["pose_beats"] == nil)
+        !l.isLocked && !scene.isPlaced(l) && (l.isSlide ? !l.isInset : l.isSound || l.type == "video" && l.d["poses"] == nil && l.d["pose_beats"] == nil)
     }
 
     /// The piece stays, what is in it is pulled by `dt` seconds. A clip cannot be pulled past its ends.
     func slip(_ l: inout Layer, by dt: Double, long: Double) {
         let from = l.d["from"]?.double ?? 0, speed = l.isSlide ? 1 : max(l.d["speed"]?.double ?? 1, 0); var a = max(from - dt * speed, 0)
         if !l.isSlide {
-            guard let src = l.d["src"]?.string, let whole = VideoFile.info(resolveAsset(src))?.duration else { return }
+            guard let whole = fileLength(l) else { return }
             let to = l.d["to"]?.double, used = to.map { min($0, whole) - from } ?? long * speed
             a = min(a, max(whole - used, from < whole - used ? 0 : min(from, whole)))
             if to != nil { l.d["to"] = .number(((a + used) * 1000).rounded() / 1000) }
@@ -128,7 +128,7 @@ extension AppModel {
     // MARK: a transition
 
     func canTakeOver(_ l: Layer) -> Bool {
-        !["lyrics", "zone", "flight"].contains(l.type) && !scene.isPlaced(l) && scene.behavior != "relay" && l.d["visit"] == nil && l.d["in_panels"]?.string != "behind" && scene.before(l.id) != nil
+        !["lyrics", "zone", "flight", "sound"].contains(l.type) && !scene.isPlaced(l) && scene.behavior != "relay" && l.d["visit"] == nil && l.d["in_panels"]?.string != "behind" && scene.before(l.id) != nil
     }
 
     /// How the piece takes over from the one before it; nil: a plain cut. It comes with the transition then, not in a way of its own.
@@ -154,12 +154,12 @@ struct CutMenu: View {
         if ids.count == 1, let l = model.scene.layers.first(where: { ids.contains($0.id) }), !l.isZone {
             Button("Close the Gap Before It") { if let g = model.gapBefore(l.id) { model.closeGap(g) } }.disabled(model.gapBefore(l.id) == nil)
             let now = l.d["transition"]?.object?["preset"]?.string
-            Menu("Transition from the One Before") {
+            if !l.isSound { Menu("Transition from the One Before") {
                 Toggle("None", isOn: Binding(get: { now == nil }, set: { _ in model.setTransition(l.id, nil) }))
                 Divider()
                 ForEach(model.catalog.transitions) { p in Toggle(p.name, isOn: Binding(get: { now == p.name }, set: { _ in model.setTransition(l.id, p.name) })) }
             }
-            .disabled(l.isLocked || now == nil && !model.canTakeOver(l))
+            .disabled(l.isLocked || now == nil && !model.canTakeOver(l)) }
         }
     }
 }

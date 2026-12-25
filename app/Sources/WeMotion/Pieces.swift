@@ -16,7 +16,7 @@ extension Layer {
     /// Its beginning is cut off by `by` seconds (less than 0: it begins earlier). What is left stays at its moment.
     mutating func cutHead(_ by: Double) {
         func shift(_ v: JSONValue?) -> JSONValue? { v?.double.map { Self.r($0 - by) } }
-        if isSlide || type == "video", d["poses"] == nil, d["pose_beats"] == nil {
+        if isSlide || type == "video" || isSound, d["poses"] == nil, d["pose_beats"] == nil {
             let from = (d["from"]?.double ?? 0) + by * (isSlide ? 1 : max(d["speed"]?.double ?? 1, 0))
             d["from"] = from > 0.0005 ? Self.r(from) : nil
         }
@@ -91,41 +91,52 @@ extension AppModel {
     }
     func growAfterDrag() { let s = grown(scene); if s != scene { scene = s } }
 
-    private func naturalLength(_ l: Layer) -> Double? {
-        guard l.type == "video", let src = l.d["src"]?.string, let s = VideoFile.info(resolveAsset(src))?.duration, s > 0.1 else { return nil }
+    /// The length of the file a piece shows or plays.
+    func fileLength(_ l: Layer) -> Double? { l.d["src"]?.string.flatMap { l.isSound ? SoundFile.length(resolveAsset($0)) : l.type == "video" ? VideoFile.info(resolveAsset($0))?.duration : nil } }
+    func naturalLength(_ l: Layer) -> Double? {
+        guard let s = fileLength(l), s > 0.1 else { return nil }
         return max(min(l.d["to"]?.double ?? s, s) - (l.d["from"]?.double ?? 0), 0.1) / max(l.d["speed"]?.double ?? 1, 0.05)
     }
 
     /// A new piece at time `t`: a clip as long as it is, anything else some seconds, or until the end when less is left.
     func standing(_ l: Layer, at t: Double) -> Layer {
-        guard !allTheTime, !l.isZone, l.type != "lyrics", l.d["duration"] == nil else { return l }
+        guard !allTheTime || l.isSound, !l.isZone, l.type != "lyrics", l.d["duration"] == nil else { return l }
         let dur = scene.duration, long = naturalLength(l) ?? Self.newLength; var l = l, a = t.clamped(0, dur)
         if dur - a < 0.3, !grows { a = max(dur - long, 0) }
         if a > 0.0005 { l.setStart(a) }
-        if grows && dur - a < 0.3 || a + long < dur - 0.0005 || grows && l.type == "video" { l.setDuration(long) }
+        if grows && dur - a < 0.3 || a + long < dur - 0.0005 || grows && ["video", "sound"].contains(l.type) { l.setDuration(long) }
         return l
     }
 
-    /// Files as pieces one after another from `t`, on a track (nil: a free one under the lyrics).
+    /// Files as pieces one after another from `t`, on a track (nil: a free one under the lyrics). Sounds have tracks of their own.
     @discardableResult
     func addRow(_ urls: [URL], at t: Double, track: Int? = nil) -> Bool {
-        var a = t, new: [Layer] = []
-        for u in urls where ImageDrop.isImage(u) {
+        var a = t, b = t, new: [Layer] = []
+        for u in urls where ImageDrop.takes(u) {
             var l = mediaLayer(u, canvas: scene.width, scene.height); let long = naturalLength(l) ?? Self.rowLength
-            l.setStart(a); l.setDuration(long); a += long; new.append(l)
+            if l.isSound { let left = scene.duration - b; l.setStart(b); l.setDuration(grows || left < 0.3 ? long : min(long, left)); b += long }
+            else { l.setStart(a); l.setDuration(long); a += long }
+            new.append(l)
         }
         guard !new.isEmpty else { return false }
-        var s = scene, tracks = scene.tracks; let ids = Set(new.map(\.id))
-        s.layers.insert(contentsOf: new, at: s.topOfSlides); for id in ids { tracks[id] = 0 }
-        let want = track.map { s.lift(ids, to: $0, up: true, tracks: tracks) } ?? [:]
+        var s = scene, tracks = scene.tracks; let ids = Set(new.map(\.id)), seen = new.filter(\.isPicture), heard = new.filter(\.isSound)
+        s.layers.insert(contentsOf: seen, at: s.topOfSlides); for l in seen { tracks[l.id] = 0 }
+        s.layers += heard
+        var want: [Layer.ID: Double] = [:]
+        if let track, !seen.isEmpty, track >= 0 || !scene.layers.contains(where: \.isSound) { want = s.lift(Set(seen.map(\.id)), to: track, up: true, tracks: tracks) }
+        for l in heard { want[l.id] = Double(min(track ?? -1, -1)) }
         put(grown(s), from: scene, tracks: want); selected = ids
-        if mode == .edit { mode = .animate }
+        if mode == .edit, !seen.isEmpty { mode = .animate }
         return true
     }
 
     /// Files dropped on the timeline.
     func drop(_ urls: [URL], at t: Double, track: Int?) {
-        if scene.panelsKey != nil || scene.behavior == "carousel" || allTheTime { dropImages(urls) } else { addRow(urls, at: t, track: track) }
+        if scene.panelsKey != nil || scene.behavior == "carousel" || allTheTime {
+            let sounds = urls.filter(SoundFile.isSound), rest = urls.filter(ImageDrop.isImage)
+            if !sounds.isEmpty { addRow(sounds, at: t, track: track) }
+            if !rest.isEmpty { dropImages(rest) }
+        } else { addRow(urls, at: t, track: track) }
     }
 
     // MARK: moving and trimming
@@ -172,7 +183,7 @@ extension AppModel {
         }
         doc.layers[i] = l
         var want: [Layer.ID: Double] = [:]
-        if kind == .move, let track, !origin.isPlaced(o), let was = origin.tracks[id], was != track { want = doc.lift([id], to: track, up: track > was, tracks: origin.tracks) }
+        if kind == .move, let track = track.map({ o.isSound ? min($0, -1) : max($0, -1) }), !origin.isPlaced(o), let was = origin.tracks[id], was != track { want = doc.lift([id], to: track, up: track > was, tracks: origin.tracks) }
         put(doc, from: origin, tracks: want)
     }
 
@@ -212,6 +223,7 @@ struct PieceBlock: View {
         case "image", "svg": return .teal
         case "text": return .orange
         case "lyrics": return .pink
+        case "sound": return .green
         default: return .gray
         }
     }
@@ -226,6 +238,7 @@ struct PieceBlock: View {
             .background(RoundedRectangle(cornerRadius: 5).fill(tint.opacity(selected ? 0.45 : 0.25)))
             .overlay(alignment: .topLeading) { if layer.isSlide { ofASlide(w) } }
             .overlay(alignment: .topLeading) { takingOver(w) }
+            .overlay { if layer.isSound || layer.type == "video" && !layer.isMuted { fades(w) } }
             .overlay(alignment: .bottomLeading) { if let s = spans { bands(s, w) } }
             .overlay(alignment: .bottomLeading) { if layer.pin("start") != nil { pinBadge("start") } }
             .overlay(alignment: .bottomTrailing) { if layer.pin("end") != nil && w > 24 { pinBadge("end") } }
@@ -280,6 +293,8 @@ struct PieceBlock: View {
                         if layer.isLocked { Image(systemName: "lock.fill").font(.system(size: 8)).foregroundStyle(.orange) }
                         if layer.has(.off) { Image(systemName: "power").font(.system(size: 8, weight: .bold)).foregroundStyle(.red).help("Turned off: not in the video") }
                         if layer.has(.hidden) { Image(systemName: "eye.slash").font(.system(size: 8)).help("Hidden here, still in the video") }
+                        if layer.isMuted, layer.type != "video" { Image(systemName: "speaker.slash.fill").font(.system(size: 8)).foregroundStyle(.orange).help("Muted") }
+                        if layer.type == "video", !layer.isMuted { Image(systemName: model.scene.clipsMuted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 8)).foregroundStyle(.secondary).help(model.scene.clipsMuted ? "It has its sound, but all clips are muted here" : "The clip is heard") }
                         if places > 1 { Image(systemName: "link").font(.system(size: 8)).help("The same slide stands in \(places) places: a change inside is seen in all of them") }
                         if let song { Image(systemName: "music.note").font(.system(size: 8)).help("It has a song of its own: \(song)") }
                         Text(layer.title).font(.caption).fontWeight(.medium).lineLimit(1)
@@ -310,6 +325,16 @@ struct PieceBlock: View {
             Path { p in let x = min(CGFloat(t * pps), w); p.move(to: .zero); p.addLine(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: 0, y: height)); p.closeSubpath() }
                 .fill(Color.orange.opacity(0.55)).allowsHitTesting(false)
         }
+    }
+
+    /// How the sound swells and dies away: what is over the line is not heard.
+    private func fades(_ w: CGFloat) -> some View {
+        let a = min(CGFloat((layer.d["fade_in"]?.double ?? 0) * pps), w), b = min(CGFloat((layer.d["fade_out"]?.double ?? 0) * pps), w)
+        return Path { p in
+            if a > 0 { p.move(to: .zero); p.addLine(to: CGPoint(x: a, y: 0)); p.addLine(to: CGPoint(x: 0, y: height)); p.closeSubpath() }
+            if b > 0 { p.move(to: CGPoint(x: w, y: 0)); p.addLine(to: CGPoint(x: w - b, y: 0)); p.addLine(to: CGPoint(x: w, y: height)); p.closeSubpath() }
+        }
+        .fill(Color.black.opacity(0.25)).allowsHitTesting(false)
     }
 
     /// How it comes, idles and goes, as a thin line at the bottom.

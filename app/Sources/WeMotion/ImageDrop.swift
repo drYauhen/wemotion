@@ -5,11 +5,14 @@ import UniformTypeIdentifiers
 /// Turns dropped items into local image or video files: Finder files come as file URLs; images dragged from a browser,
 /// Photos or Preview often come only as image data, which is saved to a temporary file first.
 enum ImageDrop {
-    static let types: [UTType] = [.fileURL, .image, .movie]
+    static let types: [UTType] = [.fileURL, .image, .movie, .audio]
 
     static func isImage(_ u: URL) -> Bool {
         UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) == true || VideoFile.isVideo(u)
     }
+
+    /// What can lie on the timeline: these, and sounds.
+    static func takes(_ u: URL) -> Bool { isImage(u) || SoundFile.isSound(u) }
 
     /// Loads the providers and calls `done` on the main actor with the image files, in drop order.
     static func load(_ providers: [NSItemProvider], _ done: @escaping @MainActor ([URL]) -> Void) {
@@ -45,7 +48,7 @@ enum ImageDrop {
             }
         }
         group.notify(queue: .main) {
-            let urls = found.sorted { $0.0 < $1.0 }.map { $0.1 }.filter(isImage)
+            let urls = found.sorted { $0.0 < $1.0 }.map { $0.1 }.filter(takes)
             MainActor.assumeIsolated {
                 if urls.isEmpty { NSSound.beep() }
                 done(urls)
@@ -69,7 +72,7 @@ struct FileDrop: DropDelegate {
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
     func performDrop(info: DropInfo) -> Bool {
         over = false; let at = info.location
-        let files = (Self.board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []).filter(ImageDrop.isImage)
+        let files = (Self.board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []).filter(ImageDrop.takes)
         if files.isEmpty { ImageDrop.load(info.itemProviders(for: ImageDrop.types)) { perform($0, at) } }
         else { DispatchQueue.main.async { perform(files, at) } }      // whoever is dragging does not wait for the clips to be read
         return true

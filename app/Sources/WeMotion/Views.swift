@@ -16,7 +16,7 @@ struct ContentView: View {
         .overlay { WaitCover(waiting: model.waiting) }
         .overlay(alignment: .top) { if let c = model.agentNews { AgentBanner(change: c).transition(.move(edge: .top).combined(with: .opacity)) } }
         .animation(.easeOut(duration: 0.2), value: model.agentNews)
-        .navigationTitle(model.title)
+        .modifier(WindowTitle(hidden: model.screen == .editor))
         .onDisappear { dismissWindow(id: "script") }      // the app ends with its main window
         .sheet(isPresented: $model.showNewProject) { NewProjectSheet() }
         .sheet(isPresented: $model.showTemplates) { TemplatePicker() }
@@ -24,6 +24,16 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openLooks)) { _ in model.showLooks = true }
         .sheet(isPresented: $model.showCast) { CastBrowser() }
         .onReceive(NotificationCenter.default.publisher(for: .openCast)) { _ in model.showCast = true }
+    }
+}
+
+/// In a project the path in the toolbar says what is open (Breadcrumbs), so the title is only for the Window menu and Mission Control.
+struct WindowTitle: ViewModifier {
+    @EnvironmentObject var model: AppModel
+    let hidden: Bool
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) { content.navigationTitle(model.title).toolbar(removing: hidden ? .title : nil) }
+        else { content.navigationTitle(hidden ? "" : model.title) }
     }
 }
 
@@ -135,7 +145,7 @@ struct EditorView: View {
             }
         }
         .onChange(of: model.project) { _, _ in
-            if model.mode != .video { model.schedulePreview() }
+            if model.mode == .video { model.followSound() } else { model.schedulePreview() }
             model.refreshSlideThumbs()
             model.sceneChanged()
         }
@@ -162,7 +172,7 @@ struct LayerList: View {
         VStack(spacing: 0) {
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Find a layer or a sung line", text: $words).textFieldStyle(.plain).onExitCommand { words = "" }
+                TextField(model.musicBlock?["song"] == nil ? "Find a layer" : "Find a layer or a sung line", text: $words).textFieldStyle(.plain).onExitCommand { words = "" }
                 if looking { Button { words = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).help("Show everything again (Esc)") }
             }
             .font(.callout).padding(.horizontal, 8).padding(.vertical, 5)
@@ -200,7 +210,7 @@ struct LayerList: View {
                 }
                 Section(looking ? "Layers" : "Layers — top is frontmost") {
                     // shown reversed: the top of the list draws over the rest
-                    ForEach(model.scene.layers.filter { !$0.isZone && mine($0) }.reversed()) { layer in
+                    ForEach(model.scene.layers.filter { $0.isPicture && mine($0) }.reversed()) { layer in
                         let own = layer.isSlide ? SceneDoc.title(model.behavior(of: layer)).nonEmpty : nil
                         LayerRow(layer: layer, note: [model.role(layer), own.map { "inside: " + $0 }].compactMap({ $0 }).joined(separator: " · ").nonEmpty,
                                  badge: badge(layer))
@@ -211,10 +221,13 @@ struct LayerList: View {
                     }
                     .onMove(perform: looking ? nil : { from, to in
                         // indices in the reversed list -> in the scene array
-                        var rev = Array(model.scene.layers.filter { !$0.isZone }.reversed())
+                        var rev = Array(model.scene.layers.filter(\.isPicture).reversed())
                         rev.move(fromOffsets: from, toOffset: to)
-                        model.scene.layers = rev.reversed() + model.scene.zones
+                        model.scene.layers = rev.reversed() + model.scene.layers.filter { !$0.isPicture }
                     })
+                }
+                if model.scene.layers.contains(where: { $0.isSound && mine($0) }) {
+                    Section("Sounds") { ForEach(model.scene.layers.filter { $0.isSound && mine($0) }) { l in LayerRow(layer: l, note: nil, badge: badge(l), tint: .green).tag(l.id) } }
                 }
                 if looking { FoundRows(words: words) }
             }
@@ -233,9 +246,11 @@ struct LayerList: View {
                     Button("Speech Bubble") { model.addBubble() }
                     Button("Image…") { model.chooseImages() }
                     Button("Video…") { model.chooseVideos() }
+                    Button("Sound…") { model.chooseSounds() }
                     Button("SVG…") { model.chooseSvg() }
                     Button("Shape") { model.addShape() }
-                    Menu("Zone for Lyrics") { ForEach(ZoneKind.allCases, id: \.self) { k in Button(k.label) { model.addZone(k) } } }
+                    if model.musicBlock != nil { Menu("Zone for Lyrics") { ForEach(ZoneKind.allCases, id: \.self) { k in Button(k.label) { model.addZone(k) } } } }
+                    else { Button("Attach a Song…") { model.chooseSongFile(for: nil) }.disabled(model.lockedAround != nil) }
                     Divider()
                     Button("Blank Slide") { model.addBlankSlide() }
                     Button("Slide from a Template…") { model.showTemplates = true }
@@ -249,7 +264,7 @@ struct LayerList: View {
                 Button { model.deleteSelected() } label: { Image(systemName: "minus") }
                     .buttonStyle(.borderless).disabled(model.selected.isEmpty || model.all(model.selected, .locked))
                 Spacer()
-                Text("Drop PNG / SVG / video here").font(.caption).foregroundStyle(.secondary)
+                Text("Drop pictures, videos, sounds").font(.caption).foregroundStyle(.secondary)
             }
             .padding(8)
         }
@@ -396,6 +411,7 @@ struct TimelineBar: View {
             }
             .buttonStyle(.borderless)
             .help("Zoom the timeline. On a trackpad: pinch to zoom, two fingers sideways to move.")
+            ClipsButton()
             Toggle("Background", isOn: $model.showBackground).toggleStyle(.checkbox)
                 .help("Show the preview on preview_bg instead of the transparency checkerboard")
         }

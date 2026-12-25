@@ -47,6 +47,9 @@ struct WeMotionApp: App {
                 Button("Split at Playhead") { model.split() }.keyboardShortcut("b").disabled(!model.canSplitSelected)
                 Button("Close the Gap Before") { if let id = model.selection, let g = model.gapBefore(id) { model.closeGap(g) } }.keyboardShortcut("b", modifiers: [.command, .option])
                     .disabled(model.selection.flatMap(model.gapBefore) == nil)
+                Divider()
+                Button("Detach Sound") { if let id = model.selection { model.detachSound(id) } }.disabled(!(model.selection.flatMap { id in model.layers([id]).first }.map(model.canDetachSound) ?? false))
+                Button(model.scene.clipsMuted ? "Unmute All Clips" : "Mute All Clips") { model.scene.clipsMuted.toggle() }.disabled(!model.scene.clipsMuted && !model.scene.clipsSound)
             }
             CommandMenu("Mode") {
                 Button("Edit") { model.mode = .edit }.keyboardShortcut("1")
@@ -58,6 +61,8 @@ struct WeMotionApp: App {
                 Button("Add Speech Bubble") { model.addBubble() }.keyboardShortcut("b", modifiers: [.command, .shift])
                 Button("Add Image…") { model.chooseImages() }.keyboardShortcut("i", modifiers: [.command, .shift])
                 Button("Add Video…") { model.chooseVideos() }
+                Button("Add Sound…") { model.chooseSounds() }
+                Button("Attach a Song…") { model.chooseSongFile(for: nil) }.disabled(model.screen != .editor || model.lockedAround != nil)
                 Button("Add SVG…") { model.chooseSvg() }
                 Button("Add Shape") { model.addShape() }
                 Button("Duplicate Layer") { model.duplicateSelected() }.keyboardShortcut("d")
@@ -70,6 +75,7 @@ struct WeMotionApp: App {
                 Toggle("Let Agents Work Here", isOn: Binding(get: { model.agentsAllowed }, set: { model.agentsAllowed = $0 }))
             }
         }
+        Settings { SettingsView().environmentObject(model) }
         Window("Script", id: "script") { ScriptWindow().environmentObject(model) }.defaultSize(width: 680, height: 780)
     }
 }

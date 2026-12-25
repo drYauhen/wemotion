@@ -64,7 +64,7 @@ def title(l):
     t = l.get("type")
     if t == "text" and l.get("line") is not None: return l.get("name") or f"Line {l['line']}"
     if t == "text": return " ".join((l.get("text") or "").split("\n")).strip() or "Text"
-    if t in ("image", "video", "svg"): return l.get("name") or (not l.get("src") and (l.get("place") or {}).get("name")) or os.path.basename(l.get("src") or t)
+    if t in ("image", "video", "svg", "sound"): return l.get("name") or (not l.get("src") and (l.get("place") or {}).get("name")) or os.path.basename(l.get("src") or t)
     if t == "shape": return "Ellipse" if l.get("shape") == "ellipse" else "Rectangle"
     if t == "flight": return "Flight"
     return l.get("name") or str(t).capitalize()
@@ -232,6 +232,8 @@ def _line(i, l, spec):
         out.append((f"gap {_num(l['gap'])}" if "gap" in l else f"start {_num(l.get('start', 0))}") + (", until its visit is over" if "duration" not in l and l.get("visit") and l.get("inset") else f", {_num(l.get('duration', 3))} s") + (f", from {_num(l['from'])}" if l.get("from") else ""))
         if l.get("use") is not None: out.append(f"linked copy of “{l['use']}”")
     elif l.get("start") or "duration" in l: out.append(f"start {_num(l.get('start', 0))}" + (f", {_num(l['duration'])} s" if "duration" in l else ", until its visit is over" if l.get("visit") else ", to the end"))
+    if l.get("type") == "video" and l.get("sound") or l.get("type") == "sound" and l.get("sound", True): out.append("heard" + (f" at volume {_num(l['volume'])}" if "volume" in l else ""))
+    elif l.get("sound") is False: out.append("muted")
     if l.get("line") is not None: said = script.find(spec.get("script"), l["line"]) or {}; out.append(f"{said.get('who') or 'says'}: “{said.get('say', '')}”")
     if isinstance(l.get("bubble"), dict): to = l["bubble"].get("to"); out.append(f"bubble {l['bubble'].get('kind', 'speech')}" + (f" to {' > '.join(map(str, to)) if isinstance(to, list) else to}" if to else ""))
     if l.get("points"): out.append("points " + ", ".join(l["points"]))
@@ -587,9 +589,9 @@ TOOLS = [
     _t("show", "Takes the person to a place in the app: opens a slide, sets the playhead, selects a layer in it. Changes nothing in the project.", {"slide": AT, "time": NUM_, "layer": {"type": ["string", "integer"]}}, (), False),
     _t("undo", "Takes back your last change. The person's own changes are never taken back.", read=False),
     _t("check", "What is wrong in the scene: misspelled settings, unknown names, missing files and fonts.", {"project": WHICH}),
-    _t("add_files", "Copies pictures, clips or SVG files into the open project and gives the `src` for a layer. Large clips can also be used with their full path, without a copy.",
+    _t("add_files", "Copies pictures, clips, sounds or SVG files into the open project and gives the `src` for a layer. Large clips can also be used with their full path, without a copy.",
        {"files": {"type": "array", "items": STR, "description": "Full paths"}}, ["files"], False),
-    _t("add_song", "Brings a song into the open project and finds its beats. `word_timing_file`: the JSON answer of WeSuno's get_word_timing saved as a file (words and sound); `audio`: only a sound file. Gives the `music` block to set.",
+    _t("add_song", "Brings a song into the open project and finds its beats, for lyrics and moves on the beat. Music that is only heard is a layer of the type sound instead. `word_timing_file`: the JSON answer of WeSuno's get_word_timing saved as a file (words and sound); `audio`: only a sound file. Gives the `music` block to set.",
        {"word_timing_file": STR, "audio": STR, "name": {**STR, "description": "Folder name for a second song"}}, (), False),
     _t("catalog", "Every name that exists: presets, transitions, effects, edges, shapes, looks, fonts, behaviours. Without `search` only names; with it the settings of what matches, also of one setting by its name (\"slant\").", {"search": STR}),
     _t("reviews", "Stars and notes the person gave to finished projects. Only when they ask what worked before: first the list (without the workspace Tests), then one `project`.", {"project": STR, "without": WITHOUT}),

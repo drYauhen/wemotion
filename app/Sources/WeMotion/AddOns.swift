@@ -137,7 +137,7 @@ extension AddOn {
 
     static let all: [AddOn] = [
         // what is in a slide or the project
-        AddOn(id: "song", group: .inside, title: "Song", help: "Its words, beats and sections are heard by everything inside", keys: ["music"], fits: \.holds,
+        AddOn(id: "song", group: .inside, title: "Song", help: "Attach a song: its beats, sections and words are there for everything inside. For music that is only heard, drop the file on the timeline", keys: ["music"], fits: \.holds,
               start: { $0.inside.wrappedValue["music"] = .object([:]) }, rows: { AnyView(SongFields(layer: $0.layer)) }),
         AddOn(id: "behavior", group: .inside, title: "Behavior", help: "", keys: ["panels", "living_frame", "carousel", "relay", "collage"], fits: \.holds,
               heading: { $0.layer == nil ? "Behavior of \($0.model.openName)" : "Behavior" },

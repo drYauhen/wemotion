@@ -13,7 +13,7 @@ Helper modes for the GUI shell (app/):
          python -m motion --serve                  # JSON lines on stdin -> replies on stdout (preview)"""
 import argparse, json, os, sys, time
 from .scene import Scene, load
-from .export import export
+from .export import export, new_sound
 from . import looks, tools
 
 
@@ -26,6 +26,7 @@ def main():
     ap.add_argument("--draft", action="store_true", help="quick look: half size, half fps")
     ap.add_argument("--scale", type=float, help="render size factor, e.g. 0.5")
     ap.add_argument("--fps", type=float, help="frames per second for this render")
+    ap.add_argument("--picture-of", metavar="MP4", help="with -f preview: only the sound is new, the picture is taken from this preview of the same part")
     ap.add_argument("--progress", action="store_true", help="print PROGRESS i n while rendering")
     ap.add_argument("--catalog", action="store_true")
     ap.add_argument("--check", action="store_true", help="say what is wrong in the scene and stop; exit code 1 when there are errors")
@@ -89,6 +90,7 @@ def main():
     cb = None
     if a.progress:
         def cb(i, n): print(f"PROGRESS {i} {n}", flush=True)
+    if a.picture_of: print(new_sound(sc, a.picture_of, os.path.join(a.out, f"{name}_preview.mp4"), t0, t1), flush=True); return
     for p in export(sc, a.out, name, a.formats.split(","), spec.get("preview_bg", "#2B2F3A"), progress=cb,
                     t0=t0, t1=t1, scale=scale, fps=fps):
         print(p, flush=True)

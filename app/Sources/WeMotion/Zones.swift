@@ -66,12 +66,13 @@ extension SceneDoc {
 
     /// Zones after all other layers, so that the layers and the rows of slides are not divided by them.
     func zonesLast() -> SceneDoc {
-        guard let first = layers.firstIndex(where: \.isZone), layers[first...].contains(where: { !$0.isZone }) else { return self }
-        var out = self; out.layers = layers.filter { !$0.isZone } + zones; return out
+        let place = { (l: Layer) in l.isZone ? 2 : l.isSound ? 1 : 0 }
+        guard zip(layers, layers.dropFirst()).contains(where: { place($0) > place($1) }) else { return self }
+        var out = self; out.layers = layers.filter(\.isPicture) + layers.filter(\.isSound) + zones; return out
     }
 
     /// Where new slides go: under the lyrics and the zones.
-    var topOfSlides: Int { layers.firstIndex { $0.type == "lyrics" || $0.isZone } ?? layers.count }
+    var topOfSlides: Int { layers.firstIndex { $0.type == "lyrics" || !$0.isPicture } ?? layers.count }
 
     /// Rows of the zones on their lane, the highest zone first: those that are on at the same time stand one under the other.
     var zoneRows: [Layer.ID: Int] {

@@ -112,7 +112,7 @@ struct VideoSection: View {
                 Text("start again").tag("loop"); Text("play back and forth").tag("bounce")
                 Text("hold the last frame").tag("hold"); Text("disappear").tag("hide")
             }
-            Text("The file is not copied into the project. Its sound is not used.").font(.caption).foregroundStyle(.secondary)
+            Text("The file is not copied into the project.").font(.caption).foregroundStyle(.secondary)
         }
     }
 }

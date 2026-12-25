@@ -31,6 +31,12 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(marksExpanded, forKey: "marksExpanded") }
     }
     @Published var hiddenMarkLayers: Set<MarkLayer> = []
+    /// Settings of the app: a video that is put in is heard at once. Off: it is silent until its sound is switched on.
+    @Published var clipsWithSound = UserDefaults.standard.bool(forKey: "clipsWithSound") { didSet { UserDefaults.standard.set(clipsWithSound, forKey: "clipsWithSound") } }
+    /// Files of clips by path: is there sound in them (Sounds.swift).
+    @Published var heardFiles: [String: Bool] = [:]
+    var askedFiles: Set<String> = []
+    var soundTask: Task<Void, Never>?       // see followSound
     /// Preview ranges of projects closed in this session, so each project gets its own back.
     var savedRanges: [URL: ClosedRange<Double>] = [:]
     /// Size of the Video mode preview, percent of the canvas. The final render is always full size.
@@ -356,6 +362,17 @@ final class AppModel: ObservableObject {
         }
         return clean(activeJSON)
     }
+    /// The part of it that is seen. When only the rest has changed, the picture of the preview video can stay.
+    static func seen(_ key: Dict) -> Dict {
+        func clean(_ d: Dict) -> Dict {
+            var d = d; for k in ["sound", "volume", "fade_in", "fade_out", "clip_sound"] { d[k] = nil }
+            if var m = d["music"]?.object { m["volume"] = nil; d["music"] = .object(m) }
+            if let ls = d["layers"]?.array { d["layers"] = .array(ls.filter { $0.object?["type"] != .string("sound") }.map { $0.object.map { .object(clean($0)) } ?? $0 }) }
+            if let made = d["shared"]?.object { d["shared"] = .object(made.mapValues { $0.object.map { .object(clean($0)) } ?? $0 }) }
+            return d
+        }
+        var d = clean(key); d["duration"] = .number(SceneDoc(json: key).duration); return d
+    }
     var activeDuration: Double { scene.duration }
     var sceneName: String {
         projectDir?.lastPathComponent ?? fileURL?.deletingPathExtension().lastPathComponent ?? "untitled"
@@ -542,7 +559,7 @@ final class AppModel: ObservableObject {
 
     @discardableResult
     func addImages(_ urls: [URL]) -> Bool {
-        let new = urls.filter(ImageDrop.isImage).map { standing(mediaLayer($0, canvas: scene.width, scene.height), at: time) }   // image, svg or video layers
+        let new = urls.filter(ImageDrop.takes).map { standing(mediaLayer($0, canvas: scene.width, scene.height), at: time) }   // image, svg, video or sound layers
         guard let last = new.last else { return false }
         var s = scene; s.layers += new; scene = grown(s); selection = last.id
         return true

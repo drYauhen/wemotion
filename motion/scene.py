@@ -621,6 +621,11 @@ class Layer:
         if edge or s.get("_row"): sprite = slides.ViewSprite(sprite, edges.around(edge, (sc.w, sc.h), k))
         return [Unit(sprite, 0)]
 
+    def build_sound(self, s, scene):
+        """Nothing to draw: it is heard (motion/sound.py)."""
+        if s.get("src") and not os.path.exists(resolve(s["src"], scene)): self._warn(scene, f"Missing file: {s['src']}")
+        return []
+
     def build_zone(self, s, scene):
         """Nothing to draw: it only says where lyric lines stand (motion/zones.py)."""
         return []
@@ -861,16 +866,18 @@ class Scene:
                 a.tail = max(a.tail, b.start + d - a.end); a.units[0].sprite.play_on(a.tail)
                 a.next.append(b); a.heirs.append(b); b.after_whom.append(a)
         # any other layer takes over from the one before it on its track: the nearest below it in the list that ends where it starts
-        ls = [] if self.spec.get("relay") else [l for l in self.layers if l.spec["type"] not in ("lyrics", "zone", "flight") and l.spec.get("visit") is None and l.spec.get("in_panels") != "behind"]
+        ls = [] if self.spec.get("relay") else [l for l in self.layers if l.spec["type"] not in ("lyrics", "zone", "flight", "sound") and l.spec.get("visit") is None and l.spec.get("in_panels") != "behind"]
         for i, b in enumerate(ls):
             tr = b.spec.get("transition"); d = min(transitions.length(tr), (self.duration if b.end is None else b.end) - b.start)
             if d <= 0 or b.after_whom: continue
             fits = [(l.spec.get("track") == b.spec.get("track"), j, l) for j, l in enumerate(ls[:i]) if l.end is not None and l.start < b.start and abs(l.end - b.start) <= 0.05]
             if not fits: continue
-            a = max(fits, key=lambda f: f[:2])[2]; a.tail = max(a.tail, b.start + d - a.end); a.next.append(b); b.after_whom.append(a)
+            a = max(fits, key=lambda f: f[:2])[2]; a.tail = max(a.tail, b.start + d - a.end); a.next.append(b); a.heirs.append(b); b.after_whom.append(a); b.rise = d
             sp = a.units[0].sprite if a.units else None
             if a.is_slide: sp.play_on(a.tail)
             elif hasattr(getattr(sp, "source", None), "over"): sp.source.over = a.end - a.start      # a clip that is over keeps its last frame, it does not begin again
+
+    def file(self, src): return resolve(src, self.spec)
 
     @staticmethod
     def _audio(spec):

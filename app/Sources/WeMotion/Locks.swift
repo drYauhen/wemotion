@@ -70,8 +70,8 @@ extension AppModel {
     /// Only these are seen; once more, and all are seen again.
     func solo(_ ids: Set<Layer.ID>) {
         var doc = scene
-        let others = doc.layers.indices.filter { !ids.contains(doc.layers[$0].id) && !doc.layers[$0].isZone }, alone = others.allSatisfy { doc.layers[$0].has(.hidden) }
-        for i in doc.layers.indices where !doc.layers[i].isZone { doc.layers[i].set(.hidden, !alone && !ids.contains(doc.layers[i].id)) }
+        let others = doc.layers.indices.filter { !ids.contains(doc.layers[$0].id) && doc.layers[$0].isPicture }, alone = others.allSatisfy { doc.layers[$0].has(.hidden) }
+        for i in doc.layers.indices where doc.layers[i].isPicture { doc.layers[i].set(.hidden, !alone && !ids.contains(doc.layers[i].id)) }
         if doc != scene { scene = doc }
     }
 
@@ -119,7 +119,15 @@ struct StateButtons: View {
                 Button { model.set(.off, false, ids) } label: { Image(systemName: "power").foregroundStyle(.red).frame(width: size * 1.4).contentShape(Rectangle()) }
                     .help("Turned off: not on the picture and not in the video. Click to turn it on again.").accessibilityLabel("Turn On")
             }
-            if eye {
+            let voices = ls.filter(model.canSound)
+            if !voices.isEmpty {
+                let muted = voices.allSatisfy(\.isMuted)
+                Button { model.mute(!muted, ids) } label: {
+                    Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2").foregroundStyle(muted ? AnyShapeStyle(voices.allSatisfy { $0.type == "video" } ? Color.secondary.opacity(0.55) : .orange) : AnyShapeStyle(Color.secondary)).frame(width: size * 1.7).contentShape(Rectangle())
+                }
+                .help(muted ? "Silent. Click to hear it." : "Mute it, also in the video").accessibilityLabel(muted ? "Unmute" : "Mute")
+            }
+            if eye, !ls.allSatisfy(\.isSound) || ls.isEmpty {
                 Button { if NSEvent.modifierFlags.contains(.option) { model.solo(ids) } else { model.toggle(.hidden, ids) } } label: {
                     Image(systemName: hidden ? "eye.slash" : "eye").foregroundStyle(hidden ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.secondary.opacity(0.55))).frame(width: size * 1.6).contentShape(Rectangle())
                 }
@@ -145,8 +153,10 @@ struct StateMenu: View {
         let some = ids.count > 1 ? " \(ids.count) Layers" : "", off = model.all(ids, .off), hidden = model.all(ids, .hidden), locked = model.all(ids, .locked)
         if ids.count == 1, let id = ids.first { Button("Go to Its Start") { model.jump(to: id) } }
         Button((off ? "Turn On" : "Turn Off") + some) { model.set(.off, !off, ids) }.disabled(locked)
-        Button((hidden ? "Show" : "Hide") + some + (hidden ? "" : " While Working")) { model.set(.hidden, !hidden, ids) }
-        Button("See Only " + (ids.count > 1 ? "These" : "This One")) { model.solo(ids) }
+        if !model.layers(ids).allSatisfy(\.isSound) {
+            Button((hidden ? "Show" : "Hide") + some + (hidden ? "" : " While Working")) { model.set(.hidden, !hidden, ids) }
+            Button("See Only " + (ids.count > 1 ? "These" : "This One")) { model.solo(ids) }
+        }
         Button((locked ? "Unlock" : "Lock") + some) { model.set(.locked, !locked, ids) }
         Divider()
     }

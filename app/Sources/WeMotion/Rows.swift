@@ -3,7 +3,8 @@ import Foundation
 // Tracks of the timeline. Everything but the zones is a piece that lies on a track, like in a video editor, and of two pieces that
 // overlap in time the one on the higher track is always the one drawn in front, because the order of the layers in the file is the
 // order of drawing. A track is remembered in the file (`track`, 0 = the lowest; the engine does not read it) as soon as it differs
-// from the plain packing, so that moving one piece never moves another.
+// from the plain packing, so that moving one piece never moves another. Sounds cover nothing, they are added up: their tracks lie
+// under those of the pictures and count down, -1, -2 ..., and a sound only needs a free place.
 
 extension SceneDoc {
     private static func overlap(_ x: ClosedRange<Double>, _ y: ClosedRange<Double>) -> Bool {
@@ -24,21 +25,37 @@ extension SceneDoc {
 
     /// The track of every piece, 0 = the lowest.
     var rows: [Int: Int] {
-        let sp = pieces; return stacked(sp, sp.keys.reduce(into: [:]) { $0[$1] = layers[$1].d["track"]?.double })
+        let sp = pieces, seen = sp.filter { layers[$0.key].isPicture }, heard = sp.filter { layers[$0.key].isSound }
+        return stacked(seen, seen.keys.reduce(into: [:]) { $0[$1] = layers[$1].d["track"]?.double })
+            .merging(Self.laid(heard, heard.keys.sorted(), heard.keys.reduce(into: [:]) { $0[$1] = layers[$1].d["track"]?.double })) { a, _ in a }
+    }
+
+    /// Tracks of the sounds: each one in its turn gets the wanted one, or the nearest that is free at its time.
+    private static func laid(_ sp: [Int: ClosedRange<Double>], _ order: [Int], _ wanted: [Int: Double]) -> [Int: Int] {
+        var at: [Int: Int] = [:]
+        for i in order {
+            let w = min(Int(wanted[i] ?? -1), -1)
+            at[i] = (0...).lazy.flatMap { [w - $0, w + $0] }.first { t in t < 0 && !at.contains { $1 == t && overlap(sp[$0]!, sp[i]!) } }!
+        }
+        let used = Dictionary(uniqueKeysWithValues: Set(at.values).sorted(by: >).enumerated().map { ($1, -1 - $0) })
+        return at.mapValues { used[$0]! }
     }
 
     /// The pieces stay on the tracks they had in `old`. Only a piece that moved in time and now runs into another one gets a
     /// different track: the nearest free one, or a new one between. `wanted`: tracks somebody chose just now.
     func keepingRows(of old: SceneDoc, wanted: [Layer.ID: Double] = [:]) -> SceneDoc {
         guard layers.contains(where: { !$0.isZone }) else { return self }
-        let oldRows = old.rows, was = old.pieces, now = pieces
+        let oldRows = old.rows, was = old.pieces, both = pieces, now = both.filter { layers[$0.key].isPicture }, heard = both.filter { layers[$0.key].isSound }
         let before = Dictionary(old.layers.indices.map { (old.layers[$0].id, $0) }) { a, _ in a }
         var out = self, at: [Int: Double] = [:], moved: [Int] = []
         for i in out.layers.indices { out.layers[i].d["track"] = nil; out.layers[i].d["row"] = nil }
-        let plain = out.rows, all = now.keys.sorted()
+        let plain = out.rows, all = now.keys.sorted(), same = { (i: Int) in before[self.layers[i].id].flatMap { was[$0] }.map { abs($0.lowerBound - both[i]!.lowerBound) < 0.0005 && abs($0.upperBound - both[i]!.upperBound) < 0.0005 } ?? false }
+        let rest = heard.keys.sorted().filter { wanted[layers[$0].id] == nil && same($0) }, late = heard.keys.sorted().filter { !rest.contains($0) }
+        let low = Self.laid(heard, rest + late, heard.keys.reduce(into: [:]) { $0[$1] = wanted[layers[$1].id] ?? before[layers[$1].id].flatMap { oldRows[$0] }.map(Double.init) })
+        if low.contains(where: { plain[$0] != $1 }) { for (i, t) in low { out.layers[i].d["track"] = .number(Double(t)) } }
         for i in all {
             if let w = wanted[layers[i].id] { at[i] = w; continue }
-            if let k = before[layers[i].id], let r = oldRows[k], let a = was[k], abs(a.lowerBound - now[i]!.lowerBound) < 0.0005, abs(a.upperBound - now[i]!.upperBound) < 0.0005 { at[i] = Double(r) }
+            if let r = before[layers[i].id].flatMap({ oldRows[$0] }), same(i) { at[i] = Double(r) }
             else { moved.append(i) }
         }
         for i in moved {
@@ -61,11 +78,12 @@ extension SceneDoc {
     /// The list follows, for its order is the order of drawing; panels and screens keep their order among themselves.
     /// Returns the tracks of all pieces for `keepingRows`. `tracks`: those before.
     mutating func lift(_ ids: Set<Layer.ID>, to track: Int, up: Bool, tracks: [Layer.ID: Int]) -> [Layer.ID: Double] {
-        let sp = pieces, mine = sp.filter { ids.contains(layers[$0.key].id) }.map(\.value)
+        if ids.allSatisfy({ id in layers.contains { $0.id == id && $0.isSound } }) { return Dictionary(uniqueKeysWithValues: ids.map { ($0, Double(track)) }) }
+        let sp = pieces.filter { layers[$0.key].isPicture }, mine = sp.filter { ids.contains(layers[$0.key].id) }.map(\.value)
         let taken = sp.contains { i, a in !ids.contains(layers[i].id) && tracks[layers[i].id] == track && mine.contains { Self.overlap($0, a) } }
-        var wanted = tracks.mapValues(Double.init)
+        var wanted = tracks.filter { $1 >= 0 }.mapValues(Double.init)
         for id in ids { wanted[id] = Double(track) + (taken ? (up ? 0.5 : -0.5) : 0) }
-        let placed = layers.filter(isPlaced), on = { (l: Layer) in l.isZone ? Double.infinity : wanted[l.id] ?? 0 }
+        let placed = layers.filter(isPlaced), on = { (l: Layer) in !l.isPicture ? Double.infinity : wanted[l.id] ?? 0 }
         layers = layers.enumerated().sorted { (on($0.element), $0.offset) < (on($1.element), $1.offset) }.map(\.element)
         var next = placed.makeIterator()
         for i in layers.indices where isPlaced(layers[i]) { layers[i] = next.next()! }

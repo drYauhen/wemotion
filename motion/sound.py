@@ -8,9 +8,25 @@ Every slide can have a `music` of its own (motion/slides.py). The rules:
   - of two songs at the same moment the one that started last is heard, as if it lay on top
 
 This is the same as laying pictures over each other: a slide with a song covers the sound under it, by a power from 0 to 1.
-The powers at any moment sum up to 1 at most, so nothing gets louder where songs meet."""
-import os, subprocess, tempfile
+The powers at any moment sum up to 1 at most, so nothing gets louder where songs meet.
+
+Everything else that sounds is simply added to that, a song silences none of it:
+
+    - type: sound                    # a noise, a voice, music that is only there to be heard
+      src: assets/door.wav           # any file with sound in it, a clip too
+      from: 0.4                      # seconds into the file, `to` and `speed` as for a clip
+      end: loop                      # begins again as long as the layer lasts; without it, it is over when the file is
+      volume: 0.8                    # 1 = as it is; of a song: `music: {volume: 0.8}`
+      fade_in: 0.5                   # s, and `fade_out`
+      sound: false                   # muted, the settings stay
+
+A clip (type: video) has the same `volume`, `fade_in` and `fade_out`, and is heard only with `sound: true`; it sounds as it is seen: cut, sped up, looped.
+`sound: false` on a slide silences all that is in it, its song too. `clip_sound: false` of the project or of a slide silences the clips in it, at any depth.
+The sound of a slide goes with the slide: what stands still is silent, and with a transition the sounds cross over like the pictures."""
+import json, os, subprocess, tempfile
+from functools import lru_cache
 import numpy as np
+from . import cache
 
 STEP = 0.005    # s, the grid of the volumes; between its points they are linear, so a hard cut does not click
 RATE = 48000
@@ -22,8 +38,22 @@ def _inside(layer):
     return getattr(sp, "slide", sp)
 
 
-def _sings(scene):
-    return bool(scene.spec.get("music")) or any(l.is_slide and l.spec.get("off") is not True and _sings(_inside(l).scene) for l in scene.layers)
+@lru_cache(256)
+def _probe(stamp, path):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_type:format=duration", "-of", "json", path], capture_output=True, text=True)
+    try: d = json.loads(r.stdout); return float(d["format"]["duration"]) if d["streams"] else None
+    except (KeyError, IndexError, ValueError): return None
+
+
+def probe(path):
+    """How long the sound in a file is, None when there is none in it."""
+    return _probe(cache.stamp(path), path) if os.path.exists(path) else None
+
+
+def _on(layer): return layer.spec.get("off") is not True and not layer.spec.get("_mute") and layer.spec.get("sound") is not False
+
+
+def _num(v, default): return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
 
 
 def _rise(layer, ts):
@@ -31,48 +61,72 @@ def _rise(layer, ts):
     return np.clip((ts - layer.start) / layer.rise, 0, 1) if layer.rise > 0 else (ts >= layer.start - 1e-6).astype(float)
 
 
-def heard(scene, ts):
-    """([(file, its time, power)], cover) at the moments ts of the scene. `cover`: how much of the sound around it is silenced."""
+def _own(layer, scene, ts):
+    """(file, its time, how fast it runs, how loud) of a sound or a clip at the moments ts, or None when it says nothing."""
+    s = layer.spec; clip = s["type"] == "video"
+    if s["type"] not in ("video", "sound") or not _on(layer) or clip and s.get("sound") is not True or not s.get("src"): return None
+    path = scene.file(s["src"]); whole = probe(path); speed, loud = _num(s.get("speed"), 1.0), max(_num(s.get("volume"), 1.0), 0.0)
+    if not whole or speed <= 0 or loud <= 0: return None
+    a = max(_num(s.get("from"), 0.0), 0.0); b = min(max(_num(s.get("to"), whole), 0.0), whole); once = (b - a) / speed       # s, how long it is heard when it does not begin again
+    if once <= 0.01: return None
+    t = ts - layer.start; end = (scene.duration if layer.end is None else layer.end) - layer.start; until = max([end + layer.tail] + [h.start + h.rise - layer.start for h in layer.heirs])
+    if s.get("end", "loop" if clip else None) == "loop": lap = np.floor((t if not layer.heirs else np.minimum(t, end - 1e-6)) / once + 1e-9)
+    else: lap, end, until = 0.0, min(end, once), min(until, once)
+    at = a + (t - lap * once) * speed; g = _rise(layer, ts) * (t >= -1e-6) * (t < until - 1e-6) * (at < whole)
+    for h in layer.heirs: g = g * (1 - _rise(h, ts))
+    g = np.sqrt(g) * loud
+    for f, d in ((_num(s.get("fade_in"), 0.0), t), (_num(s.get("fade_out"), 0.0), end - t)):
+        if f > 0: g = g * np.clip(d / f, 0, 1)
+    return (path, at, speed, g) if g.max() > 1e-6 else None
+
+
+def heard(scene, ts, clips=True):
+    """([(file, its time, power)] of the songs, cover, [(file, its time, speed, how loud)] of all the rest) at the moments ts of the scene.
+    `cover`: how much of the song around it is silenced. `clips`: whether the clips are heard at all."""
+    clips = clips and scene.spec.get("clip_sound") is not False
+    more = [x for l in scene.layers if not l.is_slide and (clips or l.spec["type"] != "video") and (x := _own(l, scene, ts))]
     left, out, covers = np.ones(len(ts)), [], {}
-    order = sorted((i for i, l in enumerate(scene.layers) if l.is_slide and not l.spec.get("_mute") and l.spec.get("off") is not True), key=lambda i: (scene.layers[i].start, i), reverse=True)
+    order = sorted((i for i, l in enumerate(scene.layers) if l.is_slide and _on(l)), key=lambda i: (scene.layers[i].start, i), reverse=True)
     for l in (scene.layers[i] for i in order):
         sp = _inside(l)
-        if not _sings(sp.scene): continue
         if sp.times:     # a panel with a clock that stands still at times (motion/route.py): its song is heard while it plays
-            tracks, cover, now = [], np.zeros(len(ts)), ts - l.start + sp.zero
+            tracks, cover, own_more, now = [], np.zeros(len(ts)), [], ts - l.start + sp.zero
             for a, b, own in sp.times.runs():
                 on = (now >= a - 1e-6) & (now < b - 1e-6)
-                if on.any(): some, c = heard(sp.scene, own + np.maximum(now - a, 0.0)); tracks += [(path, at, w * on) for path, at, w in some]; cover += c * on
-        else: tracks, cover = heard(sp.scene, sp.first + np.maximum(ts - l.start + sp.ahead, 0.0))
+                if on.any(): some, c, rest = heard(sp.scene, own + np.maximum(now - a, 0.0), clips); tracks += [(path, at, w * on) for path, at, w in some]; cover += c * on; own_more += [(*x, g * on) for *x, g in rest]
+        else: tracks, cover, own_more = heard(sp.scene, sp.first + np.maximum(ts - l.start + sp.ahead, 0.0), clips)
         covers[id(l)] = cover
         until = max([l.end] + [h.start + h.rise for h in l.heirs])
         p = _rise(l, ts) * (ts < until - 1e-6)
+        if own_more:
+            q = p
+            for h in l.heirs: q = q * (1 - _rise(h, ts))
+            more += [(*x, g * np.sqrt(q)) for *x, g in own_more]
         for h in l.heirs:   # an heir with a song covers this one by itself; without one, this one must fade out
             q = _rise(h, ts); c = q * covers.get(id(h), 0.0)
             p = p * np.where(c < 1 - 1e-9, (1 - q) / np.maximum(1 - c, 1e-9), 1.0)
         out += [(path, at, w * p * left) for path, at, w in tracks]
         left = left * (1 - p * cover)
-    if not scene.spec.get("music"): return out, 1 - left
-    if scene.audio: out.append((scene.audio[0], ts - scene.audio[1], left))
-    return out, np.ones(len(ts))
+    if not scene.spec.get("music"): return out, 1 - left, more
+    if scene.audio: out.append((scene.audio[0], ts - scene.audio[1], left * max(_num(scene.spec["music"].get("volume"), 1.0), 0.0) ** 2))
+    return out, np.ones(len(ts)), more
 
 
 def source(scene, t0, t1):
     """(ffmpeg input arguments, temporary file to remove) for the sound of [t0, t1), or (None, None) when it is silent."""
-    if not _sings(scene): return None, None
     ts = t0 + np.arange(int(np.ceil((t1 - t0) / STEP)) + 1) * STEP
-    tracks = [(p, at, w) for p, at, w in heard(scene, ts)[0] if w.max() > 1e-6]
-    if not tracks: return None, None
-    if len(tracks) == 1 and tracks[0][2].min() > 1 - 1e-9:   # one song all the way: the file itself
+    songs, _, more = heard(scene, ts); tracks = [(p, at, w) for p, at, w in songs if w.max() > 1e-6]; more = [x for x in more if x[3].max() > 1e-6]
+    if not tracks and not more: return None, None
+    if len(tracks) == 1 and not more and abs(tracks[0][2] - 1).max() < 1e-9:   # one song all the way: the file itself
         path, at, _ = tracks[0]; d = float(at[0])
         return (["-ss", f"{d:.3f}"] if d >= 0 else ["-itsoffset", f"{-d:.3f}"]) + ["-t", f"{t1 - t0:.3f}", "-i", path], None
     fd, tmp = tempfile.mkstemp(suffix=".f32", prefix="wemotion-sound-")
-    with os.fdopen(fd, "wb") as f: f.write(mix(tracks, ts, t1 - t0).tobytes())
+    with os.fdopen(fd, "wb") as f: f.write(mix(tracks, ts, t1 - t0, more).tobytes())
     return ["-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", tmp], tmp
 
 
-def mix(tracks, ts, seconds):
-    """The songs with their volumes in one stereo array."""
+def mix(tracks, ts, seconds, more=()):
+    """The songs with their volumes, and all the rest, in one stereo array."""
     n = round(seconds * RATE); out = np.zeros((n, 2), np.float32); grid = (ts - ts[0]) * RATE
     for path, at, w in tracks:
         on = np.flatnonzero(w > 1e-9); i0, i1 = max(on[0] - 1, 0), min(on[-1] + 1, len(ts) - 1)
@@ -82,12 +136,24 @@ def mix(tracks, ts, seconds):
         x = _decode(path, max(a, 0.0), (s1 - s0 - skip) / RATE)[:max(s1 - s0 - skip, 0)]
         s = np.arange(s0 + skip, s0 + skip + len(x))
         out[s0 + skip:s0 + skip + len(x)] += x * np.interp(s, grid, np.sqrt(w)).astype(np.float32)[:, None]
+    for x in more: _add(out, grid, *x)
     return _tame(out)
 
 
-def _decode(path, start, seconds):
+def _add(out, grid, path, at, speed, g):
+    """One sound. It may stop, go on and begin again: every stretch in which its time runs on is laid in by itself, from one piece read once."""
+    on = np.flatnonzero(g > 1e-9); a = at[on].min(); x = _decode(path, a, (at[on].max() - a) / speed + 2 * STEP, speed)
+    for run in np.split(on, np.flatnonzero((np.diff(on) > 1) | (np.abs(np.diff(at[on]) - speed * STEP) > 1e-6)) + 1):
+        i0, i1 = run[0], min(run[-1] + 1, len(g) - 1); s0, s1 = round(i0 * STEP * RATE), min(round(i1 * STEP * RATE), len(out))
+        piece = x[(k := max(round((at[i0] - a) / speed * RATE), 0)):k + s1 - s0]; s = np.arange(s0, s0 + len(piece))
+        out[s0:s0 + len(piece)] += piece * np.interp(s, grid, g).astype(np.float32)[:, None]
+
+
+def _decode(path, start, seconds, speed=1.0):
     if seconds <= 0: return np.zeros((0, 2), np.float32)
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{start:.6f}", "-t", f"{seconds + 0.01:.6f}", "-i", path, "-ac", "2", "-ar", str(RATE), "-f", "f32le", "-"],
+    faster, left = [], speed                      # one step of the filter goes from half to double
+    while abs(left - 1) > 1e-6: k = min(max(left, 0.5), 2.0); faster.append(f"atempo={k:.6f}"); left /= k
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{start:.6f}", "-t", f"{(seconds + 0.01) * speed:.6f}", "-i", path, "-vn", *(["-af", ",".join(faster)] if faster else []), "-ac", "2", "-ar", str(RATE), "-f", "f32le", "-"],
                          capture_output=True, check=True).stdout
     return np.frombuffer(raw, np.float32).reshape(-1, 2)
 

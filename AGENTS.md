@@ -20,7 +20,7 @@ Every layer is a piece on the timeline: `start` and `duration`, seconds of the s
 one after another are layers with their times. Do not wrap each one in a slide only to make a cut; a slide is for things that belong together.
 The later one can take over with a `transition: {preset: fade, duration: 0.6}`: it starts where the other ends and stands after it in the list.
 
-Layers are `text`, `image`, `video`, `svg`, `shape`, `lyrics`, `flight`, `zone`, `slide`. An idea that fits none of the five words is a wish for
+Layers are `text`, `image`, `video`, `svg`, `shape`, `lyrics`, `flight`, `zone`, `slide`, `sound`. An idea that fits none of the five words is a wish for
 the program: tell Eugene, do not work around it in secret.
 
 ## From a folder of assets to a video
@@ -30,6 +30,7 @@ the program: tell Eugene, do not work around it in secret.
    A project made to try something out or to test the program goes into the workspace Tests: `.venv/bin/python -m motion --put "<Name>" Tests`.
 3. **Song**: words and timings come from the WeSuno app (its MCP). `motion.music.import_song(project_dir, word_timing)` writes them into the
    project, finds the beats and returns the `music:` block. Without WeSuno, `audio` alone gives only the sound.
+   A project needs no song. Background music, a noise or steps are `{type: sound, src: ...}` layers; a clip is silent until it has `sound: true` (`README.md`, "Sounds").
 4. **Write the scene.** Rough first: what is there and when (`start`, `duration`), slides where things belong together, then motion, effects last.
 5. **Check it** after every edit, until it says OK:
 

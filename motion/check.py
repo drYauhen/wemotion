@@ -38,24 +38,26 @@ NAME = ("a name or a list of names", lambda v: isinstance(v, (str, list)))
 def one(*names): return "one of: " + ", ".join(map(str, names)), lambda v: v in names
 
 # ---------- the fixed keys of a scene ----------
-CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "living_frame": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "layers": LIST,
+CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "living_frame": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "layers": LIST, "clip_sound": YES,
            "inside_off": DICT, "switched_off": DICT, "name": TEXT}
 SCENE = {**CONTENT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "shared": DICT, "script": DICT}
 SHARED = {**CONTENT, "size": XY}
 LAYER = {"type": TEXT, "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
          "in": DICT, "idle": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
          "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "visit": TEXT, "in_relay": one("still", "spread", "place")}
+HEARD = {"src": TEXT, "from": NUM, "to": NUM, "speed": NUM, "sound": YES, "volume": NUM, "fade_in": NUM, "fade_out": NUM}
 FILE = {"transition": DICT, "src": TEXT, "width": NUM, "scale": NUM, "place": DICT, "points": DICT, "edge": EDGE}
 KINDS = {
     "text": {"transition": DICT, "text": TEXT, "font": TEXT, "size": NUM, "color": COLOR, "gradient": COLORS, "stroke": DICT, "shadow": DICT, "tracking": NUM, "line_height": NUM,
              "align": one("center", "left", "right"), "split": one("chars", "words", "lines", "none"), "place": DICT, "line": ANY, "bubble": DICT},
     "image": {**FILE, "crop": BOX, "outline": DICT, "pieces": DICT, "guides": DICT, "regions": LIST, "figures": LIST, "poses": NUM, "pose_beats": DICT,
               "end": one("loop", "bounce", "hold", "hide")},
-    "video": {**FILE, "crop": BOX, "outline": DICT, "from": NUM, "to": NUM, "speed": NUM, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT},
+    "video": {**FILE, **HEARD, "crop": BOX, "outline": DICT, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT},
     "svg": {**FILE, "animate": LIST},
     "shape": {"transition": DICT, "shape": one("rect", "ellipse"), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": EDGE},
-    "slide": {**CONTENT, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
+    "slide": {**CONTENT, "sound": YES, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
               "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT, "shape": TEXT},
+    "sound": {**HEARD, "end": one("loop", "hide")},
     "zone": {"box": BOX, "size": NUM, "only": YES},
     "flight": {"src": TEXT, "colors": COLORS, "path": one(*flight.PATHS), "when": ANY, "pick": LIST, "min_gap": NUM, "hold": NUM, "count": NUM, "size": NUM,
                "spread": NUM, "radius": NUM, "period": NUM, "tilt": NUM},
@@ -66,7 +68,7 @@ HOW = {"scroll": one("auto", "jump", "follow", "steady", "off", "plates", True, 
 KINDS["lyrics"] = {"look": ("the name of a look or its changes", lambda v: isinstance(v, (str, dict))), "palette": DICT, "font": NAME, "hero_font": NAME, "hero": NAME, "cast": LIST,
                    "sections": DICT, "lines": DICT, "words": DICT, "title": DICT, "stair_words": LIST, "hold": NUM, "wings": TEXT, "divider": TEXT, "space": NUM,
                    "scroll_size": NUM, "scroll_y": NUM}
-MUSIC = {"audio": TEXT, "song": TEXT, "beats": TEXT, "offset": NUM, "source": DICT}
+MUSIC = {"audio": TEXT, "song": TEXT, "beats": TEXT, "offset": NUM, "volume": NUM, "source": DICT}
 ANIM = {"preset": TEXT, "style": TEXT, "duration": NUM, "easing": TEXT, "params": DICT, "delay": NUM, "stagger": NUM, "order": one("forward", "reverse", "center", "random")}
 BLOCKS = {     # small blocks: key of the layer -> its keys
     "stroke": {"width": NUM, "color": COLOR}, "shadow": {"offset": XY, "blur": NUM, "opacity": NUM, "color": COLOR},
@@ -332,9 +334,10 @@ class Reader:
             self.error(at, f"`{k}` is not a setting of a layer of type {kind}, only of: {', '.join(others)}" if others else f"unknown setting `{k}`{nearest(k, known)}")
         self.keys({k: v for k, v in l.items() if k in known}, known, at)
         waiting = isinstance(l.get("place"), dict)        # an empty place of a template
-        for k in {"text": () if l.get("line") is not None else ("text",), "image": ("src",), "video": ("src",), "svg": ("src",), "zone": ("box",)}.get(kind, ()):
+        for k in {"text": () if l.get("line") is not None else ("text",), "image": ("src",), "video": ("src",), "svg": ("src",), "sound": ("src",), "zone": ("box",)}.get(kind, ()):
             if not l.get(k) and not waiting: self.error(at, f"needs `{k}`")
-        if kind in ("image", "video", "svg"): self.file(l.get("src"), at)
+        if kind in ("image", "video", "svg", "sound"): self.file(l.get("src"), at)
+        if kind == "sound": self.silent(l, at)
         if kind == "text" and (l.get("font") or isinstance(l.get("text"), str) and not isinstance(l.get("bubble"), dict)): self.font(l.get("font", "Inter-ExtraBold"), at)
         here = {**styles, **(l["styles"] if kind == "slide" and isinstance(l.get("styles"), dict) else {})}
         for k in ("in", "idle", "out", "transition"): self.anim(l.get(k), k, [*at, k], styles)
@@ -366,6 +369,10 @@ class Reader:
         if l.get("visit") is not None and not (page and not arrange.is_panel(l)): self.error(at, "`visit` is for a layer that lies over the panels of a living_frame, in the slide of the page itself")
         self.states(l.get("states"), [*at, "states"])
         if kind == "slide": self.slide(l, at, here, sets, shared, markers)
+
+    def silent(self, l, at):
+        for k in ("position", "in", "idle", "out", "move", "effects", "transition"):
+            if l.get(k): self.note(at, f"`{k}` does nothing on a sound" + (": use `fade_in` and `fade_out`" if k in ("in", "out", "transition") else ""))
 
     def time(self, l, at, holder, markers):
         """When a layer comes and goes."""

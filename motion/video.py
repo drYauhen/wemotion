@@ -12,7 +12,7 @@
       outline: {mask: auto}          # cuts the moving figure out of every frame; `edge` goes around it (motion/edges)
 
 The clip is unpacked by ffmpeg in pieces of two seconds, only where it is needed, into the cache folder; any frame can
-then be drawn alone and in any order, so renders stay parallel and repeatable. The clip's sound is not used."""
+then be drawn alone and in any order, so renders stay parallel and repeatable. Its sound is heard with `sound: true` (motion/sound.py)."""
 import fcntl, hashlib, json, math, os, shutil, subprocess
 from collections import OrderedDict
 from functools import lru_cache

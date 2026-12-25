@@ -44,7 +44,7 @@ from . import edges, music
 from .graphics import MovingSprite, detail, place, scale_matrix, sharper, zoom
 from .window import fine
 
-CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off")   # part of a slide's content, like its layers
+CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off", "clip_sound")   # part of a slide's content, like its layers
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "script", "_base")   # a slide has them from the one around it
 
 
@@ -222,7 +222,10 @@ class SlideSprite(MovingSprite):
         if seconds <= self.tail: return
         self.tail = seconds
         for l in self.scene.layers:
-            if l.end is not None and l.end >= self.scene.duration - 0.05: l.tail = max(l.tail, seconds); l.units[0].sprite.play_on(seconds)
+            if l.end is None or l.end < self.scene.duration - 0.05: continue
+            l.tail = max(l.tail, seconds)
+            if l.is_slide: l.units[0].sprite.play_on(seconds)
+            elif hasattr(l.source, "over"): l.source.over = l.end - l.start      # as in Scene._hand_over
 
     def lives(self, times, at):
         """It gets the clock of a panel (route.Times); `at`: when it comes onto the page."""

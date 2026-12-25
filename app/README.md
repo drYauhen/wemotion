@@ -52,6 +52,11 @@ Everything is a piece on a track, a picture, a clip, words, a shape, a slide, an
 - **Close a gap**: right-click the empty place on a track → *Close This Gap*, or a piece → *Close the Gap Before It* (⌥⌘B). What comes after it on this track moves up, as far as the first locked or pinned piece; the other tracks stay.
 - **Transition from the One Before**: right-click a piece that begins where another one on its track ends. It replaces the way in of the one and the way out of the other.
 - **New things** stand at the playhead: a clip as long as it is, anything else 5 s, or to the end when less is left. A project without a song becomes longer when something is put past its end.
+- **Sounds** lie on green tracks under the pictures. Drop a sound file like anything else, or *+ → Sound…*. They cover nothing, so they are added up. Trim, split and ⌥-drag work as for a clip; the
+  inspector has the volume, the fades and the speed. The dark corners of a piece are its fades. A **clip** keeps its own sound: the speaker beside its name in the list lets it be heard or not, *Detach Sound*
+  (right-click) makes it a piece of its own. The speaker of a track is for all pieces on it, *Clips* beside the timeline for all clips at once. New videos come without sound; Settings (⌘,) changes that. You hear it all in Video mode, a change
+  of the sound alone is there in a second, without a new picture (`Sounds.swift`).
+- **A song** is attached, not always there: right-click a sound → *Make It the Song*, or *Attach a Song…*. Only then are there the lanes of the song, its beats, sections, words and zones. *Make It a Plain Sound* in its settings turns it back.
 - **Files dropped on the timeline** land where you let go, several in a row. On the canvas: at the playhead, in Edit one on top of the other, in Animate in a row.
 - The inspector has the same as numbers (Time): starts at, ends after its duration, on a mark, or with the project.
 - Lyrics can only be trimmed, the song says when words come. Panels and screens of a behavior move in time, their order stays. Zones have a lane of their own.

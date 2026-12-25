@@ -151,6 +151,7 @@ struct SongFields: View {
             NumField(label: isProject ? "Project begins at, s of the song" : "Slide begins at, s of the song", value: Binding(
                 get: { from(m) }, set: { begin(m, at: $0) }))
                 .help("Which moment of the song is heard at time 0")
+            SliderField(label: "Volume", value: Binding(get: { m["volume"]?.double ?? 1 }, set: { var m = m; m["volume"] = $0 == 1 ? nil : .number(($0 * 100).rounded() / 100); model.setSong(m, on: layer?.id) }), range: 0...2, help: "1 = as it is in the file")
             let secs = model.sections(of: m)
             if !secs.isEmpty {
                 Menu("Begin at a Section") {
@@ -160,6 +161,9 @@ struct SongFields: View {
                     }
                 }
             }
+        }
+        if layer == nil, own?["audio"] != nil {
+            Button("Make It a Plain Sound") { model.unmakeSong() }.help("It lies on a sound track then, to be moved and trimmed. Its words and beats are kept, *Make It the Song* brings them back.")
         }
         if !isProject, own != nil {
             Text("Words, beats and sections inside this slide come from this song. It replaces any song around while the slide is on screen.")

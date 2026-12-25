@@ -167,6 +167,19 @@ extension AppModel {
         videoJob = nil; videoRendering = false
     }
 
+    /// The same for what is seen in it.
+    var pictureIsCurrent: Bool {
+        guard videoURL != nil, videoRange == previewRange, videoRenderedPercent == videoPercent, let was = videoScene else { return false }
+        return Self.seen(was) == Self.seen(videoKey)
+    }
+
+    /// After an edit in Video mode: new sound is laid under the picture at once, it takes a second. A new picture waits for the button.
+    func followSound() {
+        soundTask?.cancel()
+        guard mode == .video, !videoIsCurrent, pictureIsCurrent else { return }
+        soundTask = Task { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled, mode == .video, pictureIsCurrent { ensureVideo() } }
+    }
+
     /// Renders a preview video for the current scene unless the last one is still current.
     func ensureVideo() {
         cancelVideo()
@@ -187,6 +200,8 @@ extension AppModel {
             videoRendering = true; videoProgress = 0
             var extra = percent == 100 ? [] : ["--scale", String(Double(percent) / 100)]
             if let r = range { extra += ["--range", String(format: "%.3f-%.3f", r.lowerBound, r.upperBound)] }
+            // only the sound has changed: the picture is taken from the video there is
+            if let old = videoURL, pictureIsCurrent { extra += ["--picture-of", old.path] }
             try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: dir, formats: ["preview"], extraArgs: extra,
                           onProgress: { [weak self, weak job] a, b in
                               guard let self, let job, self.videoJob === job else { return }
@@ -490,7 +505,7 @@ struct TimelineStrip: View {
             }
         }
         .frame(height: min(max(lanes.reduce(0) { $0 + height($1) + 2 }, slideHeight) + CGFloat(regions.count) * (rowHeight + 2) + 10 + TimeRuler.height + 2, 260)
-               + (model.marksExpanded ? CGFloat(MarkLayer.allCases.count) * (MarkLanes.laneHeight + 1) + 3 : 0)
+               + (model.marksExpanded ? CGFloat(model.markLayers.count) * (MarkLanes.laneHeight + 1) + 3 : 0)
                + (laneOfZones > 0 ? laneOfZones + 1 : 0) + (model.timelineZoom > 1.001 ? TimelineScroller.height : 0))
         .background(Color(nsColor: .controlBackgroundColor))
         .onChange(of: model.time) { _, _ in model.followPlayhead() }
@@ -517,14 +532,15 @@ struct TimelineStrip: View {
         let layers = model.scene.layers, spans = model.scene.pieces
         let highs = lanes.map(height), tops = highs.indices.map { n in highs[..<n].reduce(0) { $0 + $1 + 2 } }
         let laneOf = Dictionary(lanes.enumerated().flatMap { n, l in l.map { ($0, n) } }) { a, _ in a }
-        /// The track at a height, 0 = the lowest; over the highest and under the lowest there is room for a new one.
-        func track(_ y: CGFloat) -> Int { y < 0 ? lanes.count : y > (tops.last ?? 0) + (highs.last ?? 0) + 2 ? -1 : lanes.count - 1 - (tops.lastIndex { $0 <= y } ?? 0) }
+        let heard = { (n: Int) in lanes[n].allSatisfy { layers[safe: $0]?.isSound ?? false } }, seen = lanes.indices.filter { !heard($0) }.count
+        /// The track at a height, 0 = the lowest of the pictures, the sounds under it from -1 on; over the highest and under the lowest there is room for a new one.
+        func track(_ y: CGFloat) -> Int { y < 0 ? seen : seen - 1 - (y > (tops.last ?? 0) + (highs.last ?? 0) + 2 ? lanes.count : tops.lastIndex { $0 <= y } ?? 0) }
         return HStack(alignment: .top, spacing: 0) {
             VStack(spacing: 2) { ForEach(lanes.indices, id: \.self) { n in label(lanes[n], height: highs[n]) } }
                 .frame(width: labelWidth, alignment: .leading)
             ZStack(alignment: .topLeading) {
                 ForEach(lanes.indices, id: \.self) { n in
-                    Rectangle().fill(Color.secondary.opacity(0.08)).frame(width: w, height: highs[n]).offset(y: tops[n])
+                    Rectangle().fill(heard(n) ? Color.green.opacity(0.07) : Color.secondary.opacity(0.08)).frame(width: w, height: highs[n]).offset(y: tops[n])
                 }
                 Color.clear.contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0).onChanged { v in
@@ -538,7 +554,7 @@ struct TimelineStrip: View {
                     }
                 ForEach(laneOf.keys.sorted().compactMap { i in layers[safe: i].map { (i: i, l: $0) } }, id: \.l.id) { i, l in
                     let n = laneOf[i] ?? 0, units = model.layout[safe: i].map { $0.sliced ? 1 : $0.units.count } ?? 1
-                    PieceBlock(layer: l, span: spans[i] ?? 0...dur, spans: l.isSlide || l.type == "lyrics" ? nil : model.spans(layer: l.d, units: units, region: nil),
+                    PieceBlock(layer: l, span: spans[i] ?? 0...dur, spans: l.isSlide || l.isSound || l.type == "lyrics" ? nil : model.spans(layer: l.d, units: units, region: nil),
                                pps: Double(w) / dur, height: highs[n], trackAt: { up in track(tops[n] + highs[n] / 2 - up) })
                         .offset(y: tops[n])
                 }
@@ -557,11 +573,11 @@ struct TimelineStrip: View {
     }
 
     private func label(_ lane: [Int], height: CGFloat) -> some View {
-        let ls = lane.compactMap { model.scene.layers[safe: $0] }, placed = ls.contains(where: model.scene.isPlaced), kind = model.scene.behavior, slides = ls.allSatisfy(\.isSlide)
+        let ls = lane.compactMap { model.scene.layers[safe: $0] }, placed = ls.contains(where: model.scene.isPlaced), kind = model.scene.behavior, slides = ls.allSatisfy(\.isSlide), sounds = ls.allSatisfy(\.isSound)
         return HStack(spacing: 4) {
-            Image(systemName: placed ? SceneDoc.icon(kind) : ls.count == 1 ? ls[0].icon : slides ? "rectangle.stack" : "square.stack.3d.down.right").font(.system(size: 9)).foregroundStyle(.secondary)
+            Image(systemName: placed ? SceneDoc.icon(kind) : ls.count == 1 ? ls[0].icon : slides ? "rectangle.stack" : sounds ? "waveform" : "square.stack.3d.down.right").font(.system(size: 9)).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 1) {
-                Text(ls.count == 1 ? ls[0].title : placed ? "\(SceneDoc.title(kind)) (\(ls.count))" : "\(slides ? "Slides" : "Pieces") (\(ls.count))")
+                Text(ls.count == 1 ? ls[0].title : placed ? "\(SceneDoc.title(kind)) (\(ls.count))" : "\(slides ? "Slides" : sounds ? "Sounds" : "Pieces") (\(ls.count))")
                     .font(.caption).lineLimit(1).truncationMode(.tail)
                 if placed, ls.count == 1 { Text(model.scene.panelsKey != nil ? "panel" : "Carousel").font(.system(size: 9)).foregroundStyle(.secondary) }
             }

@@ -36,8 +36,8 @@ def test_a_transition_waits_for_nobody():
 
 
 def test_its_song_is_silent():
-    s = slide("A", RED, music={"audio": "x.wav"}); sc = lambda **k: Scene(scene({**s, **k}))
-    assert sound._sings(sc()) and sound._sings(sc(off="hidden")) and not sound._sings(sc(off=True))
+    s = slide("A", RED, music={"audio": "x.wav"}); sings = lambda **k: sound.heard(Scene(scene({**s, **k})), np.array([1.0]))[1].max() > 0
+    assert sings() and sings(off="hidden") and not sings(off=True) and not sings(sound=False)
 
 
 def test_zones():

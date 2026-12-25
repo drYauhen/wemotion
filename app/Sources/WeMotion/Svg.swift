@@ -69,11 +69,14 @@ extension AppModel {
     /// A layer for a dropped or chosen file: raster images become image layers, SVG files svg layers.
     /// Fits inside 80% of a w×h canvas, never upscaled.
     func mediaLayer(_ u: URL, canvas w: Double, _ h: Double) -> Layer {
+        if SoundFile.isSound(u) { return Layer(d: ["type": .string("sound"), "name": .string(u.deletingPathExtension().lastPathComponent), "src": .string(u.path)]) }      // referenced, like songs
         if VideoFile.isVideo(u) {   // referenced, not copied: clips are big
             let info = VideoFile.info(u), s = info?.size ?? CGSize(width: 1080, height: 1920)
             let k = min(1, w * 0.8 / s.width, h * 0.8 / s.height)
-            return Layer(d: ["type": .string("video"), "src": .string(u.path), "width": .number((s.width * k).rounded()),
-                             "position": .array([.number((w / 2).rounded()), .number((h / 2).rounded())])])
+            var l = Layer(d: ["type": .string("video"), "src": .string(u.path), "width": .number((s.width * k).rounded()),
+                              "position": .array([.number((w / 2).rounded()), .number((h / 2).rounded())])])
+            if clipsWithSound, SoundFile.length(u) != nil { l.mute(false) }
+            return l
         }
         let svg = SvgInfo.isSvg(u)
         let px: Double, py: Double

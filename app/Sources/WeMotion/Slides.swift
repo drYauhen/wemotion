@@ -105,7 +105,10 @@ extension AppModel {
     @discardableResult
     func dropImages(_ urls: [URL]) -> Bool {
         if mode == .edit { return addImages(urls) }
-        if scene.panelsKey != nil || scene.behavior == "carousel" || scene.behavior == "relay" { return addImageSlides(urls) }
+        if scene.panelsKey != nil || scene.behavior == "carousel" || scene.behavior == "relay" {
+            let sounds = urls.filter(SoundFile.isSound), heard = !sounds.isEmpty && addRow(sounds, at: time)
+            return addImageSlides(urls) || heard
+        }
         return insideCollage ? addImages(urls) : addRow(urls, at: time)
     }
 
@@ -115,7 +118,7 @@ extension AppModel {
     func makeSlide() {
         let picked = scene.layers.indices.filter { selected.contains(scene.layers[$0].id) }
         guard let last = picked.last else { return }
-        let top = picked.last { !scene.layers[$0].isZone } ?? min(scene.topOfSlides, last)     // zones go in with the rest, the slide lies among the layers
+        let top = picked.last { scene.layers[$0].isPicture } ?? min(scene.topOfSlides, last)     // zones go in with the rest, the slide lies among the layers
         let all = scene.pieces, dur = scene.duration
         let spans = picked.map { i -> ClosedRange<Double> in if let p = all[i] { return p }; let z = scene.layers[i].zoneSpan(dur); return z.start...z.end }
         let a = max(spans.map(\.lowerBound).min()!, 0), b = max(min(spans.map(\.upperBound).max()!, max(dur, a + 0.1)), a + 0.1)
@@ -219,7 +222,7 @@ struct Breadcrumbs: View {
             ForEach(names.indices, id: \.self) { i in
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                 if i == names.count - 1 {
-                    Text(names[i]).fontWeight(.semibold).lineLimit(1)
+                    Text(names[i] + (model.isDirty && model.projectDir == nil ? " — edited" : "")).fontWeight(.semibold).lineLimit(1)
                 } else {
                     Button(names[i]) { model.closeSlides(to: i) }
                         .buttonStyle(.borderless).lineLimit(1)
@@ -253,6 +256,7 @@ struct LayerMenu: View {
         } else { CutMenu(ids: ids); Divider(); Button(ids.count > 1 ? "Turn \(ids.count) Layers into a Slide" : "Turn into a Slide") { model.selected = ids; model.makeSlide() } }
         if ids.count == 1 { Button("Duplicate") { model.selected = ids; model.duplicateSelected() } }
         Divider()
+        SoundMenu(ids: ids)
         StateMenu(ids: ids)
         Button("Delete", role: .destructive) { model.selected = ids; model.deleteSelected() }.disabled(model.all(ids, .locked))
     }

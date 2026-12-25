@@ -89,7 +89,8 @@ struct LayerInspector: View {
         switch type {
         case "text": TextSection(d: $d); if d["bubble"] == nil { FillSection(d: $d) }
         case "image": ImageSection(d: $d)
-        case "video": VideoSection(d: $d)
+        case "video": VideoSection(d: $d); ClipSoundSection(d: $d)
+        case "sound": SoundSection(d: $d)
         case "svg": SvgSection(d: $d)
         case "shape": ShapeSection(d: $d); FillSection(d: $d)
         case "lyrics": LyricsSection(d: $d)
@@ -100,7 +101,7 @@ struct LayerInspector: View {
         }
         if type == "slide", let i = model.selectedIndex { PlacesSection(index: i) }
         else if type != "zone", let i = model.selectedIndex { Section("Time") { TimeRows(d: $d, index: i) } }
-        if !["flight", "lyrics", "zone"].contains(type) {
+        if !["flight", "lyrics", "zone", "sound"].contains(type) {
             if !(model.scene.layers.first { $0.id == model.selection }.map(model.scene.isPanel) ?? false) { PositionSection(d: $d) }
             // its part in the behavior of the slide around it
             if model.scene.panelsKey != nil, d["inset"] == nil { InPanelsSection(id: model.selection, d: $d) }

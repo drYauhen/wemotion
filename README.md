@@ -157,12 +157,14 @@ A slow camera over a background image:
 The editor's Edit mode shows the layer at rest, without the move.
 
 ## Music
-A project can reference a song; it is never copied into the project. The preview mp4 gets the audio
+A song is an extension of a project: it brings beats, words and sections. Music that is only heard, noises and the sound of clips need none,
+see [Sounds](#sounds). A project can reference a song; it is never copied into the project. The preview mp4 gets the audio
 (cut to the same range for `--range`). `offset` is the scene time where the audio starts. A missing file is a warning.
 
     music:
       audio: /path/to/Song [Audio, Processed, Release].wav
       offset: 0
+      volume: 0.8                  # 1 = as it is
 
 With song data the project also has beats, word timings and sections, and the `lyrics` layer can use them:
 
@@ -187,6 +189,25 @@ none in the project. What is heard when songs meet:
 
 `styles` are looked up the same way: the slide's own first, then those around it. A pin of a slide stands on the song around the
 slide, the pins inside it on the slide's own song. Code: `motion/sound.py`; checks: `tests/test_songs.py`.
+
+## Sounds
+    - type: sound
+      src: /path/to/steps.wav     # any sound file, or a clip: only its sound is used. Referenced, not copied
+      start: 2
+      duration: 6                 # without it, until the file is over
+      from: 3.5                   # seconds of the file; `to` defaults to its end
+      speed: 1                    # the pitch stays
+      end: loop                   # begins again; without it, silence when the file is over
+      volume: 0.5                 # 1 = as it is
+      fade_in: 1
+      fade_out: 2
+
+A sound is a layer that is not drawn. Sounds are added to each other and to the song, none silences another. **Clips** keep their sound: `sound: true`
+on a `video` layer lets it be heard, cut, sped up and repeated with the picture, with the same `volume`, `fade_in` and `fade_out`. Without `sound: true` a clip is silent.
+`sound: false` mutes a sound, or a slide with everything in it, its song too. `clip_sound: false` on the project or a slide mutes all clips in it at
+once, at any depth. What lies in a slide goes with the slide: it crosses over in a transition, and a panel or a screen that stands still is silent.
+Only the `preview` mp4 has sound; `mov` and `webm` are pictures. `-f preview --picture-of old_preview.mp4` lays new sound under a preview
+without drawing it again. Code: `motion/sound.py`; checks: `tests/test_sounds.py`.
 
 ## Lyrics layer
 Turns the song into paper plates: every word pops in when it is sung, bobs on the beat (a `bounce`, see [Effects](#effects)) and leaves in its section's
@@ -717,7 +738,7 @@ params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, s
 
 ## Video layers
     - type: video
-      src: /path/to/Short.mp4     # referenced, not copied; its sound is not used
+      src: /path/to/Short.mp4     # referenced, not copied; its sound: see Sounds
       width: 560
       from: 3.5                   # seconds of the clip; `to` defaults to its end
       to: 8
