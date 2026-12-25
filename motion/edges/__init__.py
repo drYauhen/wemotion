@@ -111,6 +111,24 @@ def make(o, mask, whole=False, depth=None):
     return Made(mask.size, pad, share, sheet, k(fn.back) if fn.back else None, None if fn.back or (whole and not pad) else Image.fromarray(m))
 
 
+def grown(o, mask, g, pad):
+    """The edge `o` as if a figure cut out once came `g` times nearer: made around the figure at its first size, then enlarged with
+    its rim, snips and grain. pad: room on every side of the result, px."""
+    import cv2
+    if g == 1 and pad == margin(o): return make(o, mask)
+    w, h = mask.size; to = (w + 2 * pad, h + 2 * pad)
+    small = cv2.warpAffine(np.asarray(mask), np.float32([[g, 0, (g - 1) / 2], [0, g, (g - 1) / 2]]), (int(np.ceil(w / g)), int(np.ceil(h / g))),
+                           flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+    made = make(o, Image.fromarray(small)); at = (0.5 - pad) / g - 0.5 + made.pad
+    def near(x): return cv2.warpAffine(np.asarray(x), np.float32([[1 / g, 0, at], [0, 1 / g, at]]), to, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+    share, sheet = near(made.share), near(made.sheet.convert("RGBa"))
+    sheet = np.array(Image.fromarray(sheet, "RGBa").convert("RGBA"))
+    if made.back and g > 1:      # paper ends sharply, also when it is near
+        crisp = lambda a: (np.clip((a / 255.0 - 0.5) * g + 0.5, 0, 1) * 255).round().astype(np.uint8)
+        share, sheet[..., 3] = crisp(share), crisp(sheet[..., 3])
+    return Made((w, h), pad, Image.fromarray(share), Image.fromarray(sheet), made.back, made.mask and Image.fromarray(np.pad(np.asarray(mask), pad)))
+
+
 def cut(img, mask, o):
     """(piece, pad): the picture (RGBA) in the shape of `mask` (L; None = all of it), with the edge `o`."""
     own = img.convert("RGBA").getchannel("A"); m = ImageChops.darker(mask, own) if mask else own
