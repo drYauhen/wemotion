@@ -21,6 +21,7 @@ Everything else that sounds is simply added to that, a song silences none of it:
       sound: false                   # muted, the settings stay
 
 A clip (type: video) has the same `volume`, `fade_in` and `fade_out`, and is heard only with `sound: true`; it sounds as it is seen: cut, sped up, looped.
+`tracks: [{n: 1, sound: false}]` of the project or of a slide mutes a track of the timeline: all layers in it with `track: 1`.
 `sound: false` on a slide silences all that is in it, its song too. `clip_sound: false` of the project or of a slide silences the clips in it, at any depth.
 The sound of a slide goes with the slide: what stands still is silent, and with a transition the sounds cross over like the pictures."""
 import json, os, subprocess, tempfile
@@ -48,6 +49,12 @@ def _probe(stamp, path):
 def probe(path):
     """How long the sound in a file is, None when there is none in it."""
     return _probe(cache.stamp(path), path) if os.path.exists(path) else None
+
+
+def _loud(scene):
+    """The layers on tracks that are not muted."""
+    muted = {t.get("n") for t in scene.spec.get("tracks") or [] if isinstance(t, dict) and t.get("sound") is False}
+    return [l for l in scene.layers if l.spec.get("track") not in muted] if muted else scene.layers
 
 
 def _on(layer): return layer.spec.get("off") is not True and not layer.spec.get("_mute") and layer.spec.get("sound") is not False
@@ -84,10 +91,10 @@ def heard(scene, ts, clips=True):
     """([(file, its time, power)] of the songs, cover, [(file, its time, speed, how loud)] of all the rest) at the moments ts of the scene.
     `cover`: how much of the song around it is silenced. `clips`: whether the clips are heard at all."""
     clips = clips and scene.spec.get("clip_sound") is not False
-    more = [x for l in scene.layers if not l.is_slide and (clips or l.spec["type"] != "video") and (x := _own(l, scene, ts))]
+    layers = _loud(scene); more = [x for l in layers if not l.is_slide and (clips or l.spec["type"] != "video") and (x := _own(l, scene, ts))]
     left, out, covers = np.ones(len(ts)), [], {}
-    order = sorted((i for i, l in enumerate(scene.layers) if l.is_slide and _on(l)), key=lambda i: (scene.layers[i].start, i), reverse=True)
-    for l in (scene.layers[i] for i in order):
+    order = sorted((i for i, l in enumerate(layers) if l.is_slide and _on(l)), key=lambda i: (layers[i].start, i), reverse=True)
+    for l in (layers[i] for i in order):
         sp = _inside(l)
         if sp.times:     # a panel with a clock that stands still at times (motion/route.py): its song is heard while it plays
             tracks, cover, own_more, now = [], np.zeros(len(ts)), [], ts - l.start + sp.zero

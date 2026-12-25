@@ -64,15 +64,17 @@ struct FileDrop: DropDelegate {
     /// What is being dragged; tests have a board of their own.
     @MainActor static var board = NSPasteboard(name: .drag)
     @Binding var over: Bool
+    var hover: (@MainActor ([URL], CGPoint?) -> Void)?      // where they are held now, nil: gone
     let perform: @MainActor ([URL], CGPoint) -> Void
 
     func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: ImageDrop.types) }
-    func dropEntered(info: DropInfo) { over = true }
-    func dropExited(info: DropInfo) { over = false }
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
+    func dropEntered(info: DropInfo) { over = true; hover?(Self.files, info.location) }
+    func dropExited(info: DropInfo) { over = false; hover?([], nil) }
+    func dropUpdated(info: DropInfo) -> DropProposal? { hover?([], info.location); return DropProposal(operation: .copy) }
+    private static var files: [URL] { board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [] }
     func performDrop(info: DropInfo) -> Bool {
-        over = false; let at = info.location
-        let files = (Self.board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []).filter(ImageDrop.takes)
+        over = false; hover?([], nil); let at = info.location
+        let files = Self.files.filter(ImageDrop.takes)
         if files.isEmpty { ImageDrop.load(info.itemProviders(for: ImageDrop.types)) { perform($0, at) } }
         else { DispatchQueue.main.async { perform(files, at) } }      // whoever is dragging does not wait for the clips to be read
         return true
@@ -81,8 +83,8 @@ struct FileDrop: DropDelegate {
 
 extension View {
     /// Accepts dropped pictures and clips (files or image data) on this view, with the place where they were let go.
-    func imageDrop(isTargeted: Binding<Bool> = .constant(false), at perform: @escaping @MainActor ([URL], CGPoint) -> Void) -> some View {
-        onDrop(of: ImageDrop.types, delegate: FileDrop(over: isTargeted, perform: perform))
+    func imageDrop(isTargeted: Binding<Bool> = .constant(false), hover: (@MainActor ([URL], CGPoint?) -> Void)? = nil, at perform: @escaping @MainActor ([URL], CGPoint) -> Void) -> some View {
+        onDrop(of: ImageDrop.types, delegate: FileDrop(over: isTargeted, hover: hover, perform: perform))
     }
     func imageDrop(isTargeted: Binding<Bool> = .constant(false), _ perform: @escaping @MainActor ([URL]) -> Void) -> some View {
         imageDrop(isTargeted: isTargeted, at: { urls, _ in perform(urls) })

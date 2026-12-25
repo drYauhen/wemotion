@@ -75,7 +75,7 @@ _ORDER = ["type", "name", "off", "hidden", "locked", "place", "line", "text", "b
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "outline", "edge", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "sound", "volume", "fade_in", "fade_out", "poses", "pose_beats", "jitter", "split", "seed", "start",
           "gap", "duration", "pin", "transition", "panels", "living_frame", "states", "visit", "inset", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "track", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "clip_sound", "music", "styles", "markers", "switched_off", "inside_off", "use", "layers"]
-_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "script", "clip_sound", "music", "styles", "panels", "living_frame", "carousel", "relay", "inside_effects", "markers", "inside_off", "effect_sets", "shared", "layers"]
+_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "script", "tracks", "clip_sound", "music", "styles", "panels", "living_frame", "carousel", "relay", "inside_effects", "markers", "inside_off", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 

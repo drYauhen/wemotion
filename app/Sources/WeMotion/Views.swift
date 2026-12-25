@@ -335,7 +335,7 @@ struct PreviewCanvas: View {
                     .padding(8).textSelection(.enabled)
             }
         }
-        .overlay(alignment: .top) { if let n = model.lockNews { LockBanner(name: n) } }
+        .overlay(alignment: .top) { if let n = model.lockNews { LockBanner(name: n) } else if let n = model.news { NewsBanner(text: n) } }
         .overlay(alignment: .topTrailing) {
             if model.drawing && !model.playing && model.waiting == nil {
                 HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Drawing…").font(.callout) }

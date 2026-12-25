@@ -108,7 +108,32 @@ extension AppModel {
         return l
     }
 
-    /// Files as pieces one after another from `t`, on a track (nil: a free one under the lyrics). Sounds have tracks of their own.
+    /// Where a row of new pieces comes to lie: exactly at the moment and on the track where it was let go. When it does not fit in
+    /// there as a whole, it gets a new track (`fresh`) over that one, at the same moment. Nothing that is there moves, and no other place is looked for.
+    struct Landing: Equatable { var sound: Bool, track: Int, fresh: Bool, span: ClosedRange<Double> }
+
+    /// `track`: where the files were let go, nil: only a moment was given. Sounds that are let go over pictures go on the first sound track, pictures
+    /// over sounds, on a new track over the clips.
+    func landing(sound: Bool, long: Double, at t: Double, over track: Int?) -> Landing {
+        let span = t...(t + max(long, 0.05)), sp = scene.pieces, rows = scene.rows, notes = scene.trackNotes, all = scene.trackNumbers.filter { sound == ($0 < 0) }
+        let there = rows.filter { i, n in sound == (n < 0) && SceneDoc.overlap(sp[i]!, span) }.map(\.value)
+        func fits(_ n: Int) -> Bool { !there.contains(n) && !notes.contains { $0.n == n && $0.locked } }
+        func put(_ n: Int, _ fresh: Bool) -> Landing { Landing(sound: sound, track: n, fresh: fresh, span: span) }
+        guard !all.isEmpty else { return put(sound ? -1 : 0, true) }
+        if sound {
+            if let track { let n = min(track, -1); return all.contains(n) ? put(n, !fits(n)) : put(n, true) }
+            return all.first(where: fits).map { put($0, false) } ?? put(all.min()! - 1, true)
+        }
+        if let track, track >= 0 { return all.contains(track) ? (fits(track) ? put(track, false) : put(track + 1, true)) : put(track, true) }
+        if track == nil {       // in front of all that is seen then, on a track that is there if one is free
+            let words = rows.filter { scene.layers[$0.key].type == "lyrics" }.values.min() ?? .max, top = there.filter { $0 < words }.max() ?? -1       // under the lyrics
+            return all.sorted().first { $0 > top && $0 < words && fits($0) }.map { put($0, false) } ?? put(top + 1, true)
+        }
+        if !scene.trackNumbers.contains(where: { $0 < 0 }) { return put(0, true) }      // under all of them
+        return put((scene.topClips ?? all.max()!) + 1, true)
+    }
+
+    /// Files as pieces one after another from `t`, on a track (nil: a free one). Sounds have tracks of their own.
     @discardableResult
     func addRow(_ urls: [URL], at t: Double, track: Int? = nil) -> Bool {
         var a = t, b = t, new: [Layer] = []
@@ -119,14 +144,21 @@ extension AppModel {
             new.append(l)
         }
         guard !new.isEmpty else { return false }
-        var s = scene, tracks = scene.tracks; let ids = Set(new.map(\.id)), seen = new.filter(\.isPicture), heard = new.filter(\.isSound)
-        s.layers.insert(contentsOf: seen, at: s.topOfSlides); for l in seen { tracks[l.id] = 0 }
-        s.layers += heard
-        var want: [Layer.ID: Double] = [:]
-        if let track, !seen.isEmpty, track >= 0 || !scene.layers.contains(where: \.isSound) { want = s.lift(Set(seen.map(\.id)), to: track, up: true, tracks: tracks) }
-        for l in heard { want[l.id] = Double(min(track ?? -1, -1)) }
-        put(grown(s), from: scene, tracks: want); selected = ids
+        let seen = new.filter(\.isPicture), heard = new.filter(\.isSound)
+        var s = scene, on = scene.tracks; s.countTracks()
+        s.layers.insert(contentsOf: seen, at: s.topOfSlides); s.layers += heard
+        func place(_ ls: [Layer], _ end: Double) {
+            guard let f = ls.first else { return }
+            let to = landing(sound: f.isSound, long: end - t, at: t, over: track)
+            if to.fresh { on = s.makeRoom(at: to.track, tracks: on) }
+            for l in ls { on[l.id] = to.track }
+        }
+        place(heard, b); place(seen, a)
+        var want = on.mapValues(Double.init)
+        if let f = seen.first { want.merge(s.lift(Set(seen.map(\.id)), to: on[f.id]!, up: true, tracks: on)) { _, n in n } }
+        put(grown(s), from: scene, tracks: want); selected = Set(new.map(\.id))
         if mode == .edit, !seen.isEmpty { mode = .animate }
+        if scene.lastEnd > scene.duration + 0.05 { news = "The new pieces run past the end of the video" }
         return true
     }
 
@@ -293,8 +325,8 @@ struct PieceBlock: View {
                         if layer.isLocked { Image(systemName: "lock.fill").font(.system(size: 8)).foregroundStyle(.orange) }
                         if layer.has(.off) { Image(systemName: "power").font(.system(size: 8, weight: .bold)).foregroundStyle(.red).help("Turned off: not in the video") }
                         if layer.has(.hidden) { Image(systemName: "eye.slash").font(.system(size: 8)).help("Hidden here, still in the video") }
-                        if layer.isMuted, layer.type != "video" { Image(systemName: "speaker.slash.fill").font(.system(size: 8)).foregroundStyle(.orange).help("Muted") }
-                        if layer.type == "video", !layer.isMuted { Image(systemName: model.scene.clipsMuted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 8)).foregroundStyle(.secondary).help(model.scene.clipsMuted ? "It has its sound, but all clips are muted here" : "The clip is heard") }
+                        if layer.type != "video", layer.isMuted || model.canSound(layer) && model.scene.onMutedTrack(layer.id) { Image(systemName: "speaker.slash.fill").font(.system(size: 8)).foregroundStyle(.orange).help("Muted") }
+                        if layer.type == "video", !layer.isMuted { let shut = model.scene.clipsMuted || model.scene.onMutedTrack(layer.id); Image(systemName: shut ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 8)).foregroundStyle(.secondary).help(shut ? "It has its sound, but its track or all clips are muted here" : "The clip is heard") }
                         if places > 1 { Image(systemName: "link").font(.system(size: 8)).help("The same slide stands in \(places) places: a change inside is seen in all of them") }
                         if let song { Image(systemName: "music.note").font(.system(size: 8)).help("It has a song of its own: \(song)") }
                         Text(layer.title).font(.caption).fontWeight(.medium).lineLimit(1)

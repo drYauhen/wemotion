@@ -254,7 +254,7 @@ def outline(spec, d=None, deep=6):
     def go(d, depth, inside):
         made = d if d is spec else holder(d, spec)
         for i, l in enumerate(made.get("layers") or []):
-            lines.append("  " * depth + _line(i, l, spec))
+            lines.append("  " * depth + _line(i, l, spec) + (" | its track is muted" if any(isinstance(t, dict) and t.get("sound") is False and t.get("n") == l.get("track") for t in made.get("tracks") or []) else ""))
             if l.get("type") == "slide" and depth < deep and l.get("use") not in inside: go(l, depth + 1, inside | ({l["use"]} if l.get("use") else set()))
     go(d or spec, 0, frozenset())
     return "\n".join(lines[:300] + ([f"... {len(lines) - 300} more, read a slide with `at`"] if len(lines) > 300 else [])) or "(no layers)"

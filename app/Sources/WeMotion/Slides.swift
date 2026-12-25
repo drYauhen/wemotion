@@ -126,6 +126,7 @@ extension AppModel {
         for (n, i) in picked.enumerated() {
             var l = scene.layers[i]
             l.dropMarkerPins()   // the markers stay outside
+            if scene.onMutedTrack(l.id) { l.mute(true) }
             if l.isZone { l.setZoneSpan(spans[n].lowerBound - a, spans[n].upperBound - a, b - a) }
             else {
                 let pin = l.d["pin"]; l.setStart(spans[n].lowerBound - a); l.d["pin"] = pin
@@ -158,6 +159,7 @@ extension AppModel {
         let inner = scene.opened(scene.layers[i]).withoutGaps(), all = inner.pieces, zero = scene.starts[i] ?? 0, whole = zero < 0.0005 && inner.duration > scene.duration - 0.0005
         var out = inner.layers
         for k in out.indices {   // outside nothing lasts longer than the slide did
+            if inner.onMutedTrack(out[k].id) || inner.clipsMuted && out[k].type == "video" { out[k].mute(true) }
             out[k].d["track"] = nil
             guard let p = all[k] else { let s = out[k].zoneSpan(inner.duration); out[k].setZoneSpan(zero + s.start, zero + min(s.end, inner.duration), scene.duration); continue }
             out[k].dropMarkerPins()

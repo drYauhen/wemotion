@@ -111,6 +111,7 @@ struct StateButtons: View {
     let ids: Set<Layer.ID>
     var size: CGFloat = 11
     var eye = true
+    var only: LayerState?       // the eye alone, beside the buttons of a track
 
     var body: some View {
         let ls = model.layers(ids), hidden = !ls.isEmpty && ls.allSatisfy { $0.has(.hidden) }, locked = !ls.isEmpty && ls.allSatisfy(\.isLocked), off = !ls.isEmpty && ls.allSatisfy { $0.has(.off) }
@@ -120,7 +121,7 @@ struct StateButtons: View {
                     .help("Turned off: not on the picture and not in the video. Click to turn it on again.").accessibilityLabel("Turn On")
             }
             let voices = ls.filter(model.canSound)
-            if !voices.isEmpty {
+            if !voices.isEmpty, only == nil {
                 let muted = voices.allSatisfy(\.isMuted)
                 Button { model.mute(!muted, ids) } label: {
                     Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2").foregroundStyle(muted ? AnyShapeStyle(voices.allSatisfy { $0.type == "video" } ? Color.secondary.opacity(0.55) : .orange) : AnyShapeStyle(Color.secondary)).frame(width: size * 1.7).contentShape(Rectangle())
@@ -134,11 +135,11 @@ struct StateButtons: View {
                 .help(hidden ? "Hidden here, still in the video. Click to see it again." : "Hide it while you work. It stays in the video. ⌥-click: see only this one, once more: see all.")
                 .accessibilityLabel(hidden ? "Show" : "Hide")
             }
-            Button { model.toggle(.locked, ids) } label: {
+            if only == nil { Button { model.toggle(.locked, ids) } label: {
                 Image(systemName: locked ? "lock.fill" : "lock.open").foregroundStyle(locked ? AnyShapeStyle(Color.orange) : AnyShapeStyle(Color.secondary.opacity(0.55))).frame(width: size * 1.4).contentShape(Rectangle())
             }
             .help(locked ? "Locked with everything in it. Click to unlock." : "Lock it: still seen, but not grabbed, moved, changed or deleted, not by agents either")
-            .accessibilityLabel(locked ? "Unlock" : "Lock")
+            .accessibilityLabel(locked ? "Unlock" : "Lock") }
         }
         .font(.system(size: size)).buttonStyle(.plain)
     }
@@ -180,6 +181,17 @@ struct StateSection: View {
     }
     private func row(_ icon: String, _ text: String, _ button: String, _ act: @escaping () -> Void) -> some View {
         HStack { Label(text, systemImage: icon).foregroundStyle(.secondary); Spacer(); Button(button, action: act) }
+    }
+}
+
+struct NewsBanner: View {
+    @EnvironmentObject var model: AppModel
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "info.circle.fill").font(.callout).padding(.horizontal, 12).padding(.vertical, 7)
+            .background(.regularMaterial, in: Capsule()).overlay(Capsule().stroke(Color.accentColor.opacity(0.7), lineWidth: 1.5)).padding(.top, 10)
+            .task(id: text) { try? await Task.sleep(nanoseconds: 4_000_000_000); if !Task.isCancelled { model.news = nil } }
     }
 }
 

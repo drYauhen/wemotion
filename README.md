@@ -205,7 +205,7 @@ slide, the pins inside it on the slide's own song. Code: `motion/sound.py`; chec
 A sound is a layer that is not drawn. Sounds are added to each other and to the song, none silences another. **Clips** keep their sound: `sound: true`
 on a `video` layer lets it be heard, cut, sped up and repeated with the picture, with the same `volume`, `fade_in` and `fade_out`. Without `sound: true` a clip is silent.
 `sound: false` mutes a sound, or a slide with everything in it, its song too. `clip_sound: false` on the project or a slide mutes all clips in it at
-once, at any depth. What lies in a slide goes with the slide: it crosses over in a transition, and a panel or a screen that stands still is silent.
+once, at any depth. `tracks: [{n: -1, sound: false}]` of the project or a slide mutes a track of the editor: every layer in it with `track: -1`. What lies in a slide goes with the slide: it crosses over in a transition, and a panel or a screen that stands still is silent.
 Only the `preview` mp4 has sound; `mov` and `webm` are pictures. `-f preview --picture-of old_preview.mp4` lays new sound under a preview
 without drawing it again. Code: `motion/sound.py`; checks: `tests/test_sounds.py`.
 

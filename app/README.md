@@ -57,7 +57,11 @@ Everything is a piece on a track, a picture, a clip, words, a shape, a slide, an
   (right-click) makes it a piece of its own. The speaker of a track is for all pieces on it, *Clips* beside the timeline for all clips at once. New videos come without sound; Settings (⌘,) changes that. You hear it all in Video mode, a change
   of the sound alone is there in a second, without a new picture (`Sounds.swift`).
 - **A song** is attached, not always there: right-click a sound → *Make It the Song*, or *Attach a Song…*. Only then are there the lanes of the song, its beats, sections, words and zones. *Make It a Plain Sound* in its settings turns it back.
-- **Files dropped on the timeline** land where you let go, several in a row. On the canvas: at the playhead, in Edit one on top of the other, in Animate in a row.
+- **An empty track**: the + beside Time, for pictures and clips or for sounds. It comes over the selected one, with nothing selected under the titles, and stays until you remove it (the cross on it);
+  a track that came by itself goes with its last piece. Right-click the name of a track → *Add Track Above*.
+- **A track remembers** that it is muted or locked, also for what comes on it later; nothing comes on a locked one (`tracks` in the file, `Tracks.swift`).
+- **Files dropped on the timeline** land exactly where you let go, several in a row. When the whole row does not fit in there, it gets a new track right over that one, at the same moment. Nothing that is there moves. An outline shows
+  it while you drag. Pictures and clips go on the track under the pointer, sounds that come with them on the first sound track. Over the highest and under the lowest track: a new one. On the canvas: at the playhead, in Edit one on top of the other, in Animate in a row.
 - The inspector has the same as numbers (Time): starts at, ends after its duration, on a mark, or with the project.
 - Lyrics can only be trimmed, the song says when words come. Panels and screens of a behavior move in time, their order stays. Zones have a lane of their own.
 - The thin line at the bottom of a piece shows how it comes (blue), idles (green) and goes (orange). A selected picture that is cut into slices has a row for each region under the tracks.

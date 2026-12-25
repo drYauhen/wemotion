@@ -91,6 +91,14 @@ def test_transitions_cross_over():
         assert heard(x, 1320, 2.5, 4.5) == [0.5, 0] and heard(x, 2200, 2.5, 4.5) == [0, 0.5] and abs(a - 0.35) < 0.06 and abs(b - 0.35) < 0.06, (a, b)
 
 
+def test_a_muted_track():
+    ls = [{"type": "sound", "src": tone("n880-2", 880, 2), "track": -1}, {"type": "sound", "src": tone("n880-2", 880, 2), "track": -2, "volume": 0.5}]
+    def loud(**more): sc = Scene({"width": 64, "height": 36, "fps": 10, "duration": 1, "layers": ls, **more}, "."); return [round(float(x[3].max()), 2) for x in sound.heard(sc, np.array([0.5]))[2]]
+    assert loud() == [1.0, 0.5]; assert loud(tracks=[{"n": -1, "sound": False}, {"n": -2, "kept": True}]) == [0.5]
+    inner = {"layers": [{"type": "slide", "start": 0, "duration": 1, "layers": ls, "tracks": [{"n": -2, "sound": False}]}]}
+    sc = Scene({"width": 64, "height": 36, "fps": 10, "duration": 1, **inner}, "."); assert len(sound.heard(sc, np.array([0.5]))[2]) == 1
+
+
 def test_only_the_sound_of_a_preview_is_new():
     out = tempfile.mkdtemp(); one = project([RED], duration=2); two = project([RED, noise()], duration=2)
     old = export(one, out, "a", ["preview"])[0]; new = new_sound(two, old, os.path.join(out, "b.mp4"))

@@ -80,6 +80,17 @@ final class WindowTests: XCTestCase {
         XCTAssertTrue(m.project == start); try await until { !m.isDirty }
     }
 
+    /// Needs "Sound Demo": empty tracks, a muted and a locked one, and the outline of files that are held over the tracks.
+    func testTracks() async throws {
+        try await open("Sound Demo"); let m = model!; m.joinsCommand = false; let start = m.project
+        m.mode = .animate; m.addTrack(sound: false); m.addTrack(sound: true); try await pause(1); try shot("tracks-empty")
+        m.muteTrack(-1, true, Set(m.scene.layers.filter { $0.title == "Music" }.map(\.id))); m.lockTrack(-3, true, []); m.selection = m.scene.layers.first { $0.title == "Music" }?.id; try await pause(1); try shot("tracks-remember")
+        m.landing = m.landings((5, 3), at: 4, over: 1); try await pause(0.5); try shot("tracks-held-free")
+        m.landing = m.landings((5, 3), at: 4, over: 0); try await pause(0.5); try shot("tracks-held-taken")
+        m.landing = nil; while m.canUndo { m.undo() }
+        XCTAssertTrue(m.project == start); try await until { !m.isDirty }
+    }
+
     /// Any library with a few projects.
     func testWorkspaces() async throws {
         let m = model!; m.showWorkspaces = true; m.openWorkspace = nil

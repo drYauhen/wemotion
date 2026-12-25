@@ -44,7 +44,7 @@ from . import edges, music
 from .graphics import MovingSprite, detail, place, scale_matrix, sharper, zoom
 from .window import fine
 
-CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off", "clip_sound")   # part of a slide's content, like its layers
+CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off", "clip_sound", "tracks")   # part of a slide's content, like its layers
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "script", "_base")   # a slide has them from the one around it
 
 

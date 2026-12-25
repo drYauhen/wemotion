@@ -66,6 +66,10 @@ final class AppModel: ObservableObject {
     private var syncing = false
     /// The name of a locked thing that somebody just tried to change.
     @Published var lockNews: String?
+    /// Something to know about what was just done.
+    @Published var news: String?
+    /// Where the files that are being dragged over the timeline would come to lie, nil: nothing is dragged.
+    @Published var landing: [Landing]?
     /// The open slide. An edit goes up through the slides around it into the project.
     @Published var scene = SceneDoc.blank() {
         didSet {
@@ -365,13 +369,17 @@ final class AppModel: ObservableObject {
     /// The part of it that is seen. When only the rest has changed, the picture of the preview video can stay.
     static func seen(_ key: Dict) -> Dict {
         func clean(_ d: Dict) -> Dict {
-            var d = d; for k in ["sound", "volume", "fade_in", "fade_out", "clip_sound"] { d[k] = nil }
+            var d = d; for k in ["sound", "volume", "fade_in", "fade_out", "clip_sound", "tracks"] { d[k] = nil }
             if var m = d["music"]?.object { m["volume"] = nil; d["music"] = .object(m) }
             if let ls = d["layers"]?.array { d["layers"] = .array(ls.filter { $0.object?["type"] != .string("sound") }.map { $0.object.map { .object(clean($0)) } ?? $0 }) }
             if let made = d["shared"]?.object { d["shared"] = .object(made.mapValues { $0.object.map { .object(clean($0)) } ?? $0 }) }
             return d
         }
-        var d = clean(key); d["duration"] = .number(SceneDoc(json: key).duration); return d
+        // on which track a picture lies is written only when it has to be
+        let doc = SceneDoc(json: key), rows = doc.rows; var d = clean(key); d["duration"] = .number(doc.duration)
+        let on = doc.layers.indices.filter { !doc.layers[$0].isSound }.map { rows[$0] }
+        if let ls = d["layers"]?.array, ls.count == on.count { d["layers"] = .array(zip(ls, on).map { l, r in var o = l.object ?? [:]; o["track"] = r.map { .number(Double($0)) }; return .object(o) }) }
+        return d
     }
     var activeDuration: Double { scene.duration }
     var sceneName: String {

@@ -184,6 +184,16 @@ struct LoudnessRows: View {
     }
 }
 
+/// Why it is not heard, though it is switched on.
+struct MutedTrackRow: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        if let id = model.selection, model.scene.onMutedTrack(id), let n = model.scene.tracks[id] {
+            HStack { Text("Its track is muted.").font(.caption).foregroundStyle(.secondary); Spacer(); Button("Unmute") { model.muteTrack(n, false, []) } }
+        }
+    }
+}
+
 /// The sound of a clip. It is cut, sped up and repeated with the picture.
 struct ClipSoundSection: View {
     @Binding var d: Dict
@@ -197,6 +207,7 @@ struct ClipSoundSection: View {
                     Toggle("Heard", isOn: Binding(get: { !l.isMuted }, set: { on in var l = l; l.mute(!on); d = l.d }))
                     if !l.isMuted {
                         LoudnessRows(d: $d)
+                        MutedTrackRow()
                         if model.scene.clipsMuted { HStack { Text("All clips are muted here.").font(.caption).foregroundStyle(.secondary); Spacer(); Button("Unmute") { model.scene.clipsMuted = false } } }
                     }
                     if let id = model.selection { Button("Detach Sound") { model.detachSound(id) }.help("The sound becomes a piece of its own under the clip: move, trim or delete it apart from the picture") }
@@ -220,6 +231,7 @@ struct SoundSection: View {
                 }
             }
             Toggle("Heard", isOn: Binding(get: { !Layer(d: d).isMuted }, set: { on in var l = Layer(d: d); l.mute(!on); d = l.d }))
+            MutedTrackRow()
             LoudnessRows(d: $d)
             NumField(label: "From, s", value: $d.num("from", 0)).help("Where in the file it starts")
             SliderField(label: "Speed", value: $d.num("speed", 1), range: 0.25...4, help: "Faster or slower, the pitch stays")

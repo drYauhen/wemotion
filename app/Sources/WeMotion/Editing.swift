@@ -429,7 +429,8 @@ struct TimelineStrip: View {
     private let rowHeight: CGFloat = 20
     private let slideHeight: CGFloat = 42
     private let pieceHeight: CGFloat = 26
-    @State private var dropping = false
+    @State private var held: (seen: Double?, heard: Double?) = (3, nil)     // how long the files are that are being dragged over the tracks
+    private let edge: CGFloat = 8                  // over the highest and under the lowest track: files let go there get a new one
     @State private var hover = CGPoint.zero
 
     struct Row: Identifiable {
@@ -440,9 +441,15 @@ struct TimelineStrip: View {
         let spans: Spans
     }
 
-    /// The tracks, the highest first: layer indices.
-    private var lanes: [[Int]] { Dictionary(grouping: model.scene.rows.sorted { $0.key < $1.key }, by: \.value).sorted { $0.key > $1.key }.map { $1.map(\.key) } }
-    private func height(_ lane: [Int]) -> CGFloat { lane.contains { model.scene.layers[safe: $0]?.isSlide ?? false } ? slideHeight : pieceHeight }
+    /// A track: its number and the indices of its layers.
+    struct Lane { let n: Int, items: [Int] }
+
+    /// The tracks, the highest first.
+    private var lanes: [Lane] {
+        let on = Dictionary(grouping: model.scene.rows.sorted { $0.key < $1.key }, by: \.value)
+        return model.scene.trackNumbers.map { Lane(n: $0, items: on[$0]?.map(\.key) ?? []) }
+    }
+    private func height(_ lane: Lane) -> CGFloat { lane.items.contains { model.scene.layers[safe: $0]?.isSlide ?? false } ? slideHeight : pieceHeight }
 
     /// The regions of the selected picture, when it is cut into slices.
     private var regions: [Row] {
@@ -483,7 +490,6 @@ struct TimelineStrip: View {
                         tracks(lanes, width: w, duration: dur, view: view, shift: shift)
                         ForEach(regions) { row in rowView(row, width: w, duration: dur, view: view, shift: shift) }
                     }
-                    .padding(.vertical, 4)
                 }
                 .overlay(alignment: .topLeading) { range(w, view, shift, dur) }
                 .overlay(alignment: .topLeading) {
@@ -504,7 +510,7 @@ struct TimelineStrip: View {
                 .background(TimelineWheel(model: model, label: labelWidth))
             }
         }
-        .frame(height: min(max(lanes.reduce(0) { $0 + height($1) + 2 }, slideHeight) + CGFloat(regions.count) * (rowHeight + 2) + 10 + TimeRuler.height + 2, 260)
+        .frame(height: min(max(lanes.reduce(0) { $0 + height($1) + 2 }, slideHeight) + 2 * edge + CGFloat(regions.count) * (rowHeight + 2) + 2 + TimeRuler.height + 2, 260)
                + (model.marksExpanded ? CGFloat(model.markLayers.count) * (MarkLanes.laneHeight + 1) + 3 : 0)
                + (laneOfZones > 0 ? laneOfZones + 1 : 0) + (model.timelineZoom > 1.001 ? TimelineScroller.height : 0))
         .background(Color(nsColor: .controlBackgroundColor))
@@ -528,19 +534,24 @@ struct TimelineStrip: View {
     }
 
     /// Pieces side by side on tracks. All tracks are one view, so a dragged piece can change its track.
-    private func tracks(_ lanes: [[Int]], width w: CGFloat, duration dur: Double, view: CGFloat, shift: CGFloat) -> some View {
+    private func tracks(_ lanes: [Lane], width w: CGFloat, duration dur: Double, view: CGFloat, shift: CGFloat) -> some View {
         let layers = model.scene.layers, spans = model.scene.pieces
-        let highs = lanes.map(height), tops = highs.indices.map { n in highs[..<n].reduce(0) { $0 + $1 + 2 } }
-        let laneOf = Dictionary(lanes.enumerated().flatMap { n, l in l.map { ($0, n) } }) { a, _ in a }
-        let heard = { (n: Int) in lanes[n].allSatisfy { layers[safe: $0]?.isSound ?? false } }, seen = lanes.indices.filter { !heard($0) }.count
+        let highs = lanes.map(height), tops = highs.indices.map { n in highs[..<n].reduce(edge) { $0 + $1 + 2 } }
+        let laneOf = Dictionary(lanes.enumerated().flatMap { n, l in l.items.map { ($0, n) } }) { a, _ in a }
+        let seen = lanes.filter { $0.n >= 0 }.count
         /// The track at a height, 0 = the lowest of the pictures, the sounds under it from -1 on; over the highest and under the lowest there is room for a new one.
-        func track(_ y: CGFloat) -> Int { y < 0 ? seen : seen - 1 - (y > (tops.last ?? 0) + (highs.last ?? 0) + 2 ? lanes.count : tops.lastIndex { $0 <= y } ?? 0) }
+        func track(_ y: CGFloat) -> Int { y < edge ? seen : y > (tops.last ?? 0) + (highs.last ?? 0) + 2 ? min(lanes.last?.n ?? 0, 0) - 1 : lanes[safe: tops.lastIndex { $0 <= y } ?? 0]?.n ?? -1 }
+        /// The time at a place, or the mark or edge right beside it.
+        func moment(_ x: CGFloat) -> Double {
+            let t = (Double(x / w) * dur).clamped(0, dur), near = model.snapPoints(except: Layer.ID(), in: model.scene).min { abs($0 - t) < abs($1 - t) }
+            return near.flatMap { abs($0 - t) * Double(w) / dur <= 7 ? $0 : nil } ?? t
+        }
         return HStack(alignment: .top, spacing: 0) {
             VStack(spacing: 2) { ForEach(lanes.indices, id: \.self) { n in label(lanes[n], height: highs[n]) } }
-                .frame(width: labelWidth, alignment: .leading)
+                .frame(width: labelWidth, alignment: .leading).padding(.top, edge)
             ZStack(alignment: .topLeading) {
                 ForEach(lanes.indices, id: \.self) { n in
-                    Rectangle().fill(heard(n) ? Color.green.opacity(0.07) : Color.secondary.opacity(0.08)).frame(width: w, height: highs[n]).offset(y: tops[n])
+                    Rectangle().fill(model.landing?.contains { !$0.fresh && $0.track == lanes[n].n } == true ? Color.accentColor.opacity(0.3) : lanes[n].n < 0 ? Color.green.opacity(0.07) : Color.secondary.opacity(0.08)).frame(width: w, height: highs[n]).offset(y: tops[n])
                 }
                 Color.clear.contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0).onChanged { v in
@@ -558,36 +569,52 @@ struct TimelineStrip: View {
                                pps: Double(w) / dur, height: highs[n], trackAt: { up in track(tops[n] + highs[n] / 2 - up) })
                         .offset(y: tops[n])
                 }
+                ForEach(model.landing ?? [], id: \.sound) { l in
+                    // the outline of what is held: on the track, or between two tracks where a new one would be
+                    let n = lanes.firstIndex { $0.n == l.track }, bottom = (tops.last ?? edge) + (highs.last ?? 0) + 1
+                    let between = l.sound ? n.map { tops[$0] - 1 } ?? bottom : lanes.lastIndex { $0.n >= l.track }.map { tops[$0] + highs[$0] + 1 } ?? edge - 1
+                    let high: CGFloat = l.fresh ? 10 : n.map { highs[$0] } ?? 10
+                    RoundedRectangle(cornerRadius: 4).fill(Color.accentColor.opacity(l.fresh ? 0.55 : 0.25)).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                        .frame(width: max(CGFloat((l.span.upperBound - l.span.lowerBound) / dur) * w, 4), height: high)
+                        .offset(x: CGFloat(l.span.lowerBound / dur) * w, y: l.fresh ? between - high / 2 : n.map { tops[$0] } ?? 0).allowsHitTesting(false)
+                }
             }
-            .frame(width: w, height: max((tops.last ?? 0) + (highs.last ?? 0), slideHeight), alignment: .topLeading)
+            .frame(width: w, height: max((tops.last ?? edge) + (highs.last ?? 0), slideHeight) + edge, alignment: .topLeading)
             .coordinateSpace(name: "timeline")
-            .background(Color.accentColor.opacity(dropping ? 0.12 : 0))
-            .imageDrop(isTargeted: $dropping, at: { files, at in
-                let t = (Double(at.x / w) * dur).clamped(0, dur), near = model.snapPoints(except: Layer.ID(), in: model.scene).min { abs($0 - t) < abs($1 - t) }
-                let snapped = near.flatMap { abs($0 - t) * Double(w) / dur <= 7 ? $0 : nil } ?? t, n = lanes.isEmpty ? nil : track(at.y)
-                model.drop(files, at: snapped, track: n)
+            .background(Color.accentColor.opacity(model.landing != nil && (lanes.isEmpty || model.dropsMakeSlides) ? 0.12 : 0))
+            .imageDrop(hover: { files, at in
+                if !files.isEmpty { Task { held = await Task.detached { AppModel.lengths(files) }.value } }
+                guard let at else { held = (3, nil); model.landing = nil; return }
+                let to = model.dropsMakeSlides || lanes.isEmpty ? [] : model.landings(held, at: moment(at.x), over: track(at.y))
+                if to != model.landing { model.landing = to }
+            }, at: { files, at in
+                model.drop(files, at: moment(at.x), track: lanes.isEmpty ? nil : track(at.y))
             })
             .modifier(TimeWindow(width: view, shift: shift))
             Spacer(minLength: 0)
         }
     }
 
-    private func label(_ lane: [Int], height: CGFloat) -> some View {
-        let ls = lane.compactMap { model.scene.layers[safe: $0] }, placed = ls.contains(where: model.scene.isPlaced), kind = model.scene.behavior, slides = ls.allSatisfy(\.isSlide), sounds = ls.allSatisfy(\.isSound)
+    private func label(_ lane: Lane, height: CGFloat) -> some View {
+        let ls = lane.items.compactMap { model.scene.layers[safe: $0] }, placed = ls.contains(where: model.scene.isPlaced), kind = model.scene.behavior, slides = ls.allSatisfy(\.isSlide), sounds = lane.n < 0
         return HStack(spacing: 4) {
-            Image(systemName: placed ? SceneDoc.icon(kind) : ls.count == 1 ? ls[0].icon : slides ? "rectangle.stack" : sounds ? "waveform" : "square.stack.3d.down.right").font(.system(size: 9)).foregroundStyle(.secondary)
+            Image(systemName: placed ? SceneDoc.icon(kind) : ls.count == 1 ? ls[0].icon : ls.isEmpty ? (sounds ? "waveform" : "rectangle.dashed") : slides ? "rectangle.stack" : sounds ? "waveform" : "square.stack.3d.down.right").font(.system(size: 9)).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 1) {
-                Text(ls.count == 1 ? ls[0].title : placed ? "\(SceneDoc.title(kind)) (\(ls.count))" : "\(slides ? "Slides" : sounds ? "Sounds" : "Pieces") (\(ls.count))")
-                    .font(.caption).lineLimit(1).truncationMode(.tail)
+                Text(ls.count == 1 ? ls[0].title : ls.isEmpty ? "Empty" : placed ? "\(SceneDoc.title(kind)) (\(ls.count))" : "\(slides ? "Slides" : sounds ? "Sounds" : "Pieces") (\(ls.count))")
+                    .font(.caption).foregroundStyle(ls.isEmpty ? .secondary : .primary).lineLimit(1).truncationMode(.tail)
                 if placed, ls.count == 1 { Text(model.scene.panelsKey != nil ? "panel" : "Carousel").font(.system(size: 9)).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 0)
-            StateButtons(ids: Set(ls.map(\.id)), size: 9)
+            if model.canRemoveTrack(lane.n) {
+                Button { model.removeTrack(lane.n) } label: { Image(systemName: "xmark").font(.system(size: 8)).frame(width: 13).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(.secondary).help("Remove this empty track").accessibilityLabel("Remove Track")
+            }
+            TrackButtons(n: lane.n, ids: Set(ls.map(\.id)))
         }
         .frame(width: labelWidth - 8, height: height, alignment: .leading)
         .padding(.leading, 8)
         .contentShape(Rectangle())
         .onTapGesture { model.selected = Set(ls.map(\.id)) }
+        .contextMenu { TrackMenu(n: lane.n) }
     }
 
     private func rowView(_ row: Row, width w: CGFloat, duration dur: Double, view: CGFloat, shift: CGFloat) -> some View {
@@ -718,6 +745,7 @@ struct TimeRuler: View {
                 Text(model.trail.isEmpty ? "Time" : "Slide time · 0 = \(clock(start))")
                     .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
+                AddTrackMenu()
                 Button { model.split() } label: { Image(systemName: "scissors").font(.system(size: 10)) }
                     .buttonStyle(.plain).disabled(!model.canSplitSelected).opacity(model.canSplitSelected ? 1 : 0.35)
                     .help("Split the selected piece at the playhead (⌘B)")
