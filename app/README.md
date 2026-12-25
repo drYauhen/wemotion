@@ -112,6 +112,8 @@ every level: layers, timeline, inspector.
 - **Running Strip** in the inspector of a slide: the figure repeated in an endless row, with speed, direction, gap, rows and a head
   start for each figure so that they do not dance as one. Belongs to the place, so another linked copy can stand still.
 - **Zoom** the timeline with a pinch or ⌘-scroll, move along it with a two-finger scroll.
+- **A trimmed slide is whole inside**: the timeline goes on to the end of the last piece in it, and what is trimmed off outside, before and after, lies in the dark. It can be looked at, played
+  and changed like the rest. The slide stays as long as it is outside; a linked copy shows its own trim (`Whole.swift`). In a slide with a behavior Video mode ends where the slide ends.
 - Inside a slide the ruler shows its own time and where its zero stands in the project. The song around it is heard at the real place, a song of its own on the slide's time.
 - Lyrics that should run over the whole clip are a layer of the project above the slides.
 - **Lines around a figure**: Lyrics inspector → How lines are shown → around a figure, and the figure in the middle (a layer of the slide). In Words &

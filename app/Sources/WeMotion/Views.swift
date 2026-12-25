@@ -184,7 +184,7 @@ struct LayerList: View {
                         Button { model.selection = nil } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Label(model.trail.isEmpty ? "Project \(Int(model.scene.width))×\(Int(model.scene.height)), \(fmt(model.scene.duration)) s"
-                                      : "This slide, \(fmt(model.scene.duration)) s", systemImage: "rectangle.dashed")
+                                      : "This slide, \(fmt(model.seenPart.upperBound - model.seenPart.lowerBound)) s", systemImage: "rectangle.dashed")
                                 if let b = model.openBehaviorSummary { Label(b, systemImage: SceneDoc.icon(model.openBehavior)).font(.caption) }
                             }
                             .foregroundStyle(model.selected.isEmpty ? Color.accentColor : .primary)

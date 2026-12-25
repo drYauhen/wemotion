@@ -60,7 +60,7 @@ extension SongSection {
 extension AppModel {
     func moveMarker(_ id: Marker.ID, to t: Double) {
         guard scene.markers.indices.contains(id) else { return }
-        scene.markers[id].t = t.clamped(0, scene.duration)
+        scene.markers[id].t = t.clamped(0, activeDuration)
     }
 }
 

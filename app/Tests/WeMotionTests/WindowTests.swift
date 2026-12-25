@@ -289,6 +289,16 @@ final class WindowTests: XCTestCase {
         XCTAssertTrue(m.warnings.isEmpty)
     }
 
+    /// Needs "Timeline Demo": everything in a slide, trimmed at both ends, seen from inside.
+    func testATrimmedSlideIsWholeInside() async throws {
+        try await open("Timeline Demo"); let m = model!; m.mode = .animate; m.selected = Set(m.scene.layers.filter { !$0.isZone && !$0.isOpen }.map(\.id)); m.makeSlide()
+        let s = try XCTUnwrap(m.selection), long = m.scene.span(m.selectedIndex!); m.dragPiece(s, .trimStart, by: 2, from: m.scene, snap: 0); m.dragPiece(s, .trimEnd, by: -3, from: m.scene, snap: 0)
+        try await pause(1.5); try shot("trimmed-outside"); m.openSlide(s); m.mode = .animate; try await pause(3); try shot("trimmed-inside")
+        XCTAssertEqual(m.activeDuration, long.upperBound - long.lowerBound, accuracy: 0.01)
+        m.time = m.activeDuration - 1; try await pause(2); try shot("trimmed-inside-dark"); XCTAssertNil(m.previewError)
+        m.mode = .video; try await until(90) { !m.videoRendering && m.videoURL != nil }; try await pause(1.5); try shot("trimmed-inside-video"); XCTAssertNil(m.previewError)
+    }
+
     /// Pictures and clips let go on the timeline, the list and the canvas, dragged from Finder and from an app that promises files.
     /// Needs "Timeline Demo".
     func testFilesDroppedInTheWindow() async throws {

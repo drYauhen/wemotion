@@ -101,7 +101,8 @@ extension AppModel {
     /// A new piece at time `t`: a clip as long as it is, anything else some seconds, or until the end when less is left.
     func standing(_ l: Layer, at t: Double) -> Layer {
         guard !allTheTime || l.isSound, !l.isZone, l.type != "lyrics", l.d["duration"] == nil else { return l }
-        let dur = scene.duration, long = naturalLength(l) ?? Self.newLength; var l = l, a = t.clamped(0, dur)
+        let dur = scene.duration, long = naturalLength(l) ?? Self.newLength; var l = l, a = t.clamped(0, activeDuration)
+        if activeDuration > dur + 0.0005, dur - a < 0.3 { l.setStart(a); l.setDuration(long); return l }      // in what is trimmed off after the slide
         if dur - a < 0.3, !grows { a = max(dur - long, 0) }
         if a > 0.0005 { l.setStart(a) }
         if grows && dur - a < 0.3 || a + long < dur - 0.0005 || grows && ["video", "sound"].contains(l.type) { l.setDuration(long) }
@@ -158,7 +159,7 @@ extension AppModel {
         if let f = seen.first { want.merge(s.lift(Set(seen.map(\.id)), to: on[f.id]!, up: true, tracks: on)) { _, n in n } }
         put(grown(s), from: scene, tracks: want); selected = Set(new.map(\.id))
         if mode == .edit, !seen.isEmpty { mode = .animate }
-        if scene.lastEnd > scene.duration + 0.05 { news = "The new pieces run past the end of the video" }
+        if max(a, b) > scene.duration + 0.05 { news = trail.isEmpty ? "The new pieces run past the end of the video" : "The new pieces run past the end of the slide, what is dark is not seen outside" }
         return true
     }
 
@@ -226,7 +227,7 @@ extension AppModel {
 
     /// Times a dragged edge sticks to: song sections, markers, the playhead, other pieces, the ends of the timeline.
     func snapPoints(except id: Layer.ID, in s: SceneDoc) -> [Double] {
-        var out = [0, s.duration, time] + marks(in: s).map(\.time)
+        var out = [0, cutBefore, s.duration, time] + marks(in: s).map(\.time)
         for (i, a) in s.pieces where s.layers[i].id != id { out += [a.lowerBound, a.upperBound] }
         return out
     }
@@ -295,7 +296,7 @@ struct PieceBlock: View {
                 .onChanged { v in
                     if layer.isLocked || model.lockedAround != nil { if model.selected != [layer.id] { model.selected = [layer.id] }; return }
                     if origin == nil {
-                        origin = model.scene; model.selected = [layer.id]
+                        origin = model.scene; model.heldLength = model.activeDuration; model.selected = [layer.id]
                         let x = v.startLocation.x - CGFloat(start * pps)
                         kind = NSEvent.modifierFlags.contains(.option) && model.canSlip(layer) ? .slip : !isEdge(x, w) ? .move : x < w / 2 ? .trimStart : .trimEnd
                         // up and down is counted on the screen: the timeline can become higher under the pointer
@@ -307,7 +308,7 @@ struct PieceBlock: View {
                     }
                     if let o = origin { model.dragPiece(layer.id, kind, by: Double(v.translation.width) / pps, track: pick?(NSEvent.mouseLocation.y - from), from: o, snap: 7 / pps) }
                 }
-                .onEnded { _ in origin = nil; pick = nil; model.growAfterDrag() })
+                .onEnded { _ in origin = nil; pick = nil; model.heldLength = nil; model.growAfterDrag() })
             .contextMenu { LayerMenu(ids: model.selected.contains(layer.id) ? model.selected : [layer.id]) }
             .help("\(layer.title): \(clock(start))–\(clock(span.upperBound)). " + (layer.type == "lyrics" ? "The song says when words come. Drag an edge to trim." : "Drag to move, also to another track, drag an edge to trim." + (model.canSlip(layer) ? " ⌥-drag pulls what is in it, the piece stays." : "")) + (layer.isSlide ? " Double-click to open." : ""))
             .offset(x: CGFloat(start * pps))

@@ -490,21 +490,24 @@ struct TimelineStrip: View {
         VStack(spacing: 0) {
             GeometryReader { geo in
                 let view = max(geo.size.width - labelWidth - 12, 10)
-                let dur = max(model.scene.duration, 0.01)
+                let dur = max(model.activeDuration, 0.01)
                 let w = view * CGFloat(model.timelineZoom)                 // the whole duration; `view` of it is on screen
                 let shift = CGFloat(model.timelineScroll / dur) * w
                 VStack(spacing: 0) {
                 TimeRuler(width: w, duration: dur, labelWidth: labelWidth, view: view, shift: shift)
+                    .overlay(alignment: .topLeading) { cutOff(w, view, shift, dur) }
                     .overlay(alignment: .topLeading) { playhead(w, view, shift, dur) }
                 if model.marksExpanded {
                     MarkLanes(width: w, duration: dur, labelWidth: labelWidth, view: view, shift: shift)
                         .padding(.top, 1)
+                        .overlay(alignment: .topLeading) { cutOff(w, view, shift, dur) }
                         .overlay(alignment: .topLeading) { playhead(w, view, shift, dur) }
                         .overlay(alignment: .topLeading) { range(w, view, shift, dur) }
                     Divider()
                 }
                 if laneOfZones > 0 {
                     ZoneLane(width: w, duration: dur, labelWidth: labelWidth, view: view, shift: shift)
+                        .overlay(alignment: .topLeading) { cutOff(w, view, shift, dur) }
                         .overlay(alignment: .topLeading) { playhead(w, view, shift, dur) }
                         .overlay(alignment: .topLeading) { range(w, view, shift, dur) }
                     Divider()
@@ -515,6 +518,7 @@ struct TimelineStrip: View {
                         ForEach(regions) { row in rowView(row, width: w, duration: dur, view: view, shift: shift) }
                     }
                 }
+                .overlay(alignment: .topLeading) { cutOff(w, view, shift, dur) }
                 .overlay(alignment: .topLeading) { range(w, view, shift, dur) }
                 .overlay(alignment: .topLeading) {
                     // marks of the open slide: thin lines across the rows (names are in the mark lanes)
@@ -539,7 +543,7 @@ struct TimelineStrip: View {
                + (laneOfZones > 0 ? laneOfZones + 1 : 0) + (model.timelineZoom > 1.001 ? TimelineScroller.height : 0))
         .background(Color(nsColor: .controlBackgroundColor))
         .onChange(of: model.time) { _, _ in model.followPlayhead() }
-        .onChange(of: model.scene.duration) { _, _ in model.scrollTimeline(to: model.timelineScroll) }
+        .onChange(of: model.activeDuration) { _, _ in model.scrollTimeline(to: model.timelineScroll) }
     }
 
     private func playhead(_ w: CGFloat, _ view: CGFloat, _ shift: CGFloat, _ dur: Double) -> some View {
@@ -548,6 +552,14 @@ struct TimelineStrip: View {
             .offset(x: labelWidth + x)
             .opacity(x >= -1 && x <= view + 1 ? 1 : 0)
             .allowsHitTesting(false)
+    }
+
+    /// What is trimmed off the open slide outside is dark.
+    @ViewBuilder private func cutOff(_ w: CGFloat, _ view: CGFloat, _ shift: CGFloat, _ dur: Double) -> some View {
+        if model.isTrimmed {
+            TrimShade(seen: model.seenPart, width: w, duration: dur)
+                .modifier(TimeWindow(width: view, shift: shift)).offset(x: labelWidth).allowsHitTesting(false)
+        }
     }
 
     @ViewBuilder private func range(_ w: CGFloat, _ view: CGFloat, _ shift: CGFloat, _ dur: Double) -> some View {
@@ -711,7 +723,7 @@ struct TimelineScroller: View {
     }
 
     var body: some View {
-        let dur = max(model.scene.duration, 0.01), t = Self.thumb(view, zoom: model.timelineZoom, scroll: model.timelineScroll, duration: dur), part = dur / model.timelineZoom
+        let dur = max(model.activeDuration, 0.01), t = Self.thumb(view, zoom: model.timelineZoom, scroll: model.timelineScroll, duration: dur), part = dur / model.timelineZoom
         ZStack(alignment: .leading) {
             Capsule().fill(Color.secondary.opacity(0.12)).frame(width: view, height: 7)
             Capsule().fill(Color.secondary.opacity(from == nil ? 0.5 : 0.75)).frame(width: t.w, height: 7).offset(x: t.x)

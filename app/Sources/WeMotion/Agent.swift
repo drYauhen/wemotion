@@ -202,7 +202,7 @@ extension AppModel {
         }
         if way.count == was.count { replaceOpen(doc, trail: way) } else { if mode == .video { mode = .animate }; show(doc, trail: way) }
         if way.isEmpty { project = scene } else { var root = way[0].doc; if scene != doc { root = foldedUp() }; project = root }
-        time = time.clamped(0, scene.duration)
+        time = time.clamped(0, activeDuration)
         selected = chosen.intersection(scene.layers.map(\.id))
     }
 
@@ -218,7 +218,7 @@ extension AppModel {
             for i in path { openSlide(scene.layers[i].id) }
         }
         playing = false
-        if let t { time = t.clamped(0, scene.duration) }
+        if let t { time = t.clamped(0, activeDuration) }
         if let select { selected = [scene.layers[select].id] }
     }
 }

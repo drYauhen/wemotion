@@ -132,6 +132,7 @@ final class AppModel: ObservableObject {
     @Published var fileURL: URL?
 
     // preview
+    @Published var heldLength: Double?      // how long the timeline stays while a piece is dragged on it (Whole.swift)
     @Published var time: Double = 0 {
         didSet {
             // in Video mode the playhead and the video move together
@@ -292,7 +293,7 @@ final class AppModel: ObservableObject {
         trail = t; scene = settled(s)
         syncing = false
         selected = []
-        timelineZoom = 1; timelineScroll = 0
+        timelineZoom = 1; timelineScroll = 0; heldLength = nil
     }
 
     /// Another version of what is open, with the same slides around it (Agent.swift).
@@ -328,11 +329,11 @@ final class AppModel: ObservableObject {
             syncing = true
             trail = s.trail; scene = s.scene
             syncing = false
-            time = min(time, scene.duration)
+            time = min(time, activeDuration)
         } else {
             if mode == .video { mode = .animate }
             show(s.scene, trail: s.trail)
-            time = s.time.clamped(0, scene.duration)
+            time = s.time.clamped(0, activeDuration)
         }
         project = s.project
         selected = s.selected.intersection(scene.layers.map(\.id))
@@ -375,7 +376,7 @@ final class AppModel: ObservableObject {
             if let made = d["shared"]?.object { d["shared"] = .object(made.mapValues { $0.object.map { .object(clean($0)) } ?? $0 }) }
             return d
         }
-        return clean(activeJSON)
+        return clean(openBehavior.isEmpty ? wholeJSON : activeJSON)
     }
     /// The part of it that is seen. When only the rest has changed, the picture of the preview video can stay.
     static func seen(_ key: Dict) -> Dict {
@@ -392,7 +393,6 @@ final class AppModel: ObservableObject {
         if let ls = d["layers"]?.array, ls.count == on.count { d["layers"] = .array(zip(ls, on).map { l, r in var o = l.object ?? [:]; o["track"] = r.map { .number(Double($0)) }; return .object(o) }) }
         return d
     }
-    var activeDuration: Double { scene.duration }
     var sceneName: String {
         projectDir?.lastPathComponent ?? fileURL?.deletingPathExtension().lastPathComponent ?? "untitled"
     }
@@ -609,7 +609,7 @@ final class AppModel: ObservableObject {
         var l = scene.layers[i]; l.id = UUID(); l.set(.locked, false)
         let span = scene.span(i); l.d["track"] = nil
         // the copy stands right after it; what is there until the end gets it on top
-        if !l.isZone, !l.isOpen, l.d["visit"] == nil, !scene.isPlaced(l) || scene.behavior == "carousel", scene.behavior != "relay", grows || span.upperBound < scene.duration - 0.1 { l.setStart(span.upperBound) }
+        if !l.isZone, !l.isOpen, l.d["visit"] == nil, !scene.isPlaced(l) || scene.behavior == "carousel", scene.behavior != "relay", grows || span.upperBound < activeDuration - 0.1 { l.setStart(span.upperBound) }
         l.d["pin"] = nil
         if l.isSlide {
             l = scene.content(l); l.d["use"] = nil   // with content of its own; see linkedCopy
@@ -669,7 +669,7 @@ final class AppModel: ObservableObject {
         sharpTask?.cancel()
         guard docOpen, screen == .editor else { return }
         if previewBusy { previewPending = true; return }
-        let f = Frame(scene: Self.forCanvas(activeJSON), t: time, rest: mode == .edit, opened: opened)
+        let f = Frame(scene: Self.forCanvas(time > scene.duration + 0.0005 ? wholeJSON : activeJSON), t: time, rest: mode == .edit, opened: opened)
         if f == done { return }
         previewBusy = true
         let percent = sharp ? 100 : previewPercent

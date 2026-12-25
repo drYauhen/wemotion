@@ -39,7 +39,7 @@ struct SceneInspector: View {
             NumField(label: "Height", value: p.num("height", 1080))
             NumField(label: "FPS", value: p.num("fps", 30))
             NumField(label: model.trail.isEmpty ? "Duration, s" : "Slide duration, s",
-                     value: Binding(get: { model.scene.duration }, set: { model.scene.props["duration"] = .number($0) }))
+                     value: Binding(get: { model.scene.duration - model.cutBefore }, set: { model.scene.props["duration"] = .number($0 + model.cutBefore) }))
             if model.trail.isEmpty, model.scene.layers.contains(where: { !$0.isZone && !$0.isOpen }) {
                 Toggle("Ends with its last piece", isOn: Binding(
                     get: { model.scene.props["duration"] == nil },

@@ -35,7 +35,7 @@ extension AppModel {
         let atRoot = time + timelineOrigin
         let o = trail[depth]
         show(o.doc, trail: Array(trail.prefix(depth)))
-        time = (atRoot - timelineOrigin).clamped(0, scene.duration)
+        time = (atRoot - timelineOrigin).clamped(0, activeDuration)
         selected = [o.id]
         waiting = "Opening “\(pathNames.last ?? sceneName)”"
         if mode == .edit { mode = .animate }
@@ -66,7 +66,7 @@ extension AppModel {
         s.layers.insert(contentsOf: new, at: anchor.map { $0 + 1 } ?? s.topOfSlides)
         scene = grown(s)
         selected = [new[0].id]
-        if !(first..<a).contains(time) { time = first.clamped(0, scene.duration) }
+        if !(first..<a).contains(time) { time = first.clamped(0, activeDuration) }
         if mode == .edit { mode = .animate }
     }
 
@@ -442,7 +442,7 @@ extension AppModel {
 
     /// Zooms the timeline and keeps the time `at` where it is on screen (default: the playhead).
     func zoomTimeline(_ z: Double, at: Double? = nil) {
-        let z = z.clamped(1, Self.maxZoom), dur = max(scene.duration, 0.01)
+        let z = z.clamped(1, Self.maxZoom), dur = max(activeDuration, 0.01)
         let old = dur / timelineZoom
         let pin = at ?? ((timelineScroll...(timelineScroll + old)).contains(time) ? time : timelineScroll + old / 2)
         let k = (pin - timelineScroll) / old
@@ -451,13 +451,13 @@ extension AppModel {
     }
 
     func scrollTimeline(to t: Double) {
-        let dur = max(scene.duration, 0.01)
+        let dur = max(activeDuration, 0.01)
         timelineScroll = t.clamped(0, max(dur - dur / timelineZoom, 0))
     }
 
     /// Turns the page when the playhead runs out of the visible part.
     func followPlayhead() {
-        let view = scene.duration / timelineZoom
+        let view = activeDuration / timelineZoom
         if timelineZoom > 1, time > timelineScroll + view || time < timelineScroll { scrollTimeline(to: time - view * 0.1) }
     }
 }
@@ -485,7 +485,7 @@ struct TimelineWheel: NSViewRepresentable {
         }
 
         @MainActor private func handle(_ e: NSEvent, _ p: NSPoint, _ model: AppModel) -> NSEvent? {
-            let w = max(Double(bounds.width - label - 12), 10), view = model.scene.duration / model.timelineZoom
+            let w = max(Double(bounds.width - label - 12), 10), view = model.activeDuration / model.timelineZoom
             let at = model.timelineScroll + (Double(p.x - label) / w).clamped(0, 1) * view
             if e.type == .magnify { model.zoomTimeline(model.timelineZoom * (1 + e.magnification), at: at); return nil }
             if e.modifierFlags.contains(.command) { model.zoomTimeline(model.timelineZoom * exp(e.scrollingDeltaY * 0.01), at: at); return nil }
