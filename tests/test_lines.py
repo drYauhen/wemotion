@@ -65,6 +65,28 @@ def test_neighbors_make_room():
     assert [x[0] for x in spans(pic(sc, 11), 270) if x[0] != "-"] == ["A", "B", "C"]
 
 
+def test_neighbors_leave():
+    """`neighbors: leave`: what is seen of a neighbor is a part of a frame that went out, its outer line is not on the page, in every direction. `shrink`: it stays whole, however little is left."""
+    from motion import lines
+    for down, slants in ((True, [lines.lean(-8)]), (True, [0.0]), (False, [lines.lean(8)])):
+        size = 1600 if down else 900; all_ = lines.sides((0, 0, 900, 1600)); row = lines.Row(["A", "B"], down, [1, 1], 16, 20, slants); lo, hi = (1, 3) if down else (0, 2)
+        rest = {n: lines.box(p) for n, p in lines.lay(row, all_).items()}; long = rest["A"][hi] - rest["A"][lo]
+        for open_, other in (("B", "A"), ("A", "B")):
+            for left in (120, 400):
+                one = list(rest[open_]); one[lo if open_ == "B" else hi] = left if open_ == "B" else size - left; wide = {open_: lines.sides(one)}
+                got = lines.box(lines.lay(row, all_, wide, True)[other]); assert abs(got[hi] - got[lo] - long) < 2 and (got[lo] < 0 if other == "A" else got[hi] > size), (down, other, got)
+                assert 0 < (got[hi] if other == "A" else size - got[lo]) < left, got      # and a part of it is still seen
+                got = lines.box(lines.lay(row, all_, wide)[other]); assert got[lo] >= 19 and got[hi] <= size - 19, got
+            if slants[0]: continue
+            one[lo if open_ == "B" else hi] = 24 if open_ == "B" else size - 24; got = lines.box(lines.lay(row, all_, {open_: lines.sides(one)}, True)[other]); assert got[hi] <= 0 or got[lo] >= size, got      # nothing worth seeing
+
+
+def test_neighbors_of_a_visit():
+    go = [{"active": "B", "at": 1, "stay": 3}, {"active": "B", "stay": 3, "neighbors": "leave"}, {}]; s = page(three(), go, states={"active": {"open": 0.5, "frame": "own"}, "inactive": {"bright": 1}})
+    a = built(s).camera.windows[(0,)]; w = lambda q: a.spots[q][2] - a.spots[q][0]; assert w(1) < w(0) and abs(w(2) - w(0)) < 2 and a.spots[2][0] < 0
+    s["living_frame"]["neighbors"] = "leave"; a = built(s).camera.windows[(0,)]; assert a.spots[1][:4] == a.spots[2][:4]
+
+
 def test_room_in_rows():
     row = {"type": "slide", "name": "Row", "start": 0, "duration": 12, "panels": {"direction": "down"}, "layers": [slide("B", GREEN), slide("D", GOLD)]}
     s = page([slide("A", RED), row, slide("C", BLUE)], [{"active": "B", "at": 1, "stay": 4}], states={"active": {"open": 0.4, "frame": "own"}, "inactive": {"bright": 1}}); sc = built(s); a, b = pic(sc, 0), pic(sc, 4)

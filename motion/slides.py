@@ -253,7 +253,7 @@ class ViewSprite(MovingSprite):
     `still`: it always shows the same moment, drawn once."""
     def __init__(self, slide, made=None, window=None, still=False, edge=None, form=None, box=None):
         self.form, self.gone = form, False      # a frame that is no straight box (motion/form.py); there is no room for it now
-        self.edge, self.over, self.around = edge, 0.0, None      # the setting its edge is made from; how far it is open over its neighbours (motion/window.py)
+        self.edge, self.first, self.over, self.around = edge, edge, 0.0, None      # the setting its edge is made from; how far it is open over its neighbours (motion/window.py)
         self.slide, self.made, self.window, self.shade, self.bare = slide, made, window, 1.0, False
         self.still, self.kept = still, None
         self.inset = None     # how far each side is moved in: left, top, right, bottom, parts of the window (the camera of a page, motion/arrange.py)
@@ -271,9 +271,22 @@ class ViewSprite(MovingSprite):
         """How large its frame gets: the edge is made for that, a smaller frame takes parts of it."""
         self.large = edges.around(self.edge, [round(v) for v in size]) if self.made and not self.form else None
 
+    def _as_worn(self, made):
+        """The edge that was made for its place on the page, or the one it has now in that place."""
+        if self.edge is self.first: return made
+        size = tuple(round(v - 2 * self.pad) for v in self.size); return self.form.made(size, self.box) if self.form else edges.around(self.edge, size)
+
+    def wear(self, edge):
+        """Another edge around the frame as it stands now, with the same room for it (motion/frames.py)."""
+        if edge == self.edge: return
+        self.edge = edge; size = tuple(round(v - 2 * self.pad) for v in self.size)
+        if self.form: self.form.edge = edge; self.made = self.form.made(size, self.box); return
+        if getattr(self, "large", None): self.widest(self.large.size)
+        self.made = edges.around(edge, size) if self.window == self.built[2] else self.large.shorter(size)
+
     def stand(self, now):
         """now: (how large the picture is drawn, the part of it in the frame, how far the middle of the frame is from its place, its box in it) | None = in its place."""
-        if now is None: self.slide.k, self.slide.size, self.window, self.made, self.size, self.pivot, self.pos, self.box = self.built; return
+        if now is None: self.slide.k, self.slide.size, self.window, self.made, self.size, self.pivot, self.pos, self.box = self.built; self.made = self._as_worn(self.made); return
         k, w, by, self.box = now; size = (w[2] - w[0], w[3] - w[1]); p = self.pad; whole = tuple(round(v) for v in size); s = self.slide.scene
         self.slide.k, self.slide.size, self.window = k, (max(1, round(s.w * k)), max(1, round(s.h * k))), w
         if self.form: self.made = self.form.made(whole, self.box)

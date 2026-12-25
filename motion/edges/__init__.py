@@ -11,11 +11,13 @@ else has to be told about a new one, the editor gets its title and settings from
 An edge is a function (shape, k, seed) -> (share, sheet). `shape` is what it goes around (see Shape), k("rim") a setting. `sheet`
 (RGBA) is the edge itself, `share` (0..1) how much of the picture is seen over it; a half covering flower is an opaque sheet with
 half a share. Both have the size of `shape.mask`. Neither knows the picture, so one edge serves a whole clip.
+`kind: none` is no edge at all: a panel says it to have none on a page whose panels have one. Edges with several views are in
+motion/frames.py; what they bring here is `room` (all views leave the same room around the picture) and `mix` (one on the way to another).
 Sizes are pixels of the scene. The same settings always give the same edge."""
 import importlib, json, pkgutil
 from functools import cached_property, lru_cache
 import numpy as np
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageOps
 from .. import paper
 from ..graphics import rgba
 
@@ -62,6 +64,11 @@ class Made:
             return Image.fromarray(a)
         return Made(size, self.pad, cut(self.share), cut(self.sheet), self.back, cut(self.mask))
 
+    def with_room(self, pad):
+        """The same with more empty room around it, `pad` px in all."""
+        n = pad - self.pad; more = lambda x: x and ImageOps.expand(x, n, 0 if x.mode == "L" else (0, 0, 0, 0)); own = self.mask or Image.new("L", [v + 2 * self.pad for v in self.size], 255)
+        return Made(self.size, pad, more(self.share or own), more(self.sheet or Image.new("RGBA", own.size)), self.back, more(own))
+
     def only_hole(self): return Made(self.size, self.pad, None, None, None, self.hole)
 
     @property
@@ -99,11 +106,27 @@ def setting(o):
 
 def margin(o, whole=False):
     """How much larger a picture gets on every side by the edge `o`, px."""
-    return int(np.ceil(EDGES[o["kind"]].margin(setting(o), whole))) if known(o) else 0
+    return max(int(np.ceil(EDGES[o["kind"]].margin(setting(o), whole))) if known(o) else 0, o.get("room", 0) if isinstance(o, dict) else 0)
+
+
+def open_(o):
+    """The page is seen between its lines."""
+    return isinstance(o, dict) and any(getattr(EDGES.get(x.get("kind")), "open", False) for x in (o, *o.get("mix", ())[:1]))
+
+
+def _mixed(a, b, p):
+    """Two edges around the same shape, one appears over the other."""
+    s, t = (np.asarray(x.share, np.float32) / 255 for x in (a, b)); share = s + (t - s) * p; out = 0
+    for x, part, q in ((a, s, 1 - p), (b, t, p)):
+        c = np.asarray(x.sheet, np.float32) / 255; c = np.concatenate([c[..., :3] * c[..., 3:], c[..., 3:]], 2); out = out + c * ((1 - part) * q)[..., None]
+    out = out / np.maximum(1 - share, 1e-4)[..., None]; out[..., :3] /= np.maximum(out[..., 3:], 1e-4); to = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255).round().astype(np.uint8))
+    return Made(a.size, a.pad, to(share), to(out), a.back, a.mask or b.mask)
 
 
 def make(o, mask, whole=False, depth=None):
     """The edge `o` around `mask` (L); without a known edge just the shape. depth(pad) -> px to the outline, more than 0 inside, with `pad` px around."""
+    if isinstance(o, dict) and o.get("mix"): b, p = o["mix"]; return _mixed(*(make(x, mask, whole, depth) for x in ({k: v for k, v in o.items() if k != "mix"}, b)), p)
+    if isinstance(o, dict) and "room" in o: return make({k: v for k, v in o.items() if k != "room"}, mask, whole, depth).with_room(o["room"])
     if not known(o): return Made(mask.size, 0, None, None, mask=mask)
     fn, k, pad = EDGES[o["kind"]], setting(o), margin(o, whole)
     m = np.pad(np.asarray(mask), pad); share, sheet = fn(Shape(m, pad, whole, depth and depth(pad)), k, int(o.get("seed", 1)))
@@ -143,7 +166,7 @@ def _around(o, size, scale):
 
 def around(o, size, scale=1.0):
     """The edge `o` around a slide or a panel of this size, made at its own size and brought to `scale`; None without one."""
-    return _around(json.dumps(o, sort_keys=True), tuple(size), scale) if known(o) else None
+    return _around(json.dumps(o, sort_keys=True), tuple(size), scale) if known(o) or isinstance(o, dict) and "room" in o else None
 
 
 class Edged:

@@ -198,7 +198,7 @@ struct BehaviorFields: View {
             let o = list.settings(kind)
             if kind == "panels" || kind == "living_frame" {
                 panels(o, doc, living: kind == "living_frame")
-                EdgeFields(label: kind == "living_frame" ? "Frames" : "Edge of the panels", d: Binding(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } }))
+                EdgeFields(label: kind == "living_frame" ? "Frames" : "Edge of the panels", none: kind == "living_frame" ? "the ink line of a comic" : "none", bare: kind == "living_frame", states: kind == "living_frame", d: Binding(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } }))
             } else if kind == "relay" { relay(o) } else { carousel(o) }
         }
     }
@@ -219,7 +219,10 @@ struct BehaviorFields: View {
             NumField(label: n == 1 ? "The divider leans, °" : "Divider \(k + 1) leans, °", value: Binding(get: { self.doc.lean(k) }, set: { v in change { $0.setLean(k, v) } }))
                 .help("0: straight. More than 0: to the right, like /. Less: to the left. It keeps its angle when it moves. Up to 40")
         }
-        if living { ColorPicker("Paper", selection: o.color("color", "#F3EAD6"), supportsOpacity: false) } else {
+        if living {
+            Toggle("Paper", isOn: Binding(get: { o.wrappedValue["color"] != .null }, set: { o.wrappedValue["color"] = $0 ? nil : .null })).help("Off: what lies under the page is seen between the frames, also while the page moves in a carousel")
+            if o.wrappedValue["color"] != .null { ColorPicker("Color of the paper", selection: o.color("color", "#F3EAD6"), supportsOpacity: false) }
+        } else {
         Toggle("Color between them", isOn: o.has("color") { .string("#FFFFFF") })
         if o.wrappedValue["color"] != nil { ColorPicker("Color", selection: o.color("color", "#FFFFFF"), supportsOpacity: false) }
         }

@@ -205,6 +205,7 @@ struct Catalog {
     var idle: [PresetInfo] = []
     var collage = CollageCatalog()
     var edges: [EdgeInfo] = []
+    var frames: [FrameInfo] = []
     var easings: [String] = []
     var formats: [String] = ["mov", "webm", "png", "preview"]
     var fonts: [String] = []
@@ -224,6 +225,7 @@ struct Catalog {
         }
         enter = presets("enter"); transitions = presets("transitions"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors")
         edges = (json["edges"]?.array ?? []).compactMap { $0.object.flatMap(EdgeInfo.init) }
+        frames = FrameInfo.parse(json["frames"])
         let c = json["collage"]?.object ?? [:]
         collage = CollageCatalog(enter: presets("in", in: c), middle: presets("middle", in: c), out: presets("out", in: c))
         easings = (json["easings"]?.array ?? []).compactMap { $0.string }

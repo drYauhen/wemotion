@@ -1,0 +1,8 @@
+name: Blue Pop
+about: One black line that turns blue and grows when its frame is active, and lifts from the page
+kind: comic
+params: {width: 9, style: plain, radius: 14}
+views:
+  calm: {about: "the plain black line, for all that wait", params: {shadow: 0.2}}
+  blue: {about: "a third thicker, blue, on a shadow, for the active frame", params: {width: 12, color: "#1F5BFF"}, shadow: {rest: 0.5, distance: 2.6, softness: 2.4}}
+roles: {inactive: calm, active: blue}

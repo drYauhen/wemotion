@@ -61,7 +61,7 @@ always as large as its place.
 Both are part of the slide's content, like its layers, and work in the project itself as well."""
 import math
 from PIL import Image
-from . import easing, events, form, inset, lines
+from . import easing, events, form, frames, inset, lines
 from .route import STAY, Route, covers
 from .window import ENLARGE, Window, get as of_state
 from .graphics import rgba, transform
@@ -71,7 +71,7 @@ WAYS = ["across", "down"]
 SCHEMA["panels"] = {"gap": P(26, 0, 600, "between the panels", "px"), "margin": P(26, 0, 600, "around the panels", "px"),
                     "direction": P("across", choices=WAYS)}
 SCHEMA["living_frame"] = {**SCHEMA["panels"], "gap": P(22, 0, 600, "between the panels", "px"), "stay": P(STAY, 0, 600, "how long a visit is when it does not say so", "s"),
-                          "enlarge": ENLARGE, "neighbors": P("shrink", doc="while a frame is open its neighbors shrink, or lie under it", choices=["shrink", "under"]),
+                          "enlarge": ENLARGE, "neighbors": P("shrink", doc="while a frame is open its neighbors shrink and stay whole, leave over the border of the page as they are, or lie under it; a visit can say it for itself", choices=["shrink", "leave", "under"]),
                           "clip_end": P("hold", doc="what a clip in a panel does when it is over", choices=["hold", "loop", "bounce"]),
                           "bubbles": P("close", doc="a bubble over the panels when its panel is not active any more", choices=["close", "stay"])}
 SCHEMA["camera"] = {"time": P(0.9, 0, 10, "how long a move takes", "s"), "room": P(0.03, 0, 1, "seen around the panel, a part of it"),
@@ -193,7 +193,7 @@ def panels(layers, scene, warn=lambda m: None):
                 l["size"] = [w, h]     # nothing of it is cut off, its frames neither
                 l["panels"] = row_of(o, l)
             if l["panels"].get("edge"): out[i] = l; continue
-        if isinstance(o.get("edge"), dict) and "edge" not in l:
+        if o.get("edge") and "edge" not in l:
                 l["edge"] = {**o["edge"], "seed": int(o["edge"].get("seed", 1)) + 7 * k}
         out[i] = l
     return inset.fill(out, scene, find, o, warn, route, way, zero) if find else out
@@ -208,8 +208,8 @@ def order(layers):
 
 def lifted(scene):
     """The same with the frames that are open on top of the other panels."""
-    over = {i: getattr(scene.layers[i].units[0].sprite, "over", 0) for i in scene.order if is_panel(scene.layers[i].spec) and scene.layers[i].units}
-    if not any(over.values()): return scene.order
+    over = {i: (getattr(sp := scene.layers[i].units[0].sprite, "over", 0), getattr(sp, "up", 0)) for i in scene.order if is_panel(scene.layers[i].spec) and scene.layers[i].units}
+    if not any(map(any, over.values())): return scene.order
     up = iter(sorted(over, key=over.get)); return [next(up) if i in over else i for i in scene.order]
 
 
@@ -220,7 +220,7 @@ def clear(canvas, layer, root):
     color, d = around; x, y = sp.pos[0] - sp.pivot[0] + sp.pad, sp.pos[1] - sp.pivot[1] + sp.pad; m = root or (1, 0, 0, 0, 1, 0)
     mask, (a, b) = (sp.form or form.Form(shape="box")).grown(sp.box, d); x += a; y += b
     at = [round(v) for v in (m[0] * x + m[2], m[4] * y + m[5], m[0] * (x + mask.width) + m[2], m[4] * (y + mask.height) + m[5])]; mask = mask.resize((max(at[2] - at[0], 1), max(at[3] - at[1], 1)))
-    ink = Image.new("RGBA", mask.size, rgba(color)); ink.putalpha(mask); over = Image.new("RGBA", canvas.size); over.paste(ink, at[:2]); canvas.alpha_composite(over)
+    ink = Image.new("RGBA", mask.size, rgba(color)); ink.putalpha(mask.point(lambda v, a=rgba(color)[3]: v * a // 255)); over = Image.new("RGBA", canvas.size); over.paste(ink, at[:2]); canvas.alpha_composite(over)
 
 
 def window(layer, size):
@@ -251,7 +251,8 @@ class Camera:
         self.panels = {n: self._at_end(scene, n).units[0].sprite for n, *_ in route.leaves}
         self.rows = {n[:d]: self._at_end(scene, n[:d]).units[0].sprite for n in self.panels for d in range(1, len(n))}
         self.windows = {n: self._window(n, l, scene) for n, _, l in route.leaves}
-        self._make_room(scene)
+        self._make_room(scene); at = {n: self._at_end(scene, n) for n in self.panels}
+        self.looks_of = {n: (l, l.spec["edge"], l.shadow) for n, l in at.items() if (l.spec.get("edge") or {}).get("views")}
         for n, _, l in route.insets:      # one that the route leads to grows over the page
             if any(n in v.active for v in route.visits):
                 at = self._at_end(scene, n)
@@ -279,9 +280,10 @@ class Camera:
             both = [n for n in self.windows if self.route.state(n, k - 1) == "active"]; q = max((of_state(self.windows[n].states[k], "open") for n in both), default=0)
             if len(both) > 1 and q:
                 for n, s in lines.share(page, lines.sides((0, 0, W, H)), {n: self.windows[n].wish(k) for n in both}).items(): self.windows[n].share(k, lines.box(s), q)
-            if self.page.get("neighbors") == "under": continue
+            way = (self.route.visits[k - 1].spec if k else {}).get("neighbors", _get("living_frame", self.page, "neighbors"))
+            if way == "under": continue
             wide = {n: lines.sides(w.spots[k][:4], w.leans) for n, w in self.windows.items() if w.spots[k][7]}
-            for n, s in lines.lay(page, lines.sides((0, 0, W, H)), wide).items() if wide else ():
+            for n, s in lines.lay(page, lines.sides((0, 0, W, H)), wide, way == "leave").items() if wide else ():
                 if n not in wide: self.windows[n].squeeze(k, lines.box(s))
         for w in self.windows.values(): w.ready()
 
@@ -341,6 +343,9 @@ class Camera:
     def hold(self, t):
         """Tells the panels how far their sides are moved in at t, and how bright they are; None = as they lie on the page."""
         z, _, _, sides = (1.0, 0, 0, {}) if t is None else self.view(t); self.open(t, z)
+        for n, (l, o, own) in self.looks_of.items():      # frames with several views (motion/frames.py)
+            a, b, p = self.route.wears(n, t, o); a, b = frames.view(o, a), frames.view(o, b); up = frames.lifted(a, b, p)
+            l.shadow = up or own; self.panels[n].wear(frames.between(a, b, p)); self.panels[n].up = up["rest"] if up else 0.0
         for n, sp in self.panels.items():
             sp.shade = 1.0 if t is None else self.route.bright(n, t)
             sp.inset = sides.get(n) if max(sides.get(n, (0,))) > 1e-4 else None

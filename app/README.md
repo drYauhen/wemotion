@@ -117,11 +117,13 @@ Tests: `swift test` in `app/`. `WindowTests` draw the real window off screen on 
 - **Speech Bubble** (⇧⌘B, or + Add on a text) has a kind, a speaker and a point the tail goes to. *Find a Free Place* moves it off the faces and other
   bubbles. The words of a line are the same in the inspector and in the script; *Make Its Own* takes them out of the script.
 - **Find Mouths** in Place Points… marks the mouths of a picture or a clip.
+- **Frames of the library** are in the list of edges, below the edges themselves. One with views has a choice which view goes with which state, *as meant* is what the frame says itself. *Library of
+  Frames* saves an edge with its settings as a new one and archives one: it leaves the list, *Show Archived* brings it back, projects that use it keep it.
 - **Living Frame**, a behavior of a slide: panels on paper with ink frames (thickness, shadow inside, decoration) and a route, a list of visits. A visit says which panels
   are active (one, several, all, nobody), how long it stays and what the camera shows. The others stand still and are darker; each of these things is a switch, and
   *Set Everything Like…* sets them all for a comic or a living collage. The active frame can open over
   its neighbors, on the page or for one panel (*Role in the Panels*), as far as the pixels of its picture allow. Every divider can lean, neighbors of an open
-  frame make room for it or lie under it, and *Form of its frame* makes a panel a circle, a cloud or a figure of the library. *Add an Inset* lays a window over the page that shows
+  frame get smaller, leave over the border or lie under it, for the page or for one visit, *Paper* can be switched off, and *Form of its frame* makes a panel a circle, a cloud or a figure of the library. *Add an Inset* lays a window over the page that shows
   another panel in a circle, a cloud or another form, with the time of that panel or its own. A visit can
   make an inset active, it grows into the whole picture then, or several panels, which share the page when they open. A bubble over the panels belongs to a visit and moves along with it.
 

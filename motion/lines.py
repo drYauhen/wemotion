@@ -2,7 +2,7 @@
 
     living_frame:              # or panels
       slant: [12, -8]          # degrees, one for every divider, or one number for all: 0 = straight, more than 0 leans like /, less like \\
-      neighbors: shrink        # what the others do while a frame is open: shrink, the dividers move and make room | under, it lies over them
+      neighbors: shrink        # what the others do while a frame is open: shrink, the dividers move and make room | leave, they keep their size and go out over the border of the page | under, it lies over them
 
 Between panels that stand one below the other a slanted divider rises to the right when it is more than 0. The rows of a page follow the
 slanted lines around them. The outer borders of a page are straight. A line keeps its angle when it moves, whatever moves it: an open
@@ -13,6 +13,7 @@ left, top, right, bottom. Its `box` (x0, y0, x1, y1) says where the middles of t
 import math
 
 MOST = 40.0
+SEEN = 14             # px: of a neighbor that leaves, less than this is not worth seeing
 STRAIGHT = (0.0,) * 4
 
 
@@ -110,10 +111,13 @@ def share(row, s, want):
     return {n: p for (_, x, _), part in zip(mine, split(tuple(s), row.down, long, row.gap, slants)) for n, p in share(x, part, want).items()}
 
 
-def lay(row, s, wide=None):
-    """{panel: its sides} between the lines `s`. wide: {panel: sides} of the open ones; the dividers move and the others share what is left."""
+def lay(row, s, wide=None, leave=False, border=(True,) * 4):
+    """{panel: its sides} between the lines `s`. wide: {panel: sides} of the open ones; the dividers move and the others share what is left.
+    leave: they do not get smaller where the border of the page is behind them (`border`: which of the lines are that), but go out over it as they are,
+    so what is still seen of them has no line along the border. Between two open ones, or inside the page, they share what is left."""
     if not isinstance(row, Row): return {row: s}
     wide = wide or {}; s = inside(s, row.margin); parts = split(s, row.down, row.shares, row.gap, row.slants); lo, hi = (1, 3) if row.down else (0, 2); out = {}
+    rest = [box(p)[hi] - box(p)[lo] for p in parts]
     held = {i: mine for i, x in enumerate(row.of) if (mine := [wide[n] for n in (x.names() if isinstance(x, Row) else [x]) if n in wide])}
     for i, mine in held.items():      # its lines go with the open one in it
         one = list(parts[i])
@@ -127,8 +131,12 @@ def lay(row, s, wide=None):
             if first: one[lo] = apart(parts[first - 1][hi], row.gap)
             if i < len(row.of): one[hi] = apart(parts[i][lo], -row.gap)
             b = box(one); need = sum(row.gap * math.hypot(1, k) for k in row.slants[first:i - 1])
-            if b[hi] - b[lo] < need and i < len(row.of): one[lo] = one[hi][0] - need, one[hi][1]      # nothing is left: they go out over the border, as far from it as ever
+            if leave and (first == 0 and border[lo]) != (i == len(row.of) and border[hi]):
+                near, far, k = (hi, lo, -1) if first == 0 else (lo, hi, 1); long = sum(rest[first:i]) + need
+                if max(value(one[hi], c) - value(one[lo], c) for c in (b[1 - lo % 2], b[3 - lo % 2])) - need < SEEN: one[near] = one[near][0] + k * long / 2, one[near][1]      # they go all the way
+                one[far] = one[near][0] + k * long, one[near][1]
+            elif b[hi] - b[lo] < need and i < len(row.of): one[lo] = one[hi][0] - need, one[hi][1]      # nothing is left: they go out over the border, as far from it as ever
             parts[first:i] = split(tuple(one), row.down, row.shares[first:i], row.gap, row.slants[first:i - 1], 0.0)
         first = i + 1
-    for x, p in zip(row.of, parts): out.update(lay(x, p, wide))
+    for i, (x, p) in enumerate(zip(row.of, parts)): out.update(lay(x, p, wide, leave, tuple(e and (q != lo or i == 0) and (q != hi or i == len(parts) - 1) for q, e in enumerate(border))))
     return out

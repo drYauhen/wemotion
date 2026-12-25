@@ -57,7 +57,10 @@ A whole small one that works is at the end of `README.md`, "Comics" (`guide` wit
 1. Write the **script** first, all of it, into `script:` of the project: scenes, what happens, lines with an `id`. Read it as a book before you draw.
 2. A page is a slide with the behaviour Living Frame (`living_frame: {route: [{active: Bar, at: 1, stay: 5}, ...]}`), a panel is a slide with a picture or a clip. Name the slides, the route and the bubbles go by names.
    A frame can open: `states: {inactive: {zoom: 2, focus: [0.5, 0.9]}, active: {open: 1}}`, on the page or on one panel: first a detail, then the whole scene.
-   Dividers can lean: `slant: [10, -8]`, degrees. A panel can be a circle or another figure: `shape: circle`. While a frame is open its neighbors make room.
+   Dividers can lean: `slant: [10, -8]`, degrees. A panel can be a circle or another figure: `shape: circle`. While a frame is open its neighbors make room:
+   `neighbors: leave` on the page is what a comic mostly wants, they keep their size and move out over the border. `shrink` (the usual one) keeps all frames whole, `under` moves nothing. A visit can say it for itself.
+   A frame with views shows who is active: `edge: Ink` on the page (`catalog` has the others, each says what its views are for). `edge: {kind: none}` is no frame at all.
+   Somebody who walks over the empty page and shows the frames needs none: `README.md`, "Somebody who shows the pictures". Pages that turn, with their paper or over it: "Pages that turn".
    Another panel can be seen in a circle, a cloud or a magnifying glass over the page: a slide with `inset: {of: Bar, shape: circle}`, `README.md`, "Insets".
    A visit that names the inset lets it grow into the whole picture. A visit with two panels (`active: [Bar, Office]`) shows both, open ones split the page.
    Only the active panel plays; a panel can be visited again and goes on. A clip shorter than its talk keeps its last frame, choose `to` so that it is a good one.
