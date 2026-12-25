@@ -130,7 +130,7 @@ extension AppModel {
 
     // MARK: moving and trimming
 
-    enum PieceDrag { case move, trimStart, trimEnd }
+    enum PieceDrag { case move, trimStart, trimEnd, slip }
 
     /// Applies a drag of `dt` seconds, and to the track `track`, counted from how the scene was when the drag began.
     func dragPiece(_ id: Layer.ID, _ kind: PieceDrag, by dt: Double, track: Int? = nil, from origin: SceneDoc, snap: Double) {
@@ -151,6 +151,7 @@ extension AppModel {
                 if l.isOpen, l.d["out"]?.object?["at"] == nil { l.setDuration(long) }
                 if stuck, zero == 0 { pin("start", a) }
             }
+        case .slip: slip(&l, by: dt, long: long)
         case .trimEnd:
             let p = near(end + dt), e = max(p ?? end + dt, start + 0.1)
             if abs(e - end) > 0.0005 {
@@ -224,9 +225,11 @@ struct PieceBlock: View {
             .frame(width: w, height: height, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 5).fill(tint.opacity(selected ? 0.45 : 0.25)))
             .overlay(alignment: .topLeading) { if layer.isSlide { ofASlide(w) } }
+            .overlay(alignment: .topLeading) { takingOver(w) }
             .overlay(alignment: .bottomLeading) { if let s = spans { bands(s, w) } }
             .overlay(alignment: .bottomLeading) { if layer.pin("start") != nil { pinBadge("start") } }
             .overlay(alignment: .bottomTrailing) { if layer.pin("end") != nil && w > 24 { pinBadge("end") } }
+            .overlay { if kind == .slip, origin != nil { Text("from \(clock(layer.d["from"]?.double ?? 0))").font(.system(size: 9)).monospacedDigit().padding(.horizontal, 5).padding(.vertical, 2).background(.regularMaterial, in: Capsule()).fixedSize() } }
             .overlay(RoundedRectangle(cornerRadius: 5).stroke(selected ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: selected ? 2 : 1))
             .clipped()
             .contentShape(Rectangle())
@@ -248,15 +251,19 @@ struct PieceBlock: View {
                     if origin == nil {
                         origin = model.scene; model.selected = [layer.id]
                         let x = v.startLocation.x - CGFloat(start * pps)
-                        kind = !isEdge(x, w) ? .move : x < w / 2 ? .trimStart : .trimEnd
+                        kind = NSEvent.modifierFlags.contains(.option) && model.canSlip(layer) ? .slip : !isEdge(x, w) ? .move : x < w / 2 ? .trimStart : .trimEnd
                         // up and down is counted on the screen: the timeline can become higher under the pointer
                         from = NSEvent.mouseLocation.y; pick = trackAt
+                        if kind == .slip {      // it is seen while it is pulled
+                            if model.mode == .edit { model.mode = .animate }
+                            if !(start..<span.upperBound).contains(model.time) { model.time = start }
+                        }
                     }
                     if let o = origin { model.dragPiece(layer.id, kind, by: Double(v.translation.width) / pps, track: pick?(NSEvent.mouseLocation.y - from), from: o, snap: 7 / pps) }
                 }
                 .onEnded { _ in origin = nil; pick = nil; model.growAfterDrag() })
             .contextMenu { LayerMenu(ids: model.selected.contains(layer.id) ? model.selected : [layer.id]) }
-            .help("\(layer.title): \(clock(start))–\(clock(span.upperBound)). " + (layer.type == "lyrics" ? "The song says when words come. Drag an edge to trim." : "Drag to move, also to another track, drag an edge to trim.") + (layer.isSlide ? " Double-click to open." : ""))
+            .help("\(layer.title): \(clock(start))–\(clock(span.upperBound)). " + (layer.type == "lyrics" ? "The song says when words come. Drag an edge to trim." : "Drag to move, also to another track, drag an edge to trim." + (model.canSlip(layer) ? " ⌥-drag pulls what is in it, the piece stays." : "")) + (layer.isSlide ? " Double-click to open." : ""))
             .offset(x: CGFloat(start * pps))
     }
 
@@ -286,18 +293,22 @@ struct PieceBlock: View {
         }
     }
 
-    /// Marks inside the slide, and its transition: the new slide grows over the old one.
+    /// Marks inside the slide.
     private func ofASlide(_ w: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             ForEach(model.scene.opened(layer).markers) { m in
                 Rectangle().fill(Color.yellow).frame(width: 2, height: 8)
                     .offset(x: CGFloat((m.t - layer.slideFrom) * pps)).help(m.name)
             }
-            let t = model.transitionLength(layer)
-            if t > 0 {
-                Path { p in let x = min(CGFloat(t * pps), w); p.move(to: .zero); p.addLine(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: 0, y: height)); p.closeSubpath() }
-                    .fill(Color.orange.opacity(0.55)).allowsHitTesting(false)
-            }
+        }
+    }
+
+    /// Its transition: the new piece grows over the one before.
+    @ViewBuilder private func takingOver(_ w: CGFloat) -> some View {
+        let t = model.transitionLength(layer)
+        if t > 0, layer.isSlide || model.scene.before(layer.id) != nil {
+            Path { p in let x = min(CGFloat(t * pps), w); p.move(to: .zero); p.addLine(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: 0, y: height)); p.closeSubpath() }
+                .fill(Color.orange.opacity(0.55)).allowsHitTesting(false)
         }
     }
 

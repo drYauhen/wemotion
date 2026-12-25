@@ -189,7 +189,7 @@ extension AppModel {
         let points = snapPoints(except: id, in: origin) + origin.zones.filter { $0.id != id }.flatMap { z in let o = z.zoneSpan(end); return [o.start, o.end] }
         func near(_ t: Double) -> Double? { points.min { abs($0 - t) < abs($1 - t) }.flatMap { abs($0 - t) <= snap ? $0 : nil } }
         switch kind {
-        case .move:
+        case .move, .slip:
             var a = s.start + dt
             if let p = near(a) { a = p } else if let p = near(a + long) { a = p - long }
             a = a.clamped(0, max(end - long, 0)); l.setZoneSpan(a, a + long, end)

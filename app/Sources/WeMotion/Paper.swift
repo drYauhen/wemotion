@@ -8,8 +8,13 @@ import UniformTypeIdentifiers
 enum VideoFile {
     static func isVideo(_ u: URL) -> Bool { UTType(filenameExtension: u.pathExtension)?.conforms(to: .movie) == true }
 
-    /// Upright pixel size and length of a clip. Read on a background thread; the caller waits a moment for the header.
+    nonisolated(unsafe) private static var known: [String: (CGSize, Double)] = [:]
+    private static let lock = NSLock()
+
+    /// Upright pixel size and length of a clip. Read once, on a background thread; the caller waits a moment for the header.
     static func info(_ u: URL) -> (size: CGSize, duration: Double)? {
+        let at = try? FileManager.default.attributesOfItem(atPath: u.path)[.modificationDate] as? Date, key = "\(u.path)|\(at?.timeIntervalSince1970 ?? 0)"
+        if let k = lock.withLock({ known[key] }) { return k }
         final class Box: @unchecked Sendable { var v: (CGSize, Double)? }
         let box = Box(), done = DispatchSemaphore(value: 0)
         Task.detached {
@@ -22,6 +27,7 @@ enum VideoFile {
             done.signal()
         }
         _ = done.wait(timeout: .now() + 5)
+        if let v = box.v { lock.withLock { known[key] = v } }
         return box.v
     }
 }

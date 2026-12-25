@@ -43,6 +43,11 @@ struct WeMotionApp: App {
                 ScriptButton()
                 Button("Add Marker…") { model.addMarker() }.keyboardShortcut("m", modifiers: [.command, .shift])
             }
+            CommandMenu("Timeline") {
+                Button("Split at Playhead") { model.split() }.keyboardShortcut("b").disabled(!model.canSplitSelected)
+                Button("Close the Gap Before") { if let id = model.selection, let g = model.gapBefore(id) { model.closeGap(g) } }.keyboardShortcut("b", modifiers: [.command, .option])
+                    .disabled(model.selection.flatMap(model.gapBefore) == nil)
+            }
             CommandMenu("Mode") {
                 Button("Edit") { model.mode = .edit }.keyboardShortcut("1")
                 Button("Animate") { model.mode = .animate }.keyboardShortcut("2")

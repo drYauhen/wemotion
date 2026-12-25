@@ -18,6 +18,7 @@ Talk with Eugene in Russian. Everything written into the program, projects and d
 
 Every layer is a piece on the timeline: `start` and `duration`, seconds of the slide it lies in; without `duration` it stays until the end. Pictures and clips
 one after another are layers with their times. Do not wrap each one in a slide only to make a cut; a slide is for things that belong together.
+The later one can take over with a `transition: {preset: fade, duration: 0.6}`: it starts where the other ends and stands after it in the list.
 
 Layers are `text`, `image`, `video`, `svg`, `shape`, `lyrics`, `flight`, `zone`, `slide`. An idea that fits none of the five words is a wish for
 the program: tell Eugene, do not work around it in secret.

@@ -250,7 +250,7 @@ struct LayerMenu: View {
         if ids.count == 1, let l = model.scene.layers.first(where: { ids.contains($0.id) }), l.isZone {
             Button("Split at Playhead") { model.splitZone(l.id) }.disabled(!model.canSplitZone(l))
             Toggle("Only Lines Sent to It", isOn: Binding(get: { l.zoneOnly }, set: { v in if let i = model.scene.layers.firstIndex(where: { $0.id == l.id }) { model.scene.layers[i].zoneOnly = v } }))
-        } else { Button(ids.count > 1 ? "Turn \(ids.count) Layers into a Slide" : "Turn into a Slide") { model.selected = ids; model.makeSlide() } }
+        } else { CutMenu(ids: ids); Divider(); Button(ids.count > 1 ? "Turn \(ids.count) Layers into a Slide" : "Turn into a Slide") { model.selected = ids; model.makeSlide() } }
         if ids.count == 1 { Button("Duplicate") { model.selected = ids; model.duplicateSelected() } }
         Divider()
         StateMenu(ids: ids)

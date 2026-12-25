@@ -230,6 +230,16 @@ final class WindowTests: XCTestCase {
         } } }
     }
 
+    /// Cut, a gap and transitions in the real window. Needs "Timeline Demo"; the cut project is left in the library, to be drawn and compared.
+    func testCuts() async throws {
+        try await open("Timeline Demo"); let m = model!; m.mode = .animate; m.time = 4.5; try await pause(1)
+        func id(_ n: String) -> Layer.ID { m.scene.layers.first { $0.title == n }!.id }
+        m.selected = [id("Dance middle"), id("Sun")]; XCTAssertTrue(m.canSplitSelected); m.split(); try await pause(2); try shot("cuts-split")
+        let cut = m.scene; m.setTransition(id("Dance middle"), "push"); m.setTransition(id("Dance right"), "fade"); m.time = 6.25; try await pause(2); try shot("cuts-transitions")
+        m.time = 3.25; try await pause(1.5); try shot("cuts-push")
+        XCTAssertTrue(m.warnings.isEmpty); m.scene = cut; try await pause(2.5)
+    }
+
     func testZoomedTimeline() async throws {
         try await open("Slides Demo")
         model.timelineZoom = 8; model.timelineScroll = 40; try await pause(3); try shot("zoomed")

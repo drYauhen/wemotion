@@ -182,8 +182,9 @@ extension AddOn {
               rows: { AnyView(LetterShadowFields(d: $0.place)) }),
 
         // how it moves
-        motion("transition", "Transition from the Slide Before", "How this slide takes over", .transition, "fade", fits: { $0.isOne(of: "slide") },
-               unused: { $0.isScreen ? "Not used here: the carousel brings the screens." : nil }),
+        AddOn(id: "transition", group: .motion, title: "Transition from the One Before", help: "How it takes over from what ends on its track where it starts", keys: ["transition"], fits: \.isPlaced,
+              unused: { s in s.isScreen ? "Not used here: the carousel brings the screens." : s.type == "slide" || s.layer.map(s.model.canTakeOver) ?? false ? nil : "Nothing on its track ends where it starts." },
+              start: { s in if let id = s.layer?.id { s.model.setTransition(id, "fade") } }, rows: { AnyView(AnimFields(key: "transition", kind: .transition, d: $0.place)) }),
         motion("in", "In", "How it comes", .enter, "fade", fits: \.isPlaced, unused: comesByItself),
         motion("idle", "Idle", "What it does while it is there", .idle, "float", fits: \.isPlaced, unused: { $0.isInRelay ? comesByItself($0) : nil }),
         motion("out", "Out", "How it goes", .out, "fade", fits: \.isPlaced, unused: comesByItself),

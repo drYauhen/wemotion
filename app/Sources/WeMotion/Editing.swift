@@ -415,6 +415,7 @@ struct TimelineStrip: View {
     private let slideHeight: CGFloat = 42
     private let pieceHeight: CGFloat = 26
     @State private var dropping = false
+    @State private var hover = CGPoint.zero
 
     struct Row: Identifiable {
         let id: String
@@ -530,6 +531,11 @@ struct TimelineStrip: View {
                         if model.mode == .edit { model.mode = .animate }
                         model.time = (Double(v.location.x / w) * dur).clamped(0, dur)
                     })
+                    .onContinuousHover { if case .active(let p) = $0 { hover = p } }
+                    .contextMenu {
+                        let g = lanes.isEmpty ? nil : model.closable(on: track(hover.y), at: Double(hover.x / w) * dur)
+                        Button("Close This Gap") { if let g { model.closeGap(g) } }.disabled(g == nil)
+                    }
                 ForEach(laneOf.keys.sorted().compactMap { i in layers[safe: i].map { (i: i, l: $0) } }, id: \.l.id) { i, l in
                     let n = laneOf[i] ?? 0, units = model.layout[safe: i].map { $0.sliced ? 1 : $0.units.count } ?? 1
                     PieceBlock(layer: l, span: spans[i] ?? 0...dur, spans: l.isSlide || l.type == "lyrics" ? nil : model.spans(layer: l.d, units: units, region: nil),
@@ -696,6 +702,9 @@ struct TimeRuler: View {
                 Text(model.trail.isEmpty ? "Time" : "Slide time · 0 = \(clock(start))")
                     .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
+                Button { model.split() } label: { Image(systemName: "scissors").font(.system(size: 10)) }
+                    .buttonStyle(.plain).disabled(!model.canSplitSelected).opacity(model.canSplitSelected ? 1 : 0.35)
+                    .help("Split the selected piece at the playhead (⌘B)")
             }
                 .frame(width: labelWidth - 8, alignment: .leading)
                 .padding(.leading, 8)

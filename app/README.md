@@ -46,6 +46,11 @@ Everything is a piece on a track, a picture, a clip, words, a shape, a slide, an
 - **Drag** a piece to move it, also up or down to another track; a higher track is in front of a lower one. Dropped on a track that is taken at that time, it gets a new one beside it.
   **Drag an edge** to trim. The left edge of a clip cuts off its beginning, the rest stays at its moment. Edges stick to the playhead, markers, sections and other pieces.
 - Nothing else moves: a gap stays a gap. A piece that runs into another one steps to a free track. Tracks are remembered as `track` in the file, which the engine does not read.
+- **Split** (⌘B, the scissors beside Time, or right-click) cuts the selected pieces at the playhead. The picture stays as it was: the first part keeps the way in, the second the way out (`Cuts.swift`).
+  Not for clips with poses, or panels and screens of a behavior.
+- **⌥-drag** a clip or a slide pulls what is in it, the piece stays where it is: another part of the clip is seen. It stops at the ends of the clip.
+- **Close a gap**: right-click the empty place on a track → *Close This Gap*, or a piece → *Close the Gap Before It* (⌥⌘B). What comes after it on this track moves up, as far as the first locked or pinned piece; the other tracks stay.
+- **Transition from the One Before**: right-click a piece that begins where another one on its track ends. It replaces the way in of the one and the way out of the other.
 - **New things** stand at the playhead: a clip as long as it is, anything else 5 s, or to the end when less is left. A project without a song becomes longer when something is put past its end.
 - **Files dropped on the timeline** land where you let go, several in a row. On the canvas: at the playhead, in Edit one on top of the other, in Animate in a row.
 - The inspector has the same as numbers (Time): starts at, ends after its duration, on a mark, or with the project.
@@ -63,8 +68,8 @@ every level: layers, timeline, inspector.
   Several images can become one slide each (Slides menu).
 - **On a mark:** an edge let go on a section of the song or on a marker is pinned to it (a small pin on the block) and moves
   with it; pull the edge away to free it. It works for every piece. In the inspector: Begins / Ends → *on a mark*, with an offset in seconds.
-- **Transition from the slide before** in the inspector: fade, push, cover, zoom, flash, iris, wipe, tear, shapes. It starts at the slide's
-  start, and the slide before plays on underneath. The orange corner of a block shows how long it takes.
+- **Transition from the one before** in the inspector, for slides and any other piece: fade, push, cover, zoom, flash, iris, wipe, tear, shapes. It starts at the
+  start of the piece, and the one before plays on underneath. The orange corner of a block shows how long it takes.
 - **Shapes**, a preset of In, Out and Transition: the picture comes or goes through growing figures. Click the figures in the grid (several
   at once), set how many; *Shuffle* arranges them anew. *Add…* takes your own SVG or PNG into the library (`Shapes/`); a right click on
   your own figure shows it in the Finder or moves it to the Trash.

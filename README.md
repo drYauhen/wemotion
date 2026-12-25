@@ -110,6 +110,7 @@ Without a `duration` it stays until the end (a slide: 3 s). Several pictures or 
 
 - Nothing is drawn before the start and after the end. Where two overlap, the one lower in the list is in front.
 - What is in it counts from its start: `in`, `out`, `move`, the times of its effects. So it can be moved as a whole. Lyrics follow the song, `start` and `duration` only cut off lines.
+- `transition` lets a layer take over from the one that ends where it starts, see Transitions under Slides.
 - `pin` puts the start or the end on a mark, see Slides. The app remembers the track of a piece as `track`; the engine does not read it.
 - `python -m motion scene.yaml --check` says what is never seen and what leaves after its end.
 
@@ -327,6 +328,8 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   from the one before. Presets: fade, push, cover, zoom, flash, iris, wipe, tear (torn paper), shapes (growing figures, see Layer animation). It begins at the slide's start; the
   slide that ends there plays on underneath until it is over, so nothing has to overlap. The new slide must lie above the old
   one in the list. Layers above both (lyrics) are not touched. Add one in `motion/transitions.py`.
+  A picture, a clip, words, a shape or an SVG can have one, too: it takes over from the nearest layer below it in the list that ends where it
+  starts (of the same `track`, when there is one). That one stays under the transition, a clip goes on or holds its last frame; `--check` says when there is none.
 - **One slide in several places.** The content lies once in `shared: {dancer: {size, layers, markers}}` of the project, and every
   place is `{type: slide, use: dancer, start: …, duration: …}`. A change in the content is seen everywhere; time, length, position,
   scale, motion, effects and transition belong to the place. Shared slides that stand nowhere are dropped on saving.

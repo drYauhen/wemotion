@@ -67,7 +67,7 @@ final class AppModel: ObservableObject {
             if let name = refused(oldValue, scene) { syncing = true; scene = oldValue; syncing = false; lockNews = name; return }      // Locks.swift
             let before = EditState(project: project, trail: trail, scene: oldValue, selected: selected, time: time)
             // pieces follow the marks they are pinned to and keep their tracks
-            let s = settled(scene).keepingRows(of: rowsOrigin ?? oldValue, wanted: rowsWanted)
+            let s = settled(scene).keepingRows(of: rowsOrigin ?? oldValue, wanted: rowsWanted).takingOver()
             if s != scene { syncing = true; scene = s; syncing = false }
             commit()
             record(before)
