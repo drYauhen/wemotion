@@ -54,12 +54,34 @@ enum ImageDrop {
     }
 }
 
+/// Asked for pictures and clips, SwiftUI hands over the content of a dropped file and hides the file itself. A clip is used from
+/// where it lies, so files are read from the drag itself, whoever started it, Finder or an app that promises files (PinShell);
+/// only what is no file (a picture from a browser) is taken as content.
+struct FileDrop: DropDelegate {
+    /// What is being dragged; tests have a board of their own.
+    @MainActor static var board = NSPasteboard(name: .drag)
+    @Binding var over: Bool
+    let perform: @MainActor ([URL], CGPoint) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: ImageDrop.types) }
+    func dropEntered(info: DropInfo) { over = true }
+    func dropExited(info: DropInfo) { over = false }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
+    func performDrop(info: DropInfo) -> Bool {
+        over = false; let at = info.location
+        let files = (Self.board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []).filter(ImageDrop.isImage)
+        if files.isEmpty { ImageDrop.load(info.itemProviders(for: ImageDrop.types)) { perform($0, at) } }
+        else { DispatchQueue.main.async { perform(files, at) } }      // whoever is dragging does not wait for the clips to be read
+        return true
+    }
+}
+
 extension View {
-    /// Accepts dropped images (files or image data) on this view.
-    func imageDrop(isTargeted: Binding<Bool>? = nil, _ perform: @escaping @MainActor ([URL]) -> Void) -> some View {
-        onDrop(of: ImageDrop.types, isTargeted: isTargeted) { providers in
-            ImageDrop.load(providers, perform)
-            return true
-        }
+    /// Accepts dropped pictures and clips (files or image data) on this view, with the place where they were let go.
+    func imageDrop(isTargeted: Binding<Bool> = .constant(false), at perform: @escaping @MainActor ([URL], CGPoint) -> Void) -> some View {
+        onDrop(of: ImageDrop.types, delegate: FileDrop(over: isTargeted, perform: perform))
+    }
+    func imageDrop(isTargeted: Binding<Bool> = .constant(false), _ perform: @escaping @MainActor ([URL]) -> Void) -> some View {
+        imageDrop(isTargeted: isTargeted, at: { urls, _ in perform(urls) })
     }
 }

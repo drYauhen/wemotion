@@ -540,12 +540,11 @@ struct TimelineStrip: View {
             .frame(width: w, height: max((tops.last ?? 0) + (highs.last ?? 0), slideHeight), alignment: .topLeading)
             .coordinateSpace(name: "timeline")
             .background(Color.accentColor.opacity(dropping ? 0.12 : 0))
-            .onDrop(of: ImageDrop.types, isTargeted: $dropping) { providers, at in
+            .imageDrop(isTargeted: $dropping, at: { files, at in
                 let t = (Double(at.x / w) * dur).clamped(0, dur), near = model.snapPoints(except: Layer.ID(), in: model.scene).min { abs($0 - t) < abs($1 - t) }
                 let snapped = near.flatMap { abs($0 - t) * Double(w) / dur <= 7 ? $0 : nil } ?? t, n = lanes.isEmpty ? nil : track(at.y)
-                ImageDrop.load(providers) { model.drop($0, at: snapped, track: n) }
-                return true
-            }
+                model.drop(files, at: snapped, track: n)
+            })
             .modifier(TimeWindow(width: view, shift: shift))
             Spacer(minLength: 0)
         }

@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import Combine
+import UniformTypeIdentifiers
 @testable import WeMotion
 
 /// Draws the real window off screen on a copy of a library. Skipped unless both are set:
@@ -210,6 +211,23 @@ final class WindowTests: XCTestCase {
         m.dragPiece(clip, .move, by: 0, track: 0, from: o, snap: 0); try await pause(1); try shot("pieces-under")
         m.scene = o; m.selected = []; m.time = 9; m.addText(); try await pause(1.5); try shot("pieces-new")
         XCTAssertTrue(m.warnings.isEmpty)
+    }
+
+    /// Pictures and clips let go on the timeline, the list and the canvas, dragged from Finder and from an app that promises files.
+    /// Needs "Timeline Demo".
+    func testFilesDroppedInTheWindow() async throws {
+        try await open("Timeline Demo"); let m = model!; m.mode = .animate; m.marksExpanded = false; try await pause(1)
+        let dir = m.projectDir!.appendingPathComponent("assets"), png = dir.appendingPathComponent("sun.png"), clip = dir.appendingPathComponent("three dances.mp4"), doc = m.scene
+        let old = Set(doc.layers.map(\.id)), places = ["timeline": NSPoint(x: 700, y: 60), "list": NSPoint(x: 120, y: 500), "canvas": NSPoint(x: 700, y: 600)]
+        for promise in [false, true] { for files in [[png], [clip], [clip, png]] { for (name, p) in places {
+            m.scene = doc; m.mode = .animate; try await pause(0.2)
+            let what = "\(files.map(\.lastPathComponent)) on the \(name), promise \(promise)"
+            XCTAssertTrue(FakeDrag(files, at: p, window: window, promise: promise).drop(in: window.contentView!), what)
+            try await pause(0.8); let new = m.scene.layers.filter { !old.contains($0.id) }
+            XCTAssertEqual(Set(new.map(\.type)), Set(files.map { $0 == clip ? "video" : "image" }), what); XCTAssertEqual(new.count, files.count, what)
+            for l in new where l.type == "video" { XCTAssertEqual(l.d["src"]?.string, clip.path, what) }      // from where it lies, no copy in a temporary folder
+            if name == "timeline" { XCTAssertGreaterThan(m.scene.span(m.scene.layers.firstIndex { $0.id == new.first?.id } ?? 0).lowerBound, 1, what) }
+        } } }
     }
 
     func testZoomedTimeline() async throws {
@@ -764,4 +782,50 @@ extension WindowTests {
             window.contentView = NSHostingView(rootView: ContentView().environmentObject(m).frame(width: 1440, height: 868)); try await pause(1)
         }
     }
+}
+
+/// A drag of files as Finder (a file address) or PinShell (a promise and an address) starts it, let go over a point of a window.
+@MainActor final class FakeDrag: NSObject, NSDraggingInfo {
+    let at: NSPoint, window: NSWindow, board = NSPasteboard(name: .init("wemotion-test-\(UUID().uuidString)")), promises = Promises()
+    final class Promises: NSObject, NSFilePromiseProviderDelegate {
+        func filePromiseProvider(_ p: NSFilePromiseProvider, fileNameForType fileType: String) -> String { "promised" }
+        func filePromiseProvider(_ p: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void) { completionHandler(nil) }
+    }
+    final class Promise: NSFilePromiseProvider {
+        var file: URL!
+        override func writableTypes(for b: NSPasteboard) -> [NSPasteboard.PasteboardType] { super.writableTypes(for: b) + [.fileURL] }
+        override func pasteboardPropertyList(forType t: NSPasteboard.PasteboardType) -> Any? { t == .fileURL ? file.absoluteString : super.pasteboardPropertyList(forType: t) }
+    }
+    init(_ files: [URL], at p: NSPoint, window w: NSWindow, promise: Bool) {
+        at = p; window = w; super.init(); board.clearContents(); FileDrop.board = board; numberOfValidItemsForDrop = files.count
+        board.writeObjects(files.map { f in
+            guard promise else { return f as NSURL }
+            let q = Promise(fileType: UTType(filenameExtension: f.pathExtension)!.identifier, delegate: promises); q.file = f; return q
+        })
+    }
+    func drop(in root: NSView) -> Bool {
+        func takers(_ v: NSView) -> [NSView] { (v.registeredDraggedTypes.isEmpty || !v.convert(v.bounds, to: nil).contains(at) ? [] : [v]) + v.subviews.flatMap(takers) }
+        for t in takers(root).reversed() {
+            _ = t.draggingEntered(self)
+            if t.draggingUpdated(self) == [] { t.draggingExited(self); continue }
+            let ok = t.prepareForDragOperation(self) && t.performDragOperation(self); if ok { t.concludeDragOperation(self) }
+            return ok
+        }
+        return false
+    }
+    var draggingDestinationWindow: NSWindow? { window }
+    var draggingSourceOperationMask: NSDragOperation { .copy }
+    var draggingLocation: NSPoint { at }
+    var draggedImageLocation: NSPoint { at }
+    var draggedImage: NSImage? { nil }
+    var draggingPasteboard: NSPasteboard { board }
+    var draggingSource: Any? { nil }
+    var draggingSequenceNumber: Int { ObjectIdentifier(self).hashValue }
+    func slideDraggedImage(to p: NSPoint) {}
+    var draggingFormation: NSDraggingFormation = .default
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+    func resetSpringLoading() {}
 }
