@@ -92,6 +92,21 @@ def test_flowers_go_along_with_the_figure():
     a, b = flowers(0), flowers(1); assert (abs(a - b).max(2) > 60).sum() < 0.35 * (abs(a[..., :3] - RED).max(2) * (a[..., 3] > 0) > 60).sum()
 
 
+def test_the_tear_seen_from_far_away():
+    im = Image.new("RGBA", (500, 400), RED); got = lambda **p: np.asarray(edges.around({"kind": "torn", "params": {"rim": 8, **p}}, im.size).put(im)).astype(int)
+    line = lambda a: np.argmax(a[..., 3] > 127, 0)[60:-60]; ragged = lambda **p: line(got(**p)).std()
+    assert ragged(size=0.25) < 0.5 * ragged() < ragged(size=2)
+    white = lambda a: a[(a[..., 3] == 255) & (a[..., 1] > 60)][:, 1].mean(); assert white(got(solid=0.4)) < 0.7 * white(got()) and (got(solid=0)[..., 1][got(solid=0)[..., 3] == 255] < 60).all()
+
+
+def test_worn():
+    im = Image.new("RGBA", (900, 700), RED); got = lambda size=(900, 700), **p: np.asarray(edges.around({"kind": "worn", "params": p}, size).put(im.resize(size))).astype(int)
+    bare = lambda a: a[..., 1] > 130; a = got(); b = bare(a); assert (a[..., 3] == 255).all() and not b[200:500, 250:650].any()      # the outline stays, the middle too
+    corner = np.mean([b[:60, :60].mean(), b[:60, -60:].mean(), b[-60:, :60].mean(), b[-60:, -60:].mean()]); side = np.mean([b[:60, 300:600].mean(), b[-60:, 300:600].mean()]); assert corner > 2 * side > 0, (corner, side)
+    assert not bare(got(wear=0)).any() and bare(got(wear=1)).mean() > 2 * b.mean()
+    big = bare(got((960, 700))); assert (big[:300, :300] == b[:300, :300]).mean() > 0.99      # a frame that opens keeps its specks
+
+
 def test_old_files():
     old = {"width": W, "height": H, "panels": {"frame": {"kind": "film"}}, "shared": {"A": {"layers": [{"type": "image", "cutout": {}}]}}, "layers": [
         {"type": "image", "cutout": {"mask": "points", "points": POINTS, "edge": "mixed", "rim": 9, "torn_side": "top", "seed": 4}},

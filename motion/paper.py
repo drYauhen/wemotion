@@ -71,19 +71,26 @@ def scissors(m, rim, snip):
     return sheet, np.minimum(sheet - rim * 0.95, ins + rim * 0.15) if rim else sheet
 
 
-def torn(m, rim, rough, seed):
-    """The same, ripped by hand: a ragged outline with a strip of bare fibre, from almost nothing to very wide."""
+def torn(m, rim, rough, seed, size=1.0):
+    """The same, ripped by hand: a ragged outline with a strip of bare fibre, from almost nothing to very wide.
+    size: of the whole tear, the rim stays as wide as it is."""
     import cv2
-    sh = m.shape; fine = noise(sh, 2.2, seed + 9)
-    base = sdf((cv2.GaussianBlur(snips(m, 1), (0, 0), 3 * rough + 1) > 127).astype(np.uint8) * 255) + rim * 0.5
-    sheet = base + (noise(sh, 90 * rough + 10, seed) * 9 + noise(sh, 34, seed + 1) * 2.4) * rough + noise(sh, 9, seed + 7) * 0.9 + fine * 0.7
-    width = np.clip(rim * (1.15 + 0.95 * noise(sh, 70, seed + 2) + 0.35 * noise(sh, 14, seed + 3)), min(1.5, rim), rim * 3.4)
-    return sheet, sheet - width + fine * 0.8 + noise(sh, 12, seed + 4) * 1.3
+    N = lambda cell, i: noise(m.shape, cell * size, seed + i); fine = N(2.2, 9)
+    base = sdf((cv2.GaussianBlur(snips(m, 1), (0, 0), (3 * rough + 1) * size) > 127).astype(np.uint8) * 255) + rim * 0.5
+    sheet = base + ((N(90 * rough + 10, 0) * 9 + N(34, 1) * 2.4) * rough + N(9, 7) * 0.9 + fine * 0.7) * size
+    width = np.clip(rim * (1.15 + 0.95 * N(70, 2) + 0.35 * N(14, 3)), min(1.5, rim), rim * 3.4)
+    return sheet, sheet - width + (fine * 0.8 + N(12, 4) * 1.3) * size
 
 
 def finish(sheet, photo, color, seed):
     """(share, sheet) of an edge: the picture where photo > 0, bare paper up to sheet > 0."""
     return np.clip(np.minimum(photo, sheet) + 0.5, 0, 1), _bare(sheet, color, noise(sheet.shape, 2.2, seed + 9), noise(sheet.shape, 9, seed + 5))
+
+
+def bare(cover, color, fine, mid):
+    """Bare paper wherever `cover` (0..1) is."""
+    out = np.array(rgba(color)[:3], np.float32) * (1 + 0.016 * fine + 0.022 * mid)[..., None]
+    return Image.fromarray(np.dstack([np.clip(out, 0, 255), cover * 255]).round().astype(np.uint8), "RGBA")
 
 
 def _bare(paper_s, color, fine, mid):

@@ -665,7 +665,8 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
 | kind | settings | |
 |---|---|---|
 | `scissors` | rim, snip, paper | straight snips, white paper left around |
-| `torn` | rim, rough, paper | ripped by hand |
+| `torn` | rim, rough, size, solid, paper | ripped by hand; `size: 0.25` = seen from far away, `solid: 0.5` = the picture is seen through the white rim |
+| `worn` | wear, reach, size, corners, paper | an old print: a straight outline, the ink rubbed off in patches and specks, more in the corners |
 | `mixed` | rim, snip, rough, side, part, paper | cut, one side torn |
 | `line` | width, radius, color | inside a full picture or a slide, outside around a figure, like on a sticker |
 | `film` | width, color | perforations along the long sides; around a figure the strip follows its outline |
