@@ -85,6 +85,15 @@ def test_around_figures():
         x, y = np.asarray(g.put(im)).astype(int), np.asarray(h.put(im)).astype(int)[k:-k, k:-k]; assert np.abs(x[..., 3] - y[..., 3]).mean() < 1, kind
 
 
+def test_no_line_round_corners():
+    """The corners are round and what lies under them is seen, between straight and leaning lines, with a line and without one."""
+    for w in (0, 6):
+        for lean in ({}, {"slant": 9}):
+            s = page(edge={"kind": "comic", "params": {"style": "plain", "width": w, "radius": 60, "color": RED, "shadow": 0}}, **lean); im = pic(built(s), 0)
+            assert np.abs(im[44, 44] - (243, 234, 214)).max() < 12, (w, lean, im[44, 44]); assert (im[..., 0] - im[..., 1] > 150).any() == bool(w), (w, lean)
+            assert np.abs(im[270, 60] - 128).max() < 3
+
+
 def test_archive_and_save():
     put(); frames.archive("Lines"); x = next(x for x in frames.listing() if x["name"] == "Lines"); assert x["archived"] and x["own"]; built(page())
     frames.archive("Lines", False); assert not next(x for x in frames.listing() if x["name"] == "Lines")["archived"]
@@ -94,7 +103,7 @@ def test_archive_and_save():
 
 
 def test_ready_ones():
-    for n in ("Ink", "Blue Pop", "Garden"):
+    for n in ("Ink", "Blue Pop", "Garden", "Printed"):
         d = frames.get(n); assert d["about"] and all(v["about"] for v in d["views"].values()) and set(d["roles"].values()) <= set(d["views"]); s = page(edge=n, slant=5); sc = built(s); [sc.render(t, scale=0.5) for t in (0, 1.5, 3, 7)]
 
 

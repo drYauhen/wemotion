@@ -1,0 +1,8 @@
+name: Printed
+about: No line at all, as if the pictures were printed on the sheet. Round corners, also where the lines lean, and a soft dark rim inside
+kind: comic
+params: {style: plain, width: 0, radius: 46, shadow: 0.45, deep: 70}
+views:
+  calm: {about: "the rim a little darker, for frames that wait", params: {shadow: 0.55}}
+  clear: {about: "a lighter rim, the picture comes forward, for the active frame", params: {shadow: 0.25}}
+roles: {inactive: calm, active: clear}

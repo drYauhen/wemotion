@@ -14,7 +14,7 @@ def _round(d, r):
     far = cv2.distanceTransform((d < r).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE); return np.where(d >= r, d, cv2.GaussianBlur(r - far, (0, 0), 0.8))
 
 
-@edge("comic", "Comic frame", {"width": P(5, 1, 60, "How thick the line is", "px", label="Width, px"),
+@edge("comic", "Comic frame", {"width": P(5, 0, 60, "How thick the line is; 0: no line, the picture ends where the paper begins", "px", label="Width, px"),
       "color": P("#1B1714", doc="Color of the line", label="Color"),
       "style": P("double", doc="plain: one line; double: a thin one inside it; corners: the corners are cut off, rounded where the lines lean; hand: drawn by hand, a little uneven", choices=STYLES, label="Decoration"),
       "radius": P(0, 0, 200, "Rounds the corners", "px", label="Round corners, px"),
@@ -37,7 +37,7 @@ def comic(shape, k, seed):
         d = np.minimum(d, np.minimum(y - np.where(up, along(W, "top"), along(W, "bottom")), x - np.where(left, along(H, "left")[:, None], along(H, "right")[:, None])))
     elif style == "corners" and shape.whole: cut = w * 4 + 14; more = step((cut * 0.5 - x - y) / 1.414); d = np.minimum(d, (x + y - cut) / 1.414)
     elif style == "double": more = step(d) * step(w - d); d = d - w * 1.8 - 2; w = max(w * 0.4, 1.2)
-    cover = step(d) if shape.whole or style != "plain" else np.asarray(shape.mask, np.float32) / 255      # the frame and what is in it
+    cover = step(d) if shape.whole or style != "plain" or r else np.asarray(shape.mask, np.float32) / 255      # the frame and what is in it
     pic = step(d - w); ink = np.maximum(cover - pic, 0) + more; cover = np.clip(cover + more, 0, 1)
     share = pic * (1 - k("shadow") * np.clip(1 - (d - w) / k("deep"), 0, 1) ** 2)
     rest = np.maximum(cover - share, 1e-4)

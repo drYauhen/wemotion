@@ -670,7 +670,7 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
 | `line` | width, radius, color | inside a full picture or a slide, outside around a figure, like on a sticker |
 | `film` | width, color | perforations along the long sides; around a figure the strip follows its outline |
 | `flowers` | size, count, color, second, middle, leaf | small flowers all along the outline |
-| `comic` | width, style, color, radius, shadow, deep | the ink line of a comic page |
+| `comic` | width, style, color, radius, shadow, deep | the ink line of a comic page; `width: 0` = no line, only round corners and the shadow inside |
 | `none` | | no edge at all: for a panel on a page whose panels have one, or for a whole page |
 
 **Frames with views** (`motion/frames.py`). A frame of the library is an edge with any number of views on one base: thinner, thicker, another color, a shadow under it, even another kind of
