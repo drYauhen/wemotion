@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TMP = os.environ.setdefault("WEMOTION_TEST_TMP", tempfile.mkdtemp()); os.environ["WEMOTION_CACHE"] = os.path.join(TMP, "cache")
 import numpy as np
 from PIL import Image, ImageDraw
-from motion import edges, paper, slides, tools
+from motion import edges, form, paper, slides, tools
 from motion.scene import Scene
 
 W, H = 480, 320
@@ -102,6 +102,20 @@ def test_the_tear_seen_from_far_away():
 def test_fine_settings_move_finely():
     for e, fn in edges.EDGES.items():
         for n, d in fn.params.items(): assert not isinstance(d.default, int) or isinstance(d.default, bool) or d.max is None or d.max - d.min > 5, f"{e}.{n}: a slider with whole steps only"
+
+
+def test_round_corners():
+    """One setting for all edges: a straight frame, one between leaning lines, a figure, a figure that comes nearer."""
+    size = (500, 400); im = Image.new("RGBA", size, RED); m = Image.new("L", size); ImageDraw.Draw(m).rectangle((120, 100, 380, 300), fill=255)
+    for e, fn in edges.EDGES.items():
+        if "radius" not in fn.params: continue
+        o = lambda r: {"kind": e, "params": {"radius": r, **({"rim": 4, "rough": 0.2} if "rough" in fn.params else {})}}
+        lean = lambda o: form.Form(o, leans=(0.1, 0.05, -0.1, 0)).made(size); figure = lambda o: edges.make(o, m)
+        for made in (lambda o: edges.around(o, size), lean, figure):
+            if e == "line" and made is figure: continue      # around a figure it smooths only itself
+            a, b = (np.asarray(made(o(r)).put(im)).astype(int)[..., 3] > 127 for r in (0, 90)); lost = (a & ~b).sum()
+            assert b[b.shape[0] // 2, b.shape[1] // 2] and 300 < lost < 0.2 * a.sum(), (e, lost, a.sum())
+        g = edges.grown(o(90), m, 1.5, edges.margin(o(90)) * 2 + 20); assert g.put(im).size == (g.size[0] + 2 * g.pad, g.size[1] + 2 * g.pad)
 
 
 def test_worn():

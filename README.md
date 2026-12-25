@@ -662,15 +662,17 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
       in: {preset: paper_fall, params: {from: top_left}}
       ground_shadow: {after: fade}   # keep | fade after the landing; `false` = none
 
+`radius` rounds the corners of a frame before the edge goes around it, also between lines that lean; every edge but `film` has it.
+
 | kind | settings | |
 |---|---|---|
-| `scissors` | rim, snip, paper | straight snips, white paper left around |
-| `torn` | rim, rough, size, solid, paper | ripped by hand; `size: 0.25` = seen from far away, `solid: 0.5` = the picture is seen through the white rim |
-| `worn` | wear, reach, size, corners, paper | an old print: a straight outline, the ink rubbed off in patches and specks, more in the corners |
-| `mixed` | rim, snip, rough, side, part, paper | cut, one side torn |
+| `scissors` | rim, snip, radius, paper | straight snips, white paper left around |
+| `torn` | rim, rough, size, solid, radius, paper | ripped by hand; `size: 0.25` = seen from far away, `solid: 0.5` = the picture is seen through the white rim |
+| `worn` | wear, reach, size, corners, radius, paper | an old print: a straight outline, the ink rubbed off in patches and specks, more in the corners |
+| `mixed` | rim, snip, rough, side, part, radius, paper | cut, one side torn |
 | `line` | width, radius, color | inside a full picture or a slide, outside around a figure, like on a sticker |
 | `film` | width, color | perforations along the long sides; around a figure the strip follows its outline |
-| `flowers` | size, count, color, second, middle, leaf | small flowers all along the outline |
+| `flowers` | size, count, radius, color, second, middle, leaf | small flowers all along the outline |
 | `comic` | width, style, color, radius, shadow, deep | the ink line of a comic page; `width: 0` = no line, only round corners and the shadow inside |
 | `none` | | no edge at all: for a panel on a page whose panels have one, or for a whole page |
 

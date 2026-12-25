@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from ..graphics import rgba
 from ..presets import P
-from . import edge
+from . import ROUND, edge
 
 
 @lru_cache(512)
@@ -28,7 +28,7 @@ def _flower(size, color, middle, leaf, turn):
 
 @edge("flowers", "Little flowers", {"size": P(44, 8, 200, "How large the largest are", "px", label="Size, px"),
       "count": P(1.0, 0.3, 2.5, "How close they sit", label="How many"),
-      "color": P("#F48FB1", doc="Most of the flowers", label="Flowers"), "second": P("#FFF6EC", doc="The others", label="Other flowers"),
+      "radius": ROUND, "color": P("#F48FB1", doc="Most of the flowers", label="Flowers"), "second": P("#FFF6EC", doc="The others", label="Other flowers"),
       "middle": P("#F6B93B", doc="Their middles", label="Middles"), "leaf": P("#5E8C4A", doc="Color of the leaves", label="Leaves")},
       lambda k, whole: k("size") * 0.85 + 2)
 def flowers(shape, k, seed):

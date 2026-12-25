@@ -9,11 +9,6 @@ from . import edge
 STYLES = ["plain", "double", "corners", "hand"]
 
 
-def _round(d, r):
-    """The depth of a form whose corners are rounded."""
-    far = cv2.distanceTransform((d < r).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE); return np.where(d >= r, d, cv2.GaussianBlur(r - far, (0, 0), 0.8))
-
-
 @edge("comic", "Comic frame", {"width": P(5, 0, 60, "How thick the line is; 0: no line, the picture ends where the paper begins", "px", label="Width, px"),
       "color": P("#1B1714", doc="Color of the line", label="Color"),
       "style": P("double", doc="plain: one line; double: a thin one inside it; corners: the corners are cut off, rounded where the lines lean; hand: drawn by hand, a little uneven", choices=STYLES, label="Decoration"),
@@ -24,11 +19,10 @@ def comic(shape, k, seed):
     """An ink line around the picture, a shadow inside it and small decorations; between their lines the page is seen"""
     H, W = shape.mask.shape; w, style = k("width"), k("style"); step = lambda v: np.clip(v + 0.5, 0, 1)
     x, y = np.arange(W, dtype=np.float32) + 0.5, np.arange(H, dtype=np.float32)[:, None] + 0.5; x, y = np.minimum(x, W - x), np.minimum(y, H - y)     # px to the nearest side
-    if shape.whole:
-        r = min(k("radius"), min(W, H) / 2); a, b = r - x, r - y; d = r - np.hypot(np.maximum(a, 0), np.maximum(b, 0)) - np.minimum(np.maximum(a, b), 0)
+    if shape.whole: d = shape.round_depth(k("radius"))
     else:
         d = shape.depth; r = k("radius") or (w * 2 + 7 if style == "corners" else 0)
-        if r: d = _round(d, min(r, d.max() * 0.9))
+        if r: d = shape.round_depth(r)
         if style == "hand": d = d - cv2.resize(np.random.default_rng(seed).uniform(0, 1.1, (H // 60 + 2, W // 60 + 2)).astype(np.float32), (W, H), interpolation=cv2.INTER_CUBIC) * w
     more = 0.0      # ink outside of the frame itself
     if style == "hand" and shape.whole:      # the same from both ends of a side, so a shorter frame (Made.shorter) still meets in the middle

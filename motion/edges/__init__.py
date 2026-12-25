@@ -20,8 +20,10 @@ import numpy as np
 from PIL import Image, ImageChops, ImageOps
 from .. import paper
 from ..graphics import rgba
+from ..presets import P
 
 EDGES = {}
+ROUND = P(0, 0, 400, "Rounds the corners; on a figure it smooths the outline", "px", label="Round corners, px")      # an edge that has this setting gets a shape that is round already
 
 
 def edge(name, title, params, margin=lambda k, whole: 0, back=None):
@@ -40,6 +42,26 @@ class Shape:
 
     @cached_property
     def depth(self): return paper.sdf(self.mask)     # px to the outline, more than 0 inside
+
+    @property
+    def framed(self): return self.whole or "depth" in self.__dict__      # a frame, not a figure that was cut out
+
+    def round_depth(self, r):
+        """The depth when the corners are rounded."""
+        import cv2
+        if self.whole:
+            H, W = self.mask.shape; w, h = W - 2 * self.pad, H - 2 * self.pad; r = min(r, min(w, h) / 2)
+            x, y = np.arange(W, dtype=np.float32) + 0.5 - self.pad, np.arange(H, dtype=np.float32)[:, None] + 0.5 - self.pad; a, b = r - np.minimum(x, w - x), r - np.minimum(y, h - y)
+            return r - np.hypot(np.maximum(a, 0), np.maximum(b, 0)) - np.minimum(np.maximum(a, b), 0)
+        d = self.depth; r = min(r, d.max() * 0.9)
+        if r <= 0: return d
+        far = cv2.distanceTransform((d < r).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE); return np.where(d >= r, d, cv2.GaussianBlur(r - far, (0, 0), 0.8))
+
+    def rounded(self, r):
+        """The same shape with round corners. A figure is only smoothed, its thin parts stay."""
+        if self.framed: d = self.round_depth(r); return Shape((np.clip(d + 0.5, 0, 1) * 255).round().astype(np.uint8), self.pad, False, d)
+        import cv2
+        return Shape((cv2.GaussianBlur(self.mask, (0, 0), min(r, 60) / 2) > 127).astype(np.uint8) * 255, self.pad, False)
 
 
 class Made:
@@ -104,6 +126,11 @@ def setting(o):
     return k
 
 
+def _radius(o):
+    """How round the shape is before the edge `o` gets it, px."""
+    return setting(o)("radius") if known(o) and EDGES[o["kind"]].params.get("radius") is ROUND else 0
+
+
 def margin(o, whole=False):
     """How much larger a picture gets on every side by the edge `o`, px."""
     return max(int(np.ceil(EDGES[o["kind"]].margin(setting(o), whole))) if known(o) else 0, o.get("room", 0) if isinstance(o, dict) else 0)
@@ -129,9 +156,11 @@ def make(o, mask, whole=False, depth=None):
     if isinstance(o, dict) and "room" in o: return make({k: v for k, v in o.items() if k != "room"}, mask, whole, depth).with_room(o["room"])
     if not known(o): return Made(mask.size, 0, None, None, mask=mask)
     fn, k, pad = EDGES[o["kind"]], setting(o), margin(o, whole)
-    m = np.pad(np.asarray(mask), pad); share, sheet = fn(Shape(m, pad, whole, depth and depth(pad)), k, int(o.get("seed", 1)))
+    shape = Shape(np.pad(np.asarray(mask), pad), pad, whole, depth and depth(pad))
+    if _radius(o): shape = shape.rounded(_radius(o))
+    share, sheet = fn(shape, k, int(o.get("seed", 1)))
     share = Image.fromarray((np.clip(share, 0, 1) * 255).round().astype(np.uint8))
-    return Made(mask.size, pad, share, sheet, k(fn.back) if fn.back else None, None if fn.back or (whole and not pad) else Image.fromarray(m))
+    return Made(mask.size, pad, share, sheet, k(fn.back) if fn.back else None, None if fn.back or (whole and not pad) else Image.fromarray(shape.mask))
 
 
 def grown(o, mask, g, pad):
@@ -149,7 +178,7 @@ def grown(o, mask, g, pad):
     if made.back and g > 1:      # paper ends sharply, also when it is near
         crisp = lambda a: (np.clip((a / 255.0 - 0.5) * g + 0.5, 0, 1) * 255).round().astype(np.uint8)
         share, sheet[..., 3] = crisp(share), crisp(sheet[..., 3])
-    return Made((w, h), pad, Image.fromarray(share), Image.fromarray(sheet), made.back, made.mask and Image.fromarray(np.pad(np.asarray(mask), pad)))
+    return Made((w, h), pad, Image.fromarray(share), Image.fromarray(sheet), made.back, made.mask and Image.fromarray(near(made.mask) if _radius(o) else np.pad(np.asarray(mask), pad)))
 
 
 def cut(img, mask, o):

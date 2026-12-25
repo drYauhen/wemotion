@@ -21,6 +21,7 @@ def line(shape, k, seed):
     if shape.whole: size = m.shape[::-1]; share, out = _box(size, w, r - w), _box(size, 0, r)
     else:
         import cv2
+        if r and shape.framed: shape = shape.rounded(r); m, r = shape.mask, 0
         if r: m = (cv2.GaussianBlur(m, (0, 0), min(r, 60) / 2) > 127).astype(np.uint8) * 255
         out = np.clip(paper.sdf(np.maximum(m, shape.mask) if r else m) + w + 0.5, 0, 1)
         share = np.clip(shape.depth - 1, 0, 1)        # over the outermost pixels, no light seam between the figure and its line
