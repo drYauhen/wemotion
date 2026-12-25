@@ -41,20 +41,28 @@ the project folders do not move. **Tests** is for experiments and work on the pr
 done for the first time, did not work. A note is about the project, a slide, or a moment or range of it; a click on its place goes there. They lie in
 `review.json`, not in the scene, so undo and renders do not know of them; a duplicate begins without. Code: `Review.swift`.
 
+## The timeline
+Everything is a piece on a track, a picture, a clip, words, a shape, a slide, and any kinds can lie on one track one after another (`Pieces.swift`, `Rows.swift`).
+- **Drag** a piece to move it, also up or down to another track; a higher track is in front of a lower one. Dropped on a track that is taken at that time, it gets a new one beside it.
+  **Drag an edge** to trim. The left edge of a clip cuts off its beginning, the rest stays at its moment. Edges stick to the playhead, markers, sections and other pieces.
+- Nothing else moves: a gap stays a gap. A piece that runs into another one steps to a free track. Tracks are remembered as `track` in the file, which the engine does not read.
+- **New things** stand at the playhead: a clip as long as it is, anything else 5 s, or to the end when less is left. A project without a song becomes longer when something is put past its end.
+- **Files dropped on the timeline** land where you let go, several in a row. On the canvas: at the playhead, in Edit one on top of the other, in Animate in a row.
+- The inspector has the same as numbers (Time): starts at, ends after its duration, on a mark, or with the project.
+- Lyrics can only be trimmed, the song says when words come. Panels and screens of a behavior move in time, their order stays. Zones have a lane of their own.
+- The thin line at the bottom of a piece shows how it comes (blue), idles (green) and goes (orange). A selected picture that is cut into slices has a row for each region under the tracks.
+
 ## Slides
 A project is a slide, and a slide can hold other slides, like compound clips in a video editor. The window is the same at
 every level: layers, timeline, inspector.
 - **Open** a slide with a double-click or ⌘↩. The path at the top shows where you are; click a name in it to go back,
   or use ⌘↑ (one level) and ⌘0 (the project). The four squares, **All Projects** (⇧⌘L), close the project.
 - **Turn into a Slide** (⌘G) puts the selected layers into a new slide where they were; **Take Apart** (⇧⌘G) undoes it. It is
-  off for a slide that was moved, trimmed or has its own animation or effects, because taking it apart would change the picture.
+  off for a slide that lacks its first seconds or has its own animation or effects, because taking it apart would change the picture.
 - **New Blank Slide** (⇧⌘N) appears at the playhead, under the lyrics; with a song it lasts to the end of the section.
   Several images can become one slide each (Slides menu).
-- On the timeline drag a slide to move it and its edges to trim it. It sticks to the playhead, markers, sections and other
-  slides. A slide stands either *at its own time* or *right after the slide before it* (Stands, in the inspector); slides
-  in a row push each other.
 - **On a mark:** an edge let go on a section of the song or on a marker is pinned to it (a small pin on the block) and moves
-  with it; pull the edge away to free it. In the inspector: Stands / Ends → *on a mark*, with an offset in seconds.
+  with it; pull the edge away to free it. It works for every piece. In the inspector: Begins / Ends → *on a mark*, with an offset in seconds.
 - **Transition from the slide before** in the inspector: fade, push, cover, zoom, flash, iris, wipe, tear, shapes. It starts at the slide's
   start, and the slide before plays on underneath. The orange corner of a block shows how long it takes.
 - **Shapes**, a preset of In, Out and Transition: the picture comes or goes through growing figures. Click the figures in the grid (several
@@ -84,8 +92,6 @@ every level: layers, timeline, inspector.
   Do it before making linked copies.
 - **Running Strip** in the inspector of a slide: the figure repeated in an endless row, with speed, direction, gap, rows and a head
   start for each figure so that they do not dance as one. Belongs to the place, so another linked copy can stand still.
-- **Rows:** of two slides that overlap in time the upper row is in front. Moving a slide leaves the others in their rows; only
-  a slide that runs into another one gets a different row. Remembered as `row` in the file, which the engine does not read.
 - **Zoom** the timeline with a pinch or ⌘-scroll, move along it with a two-finger scroll.
 - Inside a slide the ruler shows its own time and where its zero stands in the project. The song around it is heard at the real place, a song of its own on the slide's time.
 - Lyrics that should run over the whole clip are a layer of the project above the slides.
@@ -151,8 +157,7 @@ The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):
 A preview range (⌥-drag on the time ruler) belongs to the project it was made in: it comes back when you reopen that
 project, until you quit the app.
 
-Under the canvas, a timeline shows one row per layer and per region with its In (blue), Idle (green) and Out (orange).
-Click a row to select it; click or drag on the bars to move the playhead (switches to Animate). Zoomed in, it has a scrollbar below.
+Under the canvas is the timeline (above). Click a piece to select it; click or drag on the empty part of a track to move the playhead (switches to Animate). Zoomed in, it has a scrollbar below.
 Dropping images on the Projects grid starts a new Image project with them.
 
 ## What it does (v0.5)

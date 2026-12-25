@@ -201,6 +201,17 @@ final class WindowTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
     }
 
+    /// Needs "Timeline Demo": pictures, clips, words and a slide on shared tracks, dragged in the real window.
+    func testPiecesOnTracks() async throws {
+        try await open("Timeline Demo"); model.mode = .animate; model.time = 4.5; try await pause(3); try shot("pieces")
+        let m = model!, clip = try XCTUnwrap(m.scene.layers.first { $0.title == "Dance middle" }).id, o = m.scene
+        m.selected = [clip]; m.dragPiece(clip, .trimStart, by: 1, from: o, snap: 0); try await pause(1.5); try shot("pieces-trimmed")
+        m.dragPiece(clip, .move, by: 5.5, track: 3, from: o, snap: 0); m.growAfterDrag(); m.time = 9; try await pause(1.5); try shot("pieces-moved")
+        m.dragPiece(clip, .move, by: 0, track: 0, from: o, snap: 0); try await pause(1); try shot("pieces-under")
+        m.scene = o; m.selected = []; m.time = 9; m.addText(); try await pause(1.5); try shot("pieces-new")
+        XCTAssertTrue(m.warnings.isEmpty)
+    }
+
     func testZoomedTimeline() async throws {
         try await open("Slides Demo")
         model.timelineZoom = 8; model.timelineScroll = 40; try await pause(3); try shot("zoomed")

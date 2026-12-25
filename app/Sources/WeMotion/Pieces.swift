@@ -28,6 +28,13 @@ extension Layer {
                 p[0] = t; return .array(p)
             }) } ?? v })
         }
+        if let tracks = d["animate"]?.array {      // the parts of an SVG
+            d["animate"] = .array(tracks.map { v in
+                guard var o = v.object, let keys = o["keys"]?.array else { return v }
+                o["keys"] = .array(keys.map { k in guard var p = k.array, p.count > 1, let t = shift(p[0]) else { return k }; p[0] = t; return .array(p) })
+                return .object(o)
+            })
+        }
         if let es = d["effects"]?.array {
             d["effects"] = .array(es.map { e in
                 guard var o = e.object else { return e }
@@ -86,7 +93,7 @@ extension AppModel {
 
     private func naturalLength(_ l: Layer) -> Double? {
         guard l.type == "video", let src = l.d["src"]?.string, let s = VideoFile.info(resolveAsset(src))?.duration, s > 0.1 else { return nil }
-        return max(s - (l.d["from"]?.double ?? 0), 0.1) / max(l.d["speed"]?.double ?? 1, 0.05)
+        return max(min(l.d["to"]?.double ?? s, s) - (l.d["from"]?.double ?? 0), 0.1) / max(l.d["speed"]?.double ?? 1, 0.05)
     }
 
     /// A new piece at time `t`: a clip as long as it is, anything else some seconds, or until the end when less is left.

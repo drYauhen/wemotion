@@ -96,14 +96,27 @@ name. The app side: `app/README.md`, "Agents". Checks: `tests/test_agent.py`.
 
 ### Off, hidden, locked
 Any layer, slides and zones too, can say:
-- `off: true`: not on the picture, not heard and not in the video, but kept here with its settings. Its place and time stay empty: a panel leaves a hole, a slide in a row leaves its seconds.
+- `off: true`: not on the picture, not heard and not in the video, but kept here with its settings. Its place and time stay empty: a panel leaves a hole, anything else its seconds.
 - `hidden: true`: only the app hides it while somebody works. The video has it, the engine does not look at it.
 - `locked: true`: seen, but nobody moves, changes or removes it or anything in it. The app and the MCP server (`edit_scene`) refuse, only the person takes the lock off.
+
+### When a layer is there
+Every layer is a piece on a timeline, like in a video editor: `start` (0 when nothing is said) and `duration`, seconds of the slide it lies in.
+Without a `duration` it stays until the end (a slide: 3 s). Several pictures or clips one after another are just layers with their times, no slides around them:
+
+    - {type: video, src: assets/run.mp4, width: 1920, start: 0, duration: 2.5}
+    - {type: video, src: assets/run.mp4, width: 1920, start: 2.5, duration: 2, from: 6}    # the same clip from its 6th second
+    - {type: image, src: assets/stop.png, start: 4.5, duration: 3, out: {preset: pop}}
+
+- Nothing is drawn before the start and after the end. Where two overlap, the one lower in the list is in front.
+- What is in it counts from its start: `in`, `out`, `move`, the times of its effects. So it can be moved as a whole. Lyrics follow the song, `start` and `duration` only cut off lines.
+- `pin` puts the start or the end on a mark, see Slides. The app remembers the track of a piece as `track`; the engine does not read it.
+- `python -m motion scene.yaml --check` says what is never seen and what leaves after its end.
 
 ## Layer animation
     in:   {preset: drop, duration: 0.9, stagger: 0.09, order: forward|reverse|center|random, easing: outBack, params: {...}}
     idle: {preset: wave, params: {...}}     # while on screen
-    out:  {preset: pop, at: 2.9, duration: 0.35, easing: inBack}
+    out:  {preset: pop, duration: 0.35, easing: inBack}      # it is gone at its end; at: 2.9 = that long after its start
 
 Enter presets: appear, fade, slide, pop, blur_in, spin, typewriter, wipe, drop ("plop"), rise,
 zoom_in, zoom_out, stamp, flip, bounce_in, back_in, spring_in, spring_pop, fly, reveal_up, shapes.
@@ -296,18 +309,17 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
         in: {preset: fade, duration: 0.5}
         layers: [...]
       - type: slide
-        gap: 0               # instead of start: right after the slide before it (+ pause, - overlap)
+        start: 51.1
         duration: 3
         layers: [...]
       - {type: lyrics}       # above the slides: runs through all of them
 
 - **Two clocks.** Animations inside a slide run on its own time, from 0. The song (beats, sections, words) is heard at the
   slide's real place on the timeline, at any depth.
-- A slide's `out` without `at` ends together with the slide. A slide is not drawn outside its `start` … `start + duration`.
-- Without `duration` the project ends with its last slide.
+- Without `duration` the project ends with its last layer that has an end.
 - Fps and the size of the finished video belong to the project alone. `music` and `styles` can lie on any slide, the nearest above
   counts (see Music). `styles` are named animations; any in/idle/out can use one with `{style: name}` plus overrides.
-- **Pins.** Instead of numbers a slide's start and / or end can stand on marks and move with them:
+- **Pins.** Instead of numbers the start and / or end of a slide, or of any other layer, can stand on marks and move with them:
   `pin: {start: {section: Chorus, n: 2, plus: -0.3}, end: {section: Chorus, n: 2, edge: end}}`, or `{marker: Drop}` for a
   marker (`markers: [{t: 51.2, name: Drop}]`) of the slide around it. `n` counts sections of the same name. Song sections work
   at any depth. `start` / `duration` in the file are then the last known values, used when the mark is gone (with a warning).
@@ -776,7 +788,7 @@ effects:
   - {effect: grain, amount: 0.5}                          # always
   - {effect: wave, when: beat, every: 16, duration: 1.6}  # on every 16th beat
   - {effect: glitch, when: beat, every: 2, strong: true, sections: [chorus]}  # every 2nd bar
-  - {effect: punch, when: at, at: [62.1, 95.4]}           # at these times (slide time)
+  - {effect: punch, when: at, at: [62.1, 95.4]}           # at these times, counted from its start
 ```
 
 `when`: always, beat, at, or a moment of the layer: `in` (it is there: a drop has landed, a collage put it down, a relay or a carousel has

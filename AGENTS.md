@@ -16,6 +16,9 @@ Talk with Eugene in Russian. Everything written into the program, projects and d
 4. **Template**: a saved slide with empty places.
 5. **Effect**: an answer to a moment (it comes, a new pose, a beat): flash, sparks, bounce, blur, grain...
 
+Every layer is a piece on the timeline: `start` and `duration`, seconds of the slide it lies in; without `duration` it stays until the end. Pictures and clips
+one after another are layers with their times. Do not wrap each one in a slide only to make a cut; a slide is for things that belong together.
+
 Layers are `text`, `image`, `video`, `svg`, `shape`, `lyrics`, `flight`, `zone`, `slide`. An idea that fits none of the five words is a wish for
 the program: tell Eugene, do not work around it in secret.
 
@@ -26,7 +29,7 @@ the program: tell Eugene, do not work around it in secret.
    A project made to try something out or to test the program goes into the workspace Tests: `.venv/bin/python -m motion --put "<Name>" Tests`.
 3. **Song**: words and timings come from the WeSuno app (its MCP). `motion.music.import_song(project_dir, word_timing)` writes them into the
    project, finds the beats and returns the `music:` block. Without WeSuno, `audio` alone gives only the sound.
-4. **Write the scene.** Rough first: slides and their times, then what lies in them, then motion, effects last.
+4. **Write the scene.** Rough first: what is there and when (`start`, `duration`), slides where things belong together, then motion, effects last.
 5. **Check it** after every edit, until it says OK:
 
        .venv/bin/python -m motion "<project>/scene.yaml" --check
@@ -69,8 +72,8 @@ A whole small one that works is at the end of `README.md`, "Comics" (`guide` wit
 3. `find_mouths` on each picture where somebody speaks, look which mouth is whose, set the points under clear names (`nova mouth`).
    Without the MCP tools: `--mouths Page Bar "Bar clip"` and `--bubble-spot Page d1` after the scene file.
 4. A line is a text layer with `line: <id>` and `bubble: {to, point}`, never a copy of the words. Put it into the slide of the page, over the
-   panels (`to: [Bar, Nova]`, `visit: Bar`: its delay counts from that visit), then `bubble_spot` and set what it gives, line by line in the order they are said, then `look`.
-   Leave the tail as long as it is by itself, it shows who speaks. A noise is `bubble: {kind: sound}`: no speaker, no tail, and it leaves after a moment (`out: {preset: pop, at: 3}`).
+   panels (`to: [Bar, Nova]`, `visit: Bar`: its `start` counts from that visit), then `bubble_spot` and set what it gives, line by line in the order they are said, then `look`.
+   Leave the tail as long as it is by itself, it shows who speaks. A noise is `bubble: {kind: sound}`: no speaker, no tail, and it leaves after a moment (`duration: 3`).
 5. Look at every bubble while the camera is on it: is it whole, off the faces, and is the first line read first (higher, or more to the left)?
    Leave time to read: about 0.4 s a word, and never less than 1.5 s. The check says when a bubble is too short or never seen.
 6. Let it be a comic, not a row of slides. Give the whole page a moment, about 1.5 s, before the first visit, and end on it when it tells something (`{}` in the route).
@@ -114,7 +117,8 @@ layers:                                  # the first one lies lowest
   in: {preset: drop, delay: 0.5, duration: 0.8, stagger: 0.08}
   effects: [{effect: sparks, when: in}]
 ```
-Positions are pixels of the canvas, the middle of the thing. Times are seconds of the slide it lies in.
+Positions are pixels of the canvas, the middle of the thing. `start` and `duration` are seconds of the slide it lies in; `in`, `out`, `move` and the times of effects count
+from the start of the layer itself. An `out` without `at` ends with the layer.
 
 ## Where to read more, only when needed
 | You need | Read |

@@ -16,7 +16,7 @@ from motion.scene import load               # noqa: E402
 
 SOCKET = os.environ.get("WEMOTION_SOCKET") or os.path.expanduser("~/Library/Application Support/WeMotion/agent.sock")
 APP = os.path.join(ROOT, "app/build/WeMotion.app")
-INSTRUCTIONS = """WeMotion makes animated visuals for songs: a project is slides with layers in them. These tools work in the project that is open in the \
+INSTRUCTIONS = """WeMotion makes animated visuals for songs: a project is layers on a timeline, each with a start and an end; a slide is a layer that holds others. These tools work in the project that is open in the \
 app, in front of the person: they see each change with your `summary` and can undo it. Start with `status`. New to WeMotion: `guide` first (one page). \
 Then `read_scene`, `edit_scene`, and `look` after every change, judging the frames as a designer. Names of presets, effects, edges, fonts: `catalog`, \
 never guess. Do not switch to another project than the open one unless the person asked for it."""
@@ -231,6 +231,7 @@ def _line(i, l, spec):
     if l.get("type") == "slide":
         out.append((f"gap {_num(l['gap'])}" if "gap" in l else f"start {_num(l.get('start', 0))}") + (", until its visit is over" if "duration" not in l and l.get("visit") and l.get("inset") else f", {_num(l.get('duration', 3))} s") + (f", from {_num(l['from'])}" if l.get("from") else ""))
         if l.get("use") is not None: out.append(f"linked copy of “{l['use']}”")
+    elif l.get("start") or "duration" in l: out.append(f"start {_num(l.get('start', 0))}" + (f", {_num(l['duration'])} s" if "duration" in l else ", until its visit is over" if l.get("visit") else ", to the end"))
     if l.get("line") is not None: said = script.find(spec.get("script"), l["line"]) or {}; out.append(f"{said.get('who') or 'says'}: “{said.get('say', '')}”")
     if isinstance(l.get("bubble"), dict): to = l["bubble"].get("to"); out.append(f"bubble {l['bubble'].get('kind', 'speech')}" + (f" to {' > '.join(map(str, to)) if isinstance(to, list) else to}" if to else ""))
     if l.get("points"): out.append("points " + ", ".join(l["points"]))
@@ -573,6 +574,7 @@ TOOLS = [
        "remove {at, key}: a setting; remove {at}: the layer\n"
        "add {at, layer, index}: a new layer into the slide `at` ([] = the project); index 0 = lowest, left out = on top\n"
        "move {at, index, to}: another place in the list, or into the slide `to`\n"
+       "When a layer is there: `start` and `duration` (none = to the end), on every kind. Several in a row need no slides, only their times. Nothing else moves when one is moved.\n"
        "It is checked first: with a new error nothing is changed. Keep one idea per call.",
        {"summary": {**STR, "description": "One short sentence for the person: what changes and why, in their language"},
         "operations": {"type": "array", "items": {"type": "object", "properties": {"op": {"enum": ["set", "remove", "add", "move"]}, "at": AT, "key": STR, "value": {"type": ["string", "number", "boolean", "object", "array", "null"]}, "layer": {"type": "object"}, "index": INT, "to": AT}, "required": ["op"]}},
