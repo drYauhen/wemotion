@@ -152,7 +152,7 @@ def _poses(req):
     if times is None:
         o = layer.get("pose_beats") or {}
         clock = load_music({**(req.get("scene") or {}), "_base": req.get("base")}, resolve)[0]
-        times = poses.propose(src, req.get("count") or poses.how_many(src, clock, o.get("every", "beat")))
+        times = poses.propose(src, req.get("count") or poses.how_many(src, clock, o.get("every", "beat"), float(layer.get("poses") or poses.EVEN)))
     return {"times": times, "paths": poses.thumbs(src, times, req["dir"], int(req.get("height", 150))), "warnings": warns,
             "from": src.a, "to": src.b, "fps": src.clip.info["fps"]}
 

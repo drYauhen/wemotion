@@ -27,7 +27,7 @@ so an effect that bends the picture finds the real picture behind the frame edge
 
 `fits: [moves, always]`: the moments the effect is best for, the best one first. The app lists effects that fit what happens to a layer
 before the others, and gives a new one its first moment there is when its own `when` does not exist. Without `fits` it is `when`, then
-that something comes, goes or changes. `needs: depth` fits only where there is a picture to take it from.
+that something comes, goes or changes. `answers`: the only moments it does anything at, where there are such. `needs: depth` fits only where there is a picture to take it from.
 
 `draw: flash` instead of a shader: the effect is drawn around the figure from its outline (motion/lights.py); with
 `moves: true` it pushes the figure itself. `looks` {name: values}
@@ -105,7 +105,7 @@ def listing():
     for name, p in _files().items():
         e = _load(p, os.path.getmtime(p))
         out.append({"name": name, "description": e.get("description", ""), "params": e.get("params", {}),
-                    "timing": {k: e[k] for k in TIMING if k in e}, "order": list(e.get("params") or {}), "draw": bool(e.get("draw")), "moves": bool(e.get("moves")), "fits": fits(e), "needs": e.get("needs"),
+                    "timing": {k: e[k] for k in TIMING if k in e}, "order": list(e.get("params") or {}), "draw": bool(e.get("draw")), "moves": bool(e.get("moves")), "fits": fits(e), "answers": e.get("answers") or [], "needs": e.get("needs"),
                     "looks": [{"name": n, "values": v or {}} for n, v in (e.get("looks") or {}).items()], "builtin": p.startswith(BUILTIN), "path": p})
     return out
 

@@ -44,6 +44,13 @@ final class MomentsTests: XCTestCase {
         XCTAssertEqual(Moments.fresh(all[4], ["in"]), ["effect": .string("words")])      // added all the same, its row says why nothing is seen
     }
 
+    /// The engine says which moments an effect answers to.
+    func testAnswersComeFromTheEngine() {
+        let e = EffectInfo(name: "melt", description: "", params: [], timing: ["when": .string("pose")], path: "", draw: true, fits: ["pose", "in"], answers: ["pose", "in"], looks: [])
+        XCTAssertEqual(Moments.fresh(e, ["in"]), ["effect": .string("melt"), "when": .string("in")]); XCTAssertEqual(Moments.sorted([e], ["beat"]).other.map(\.name), ["melt"])
+        XCTAssertEqual(Moments.list(["in", "pose", "beat"], chosen: "pose").filter(e.answers.contains), ["in", "pose"])
+    }
+
     func testWords() {
         let has: Set = ["in", "out", "line", "line_out", "beat"]
         XCTAssertEqual(Moments.list(has, chosen: "in"), ["change", "in", "out", "line", "line_out", "beat", "at", "always"])

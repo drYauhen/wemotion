@@ -145,7 +145,7 @@ class Layer:
         self.carry = None   # fn(t) -> (matrix, opacity, height): the move a collage gives the whole layer (motion/collage.py)
         self.stage = None   # fn(t) -> (matrix, brightness) or None: its place in a carousel (motion/arrange.py)
         self.clock = scene.get("_clock")
-        self.beat_poses = poses.Timing(spec, self.clock, self.start) if isinstance(spec.get("pose_beats"), dict) and not slides.is_empty_place(spec) else None
+        self.beat_poses = poses.Timing(spec, self.clock, self.start) if poses.held(spec) and not slides.is_empty_place(spec) else None
         self.fx, self.glows, self.events, self._touch = [], [], [], {}   # its effects, see take_effects; moments that come from what holds it
         self.lasting, self.cast = [], None   # what lasts (events.Span) and {role: fn(t) -> 0..1}, from what holds it, too
         held = figures.windows(spec.get("figures")) if spec["type"] == "image" else self.beat_poses or spec.get("poses") if spec["type"] == "video" else None
@@ -275,6 +275,9 @@ class Layer:
                 edges += [lights.Moment(s.end, {last})] if last and key == "in" else []     # where it ends on the way out, it is gone
         return spans, edges
 
+    @property
+    def is_brought(self): return any(m.kinds != {"active"} for m in self.events)      # what holds it says when it comes and goes
+
     def coming(self, u):
         """The Moment when a unit is there, or None when nothing says when."""
         a, own = self._anim(u, "in")
@@ -285,13 +288,13 @@ class Layer:
                 d = presets.DEFAULTS[a["preset"]]
                 self._touch[id(u)] = d.get("touch") or lights.touches(presets.ENTER[a["preset"]], easing.get(a.get("easing", d["easing"])), a.get("params", {}),
                                                     presets.Ctx(t0, t0 - self.start, u, self.clock, self.spec.get("seed", 1)))
-            return lights.Moment(t0 + dur * self._touch[id(u)], {"in"})
-        return lights.Moment(self.start, {"in"}, cut=True) if self._asks("in") and not self.events and not u.cues else None
+            return lights.Moment(t0 + dur * self._touch[id(u)], {"in"}, begin=t0)
+        return lights.Moment(self.start, {"in"}, cut=True) if self._asks("in") and not self.is_brought and not u.cues else None
 
     def going(self, u):
         o, own = self._anim(u, "out")
         if o and o["preset"] in presets.ENTER: return lights.Moment(self._out_time(u)[0], {"out"}, True, cut=o["preset"] == "appear")
-        if self.end is None or self.events or self.lasts or not self._asks("out"): return None
+        if self.end is None or self.is_brought or self.lasts or not self._asks("out"): return None
         return lights.Moment(self.end, {"out"}, True, cut=True)
 
     @property
@@ -337,8 +340,8 @@ class Layer:
         elif self.spec["type"] == "lyrics": kinds = set().union(*(m.kinds for u in self.units if u.marks is not None for m in self.word_moments(u)))
         else:
             kinds = set().union(*(m.kinds for m in self.events)); moves = lambda n: any((self._anim(u, n)[0] or {}).get("preset") in presets.ENTER for u in self.units)
-            if moves("in") or not self.events and any(not u.cues for u in self.units): kinds.add("in")    # without a way in it appears at its start
-            if moves("out") or self.end is not None and not self.events and not self.lasts: kinds.add("out")
+            if moves("in") or not self.is_brought and any(not u.cues for u in self.units): kinds.add("in")    # without a way in it appears at its start
+            if moves("out") or self.end is not None and not self.is_brought and not self.lasts: kinds.add("out")
             if self.pose_time is not None and len(self.pose_list()) != 1: kinds.add("pose")
             for spans, edges in map(self.ways, self.units): kinds |= {s.name for s in spans}.union(*(m.kinds for m in edges))
             kinds |= {s.name for s in self.lasting}
@@ -699,10 +702,11 @@ class Layer:
     def posed(self, t, unit):
         """With `poses: 12` the layer is shot like a cutout film: 12 poses a second, each laid down by hand
         (`jitter`, px). Returns (time of the pose, small shift of this unit). `pose_beats` only shifts here: the way in and
-        out would stumble if it waited for the beats, so it stays on the even rhythm of `poses`."""
+        out would stumble if it waited for the beats, so it stays on the even rhythm of `poses`, and is smooth with poses that
+        are chosen for an even rhythm or change less than once a second."""
         n = self.spec.get("poses") or 0
         if self.beat_poses:
-            return (self.start + math.floor((t - self.start) * n + 1e-6) / n if n > 0 else t), self._by_hand(unit, self.beat_poses.at(t)[0])
+            return (self.start + math.floor((t - self.start) * n + 1e-6) / n if n > 0 and not self.beat_poses.even else t), self._by_hand(unit, self.beat_poses.at(t)[0])
         if n <= 0: return t, None
         i = math.floor((t - self.start) * n + 1e-6)
         return self.start + i / n, self._by_hand(unit, i if self.spec.get("figures") else i // 2)
@@ -1033,7 +1037,9 @@ class Scene:
                     return s
                 def placed(x, then=then, still=still, parent=parent, stay=stay, push=push):
                     s, p = then(x) if then else (still, parent); return push(s, lights.seen(stay, glows, x)[2]), p
-                s1 = push(s1, moves)
+                s1 = push(s1, moves); melts = None if rest else lights.melting(stay, glows, now)
+                if melts and melts[1] is None: s1 = {**s1, "melt": melts[0]}
+                if layer.is_slide: u.sprite.melts = (melts[0], melts[1] - layer.start - 1e-3) if melts and melts[1] is not None else None
                 drawn.append((u, s1, parent, alpha, tu - layer.start, stay.pic, [(g, lights.Look(sp, still if getattr(g.how, "LOOSE", False) else s1, parent, alpha, v, g.o, stay.n, g.seed, scale, then, spot, placed)) for g, v in got]))
         drawn = [d for d in drawn if d[6] or d[1].get("opacity", 1.0) * d[3] > 0.003]
         if layer.spec.get("pieces"): drawn.sort(key=lambda d: d[1].get("h", 0.0))   # the higher piece covers the lower
@@ -1047,9 +1053,12 @@ class Scene:
                 if pic is None: show(u, lu)
                 for g, l in looks: g.how.under(canvas, l)
             ready = True; layer._shown = (t, scale)
+        page, mixed = canvas, None      # poses that melt into each other are mixed first, then laid down as one
+        melt = part != "light" and any("melt" in d[1] for d in drawn)
         for u, st, parent, alpha, lu, pic, looks in drawn if part != "light" else ():
             if pic is None and not ready: show(u, lu)
             if st.get("opacity", 1.0) * alpha <= 0.003: continue
+            if melt: canvas = Image.new("RGBA", page.size)
             sprite = pic or u.sprite
             if st.get("cut"): sprite = shapes.cut(sprite, st["cut"])
             if shadow is not None:
@@ -1058,6 +1067,9 @@ class Scene:
             place(canvas, sprite, st, parent, alpha)
             for g, l in looks: g.how.over(canvas, l)
             if dcanvas is not None and getattr(u, "depth", None): place(dcanvas, u.depth, st, parent, alpha)
+            if melt: mixed = graphics.mix(mixed or Image.new("RGBA", page.size), canvas, st["melt"]) if "melt" in st else Image.alpha_composite(mixed, canvas) if mixed else canvas
+        if mixed: page.alpha_composite(mixed)
+        canvas = page
         if part != "light":
             for d in drawn:
                 for g, l in d[6]:

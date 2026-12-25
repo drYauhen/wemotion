@@ -39,21 +39,23 @@ An effect of this kind is a file of the library with `draw: <name>` instead of a
                                 "always" and its weight says how strong it is now. takes(o), if there is one: how long one of them
                                 lasts, none begins that could not end in time
 In place of under / over / figure a state may have `move`: the figure is moved by it (bounce.moved) and nothing is drawn.
+A state with `melt` 0..1 mixes the figure with the one before it (motion/crossfade.py); with `since` too, with itself as it was before that time.
 WHOLE: beats and times count for the figure as a whole, not for the pose they fall on.
 Everything that sets an effect up is in its one entry of the stack."""
 import bisect, math
-from . import bounce, effects, events, flash, sparks
+from . import bounce, crossfade, effects, events, flash, sparks
 
-DRAWN = {"flash": flash, "sparks": sparks, "bounce": bounce}
+DRAWN = {"crossfade": crossfade, "flash": flash, "sparks": sparks, "bounce": bounce}
 EARLY = 0.17     # s: a figure that melts begins to go before the next pose is there
 
 
 class Moment:
     """leaving: it ends something; cut: the figure is simply there or gone, no way in or out moves it; handed: something
-    takes its place at once; k < 1: hurried, there is little time. n: its number, for what goes to and fro; weight < 1: a weak beat."""
-    __slots__ = ("time", "kinds", "leaving", "cut", "handed", "k", "n", "weight")
-    def __init__(self, time, kinds, leaving=False, cut=False, handed=False, k=1.0, n=0, weight=1.0):
-        self.time, self.kinds, self.leaving, self.cut, self.handed, self.k, self.n, self.weight = time, set(kinds), leaving, cut, handed, k, n, weight
+    takes its place at once; k < 1: hurried, there is little time. n: its number, for what goes to and fro; weight < 1: a weak beat.
+    begin: when the way in that leads to it began, None = not known."""
+    __slots__ = ("time", "kinds", "leaving", "cut", "handed", "k", "n", "weight", "begin")
+    def __init__(self, time, kinds, leaving=False, cut=False, handed=False, k=1.0, n=0, weight=1.0, begin=None):
+        self.begin = begin; self.time, self.kinds, self.leaving, self.cut, self.handed, self.k, self.n, self.weight = time, set(kinds), leaving, cut, handed, k, n, weight
 
 
 class Stay:
@@ -137,7 +139,7 @@ class Glow:
 
     def at(self, stay, t):
         """The state of this effect on a stay at t, or None."""
-        hits = [(m, t - (m.time - (EARLY * m.k if m.leaving and m.handed and m.kinds == {"pose"} and not self.how.ONCE else 0.0))) for m in self.hits(stay, t, self.tail, self.lead)]
+        hits = [(m, t - (m.time - (getattr(self.how, "EARLY", EARLY) * m.k if m.leaving and m.handed and m.kinds == {"pose"} and not self.how.ONCE else 0.0))) for m in self.hits(stay, t, self.tail, self.lead)]
         s = self.how.at(self.o, hits, t) if hits else None
         if s and "move" in s and stay.word is not None and self.when == "beat": s["grows_in"] = True      # a word that still arrives is not kicked in full
         return s
@@ -174,6 +176,11 @@ def seen(stay, glows, t):
     if off: a *= min(off)
     elif stay.off is not None and t >= stay.off - 1e-6: a = 0.0
     return a, [(g, s) for g, s in got if g.how.lit(s)], [s for _, s in got if "move" in s]
+
+
+def melting(stay, glows, t):
+    """(how much of what is new there is 0..1, since when) of a stay at t, or None: nothing melts. since: None = the stay before it is the old one."""
+    return min(((s["melt"], s.get("since")) for g in glows if g.how is crossfade and (s := g.at(stay, t)) and "melt" in s), key=lambda m: m[0], default=None)
 
 
 def hurried(gap): return min(1.0, max(gap / 0.65, 0.3))

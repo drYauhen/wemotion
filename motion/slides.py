@@ -41,7 +41,7 @@ Files written before nesting had a top-level `slides:` list; `upgrade` turns the
 import copy, math
 from PIL import Image
 from . import edges, music
-from .graphics import MovingSprite, detail, place, scale_matrix, sharper, zoom
+from .graphics import MovingSprite, detail, mix, place, scale_matrix, sharper, zoom
 from .window import fine
 
 CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off", "clip_sound", "tracks")   # part of a slide's content, like its layers
@@ -214,6 +214,7 @@ class SlideSprite(MovingSprite):
         self.ahead = 0.0  # it plays for this long before its start already (motion/arrange.py)
         self.fine = None  # how much finer than its own canvas it can be drawn
         self.times, self.song, self._same = None, None, None     # a clock that can stand still, see `lives`
+        self.melts = None # (how much of what is new there is, its time when it still showed the old): motion/crossfade.py
         self.tail = 0.0   # it plays on for this long after its end, under the transition of the next slide
         super().__init__((max(1, round(scene.w * scale)), max(1, round(scene.h * scale))), pivot, pos)
 
@@ -246,11 +247,15 @@ class SlideSprite(MovingSprite):
     def at(self, t, rest=False):
         if self.fine is None: self.fine = max(fine(self.scene) or 1.0, 1.3)
         k = self.k if zoom() == 1 else max(self.k, min(self.k * zoom(), self.fine))      # finer than the pictures in it makes no sense
-        now = self.time(t); same = (now, rest, k * detail(), zoom(), str(getattr(self.scene, "seen", None)))
+        old = None if self.melts is None or rest else self.time(self.melts[1])
+        now = self.time(t); same = (now, old, self.melts and self.melts[0], rest, k * detail(), zoom(), str(getattr(self.scene, "seen", None)))
         if self.times and same == self._same: return       # it stands still: the picture is there
         self._same = same
-        with sharper(k * detail()): im = self.scene.render(now, rest, k * detail())
-        self.show(im)
+        def drawn(own):
+            with sharper(k * detail()): return self.scene.render(own, rest, k * detail())
+        if old is None or old == now: self.show(drawn(now)); return
+        self.time(self.melts[1]); was = drawn(old); self.time(t)      # `time` sets the clock of the song, too
+        self.show(mix(was, drawn(now), self.melts[0]))
 
 
 class ViewSprite(MovingSprite):
@@ -301,6 +306,11 @@ class ViewSprite(MovingSprite):
 
     @property
     def scene(self): return self.slide.scene
+
+    @property
+    def melts(self): return self.slide.melts
+    @melts.setter
+    def melts(self, v): self.slide.melts = v
 
     def time(self, t): return self.slide.time(t)
     def when(self, own): return self.slide.when(own)

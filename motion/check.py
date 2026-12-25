@@ -77,7 +77,7 @@ BLOCKS = {     # small blocks: key of the layer -> its keys
     "ground_shadow": {"rest": NUM, "air": NUM, "after": one("keep", "fade"), "distance": NUM, "softness": NUM, "color": COLOR},
     "outline": {"mask": one("auto", "points", "full"), "points": LIST}, "place": {"name": TEXT, "size": XY}, "guides": {"h": LIST, "v": LIST},
     "pieces": {"count": NUM, "style": one("torn", "mosaic"), "rim": NUM, "loose": NUM, "seams": YES, "border": NUM, "edge": EDGE, "paper": COLOR, "seed": NUM},
-    "pose_beats": {"every": one("beat", "half", "two", "bar"), "quiet": one("bar", "hold", "keep"), "hits": NUM, "frames": LIST},
+    "pose_beats": {"every": one("beat", "half", "two", "bar", "even"), "quiet": one("bar", "hold", "keep"), "hits": NUM, "frames": LIST},
     "strip": {"direction": one("left", "right", "up", "down"), "speed": NUM, "gap": NUM, "rows": NUM, "row_gap": NUM, "counter": YES, "stagger": YES, "offset": NUM},
     "title": {"text": TEXT, "intro": XY, "outro": XY, "step": NUM, "row": DICT, "sticker": TEXT, "sticker_pos": ANY},
 }
@@ -195,6 +195,8 @@ class Reader:
         self.params({k: v for k, v in e.items() if k in ps}, ps, where, [k for k, p in ps.items() if p.get("points")])
         w = e.get("when")
         if isinstance(w, str): self.named(w, ["always", "beat", "at", *events.GROUPS, *events.ALL], where, "moment")
+        can = effects.get(name).get("answers")
+        if can and w in ("always", "beat", "at", *events.GROUPS, *events.ALL) and w not in can: self.note(where, f"`{name}` shows nothing at `when: {w}`, there nothing becomes something else. It answers to: {', '.join(can)}")
         if w == "at" and not e.get("at"): self.error(where, "`when: at` needs the times: `at: [12.5, 40]`")
 
     def effects(self, l, where, sets):

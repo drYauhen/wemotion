@@ -16,6 +16,7 @@ struct EffectInfo: Identifiable {
     var moves = false
     var fits: [String] = []   // the moments it is best for, the best one first
     var needs: String? = nil
+    var answers: [String] = []   // the only moments it does anything at; empty: at all of them
     let looks: [(name: String, values: Dict)]
     var id: String { name }
     /// What it cannot do without and does not find here, or nil.
@@ -77,7 +78,7 @@ final class EffectCatalog: ObservableObject {
                 return EffectInfo(name: e["name"] as? String ?? "?", description: e["description"] as? String ?? "",
                                   params: ps, timing: (JSONValue(any: e["timing"]).object ?? [:]),
                                   path: e["path"] as? String ?? "", draw: e["draw"] as? Bool ?? false, moves: e["moves"] as? Bool ?? false,
-                                  fits: e["fits"] as? [String] ?? [], needs: e["needs"] as? String, looks: looks)
+                                  fits: e["fits"] as? [String] ?? [], needs: e["needs"] as? String, answers: e["answers"] as? [String] ?? [], looks: looks)
             }
         }
     }
@@ -400,7 +401,7 @@ struct EffectRow: View {
             }
             if info?.draw != true { slider("Amount", key: "amount", def: def("amount")?.double ?? 1, range: 0...1) }
             Picker("When", selection: when) {
-                let l = Moments.list(info?.moves == true ? has?.subtracting(["land"]) : has, chosen: when.wrappedValue), long = l.filter(Moments.lasts)
+                let can = info?.answers ?? [], l = Moments.list(info?.moves == true ? has?.subtracting(["land"]) : has, chosen: when.wrappedValue).filter { can.isEmpty || can.contains($0) || $0 == when.wrappedValue }, long = l.filter(Moments.lasts)
                 ForEach(l.filter { !long.contains($0) }, id: \.self) { Text(Moments.name($0, has)).tag($0) }
                 if !long.isEmpty { Section("As long as it lasts") { ForEach(long, id: \.self) { Text(Moments.name($0, has)).tag($0) } } }
             }

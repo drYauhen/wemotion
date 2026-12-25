@@ -707,14 +707,17 @@ image or video layer move like a cutout film shot by hand.
 `pose_beats` on a video layer holds each pose until the music asks for the next one:
 
       pose_beats:
-        every: beat          # beat | half (two poses a beat) | two (every second beat) | bar
+        every: beat          # beat | half (two poses a beat) | two (every second beat) | bar | even (not on the music: `poses` a second)
         quiet: bar           # in quiet parts: bar = once a bar | hold = stand still | keep = go on
         hits: 0.25           # 0..1: extra poses on the strongest real hits between the beats (1 = up to 4 a bar)
         frames: [0.1, 1.25]  # the poses, moments of the clip; without them its own frame at every beat is held
-      poses: 5               # the even rhythm where there is no song
+      poses: 5               # the even rhythm where there is no song; 0.5 = one every two seconds
 
 The scene keeps the rule, not the times: a layer or slide moved along the song takes the beats of its new place, the list of
 poses stays. Beats are a steady grid fitted to the audio; hits and quiet parts are read from the sound itself and cached.
+**Any clip as a row of stills.** `poses: 2` alone shows the clip's own frame every half second, whole clips too, and follows its speed: `speed: 0.3` with `poses: 6` makes
+a second of six pictures out of 0.3 s of movement. `pose_beats: {every: even, frames: [...]}` shows chosen moments in the same even rhythm; the speed does not change those.
+With chosen poses, or fewer than one a second, In and Out are smooth. `effects: [{effect: crossfade}]` melts each one into the next, `flash` with `when: pose` lights it up.
 Code: `motion/poses.py`; checks: `tests/test_poses.py`.
 
 ### Poses from one picture
@@ -825,6 +828,7 @@ effects:
 
 `when`: always, beat, at, or a moment of the layer: `in` (it is there: a drop has landed, a collage put it down, a relay or a carousel has
 its turn), `out`, `pose`, `change` (all three), `land` (it is on the ground again after a jump of a `bounce` that lies on it, too). Without a way in, an effect on `in` or `change` lets the layer appear at its start.
+`active`: a panel or an inset of a living frame becomes active, at the beginning of its visit. The effect lies on the panel, or in `inside_effects` of the page or of the row.
 Some things last, and an effect can go on just as long: `moves`, `grows`, `shrinks` (as strong as it goes on: the speed of a move). Where they
 begin and end there are moments, too: `starts`, `stops`, `grown`. A carousel, a collage and the ways in and out say these.
 `roles: [side]` keeps an effect to what the layer is at the time in its behaviour: in a carousel `front` (the center) or `side` (a neighbor).
@@ -850,6 +854,10 @@ Three kinds, in one library:
   to exactly the picture, melts when it goes, the halo dies after it) and `sparks`. `color` may be a list. On a light ground light works as
   paint, darker colors are seen better there. Code: `motion/lights.py` (moments), `motion/flash.py`, `motion/sparks.py`; checks:
   `tests/test_flash.py`.
+- **melts what was there into what comes**: `crossfade` (`time`, its length). On `pose` the old pose stays under the new one until that is all there, so
+  nothing shines through; a figure comes and goes by fading; on `active` a frame melts from what it showed before the visit into what it shows now, seen only
+  where the picture jumps (a visit with `begin`). Where nothing becomes something else, on a beat, it does nothing: `answers` in its file lists its moments.
+  Code: `motion/crossfade.py`; checks: `tests/test_crossfade.py`.
 - **moves the figure and brings it back**: `bounce` (jumps, squashes, grows, rocks, shakes; ready kinds Hop, Big Jump, Bob, Squash, Sway,
   Shake). `in` and `out` change whether the figure is there, an effect only pushes it for a moment. On the beat by default, weaker on weak
   beats (`weak`); its halo and shadow go along, sparks that flew off do not. Code: `motion/bounce.py`. The older `idle: {preset: beat_bob}`

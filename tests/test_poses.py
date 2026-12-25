@@ -116,6 +116,23 @@ def test_the_way_in_does_not_wait_for_beats():
     assert 60 < s.render(0.3).getpixel((80, 60))[3] < 100 < s.render(0.7).getpixel((80, 60))[3] < 200
 
 
+def test_chosen_poses_in_an_even_rhythm():
+    a = project(0, every="even", layer={"poses": 4}); assert near(changes(a, 0, 1.1), [0.25, 0.5, 0.75, 1.0]) and [seen(a, t) for t in (0.1, 0.3, 0.6, 0.8, 1.1)] == [1, 5, 10, 15, 1]
+    b = project(4.2, every="even", layer={"poses": 0.5}); assert near(changes(b, 4.2, 9), [6.2, 8.2])      # the song does not matter, one every two seconds
+    c = project(0, every="even", layer={"poses": 0.5, "in": {"preset": "fade", "duration": 0.4}}); al = [c.render(t).getpixel((80, 60))[3] for t in (0, 0.2, 0.5)]; assert al[0] == 0 < al[1] < 255 == al[2], al      # the way in does not wait for a pose
+
+
+def test_slower_than_one_a_second():
+    v = {"type": "video", "src": clip(), "width": 160, "poses": 0.5, "speed": 0.25}; sc = Scene({"width": 160, "height": 120, "fps": 30, "duration": 6, "layers": [v]}, TMP)
+    assert near(changes(sc, 0, 5.9, 0.05), [2.0, 4.0]) and [seen(sc, t) for t in (1, 3, 5)] == [0, 5, 10] and "pose" in sc.layers[0].has()
+
+
+def test_poses_of_a_cut_out_clip_are_found():
+    from motion.video import VideoSource
+    s = VideoSource(clip(), {"width": 160, "outline": {"mask": "points", "points": [[0.1, 0.1], [0.9, 0.1], [0.5, 0.9]]}}); assert len(poses.propose(s, 3)) == 3
+    s = VideoSource(clip(), {"width": 160, "outline": {"mask": "auto"}}); s.mask = lambda i: __import__("PIL.Image").Image.new("L", (160, 120), 255); assert len(poses.propose(s, 3)) == 3
+
+
 def test_proposed_poses():
     from motion import tools
     r = tools._poses({"layer": {"type": "video", "src": clip(), "width": 160}, "count": 4, "dir": os.path.join(TMP, "th")})

@@ -188,6 +188,11 @@ def transform(st, pivot, pos):
             sx * sa, sy * ca, ty - pvx * sx * sa - pvy * sy * ca)
 
 
+def mix(a, b, q):
+    """From picture a (q 0) to picture b (q 1), also where one of them is transparent."""
+    return Image.blend(a.convert("RGBa"), b.convert("RGBa"), q).convert("RGBA")
+
+
 def scale_matrix(k): return (k, 0.0, 0.0, 0.0, k, 0.0)
 
 

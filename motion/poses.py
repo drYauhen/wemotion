@@ -1,9 +1,9 @@
 """Held poses on the music: a layer changes its pose on the beats of the song it is heard with, wherever it stands.
 
     - type: video
-      poses: 5                     # the even rhythm, used where there is no song at all (default 5)
+      poses: 5                     # the even rhythm, used where there is no song at all (default 5); 0.5 = a pose every two seconds
       pose_beats:
-        every: beat                # beat | half (two poses a beat) | two (every second beat) | bar
+        every: beat                # beat | half (two poses a beat) | two (every second beat) | bar | even (not on the music: `poses` a second)
         quiet: bar                 # in quiet parts (a whisper, a stop): bar = once a bar | hold = stand still | keep = go on
         hits: 0                    # 0..1: extra poses on the strongest hits of the real sound between the beats (1 = up to 4 a bar)
         frames: [0.1, 1.25, 1.75]  # the poses: moments of the clip in seconds, one after another; without it the clip's own
@@ -17,7 +17,7 @@ import numpy as np
 from . import cache
 
 EVEN = 5.0            # poses a second without music
-EVERY = ("beat", "half", "two", "bar")
+EVERY = ("beat", "half", "two", "bar")      # and "even": the rhythm of `poses`, whatever the song does
 QUIET = ("bar", "hold", "keep")
 VERSION = 1
 
@@ -118,10 +118,17 @@ def _far(grid, t, near):
     return all(abs(g - t) > near for g in grid[max(i - 1, 0):i + 1])
 
 
+def held(spec):
+    """Whether the layer has a Timing of its own: on the beat, poses chosen by hand, or less than one a second."""
+    slow = isinstance(spec.get("poses"), (int, float)) and 0 < spec["poses"] < 1
+    return isinstance(spec.get("pose_beats"), dict) or slow and (spec["type"] == "video" or bool(spec.get("figures")))
+
+
 class Timing:
     """When one layer changes its pose. `start` is the layer's start in scene time."""
     def __init__(self, spec, clock, start):
-        o = spec.get("pose_beats") or {}
+        o = spec.get("pose_beats") or {}; self.even = not isinstance(spec.get("pose_beats"), dict) or o.get("every") == "even"
+        if self.even: clock = None
         self.start, self.rate = start, float(spec.get("poses") or 0) or EVEN
         self.frames = [float(v) for v in o.get("frames") or []]
         every, quiet = o.get("every", "beat"), o.get("quiet", "bar")
@@ -175,7 +182,7 @@ def propose(source, count):
     a = int(round(source.a * fps)); b = min(max(a + 1, int(round(source.b * fps))), clip.count)
     ids = list(range(a, b, max(1, math.ceil((b - a) / LOOKS)))); count = max(1, min(int(count), len(ids)))
     size = (240, max(2, round(240 * source.h / source.w)))
-    figure = bool(source.cut) and source.cut["mask"] == "auto"
+    figure = source.outline[0] == "auto"
     small, masks_, sharp, crumbs, area = [], [], [], [], []
     for i in ids:
         p = cv2.cvtColor(np.asarray(source.picture(i)), cv2.COLOR_RGB2GRAY)
@@ -204,10 +211,10 @@ def propose(source, count):
     return [round((ids[i] + 0.25) / fps, 3) for i in max(best.values(), key=lambda v: v[0])[1]]
 
 
-def how_many(source, clock, every="beat"):
+def how_many(source, clock, every="beat", rate=EVEN):
     """Poses for a clip so that it keeps its tempo at this rhythm."""
     period = clock.beat_period() if clock else 0.5
-    step = period * {"half": 0.5, "two": 2, "bar": 4}.get(every, 1)
+    step = 1 / rate if every == "even" else period * {"half": 0.5, "two": 2, "bar": 4}.get(every, 1)
     return min(max(round((source.b - source.a) / max(source.speed, 0.05) / step), 3), 24)
 
 

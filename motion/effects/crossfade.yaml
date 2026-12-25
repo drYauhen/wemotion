@@ -1,0 +1,10 @@
+description: What was there melts into what comes. A pose into the next one, a figure into sight and out of it, a frame of a page into what it shows when it is active.
+draw: crossfade
+when: pose
+fits: [pose, active, in, out, change]
+answers: [pose, active, in, out, change]     # only here something becomes something else
+params:
+  time: {default: 0.3, min: 0.04, max: 3, label: "Length, s", help: "How long it melts. Longer than a pose stands: several poses are seen at once"}
+looks:
+  Quick: {time: 0.15}
+  Slow: {time: 0.8}

@@ -29,7 +29,8 @@ extension AppModel {
             defer { findingPoses = false }
             do {
                 let r = try await poses(of: layer.d, count: count)
-                guard let i = scene.layers.firstIndex(where: { $0.id == id }), var o = scene.layers[i].d["pose_beats"]?.object else { return }
+                guard let i = scene.layers.firstIndex(where: { $0.id == id }) else { return }
+                var o = scene.layers[i].d["pose_beats"]?.object ?? ["every": .string("even")]
                 o["frames"] = .array(r.times.map { .number($0) })
                 scene.layers[i].d["pose_beats"] = .object(o)
             } catch { alert("Couldn't find poses", error.localizedDescription) }
@@ -43,8 +44,9 @@ struct PoseRhythm: View {
     @EnvironmentObject var model: AppModel
 
     private var rate: Double { d["poses"]?.double ?? 0 }
-    private var onBeat: Bool { d["pose_beats"]?.object != nil }
+    private var onBeat: Bool { d["pose_beats"]?.object.map { $0["every"] != .string("even") } ?? false }
     private var isVideo: Bool { d["type"]?.string == "video" }
+    private var slow: Bool { isVideo || isSheet }                    // these can change less than once a second
     private var isSheet: Bool { FigureSheet.windows(d).count > 0 }   // poses from one picture: always held
 
     var body: some View {
@@ -54,10 +56,12 @@ struct PoseRhythm: View {
                 set: { v in
                     if v == "beat" {
                         if d["poses"] == nil { d["poses"] = .number(5) }
-                        d["pose_beats"] = .object(["every": .string("beat")])
-                        if isVideo, let id = model.selection { model.findPoses(id) }
+                        let frames = d["pose_beats"]?.object?["frames"]      // chosen poses stay when the rhythm changes
+                        d["pose_beats"] = .object(["every": .string("beat")].merging(frames.map { ["frames": $0] } ?? [:]) { $1 })
+                        if isVideo, frames == nil, let id = model.selection { model.findPoses(id) }
                     } else {
-                        d["pose_beats"] = nil
+                        let frames = isVideo ? d["pose_beats"]?.object?["frames"] : nil
+                        d["pose_beats"] = frames.map { .object(["every": .string("even"), "frames": $0]) }
                         d["poses"] = .number(rate > 0 ? rate : isSheet ? 5 : 12)
                     }
                 })) {
@@ -67,9 +71,16 @@ struct PoseRhythm: View {
         }
         if onBeat { BeatPoses(d: $d) }
         SliderField(label: onBeat ? "Without a song, per second" : isSheet ? "Poses per second" : "Steps per second", value: Binding(
-            get: { rate > 0 ? rate : 5 }, set: { d["poses"] = .number(max($0.rounded(), 1)) }), range: 1...24,
+            get: { rate > 0 ? rate : 5 }, set: { d["poses"] = .number(slow && $0 > 0 && $0 < 1 ? $0 : max($0.rounded(), 1)) }), range: 1...24,
             help: onBeat ? "The even rhythm where there is no song: before it, after it, or in a project without music. In and Out move at this rhythm too."
                          : "12 looks like a cutout film shot by hand, 5 like rough paper animation.")
+        if slow, !onBeat {
+            NumField(label: "A new one every, s", value: Binding(
+                get: { (100 / (rate > 0 ? rate : 5)).rounded() / 100 },
+                set: { if $0 > 0 { d["poses"] = .number((10000 / min(max($0, 0.04), 60)).rounded() / 10000) } }))
+                .help("The same rhythm in seconds: 0.5 is two a second, 3 is one every three seconds.")
+        }
+        if isVideo, !onBeat { PoseStrip(d: $d) }
         SliderField(label: "Hand jitter, px", value: $d.num("jitter", 0), range: 0...12)
     }
 }
@@ -104,10 +115,12 @@ private struct PoseStrip: View {
     @State private var open: Int?
 
     private var frames: [Double] { d["pose_beats"]?.object?["frames"]?.array?.compactMap { $0.double } ?? [] }
+    private var onBeat: Bool { d["pose_beats"]?.object.map { $0["every"] != .string("even") } ?? false }
     private func store(_ f: [Double]) {
         var o = d["pose_beats"]?.object ?? [:]
         o["frames"] = f.isEmpty ? nil : .array(f.map { .number(($0 * 1000).rounded() / 1000) })
-        d["pose_beats"] = .object(o)
+        if o["every"] == nil { o["every"] = .string(onBeat ? "beat" : "even") }
+        d["pose_beats"] = f.isEmpty && !onBeat ? nil : .object(o)
     }
     private var key: [JSONValue] { [.array(frames.map { .number($0) })] + ["src", "width", "crop", "outline", "edge"].map { d[$0] ?? .null } }
 
@@ -117,9 +130,10 @@ private struct PoseStrip: View {
                 Text(frames.isEmpty ? "Poses" : "Poses: \(frames.count)")
                 Spacer()
                 if model.findingPoses { ProgressView().controlSize(.small) }
-                Menu("Find Again") {
-                    Button("As many as fit the tempo") { find(nil) }
+                Menu(frames.isEmpty ? "Choose Poses" : "Find Again") {
+                    Button("As many as fit the rhythm") { find(nil) }
                     ForEach([3, 4, 6, 8, 12, 16], id: \.self) { n in Button("\(n) poses") { find(n) } }
+                    if !frames.isEmpty { Divider(); Button("None, the Clip's Own Frames") { open = nil; store([]) } }
                 }
                 .fixedSize().disabled(model.findingPoses)
                 .help("Looks for clear poses that differ from each other. Replaces the ones below.")
@@ -137,10 +151,10 @@ private struct PoseStrip: View {
                         }
                     }
                 }
-                Text("Click a pose to change it. The poses stay the same wherever the layer stands; only the moments follow the music.")
+                Text("Click a pose to change it. They are moments of the clip, its speed does not change them." + (onBeat ? " Wherever the layer stands they stay the same, only the times follow the music." : ""))
                     .font(.caption).foregroundStyle(.secondary)
             } else if !model.findingPoses {
-                Text("No poses chosen: the clip's own frame at every beat is held.").font(.caption).foregroundStyle(.secondary)
+                Text("No poses chosen: the clip's own frame at every \(onBeat ? "beat" : "step") is held.").font(.caption).foregroundStyle(.secondary)
             }
         }
         .task(id: key) {

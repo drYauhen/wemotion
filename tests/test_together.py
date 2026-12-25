@@ -25,7 +25,10 @@ def behaviours():
     for n in events.BEHAVIOURS:
         if n == "collage": continue
         kids = [{"type": "slide", "start": 2 * i, "duration": 2, "layers": [rect(COLORS[i]), *seams()]} for i in range(3)] if n == "carousel" else [small(i) for i in range(3)]
-        out[n] = {n: {}, "layers": [BASE, *kids]}
+        out[n] = {n: {"route": [{"active": "S1", "at": 1, "stay": 2}, {"active": "S2"}]} if n == "living_frame" else {}, "layers": [BASE, *kids]}
+        if n == "living_frame":      # a clip that begins with something else is what melts there
+            for i, l in enumerate(kids): l["name"] = f"S{i}"; l["layers"] = [{**x, "move": {"x": [[0, 0], [4, 40]]}} for x in l["layers"]]
+            out[n][n]["begin"] = "start"; out[n][n]["states"] = {"inactive": {"plays": True}}
     for key, w in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT)):
         for n in w: out[f"collage {n}"] = {"layers": [{"type": "slide", "start": 0, "duration": 6, "collage": {key: {"preset": n}}, "layers": [BASE, *[small(i) for i in range(3)]]}]}
     for n in presets.ENTER:
@@ -64,7 +67,7 @@ def times(name, when, sc, fx):
         told, first = l.told(s.relay.moments(l) if s.relay else ()), len(out)
         if events.lasts(when):
             on = [k / 24 for k in range(144) if (now := told.during(when, k / 24)) and now[0] > 0.2]; out += on[::max(1, len(on) // 10)]
-        else: out += [t + d for t in told(when, -1, 5.5)[:2] for d in (0.04, 0.12, 0.25, 0.5 * fx["timing"].get("duration", 0.5))]
+        else: out += [t + d for t in told(when, -1, 5.5)[:2] for d in (*((-0.55, -0.4, -0.25, -0.1) if fx["answers"] else ()), 0.04, 0.12, 0.25, 0.5 * fx["timing"].get("duration", 0.5))]      # what melts does it on the way
         out[first:] = [t for t in out[first:] if in_frame(l, t)]
     return sorted({round(t, 3) for t in out if 0 <= t < 6}) or ([1.4, 2.6] if when == "always" else [])
 
@@ -91,9 +94,10 @@ def one(name):
         if fx["needs"] and fx["needs"] not in there: continue
         for when in [*sorted(there & set(events.ALL)), "change", "always"]:
             if when == "change" and not there & events.kinds(when): continue
-            if fx["moves"] and when == "land": continue
+            if fx["moves"] and when == "land" or fx["answers"] and when not in fx["answers"]: continue
             sc = scene(name, [{"effect": fx["name"], "when": when}]); ts = times(name, when, sc, fx)
             if when == "out" and not fx["draw"] and name == "relay": continue      # it is gone at once, a filter has nothing left to work on
+            if fx["answers"] and when == "out" and name == "way appear": continue      # it melts after it is gone from the plain one, see tests/test_crossfade.py
             ts = [t for t in ts if (np.abs(bare(t) - empty) > 8).any(2).sum() > 600]       # there is something on the screen at all
             if len(ts) < 2 or ts[-1] - ts[0] < 0.15: continue
             try: seen = any(np.abs(np.asarray(sc.render(t), int) - bare(t)).max() >= 4 for t in ts)

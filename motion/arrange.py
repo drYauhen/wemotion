@@ -65,6 +65,7 @@ from . import easing, events, form, frames, inset, lines
 from .route import STAY, Route, covers
 from .window import ENLARGE, Window, get as of_state
 from .graphics import rgba, transform
+from .lights import Moment
 from .presets import P, SCHEMA
 
 WAYS = ["across", "down"]
@@ -83,7 +84,7 @@ SCHEMA["carousel"] = {"time": P(3.4, 0.4, 20, "how long a change takes", "s"), "
 
 
 events.role("front", "Center"); events.role("side", "Neighbors")
-events.behaviour("panels"); events.behaviour("living_frame")
+events.behaviour("panels"); events.behaviour("living_frame", says=["active"])
 events.behaviour("carousel", says=["in", "out", "moves", "starts", "stops", "grows", "grown", "shrinks"], roles=["front", "side"])
 
 
@@ -257,6 +258,16 @@ class Camera:
                 at = self._at_end(scene, n)
                 if at.units: self.windows[n] = self._window(n, l, scene, at.units[0].sprite)
         self.looks = [self._look(v, k, scene, warn) for k, v in enumerate(route.visits)]
+        for n in self.windows: self._tell(scene, n)
+
+    def _tell(self, scene, n):
+        """Says to a panel or an inset when it becomes active."""
+        is_on = lambda k: self.route.state(n, k) == "active"; above = [self._at_end(scene, n[:d]) for d in range(1, len(n))]; layer = self._at_end(scene, n)
+        for k, v in enumerate(self.route.visits):
+            if not is_on(k) or k and is_on(k - 1): continue
+            t = v.at
+            for l in above: t = l.units[0].sprite.time(t - l.start)      # the time of the row it lies in
+            layer.events.append(Moment(t, {"active"}))
 
     @staticmethod
     def _at_end(scene, n):
