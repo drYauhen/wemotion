@@ -81,6 +81,29 @@ final class WindowTests: XCTestCase {
         XCTAssertTrue(m.project == start); try await until { !m.isDirty }
     }
 
+    /// Needs "Speed Curve Demo": the curve under the timeline and a point set by a typed number.
+    func testSpeedCurve() async throws {
+        try await open("Speed Curve Demo"); let m = model!; m.joinsCommand = false; m.mouseDown = { false }; let start = m.project
+        let id = m.scene.layers.first { $0.title == "Curve" }!.id; m.openSpeed(id); try await pause(2); try shot("speed-open"); m.speedPoint = 1; try await pause(1); try shot("speed-point")
+        var p: [Pace.Point] { m.scene.layers.first { $0.id == id }!.pace.points }
+        func fields(_ v: NSView) -> [NSTextField] { (v as? NSTextField).map { $0.isEditable ? [$0] : [] } ?? v.subviews.flatMap(fields) }
+        let f = try XCTUnwrap(fields(window.contentView!).first { $0.stringValue == ExactField.write(p[1].speed) })
+        window.makeFirstResponder(f); let t = try XCTUnwrap(window.firstResponder as? NSTextView); t.selectAll(nil)
+        for c in "1,35" { t.insertText(String(c), replacementRange: t.selectedRange()); try await pause(0.1) }
+        XCTAssertEqual(p[1].speed, 1.35); XCTAssertEqual(t.string, "1,35"); window.makeFirstResponder(nil); try await pause(0.5); try shot("speed-typed"); XCTAssertEqual(p[1].speed, 1.35)
+        m.removeSpeedPoint(); XCTAssertEqual(p.count, 3); try await pause(0.5); m.setSpeed(id, Pace(even: 1)); try await pause(1); try shot("speed-even")
+        m.giveSpeed(SpeedShapes.own[0].pace, to: [id]); try await pause(1); try shot("speed-shape")
+        while m.canUndo { m.undo() }
+        XCTAssertTrue(m.project == start); try await until { !m.isDirty }
+    }
+
+    /// The curve fits into a smaller window: a row that is too wide for its place makes the layout of the window go round in circles.
+    /// (At 1000, the least the app allows, this window does so off screen without the curve, too.)
+    func testSpeedCurveInASmallerWindow() async throws {
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(model).frame(width: 1250, height: 700)); window.setContentSize(NSSize(width: 1250, height: 720))
+        try await open("Speed Curve Demo"); let m = model!; m.openSpeed(m.scene.layers[0].id); try await pause(1); m.speedPoint = 1; try await pause(1); try shot("speed-small")
+    }
+
     /// Needs "Sound Demo": empty tracks, a muted and a locked one, and the outline of files that are held over the tracks.
     func testTracks() async throws {
         try await open("Sound Demo"); let m = model!; m.joinsCommand = false; let start = m.project

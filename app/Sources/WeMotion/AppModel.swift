@@ -90,8 +90,13 @@ final class AppModel: ObservableObject {
     }
     /// Selected layers. `selection` is the one the inspector shows, when exactly one is selected.
     @Published var selected: Set<Layer.ID> = [] {
-        didSet { if selected != oldValue { selectedRegion = nil } }
+        didSet { if selected != oldValue { selectedRegion = nil; speedPoint = nil } }
     }
+    /// The speed curve under the timeline (SpeedCurve.swift): is it open, its selected point, a copied curve, and the scene when the mouse was pressed on a speed.
+    @Published var speedOpen = false
+    @Published var speedPoint: Int?
+    @Published var copiedSpeed: Pace?
+    var speedOrigin: (id: Layer.ID, scene: SceneDoc)?
     /// Steps to undo and redo (Undo.swift). They belong to the open project and are gone when it is closed.
     @Published var history = EditHistory()
     var eventMonitor: Any?

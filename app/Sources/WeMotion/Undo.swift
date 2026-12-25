@@ -94,11 +94,11 @@ extension AppModel {
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .keyDown]) { [weak self] e in
             MainActor.assumeIsolated {
                 guard let self else { return e }
-                if e.type != .keyDown { self.history.close(); return e }
+                if e.type != .keyDown { self.history.close(); self.speedOrigin = nil; return e }
                 let plain = e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
                 guard plain, e.keyCode == 51 || e.keyCode == 117, self.screen == .editor, !self.selected.isEmpty, NSApp.modalWindow == nil,
                       let w = e.window, w.sheetParent == nil, w.attachedSheet == nil, w.identifier?.rawValue.hasPrefix("script") != true, !(w.firstResponder is NSText) else { return e }
-                self.deleteSelected(); return nil
+                if self.speedOpen, self.speedPoint != nil { self.removeSpeedPoint() } else { self.deleteSelected() }; return nil
             }
         }
     }

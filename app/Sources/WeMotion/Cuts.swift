@@ -94,11 +94,12 @@ extension AppModel {
 
     /// The piece stays, what is in it is pulled by `dt` seconds. A clip cannot be pulled past its ends.
     func slip(_ l: inout Layer, by dt: Double, long: Double) {
-        let from = l.d["from"]?.double ?? 0, speed = l.isSlide ? 1 : max(l.d["speed"]?.double ?? 1, 0); var a = max(from - dt * speed, 0)
+        let from = l.d["from"]?.double ?? 0, pace = l.isSlide ? Pace(even: 1) : l.pace; var a = max(pace.reach(from: from, after: -dt), 0)
         if !l.isSlide {
             guard let whole = fileLength(l) else { return }
-            let to = l.d["to"]?.double, used = to.map { min($0, whole) - from } ?? long * speed
-            a = min(a, max(whole - used, from < whole - used ? 0 : min(from, whole)))
+            let to = l.d["to"]?.double, used = to.map { min($0, whole) - from } ?? 0
+            let last = to == nil ? pace.reach(from: whole, after: -long) : whole - used      // from here on it still ends with the clip
+            a = min(a, max(last, from < last ? 0 : min(from, whole)))
             if to != nil { l.d["to"] = .number(((a + used) * 1000).rounded() / 1000) }
         }
         l.d["from"] = a > 0.0005 ? .number((a * 1000).rounded() / 1000) : nil
@@ -154,6 +155,7 @@ struct CutMenu: View {
         if ids.count == 1, let l = model.scene.layers.first(where: { ids.contains($0.id) }), !l.isZone {
             Button("Close the Gap Before It") { if let g = model.gapBefore(l.id) { model.closeGap(g) } }.disabled(model.gapBefore(l.id) == nil)
             let now = l.d["transition"]?.object?["preset"]?.string
+            if l.type == "video" { Button("Speed Curve…") { model.openSpeed(l.id) } }
             if !l.isSound { Menu("Transition from the One Before") {
                 Toggle("None", isOn: Binding(get: { now == nil }, set: { _ in model.setTransition(l.id, nil) }))
                 Divider()
@@ -161,5 +163,6 @@ struct CutMenu: View {
             }
             .disabled(l.isLocked || now == nil && !model.canTakeOver(l)) }
         }
+        if let c = model.copiedSpeed, model.scene.layers.contains(where: { ids.contains($0.id) && $0.type == "video" }) { Button("Paste the Speed Curve") { model.giveSpeed(c, to: ids) } }
     }
 }

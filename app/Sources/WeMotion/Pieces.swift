@@ -11,13 +11,13 @@ extension Layer {
     var isOpen: Bool { !isSlide && d["duration"]?.double == nil }
 
     private static func r(_ v: Double) -> JSONValue { .number((v * 1000).rounded() / 1000) }
-    mutating func setDuration(_ v: Double) { d["duration"] = Self.r(max(v, 0.1)); setPin("end", nil) }
+    mutating func setDuration(_ v: Double) { d["duration"] = Self.r(max(v, 0.1)); d["full_length"] = nil; setPin("end", nil) }
 
     /// Its beginning is cut off by `by` seconds (less than 0: it begins earlier). What is left stays at its moment.
     mutating func cutHead(_ by: Double) {
         func shift(_ v: JSONValue?) -> JSONValue? { v?.double.map { Self.r($0 - by) } }
         if isSlide || type == "video" || isSound, d["poses"] == nil, d["pose_beats"] == nil {
-            let from = (d["from"]?.double ?? 0) + by * (isSlide ? 1 : max(d["speed"]?.double ?? 1, 0))
+            let was = d["from"]?.double ?? 0, from = isSlide ? was + by : pace.reach(from: was, after: by)
             d["from"] = from > 0.0005 ? Self.r(from) : nil
         }
         if by > 0, var a = d["in"]?.object, let w = a["delay"]?.double { a["delay"] = Self.r(max(w - by, 0)); d["in"] = .object(a) }
@@ -95,7 +95,7 @@ extension AppModel {
     func fileLength(_ l: Layer) -> Double? { l.d["src"]?.string.flatMap { l.isSound ? SoundFile.length(resolveAsset($0)) : l.type == "video" ? VideoFile.info(resolveAsset($0))?.duration : nil } }
     func naturalLength(_ l: Layer) -> Double? {
         guard let s = fileLength(l), s > 0.1 else { return nil }
-        return max(min(l.d["to"]?.double ?? s, s) - (l.d["from"]?.double ?? 0), 0.1) / max(l.d["speed"]?.double ?? 1, 0.05)
+        let a = l.d["from"]?.double ?? 0; return l.pace.time(from: a, to: max(min(l.d["to"]?.double ?? s, s), a + 0.1))
     }
 
     /// A new piece at time `t`: a clip as long as it is, anything else some seconds, or until the end when less is left.
@@ -285,6 +285,7 @@ struct PieceBlock: View {
             }
             .onTapGesture(count: 2) { if layer.isSlide { model.openSlide(layer.id) } else { model.jump(to: layer.id) } }
             .simultaneousGesture(TapGesture().onEnded {
+                model.speedPoint = nil      // ⌫ is for the piece now, not for a point of its curve
                 if NSEvent.modifierFlags.contains(.command) {
                     if model.selected.contains(layer.id) { model.selected.remove(layer.id) } else { model.selected.insert(layer.id) }
                 } else if NSEvent.modifierFlags.contains(.shift) { model.selected.insert(layer.id) } else { model.selected = [layer.id] }
@@ -330,6 +331,11 @@ struct PieceBlock: View {
                         if places > 1 { Image(systemName: "link").font(.system(size: 8)).help("The same slide stands in \(places) places: a change inside is seen in all of them") }
                         if let song { Image(systemName: "music.note").font(.system(size: 8)).help("It has a song of its own: \(song)") }
                         Text(layer.title).font(.caption).fontWeight(.medium).lineLimit(1)
+                        if layer.type == "video" || layer.isSound, layer.d["speed"] != nil {
+                            let p = layer.pace
+                            if p.isCurve { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.system(size: 8)).foregroundStyle(.secondary).help("Its speed is a curve") }
+                            else if p.even != 1 { Text(ExactField.write(p.even) + "×").font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit().help("Its speed") }
+                        }
                     }
                     if layer.isSlide {
                         Text("\(fmt(long)) s" + (kind.isEmpty ? "" : " · " + SceneDoc.title(kind)) + (song.map { $0 == layer.title ? "" : " · " + $0 } ?? "")).font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
@@ -432,7 +438,7 @@ struct TimeRows: View {
                 if !l.isSlide { Text(model.trail.isEmpty ? "with the project" : "with this slide").tag(2) }
             }
             if pinned("end") { PinFields(side: "end", d: $d); LabeledContent("Duration", value: "\(fmt(end - start)) s") }
-            else if !l.isOpen { NumField(label: "Duration, s", value: $d.num("duration", 3)) }
+            else if !l.isOpen { NumField(label: "Duration, s", value: Binding(get: { d["duration"]?.double ?? 3 }, set: { var l = l; l.setDuration($0); d = l.d })) }
         }
     }
 }

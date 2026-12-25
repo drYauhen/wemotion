@@ -742,10 +742,17 @@ params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, s
       width: 560
       from: 3.5                   # seconds of the clip; `to` defaults to its end
       to: 8
-      speed: 1
+      speed: 1                    # one number, or a curve, see below
       end: loop                   # loop | bounce | hold | hide
       outline: {mask: auto}       # cuts the moving figure out of every frame; mask: points = a fixed torn or cut piece
       crop: [0.34, 0.05, 0.3, 0.9]   # only this part of the clip: x, y, width, height as fractions of it
+
+**A speed that changes.** `speed: {points: [[1.2, 1], [2, 3.5], [2.6, 1, 0.3]]}`: points `[second of the clip, speed, softness]`. They are tied to
+pictures of the clip's file, not to the timeline, so a change stays with its movement when the piece is moved or trimmed. Before the first and after
+the last point the speed stays. Softness says which part of the way from the point before the change takes: 1 (the usual) all of it, 0.3 the end of
+it, 0 is a jump right at the point. Slowed down, frames are repeated. A clip with a curve is silent for now. `duration` is the time on the timeline,
+as ever: a faster clip is over sooner, then `end` says what happens. Cutouts, edges and points on a figure follow by themselves, and nothing is
+rendered ahead: a curve only says which frame is shown (`motion/pace.py`). The app sets the length itself; `hold_length` and `full_length` are its notes.
 
 **A figure that comes nearer.** Every frame is cut out anew, so the rim and the snips stay as wide as they are set, however large the
 figure gets. `edge: {kind: scissors, params: {rim: 12}, grow: true}` lets them grow with it, as if the camera came nearer to one

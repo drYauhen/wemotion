@@ -45,14 +45,16 @@ SHARED = {**CONTENT, "size": XY}
 LAYER = {"type": TEXT, "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
          "in": DICT, "idle": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
          "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "visit": TEXT, "in_relay": one("still", "spread", "place")}
-HEARD = {"src": TEXT, "from": NUM, "to": NUM, "speed": NUM, "sound": YES, "volume": NUM, "fade_in": NUM, "fade_out": NUM}
+PACE = ("a number, or a curve: {points: [[second of the clip, speed, softness 0..1], ...]}", lambda v: _n(v) or isinstance(v, dict) and set(v) == {"points"} and isinstance(v["points"], list) and len(v["points"]) > 0
+        and all(isinstance(p, list) and len(p) in (2, 3) and all(map(_n, p)) and p[1] > 0 for p in v["points"]))
+HEARD = {"src": TEXT, "from": NUM, "to": NUM, "speed": NUM, "hold_length": YES, "full_length": NUM, "sound": YES, "volume": NUM, "fade_in": NUM, "fade_out": NUM}
 FILE = {"transition": DICT, "src": TEXT, "width": NUM, "scale": NUM, "place": DICT, "points": DICT, "edge": EDGE}
 KINDS = {
     "text": {"transition": DICT, "text": TEXT, "font": TEXT, "size": NUM, "color": COLOR, "gradient": COLORS, "stroke": DICT, "shadow": DICT, "tracking": NUM, "line_height": NUM,
              "align": one("center", "left", "right"), "split": one("chars", "words", "lines", "none"), "place": DICT, "line": ANY, "bubble": DICT},
     "image": {**FILE, "crop": BOX, "outline": DICT, "pieces": DICT, "guides": DICT, "regions": LIST, "figures": LIST, "poses": NUM, "pose_beats": DICT,
               "end": one("loop", "bounce", "hold", "hide")},
-    "video": {**FILE, **HEARD, "crop": BOX, "outline": DICT, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT},
+    "video": {**FILE, **HEARD, "speed": PACE, "crop": BOX, "outline": DICT, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT},
     "svg": {**FILE, "animate": LIST},
     "shape": {"transition": DICT, "shape": one("rect", "ellipse"), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": EDGE},
     "slide": {**CONTENT, "sound": YES, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
@@ -337,6 +339,7 @@ class Reader:
         for k in {"text": () if l.get("line") is not None else ("text",), "image": ("src",), "video": ("src",), "svg": ("src",), "sound": ("src",), "zone": ("box",)}.get(kind, ()):
             if not l.get(k) and not waiting: self.error(at, f"needs `{k}`")
         if kind in ("image", "video", "svg", "sound"): self.file(l.get("src"), at)
+        if kind == "video" and l.get("sound") is True and isinstance(l.get("speed"), dict): self.note(at, "a clip whose speed is a curve is silent")
         if kind == "sound": self.silent(l, at)
         if kind == "text" and (l.get("font") or isinstance(l.get("text"), str) and not isinstance(l.get("bubble"), dict)): self.font(l.get("font", "Inter-ExtraBold"), at)
         here = {**styles, **(l["styles"] if kind == "slide" and isinstance(l.get("styles"), dict) else {})}

@@ -49,6 +49,11 @@ Everything is a piece on a track, a picture, a clip, words, a shape, a slide, an
 - **Split** (⌘B, the scissors beside Time, or right-click) cuts the selected pieces at the playhead. The picture stays as it was: the first part keeps the way in, the second the way out (`Cuts.swift`).
   Not for clips with poses, or panels and screens of a behavior.
 - **⌥-drag** a clip or a slide pulls what is in it, the piece stays where it is: another part of the clip is seen. It stops at the ends of the clip.
+- **Speed** of a clip: a number in the inspector, or *Speed Curve…* there or with a right click, large under the timeline. Across are the seconds of the clip's file, so a point stays on its picture when the
+  piece is moved, trimmed, split or slipped. *+ Point* adds one at the playhead, a double click where you click; drag it, or type its moment and speed exactly. Nothing sticks: ⇧ drags slowly, ⌘ sticks to the lines and to
+  tenths of a second. *Softness*: how the speed comes to a point, from a jump (0) to all the way from the point before (100). *Curves* has ready ones, your own (`speed_curves.json` of the library), copy and paste, also onto several
+  clips at once. A faster piece becomes shorter, a slower one longer; it ends where the next one begins, and is whole again when there is room. *Keep the Length* leaves it as long as it is. Nothing is rendered ahead; slowed down, frames
+  are repeated; a clip with a curve is silent (`Speed.swift`, `SpeedCurve.swift`, `motion/pace.py`).
 - **Close a gap**: right-click the empty place on a track → *Close This Gap*, or a piece → *Close the Gap Before It* (⌥⌘B). What comes after it on this track moves up, as far as the first locked or pinned piece; the other tracks stay.
 - **Transition from the One Before**: right-click a piece that begins where another one on its track ends. It replaces the way in of the one and the way out of the other.
 - **New things** stand at the playhead: a clip as long as it is, anything else 5 s, or to the end when less is left. A project without a song becomes longer when something is put past its end.

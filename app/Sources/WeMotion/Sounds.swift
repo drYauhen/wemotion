@@ -82,7 +82,7 @@ extension AppModel {
 
     // MARK: the sound of a clip as a piece of its own
 
-    func canDetachSound(_ l: Layer) -> Bool { l.type == "video" && !l.isLocked && lockedAround == nil && hasSound(l) }
+    func canDetachSound(_ l: Layer) -> Bool { l.type == "video" && !l.isLocked && lockedAround == nil && hasSound(l) && !l.pace.isCurve }
 
     func detachSound(_ id: Layer.ID) {
         guard let i = scene.layers.firstIndex(where: { $0.id == id }), canDetachSound(scene.layers[i]) else { return }
@@ -210,7 +210,8 @@ struct ClipSoundSection: View {
                         MutedTrackRow()
                         if model.scene.clipsMuted { HStack { Text("All clips are muted here.").font(.caption).foregroundStyle(.secondary); Spacer(); Button("Unmute") { model.scene.clipsMuted = false } } }
                     }
-                    if let id = model.selection { Button("Detach Sound") { model.detachSound(id) }.help("The sound becomes a piece of its own under the clip: move, trim or delete it apart from the picture") }
+                    if l.pace.isCurve { Text("Silent while its speed is a curve.").font(.caption).foregroundStyle(.secondary) }
+                    if let id = model.selection { Button("Detach Sound") { model.detachSound(id) }.disabled(!model.canDetachSound(l)).help("The sound becomes a piece of its own under the clip: move, trim or delete it apart from the picture") }
                 }
             }
         }
@@ -234,7 +235,7 @@ struct SoundSection: View {
             MutedTrackRow()
             LoudnessRows(d: $d)
             NumField(label: "From, s", value: $d.num("from", 0)).help("Where in the file it starts")
-            SliderField(label: "Speed", value: $d.num("speed", 1), range: 0.25...4, help: "Faster or slower, the pitch stays")
+            SpeedRows(d: $d, range: 0.25...4)
             Toggle("Begins again when it is over", isOn: Binding(get: { d["end"] == .string("loop") }, set: { d["end"] = $0 ? .string("loop") : nil }))
         }
         Section("Song") {

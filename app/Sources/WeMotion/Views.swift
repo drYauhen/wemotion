@@ -106,6 +106,7 @@ struct EditorView: View {
                 TimelineBar()
                 Divider()
                 TimelineStrip()
+                SpeedCurvePanel()
                 Divider()
                 RenderBar()
             }

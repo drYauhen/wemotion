@@ -7,7 +7,7 @@
                                      # `position`; the cutout and the poses look only inside, so one clip can hold many figures
       from: 3.5                      # seconds into the clip where it starts
       to: 8                          # and ends (default: the clip's end)
-      speed: 1                       # 0.5 = half speed
+      speed: 1                       # 0.5 = half speed; or a curve: {points: [[1.2, 1], [2, 3.5]]}, see motion/pace.py
       end: loop                      # loop | bounce (there and back) | hold (the last frame stays) | hide
       outline: {mask: auto}          # cuts the moving figure out of every frame; `edge` goes around it (motion/edges)
 
@@ -17,7 +17,7 @@ import fcntl, hashlib, json, math, os, shutil, subprocess
 from collections import OrderedDict
 from functools import lru_cache
 from PIL import Image, ImageChops
-from . import cache, edges, masks, paper
+from . import cache, edges, masks, pace, paper
 from .graphics import detail, sharp
 
 CHUNK = 2.0
@@ -132,6 +132,8 @@ def keep(mb):
 
 
 class VideoSource:
+    pace = None             # how it runs when its speed is a curve
+
     def __init__(self, path, spec, warn=None):
         self.clip = Clip(path, spec.get("width") or probe(path)["width"]); info = self.clip.info
         w = spec.get("width") or info["width"]; self.crop = part(spec.get("crop")); self.box = None
@@ -143,7 +145,9 @@ class VideoSource:
         self.a = min(max(float(spec.get("from", 0.0)), 0.0), max(info["duration"] - 0.05, 0.0))
         self.b = min(float(spec.get("to") or info["duration"]), info["duration"])
         if self.b <= self.a: self.b = info["duration"]
-        self.speed = max(float(spec.get("speed", 1.0)), 0.0)
+        way = pace.curve(spec.get("speed"))
+        if way: self.pace = pace.Pace(way, self.a, self.b); self.speed = (self.b - self.a) / self.pace.once      # on the average
+        else: self.speed = max(float(spec.get("speed", 1.0)), 0.0)
         self.end = spec.get("end", "loop") if spec.get("end", "loop") in ENDS else "loop"
         o = spec.get("outline") if isinstance(spec.get("outline"), dict) else {}; self.edge, self.outline = spec.get("edge"), (o.get("mask", "auto") if o else None, o.get("points") or [])
         self.cut = bool(o) or edges.known(self.edge)
@@ -162,15 +166,24 @@ class VideoSource:
 
     def index(self, t):
         """Clip frame at layer time t, or None when the clip is over (end: hide)."""
-        fps = self.clip.info["fps"]; n = max(1, round((self.b - self.a) * fps)); i = int(max(t, 0.0) * self.speed * fps + 1e-4)
+        fps = self.clip.info["fps"]; n = max(1, round((self.b - self.a) * fps)); i = self._played(max(t, 0.0), n)
         if self.over is not None and t >= self.over and self.end == "loop":      # what follows is the rest of the clip, or its last frame
-            last = max(math.ceil(self.over * self.speed * fps - 1e-4) - 1, 0); i = min(i, last - last % n + n - 1)
+            last = self._played(self.over - 1e-3, n) if self.pace else max(math.ceil(self.over * self.speed * fps - 1e-4) - 1, 0); i = min(i, last - last % n + n - 1)
         if i >= n:
             if self.end == "hide": return None
             if self.end == "hold": i = n - 1
             elif self.end == "bounce" and n > 1: i %= 2 * n - 2; i = i if i < n else 2 * n - 2 - i
             else: i %= n
         return int(round(self.a * fps)) + i
+
+    def _played(self, t, n):
+        """How many frames have gone by at layer time t; n = how many there are from its beginning to its end."""
+        fps = self.clip.info["fps"]
+        if not self.pace: return int(t * self.speed * fps + 1e-4)
+        lap, t = divmod(max(t, 0.0) + 1e-9, self.pace.once); lap = int(lap); back = self.end == "bounce" and lap % 2 == 1
+        if lap and self.end in ("hold", "hide"): return n
+        k = min(int(self.pace.at(self.pace.once - t if back else t) * fps + 1e-4), n - 1)
+        return lap * (n - 1) + (n - 1 - k if back else k) if self.end == "bounce" and n > 1 else lap * n + k
 
     def picture(self, i):
         """Clip frame i, only the part that is shown, in the clip's own pixels."""

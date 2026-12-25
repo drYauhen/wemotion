@@ -94,7 +94,7 @@ struct VideoSection: View {
                     let p = NSOpenPanel(); p.allowedContentTypes = [.movie]
                     if p.runModal() == .OK, let u = p.url {
                         if d["place"] != nil, let i = model.selectedIndex { model.fillPlace([i], with: u) }
-                        else { d["src"] = .string(u.path); d["from"] = nil; d["to"] = nil; d["crop"] = nil }
+                        else { var n = d; n["src"] = .string(u.path); for k in ["from", "to", "crop", "full_length"] { n[k] = nil }; if Pace(n["speed"]).isCurve { n["speed"] = nil }; d = n }
                     }
                 }
             }
@@ -107,7 +107,7 @@ struct VideoSection: View {
                 .labelsHidden().multilineTextAlignment(.trailing).frame(width: 130)
             }
             ClipPartRow(d: $d)
-            SliderField(label: "Speed", value: $d.num("speed", 1), range: 0.1...3)
+            SpeedRows(d: $d)
             Picker("At the end", selection: $d.str("end", "loop")) {
                 Text("start again").tag("loop"); Text("play back and forth").tag("bounce")
                 Text("hold the last frame").tag("hold"); Text("disappear").tag("hide")

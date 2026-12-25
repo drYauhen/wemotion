@@ -21,6 +21,7 @@ Everything else that sounds is simply added to that, a song silences none of it:
       sound: false                   # muted, the settings stay
 
 A clip (type: video) has the same `volume`, `fade_in` and `fade_out`, and is heard only with `sound: true`; it sounds as it is seen: cut, sped up, looped.
+While its speed is a curve (motion/pace.py) it is silent.
 `tracks: [{n: 1, sound: false}]` of the project or of a slide mutes a track of the timeline: all layers in it with `track: 1`.
 `sound: false` on a slide silences all that is in it, its song too. `clip_sound: false` of the project or of a slide silences the clips in it, at any depth.
 The sound of a slide goes with the slide: what stands still is silent, and with a transition the sounds cross over like the pictures."""
@@ -71,7 +72,7 @@ def _rise(layer, ts):
 def _own(layer, scene, ts):
     """(file, its time, how fast it runs, how loud) of a sound or a clip at the moments ts, or None when it says nothing."""
     s = layer.spec; clip = s["type"] == "video"
-    if s["type"] not in ("video", "sound") or not _on(layer) or clip and s.get("sound") is not True or not s.get("src"): return None
+    if s["type"] not in ("video", "sound") or not _on(layer) or clip and s.get("sound") is not True or not s.get("src") or isinstance(s.get("speed"), dict): return None
     path = scene.file(s["src"]); whole = probe(path); speed, loud = _num(s.get("speed"), 1.0), max(_num(s.get("volume"), 1.0), 0.0)
     if not whole or speed <= 0 or loud <= 0: return None
     a = max(_num(s.get("from"), 0.0), 0.0); b = min(max(_num(s.get("to"), whole), 0.0), whole); once = (b - a) / speed       # s, how long it is heard when it does not begin again
