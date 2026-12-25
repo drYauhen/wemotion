@@ -10,8 +10,8 @@ ROUGH = P(1.0, 0, 3, "How ragged", label="Raggedness")
 def room(k, whole): return k("rim") * 3 + 24 * k("rough") + 8
 
 
-@edge("torn", "Torn paper", {"rim": RIM, "rough": ROUGH, "size": P(1, 0.1, 4, "How large the tear is: small as on a poster seen from far away, large as if held before the eyes. The rim keeps its width", "x", label="Size of the tear, ×"),
-      "solid": P(1, 0, 1, "1: bare paper; less: the picture is seen through its white rim", label="How white the rim is"), "paper": PAPER},
+@edge("torn", "Torn paper", {"rim": RIM, "rough": ROUGH, "size": P(1.0, 0.1, 4, "How large the tear is: small as on a poster seen from far away, large as if held before the eyes. The rim keeps its width", "x", label="Size of the tear, ×"),
+      "solid": P(1.0, 0, 1, "1: bare paper; less: the picture is seen through its white rim", label="How white the rim is"), "paper": PAPER},
       lambda k, whole: k("rim") * 3 + 24 * k("rough") * k("size") + 8 * max(k("size"), 1), back="paper")
 def torn(shape, k, seed):
     """Torn by hand, with a rim of bare paper"""

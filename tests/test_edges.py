@@ -99,6 +99,11 @@ def test_the_tear_seen_from_far_away():
     white = lambda a: a[(a[..., 3] == 255) & (a[..., 1] > 60)][:, 1].mean(); assert white(got(solid=0.4)) < 0.7 * white(got()) and (got(solid=0)[..., 1][got(solid=0)[..., 3] == 255] < 60).all()
 
 
+def test_fine_settings_move_finely():
+    for e, fn in edges.EDGES.items():
+        for n, d in fn.params.items(): assert not isinstance(d.default, int) or isinstance(d.default, bool) or d.max is None or d.max - d.min > 5, f"{e}.{n}: a slider with whole steps only"
+
+
 def test_worn():
     im = Image.new("RGBA", (900, 700), RED); got = lambda size=(900, 700), **p: np.asarray(edges.around({"kind": "worn", "params": p}, size).put(im.resize(size))).astype(int)
     bare = lambda a: a[..., 1] > 130; a = got(); b = bare(a); assert (a[..., 3] == 255).all() and not b[200:500, 250:650].any()      # the outline stays, the middle too

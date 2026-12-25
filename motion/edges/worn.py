@@ -25,7 +25,7 @@ def _corners(d):
 
 @edge("worn", "Worn", {"wear": P(0.5, 0, 1, "How much of the picture is rubbed off along the edge", label="Wear"),
       "reach": P(16, 2, 150, "How far it goes into the picture", "px", label="Reaches in, px"),
-      "size": P(1, 0.3, 5, "How large the specks are: small ones look as if seen from far away", "x", label="Size of the specks, ×"),
+      "size": P(1.0, 0.3, 5, "How large the specks are: small ones look as if seen from far away", "x", label="Size of the specks, ×"),
       "corners": P(0.6, 0, 1, "How much stronger it is in the corners; 0: as along the sides", label="More in the corners"), "paper": PAPER}, back="paper")
 def worn(shape, k, seed):
     """An old print: the outline stays, the ink is rubbed off in patches and specks, more in the corners, and the bare paper is seen"""
