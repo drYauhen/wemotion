@@ -22,7 +22,11 @@ Storage: one library folder, `~/Documents/WeMotion Projects` by default (More �
       thumb.png     library thumbnail, refreshed on every save
       assets/       images you drop in are copied here, so moving or deleting the originals breaks nothing
       renders/      default render output
+      links.json    what each file is, to find it again after a rename or a move
       review.json   stars and notes, when there are any
+
+**Renamed or moved files** are found again when the project opens, by their Google Drive ID or their content, and the new path is saved; the line beside the
+Render button says which. Code: `motion/links.py`.
 
 Projects save automatically a moment after each change. An image that is missing renders as a red placeholder
 and the preview shows a warning. Loose scene files still open (⌘O); More → Import Scene File… turns one into a project.

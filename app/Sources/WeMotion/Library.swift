@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 //     thumb.png      thumbnail for the library grid (written on every save)
 //     assets/        images dropped into the project are copied here, so nothing breaks if originals move
 //     renders/       default render output
+//     links.json     what the files are (Drive ID, hash), to find them after a rename (motion/links.py)
 //     review.json    stars and notes (Review.swift), only when there are any
 // workspaces.json beside them says which project is in which workspace (Workspaces.swift).
 // A missing asset renders as a red placeholder instead of failing the scene.
@@ -128,7 +129,7 @@ extension AppModel {
                 restoreRange(of: p.url)
                 time = scene.layers.contains(where: \.isSlide) ? 0 : thumbTime(scene)
                 refreshSlideThumbs()
-                lastOutputs = []; renderMessage = nil
+                lastOutputs = []; renderMessage = (r["found"] as? [String]).flatMap { $0.isEmpty ? nil : $0.joined(separator: " · ") }   // renamed or moved files
                 videoURL = nil; videoScene = nil
                 screen = .editor
                 schedulePreview()

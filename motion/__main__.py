@@ -4,6 +4,7 @@
 
          python -m motion --reviews ["Project"]          # stars and notes of finished projects: the list, or one project
          python -m motion --projects --without Tests     # the library by workspaces; --put "Project" Tests moves one
+         python -m motion --links                        # find renamed or moved files of all projects (--whole-disk: by content, everywhere)
 
 Helper modes for the GUI shell (app/):
          python -m motion --catalog                # JSON: presets, their params, easings, fonts
@@ -35,6 +36,8 @@ def main():
     ap.add_argument("--projects", action="store_true", help="the projects of the library by workspaces")
     ap.add_argument("--without", action="append", default=[], metavar="WORKSPACE", help="with --projects and --reviews: leave a workspace out")
     ap.add_argument("--put", nargs=2, metavar=("PROJECT", "WORKSPACE"), help='put a project into a workspace; "" takes it out')
+    ap.add_argument("--links", action="store_true", help="find renamed or moved files of all projects in the library, remember the rest")
+    ap.add_argument("--whole-disk", action="store_true", help="with --links: look by content in the home folder and on other disks, slow")
     ap.add_argument("--to-json", action="store_true")
     ap.add_argument("--save-yaml", metavar="PATH")
     ap.add_argument("--serve", action="store_true")
@@ -47,6 +50,9 @@ def main():
     if a.reviews is not None:
         from . import reviews
         print(reviews.one(a.reviews) if a.reviews else reviews.listing(without=a.without)); return
+    if a.links:
+        from . import links, reviews
+        print(links.library(reviews.library(), a.whole_disk)); return
     if a.projects or a.put:
         from . import reviews, workspaces
         root = reviews.library()

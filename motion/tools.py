@@ -363,11 +363,14 @@ def serve():
             elif cmd == "catalog":
                 resp = {"ok": True, "catalog": catalog()}
             elif cmd == "save_yaml":
-                save_yaml(req["scene"], req["path"]); resp = {"ok": True, "path": req["path"]}
+                from . import links
+                save_yaml(req["scene"], req["path"]); links.saved(req["scene"], req["path"]); resp = {"ok": True, "path": req["path"]}
             elif cmd == "load":
+                from . import links
                 from .scene import load
                 from .slides import upgrade
-                resp = {"ok": True, "scene": upgrade(load(req["path"]))}
+                spec = upgrade(load(req["path"])); found = links.opened(spec, req["path"])   # files that were renamed or moved
+                resp = {"ok": True, "scene": spec, "found": found}
             else:
                 resp = {"ok": False, "error": f"unknown command {cmd}"}
         except Exception as e:

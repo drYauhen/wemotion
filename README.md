@@ -50,6 +50,10 @@ taken from their own lists; a new fixed key of a layer is added in `motion/check
 `--reviews` prints the stars and notes of finished projects (`review.json` beside a scene, written in the app), one line each; `--reviews "Name"`
 the notes of one. Code: `motion/reviews.py`; checks: `tests/test_reviews.py`.
 
+`--links` finds renamed or moved files of all projects in the library (the app does it when it opens one) and remembers the rest in `links.json` beside each
+scene; `--whole-disk` looks by content in the home folder and on other disks, without Google Drive. Close the project in the app first. Code:
+`motion/links.py`; checks: `tests/test_links.py`.
+
 `--projects` lists the library by workspaces, the folders of the project list in the app; `--without Tests` leaves a workspace out, of this list and of
 `--reviews`. `--put "Name" Tests` puts a project into a workspace (made when it is not there), `--put "Name" ""` takes it out. They are only names in
 `workspaces.json` of the library, no folder is moved. Code: `motion/workspaces.py`; checks: `tests/test_workspaces.py`.
