@@ -1,11 +1,12 @@
-"""Transitions: how a slide takes over from the one before it.
+"""Transitions: how a slide, a picture, a clip or words take over from the one before.
 
     - type: slide
       transition: {preset: tear, duration: 0.6, easing: inOutCubic, params: {from: left}}
 
 A transition starts at the slide's `start` (so a slide pinned to a song mark changes on that mark). The slide that ends
 there plays on underneath until the transition is over; nothing has to be overlapped by hand. Layers above the slides
-(lyrics) are not touched.
+(lyrics) are not touched. Any other layer takes over from the one before it on its track, the nearest below it in the list
+that ends where it starts; without such a one its transition does nothing.
 
 A transition is a function (p, size, k, z, seed) -> dict: p = 0..1 with easing, size = the frame in pixels, k = its params,
 z = pixels per canvas pixel (0.5 in a half-size preview):
@@ -67,15 +68,26 @@ def faded(img, mask, a=1.0):
     return img
 
 
-def lay(canvas, new, fx):
-    """Puts the new slide's frame on the canvas, in place."""
+def left(old, new, fx):
+    """What is left of the layer before where the new one has taken over: a picture or a cut-out figure does not cover it as a
+    slide that fills the frame does, so there it goes as the new one comes."""
+    taken = faded(moved(Image.new("RGBA", old.size, (255, 255, 255, 255)), fx.get("new") or {}), fx.get("mask")).getchannel("A")
+    seen = faded(moved(new, fx.get("new") or {}), fx.get("mask")).getchannel("A")
+    return faded(old, ImageChops.add(ImageChops.invert(taken), seen))
+
+
+def lay(canvas, new, fx, before=None):
+    """Puts the new slide's frame on the canvas, in place. before: how much there is of the layer before it, when they are no
+    slides: shadows, rims and light stay on the two of them."""
     under = fx.get("under") or []
+    both = None if before is None else ImageChops.lighter(before, faded(moved(new, fx.get("new") or {}), fx.get("mask")).getchannel("A"))
     for color, m in under if isinstance(under, list) else [under]:
+        if both is not None: m = ImageChops.multiply(m, both)
         c = Image.new("RGBA", canvas.size, rgba(color)); canvas.alpha_composite(faded(c, m))
     canvas.alpha_composite(faded(moved(new, fx.get("new") or {}), fx.get("mask")))
     if fx.get("over") and fx["over"][1] > 0.003:
         color, a = fx["over"]; r, g, b, a0 = rgba(color)
-        canvas.alpha_composite(Image.new("RGBA", canvas.size, (r, g, b, round(a0 * min(a, 1.0)))))
+        light = Image.new("RGBA", canvas.size, (r, g, b, round(a0 * min(a, 1.0)))); canvas.alpha_composite(light if both is None else faded(light, both))
 
 
 def _way(k):

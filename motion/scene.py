@@ -132,6 +132,7 @@ class Layer:
         self.end = self.start + float(long) if isinstance(long, (int, float)) else None   # None = it stays until the scene is over
         self._until = scene.get("duration", 1e9)                        # when that is
         self.tail, self.next = 0.0, []   # a slide plays on under the transitions of the next ones (Scene._hand_over)
+        self.after_whom = []             # the layers it takes over from with its transition
         self.rise, self.heirs = 0.0, []  # its sound takes over for so long, from the slides that have it as an heir (motion/sound.py)
         st = scene.get("styles") or {}
         self.anim_in = apply_style(spec.get("in"), st)
@@ -858,7 +859,18 @@ class Scene:
                 if a is b or not (a.start < b.start and b.start - 0.05 <= a.end < b.start + d): continue
                 if j > i: Layer._warn(self.spec, f"{b.spec.get('name', 'Slide')}: the slide before it lies above it and hides its transition"); continue
                 a.tail = max(a.tail, b.start + d - a.end); a.units[0].sprite.play_on(a.tail)
-                a.next.append(b); a.heirs.append(b)
+                a.next.append(b); a.heirs.append(b); b.after_whom.append(a)
+        # any other layer takes over from the one before it on its track: the nearest below it in the list that ends where it starts
+        ls = [] if self.spec.get("relay") else [l for l in self.layers if l.spec["type"] not in ("lyrics", "zone", "flight") and l.spec.get("visit") is None and l.spec.get("in_panels") != "behind"]
+        for i, b in enumerate(ls):
+            tr = b.spec.get("transition"); d = min(transitions.length(tr), (self.duration if b.end is None else b.end) - b.start)
+            if d <= 0 or b.after_whom: continue
+            fits = [(l.spec.get("track") == b.spec.get("track"), j, l) for j, l in enumerate(ls[:i]) if l.end is not None and l.start < b.start and abs(l.end - b.start) <= 0.05]
+            if not fits: continue
+            a = max(fits, key=lambda f: f[:2])[2]; a.tail = max(a.tail, b.start + d - a.end); a.next.append(b); b.after_whom.append(a)
+            sp = a.units[0].sprite if a.units else None
+            if a.is_slide: sp.play_on(a.tail)
+            elif hasattr(getattr(sp, "source", None), "over"): sp.source.over = a.end - a.start      # a clip that is over keeps its last frame, it does not begin again
 
     @staticmethod
     def _audio(spec):
@@ -898,6 +910,10 @@ class Scene:
         root = None if scale == 1.0 else scale_matrix(scale)
         if near: root = near if root is None else mul(root, near)
         color = (arrange.laid(self.spec) or {}).get("color"); ghosts = [] if rest else [g for g in self.ghosts if not g.spec.get("off")]
+        made, before = {}, {}      # pictures of layers that take over, and how much there is of the one before them
+        def alone(l):
+            if id(l) not in made: made[id(l)] = Image.new("RGBA", canvas.size); self._draw(made[id(l)], l, t, rest, scale, root)
+            return made[id(l)]
         lit = [l for l in self.layers if not rest and self.relay and id(l) in self.relay.layers and not l.spec.get("off")]; dark = bool(lit)
         for i in self.order if rest else arrange.lifted(self):
             layer = self.layers[i]
@@ -917,12 +933,14 @@ class Scene:
             if not rest and layer.spec.get("_box") and layer.units[0].sprite.gone: continue
             if arrange.laid(self.spec) is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
             if not rest: arrange.clear(canvas, layer, root)
-            fx = None if rest or not layer.is_slide else self._taking_over(layer, t, canvas.size, scale)
-            away = [] if rest else [st for b in layer.next if not b.spec.get("off") and (f := self._taking_over(b, t, canvas.size, scale)) and (st := f.get("old"))]
+            fx = None if rest or not layer.is_slide and not layer.after_whom else self._taking_over(layer, t, canvas.size, scale)
+            away = [] if rest else [(b, f) for b in layer.next if not b.spec.get("off") and (f := self._taking_over(b, t, canvas.size, scale)) and (f.get("old") or not b.is_slide)]
             if fx is None and not away: self._draw(canvas, layer, t, rest, scale, root, part="figures" if layer in lit else None); continue
-            own = Image.new("RGBA", canvas.size); self._draw(own, layer, t, rest, scale, root)
-            for st in away: own = transitions.moved(own, st)
-            transitions.lay(canvas, own, fx or {})
+            own = alone(layer)
+            for b, f in away:
+                own = transitions.moved(own, f.get("old") or {})
+                if not b.is_slide: own = transitions.left(own, alone(b), f); before[id(b)] = own.getchannel("A")
+            transitions.lay(canvas, own, fx or {}, before.get(id(layer)))
         return canvas
 
     def _behind(self, canvas, layer, t, rest, scale, root):
@@ -939,9 +957,9 @@ class Scene:
 
     @staticmethod
     def _taking_over(layer, t, size, scale):
-        """What the slide's transition does at t (transitions.look), or None."""
+        """What the layer's transition does at t (transitions.look), or None."""
         tr = layer.spec.get("transition")
-        return transitions.look(tr, t - layer.start, size, scale, layer.spec.get("seed", 1), layer.end - layer.start) if tr else None
+        return transitions.look(tr, t - layer.start, size, scale, layer.spec.get("seed", 1), (layer._until if layer.end is None else layer.end) - layer.start) if tr else None
 
     def _draw(self, canvas, layer, t, rest, scale, root, stage=None, bare=False, part=None, now=None):
         """One layer with its effects onto the canvas. stage: its place in a carousel (matrix, brightness); bare: only its

@@ -154,6 +154,7 @@ class VideoSource:
         if self.sizes: self.pad = math.ceil(self.pad * max(self.sizes[1]))
         self.fine = min(info["width"] / w, 1.0 if self.cut else 99.0)      # how many pixels of its own it has for every px here; a cut-out one is made at its size
         self.size = (self.w + 2 * self.pad, self.h + 2 * self.pad)
+        self.over = None        # its piece ends here (seconds from its start) and another one takes over: it does not begin again then
         self.near = None        # the same clip with more pixels, for when it is seen from near
         self._fixed = None      # the edge of an outline that does not move is made once
         # the same frames for every layer that shows the clip in the same way, also when the scene is built again
@@ -162,6 +163,8 @@ class VideoSource:
     def index(self, t):
         """Clip frame at layer time t, or None when the clip is over (end: hide)."""
         fps = self.clip.info["fps"]; n = max(1, round((self.b - self.a) * fps)); i = int(max(t, 0.0) * self.speed * fps + 1e-4)
+        if self.over is not None and t >= self.over and self.end == "loop":      # what follows is the rest of the clip, or its last frame
+            last = max(math.ceil(self.over * self.speed * fps - 1e-4) - 1, 0); i = min(i, last - last % n + n - 1)
         if i >= n:
             if self.end == "hide": return None
             if self.end == "hold": i = n - 1

@@ -45,15 +45,15 @@ SHARED = {**CONTENT, "size": XY}
 LAYER = {"type": TEXT, "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
          "in": DICT, "idle": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
          "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "visit": TEXT, "in_relay": one("still", "spread", "place")}
-FILE = {"src": TEXT, "width": NUM, "scale": NUM, "place": DICT, "points": DICT, "edge": EDGE}
+FILE = {"transition": DICT, "src": TEXT, "width": NUM, "scale": NUM, "place": DICT, "points": DICT, "edge": EDGE}
 KINDS = {
-    "text": {"text": TEXT, "font": TEXT, "size": NUM, "color": COLOR, "gradient": COLORS, "stroke": DICT, "shadow": DICT, "tracking": NUM, "line_height": NUM,
+    "text": {"transition": DICT, "text": TEXT, "font": TEXT, "size": NUM, "color": COLOR, "gradient": COLORS, "stroke": DICT, "shadow": DICT, "tracking": NUM, "line_height": NUM,
              "align": one("center", "left", "right"), "split": one("chars", "words", "lines", "none"), "place": DICT, "line": ANY, "bubble": DICT},
     "image": {**FILE, "crop": BOX, "outline": DICT, "pieces": DICT, "guides": DICT, "regions": LIST, "figures": LIST, "poses": NUM, "pose_beats": DICT,
               "end": one("loop", "bounce", "hold", "hide")},
     "video": {**FILE, "crop": BOX, "outline": DICT, "from": NUM, "to": NUM, "speed": NUM, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT},
     "svg": {**FILE, "animate": LIST},
-    "shape": {"shape": one("rect", "ellipse"), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": EDGE},
+    "shape": {"transition": DICT, "shape": one("rect", "ellipse"), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": EDGE},
     "slide": {**CONTENT, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
               "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT, "shape": TEXT},
     "zone": {"box": BOX, "size": NUM, "only": YES},
@@ -378,6 +378,14 @@ class Reader:
             self.note(at, f"is never seen: it starts at {a:g} s, and what it lies in is over by then")
         if long is not None and isinstance(o, dict) and _n(o.get("at")) and o["at"] >= long and not (l.get("pin") or {}).get("end"):
             self.note([*at, "out"], f"begins {o['at']:g} s after the start, but it is over after {long:g} s. Without `at` it leaves just before its end")
+
+        if isinstance(l.get("transition"), dict) and l["type"] != "slide" and not l.get("pin"):
+            before = []
+            for x in holder.get("layers") or []:
+                if x is l: break
+                if isinstance(x, dict) and (_n(x.get("duration")) or x.get("type") == "slide"): before.append(x)
+            if not any(x.get("pin") or "gap" in x or abs((x["start"] if _n(x.get("start")) else 0.0) + (x["duration"] if _n(x.get("duration")) else 3.0) - a) <= 0.05 for x in before):
+                self.note([*at, "transition"], f"does nothing: no layer below it in the list ends at {a:g} s, where it starts")
 
     def inset(self, o, l, where):
         """A window over the page (motion/inset.py)."""
