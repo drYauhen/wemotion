@@ -73,6 +73,8 @@ A whole small one that works is at the end of `README.md`, "Comics" (`guide` wit
    Only the active panel plays; a panel can be visited again and goes on. A clip shorter than its talk keeps its last frame, choose `to` so that it is a good one.
 3. `find_mouths` on each picture where somebody speaks, look which mouth is whose, set the points under clear names (`nova mouth`).
    Without the MCP tools: `--mouths Page Bar "Bar clip"` and `--bubble-spot Page d1` after the scene file.
+   Too much moves to read a bubble, or somebody is introduced? Freeze it: visit the same panel again with `states: {active: {plays: false}}` and a `name`, give the text and bubbles `visit: <name>`, then visit it once more and it goes on.
+   Outside of a comic a clip stands by itself: `speed: {points: [[2, 1, 1, 3]]}` = 3 s on its second 2 (`README.md`, "A freeze frame"); make its `duration` 3 s longer.
 4. A line is a text layer with `line: <id>` and `bubble: {to, point}`, never a copy of the words. Put it into the slide of the page, over the
    panels (`to: [Bar, Nova]`, `visit: Bar`: its `start` counts from that visit), then `bubble_spot` and set what it gives, line by line in the order they are said, then `look`.
    Leave the tail as long as it is by itself, it shows who speaks. A noise is `bubble: {kind: sound}`: no speaker, no tail, and it leaves after a moment (`duration: 3`).

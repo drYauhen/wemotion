@@ -38,6 +38,13 @@ def test_there_and_back():
     assert np.array_equal(frames[0], frames[1]) and not np.array_equal(frames[1], frames[2])
 
 
+def test_a_visit_that_stands():
+    route = [{"active": "A", "at": 1, "stay": 2}, {"active": "A", "name": "Freeze", "stay": 3, "states": {"active": {"plays": False}}}, {"active": "B", "stay": 2}, {"active": "A", "stay": 4, "name": "On"}]
+    s = page(route, {"type": "text", "text": "NOVA", "size": 40, "position": [400, 60], "visit": "Freeze", "start": 0.5, "duration": 2, "in": {"preset": "pop", "duration": 0.2}})
+    sc = built(s); assert [own(sc, 0, t) for t in (2, 3, 4.5, 6, 7, 8, 10)] == [1, 2, 2, 2, 2, 2, 4] and lit(sc, 5) == [1, 0.55, 0.55] and (sc.layers[3].start, sc.layers[3].end) == (3.5, 5.5)
+    route[1]["stay"] = 5; assert own(built(s), 0, 11) == 3
+
+
 def test_longer_visit_moves_the_rest():
     s = page(copy.deepcopy(THERE[:3])); s["living_frame"]["route"][2]["name"] = "Back"
     s["layers"].append({"type": "text", "text": "Hi", "size": 30, "position": [400, 60], "visit": "Back", "bubble": {"to": "A", "point": "top"}, "in": {"preset": "pop", "delay": 0.5, "duration": 0.2}})

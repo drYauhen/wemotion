@@ -93,6 +93,7 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(p[1].speed, 1.35); XCTAssertEqual(t.string, "1,35"); window.makeFirstResponder(nil); try await pause(0.5); try shot("speed-typed"); XCTAssertEqual(p[1].speed, 1.35)
         m.removeSpeedPoint(); XCTAssertEqual(p.count, 3); try await pause(0.5); m.setSpeed(id, Pace(even: 1)); try await pause(1); try shot("speed-even")
         m.giveSpeed(SpeedShapes.own[0].pace, to: [id]); try await pause(1); try shot("speed-shape")
+        var q = m.scene.layers.first { $0.id == id }!.pace; q.points[1].hold = 3; m.setSpeed(id, q); m.speedPoint = 1; try await pause(1); try shot("speed-stands")
         while m.canUndo { m.undo() }
         XCTAssertTrue(m.project == start); try await until { !m.isDirty }
     }

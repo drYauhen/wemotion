@@ -17,7 +17,7 @@ extension Layer {
     mutating func cutHead(_ by: Double) {
         func shift(_ v: JSONValue?) -> JSONValue? { v?.double.map { Self.r($0 - by) } }
         if isSlide || type == "video" || isSound, d["poses"] == nil, d["pose_beats"] == nil {
-            let was = d["from"]?.double ?? 0, from = isSlide ? was + by : pace.reach(from: was, after: by)
+            let was = d["from"]?.double ?? 0, p = pace, (from, rest) = isSlide ? (was + by, p) : p.cut(from: was, by: by); if rest != p { d["speed"] = rest.json }
             d["from"] = from > 0.0005 ? Self.r(from) : nil
         }
         if by > 0, var a = d["in"]?.object, let w = a["delay"]?.double { a["delay"] = Self.r(max(w - by, 0)); d["in"] = .object(a) }

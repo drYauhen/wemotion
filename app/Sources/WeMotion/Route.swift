@@ -30,6 +30,13 @@ struct Route {
         return k + 1 < visits.count ? start(k + 1) + (active(k) ? visits[k + 1]["time"]?.double ?? change : 0) : nil
     }
 
+    /// The panels of a visit stand still, all that is in them; what lies over the page goes on (motion/route.py).
+    static func stands(_ v: Dict) -> Bool { v["states"]?.object?["active"]?.object?["plays"] == .bool(false) }
+    static func stand(_ v: inout Dict, _ on: Bool) {
+        var s = v["states"]?.object ?? [:], a = s["active"]?.object ?? [:]; a["plays"] = on ? .bool(false) : nil
+        s["active"] = a.isEmpty ? nil : .object(a); v["states"] = s.isEmpty ? nil : .object(s)
+    }
+
     /// What layers call it by: its name, else its panel.
     func name(_ i: Int) -> String? { visits[i]["name"]?.string?.nonEmpty ?? Self.active(visits[i]).last?.last }
     func index(of name: String) -> Int? { visits.indices.first { self.name($0) == name } }
@@ -199,6 +206,8 @@ struct RouteFields: View {
                 if let s = v.wrappedValue["camera"].map({ Speaker.way($0).joined(separator: " + ") }), s != Route.page, !(names + insets).contains(s) { Text(s).tag(s) }
             }
             if !ways.isEmpty {
+                Toggle("Stands still", isOn: Binding(get: { Route.stands(v.wrappedValue) }, set: { on in var d = v.wrappedValue; Route.stand(&d, on); v.wrappedValue = d }))
+                    .help("A freeze frame: the panel stops where it is, time to read bubbles. Visit the same panel again after it, and it goes on")
                 Picker("Neighbors", selection: Binding(get: { v.wrappedValue["neighbors"]?.string ?? "" }, set: { v.wrappedValue["neighbors"] = $0.isEmpty ? nil : .string($0) })) { Text("as for all").tag(""); Self.neighbors }.help(Self.aboutNeighbors)
                 if let f = model.catalog.frames.first(where: { $0.name == FrameInfo.edge(o["edge"])["extends"]?.string }), !f.views.isEmpty {
                     EdgeFields.view("Frame while active", f, "", Binding(get: { v.wrappedValue["states"]?.object?["active"]?.object?["view"]?.string }, set: { n in

@@ -21,14 +21,14 @@ Everything else that sounds is simply added to that, a song silences none of it:
       sound: false                   # muted, the settings stay
 
 A clip (type: video) has the same `volume`, `fade_in` and `fade_out`, and is heard only with `sound: true`; it sounds as it is seen: cut, sped up, looped.
-While its speed is a curve (motion/pace.py) it is silent.
+While its speed changes (motion/pace.py) it is silent; one that only stops and goes on is silent while it stands.
 `tracks: [{n: 1, sound: false}]` of the project or of a slide mutes a track of the timeline: all layers in it with `track: 1`.
 `sound: false` on a slide silences all that is in it, its song too. `clip_sound: false` of the project or of a slide silences the clips in it, at any depth.
 The sound of a slide goes with the slide: what stands still is silent, and with a transition the sounds cross over like the pictures."""
 import json, os, subprocess, tempfile
 from functools import lru_cache
 import numpy as np
-from . import cache
+from . import cache, pace
 
 STEP = 0.005    # s, the grid of the volumes; between its points they are linear, so a hard cut does not click
 RATE = 48000
@@ -72,15 +72,18 @@ def _rise(layer, ts):
 def _own(layer, scene, ts):
     """(file, its time, how fast it runs, how loud) of a sound or a clip at the moments ts, or None when it says nothing."""
     s = layer.spec; clip = s["type"] == "video"
-    if s["type"] not in ("video", "sound") or not _on(layer) or clip and s.get("sound") is not True or not s.get("src") or isinstance(s.get("speed"), dict): return None
-    path = scene.file(s["src"]); whole = probe(path); speed, loud = _num(s.get("speed"), 1.0), max(_num(s.get("volume"), 1.0), 0.0)
+    if s["type"] not in ("video", "sound") or not _on(layer) or clip and s.get("sound") is not True or not s.get("src"): return None
+    way = pace.curve(s.get("speed")); even = pace.steady(way) if way else _num(s.get("speed"), 1.0)
+    if even is None: return None
+    path = scene.file(s["src"]); whole = probe(path); speed, loud = even, max(_num(s.get("volume"), 1.0), 0.0)
     if not whole or speed <= 0 or loud <= 0: return None
-    a = max(_num(s.get("from"), 0.0), 0.0); b = min(max(_num(s.get("to"), whole), 0.0), whole); once = (b - a) / speed       # s, how long it is heard when it does not begin again
+    a = max(_num(s.get("from"), 0.0), 0.0); b = min(max(_num(s.get("to"), whole), 0.0), whole); run = pace.Pace(way, a, b) if way and b > a else None; once = run.once if run else (b - a) / speed       # s, how long it is heard when it does not begin again
     if once <= 0.01: return None
     t = ts - layer.start; end = (scene.duration if layer.end is None else layer.end) - layer.start; until = max([end + layer.tail] + [h.start + h.rise - layer.start for h in layer.heirs])
     if s.get("end", "loop" if clip else None) == "loop": lap = np.floor((t if not layer.heirs else np.minimum(t, end - 1e-6)) / once + 1e-9)
     else: lap, end, until = 0.0, min(end, once), min(until, once)
-    at = a + (t - lap * once) * speed; g = _rise(layer, ts) * (t >= -1e-6) * (t < until - 1e-6) * (at < whole)
+    now = t - lap * once; at = a + (run.at(now) if run else now * speed); g = _rise(layer, ts) * (t >= -1e-6) * (t < until - 1e-6) * (at < whole)
+    for x, y in run.stops if run else (): g = g * ((now < x - 1e-6) | (now >= y - 1e-6))
     for h in layer.heirs: g = g * (1 - _rise(h, ts))
     g = np.sqrt(g) * loud
     for f, d in ((_num(s.get("fade_in"), 0.0), t), (_num(s.get("fade_out"), 0.0), end - t)):

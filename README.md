@@ -469,6 +469,15 @@ living_frame:
 A visit begins at `at`, else when the one before it is over (`stay`, 4 s when nothing is said), so a longer visit moves the ones after it along. `active: all` = all of them.
 Who is active and what is seen are two things: `camera: page`, a name or a list of names in a visit looks somewhere else.
 
+**A panel that stands** while something is read is a visit of its own: the same panel three times, and the one in the middle has its clock off. Clip, sound and all that is in the panel stop and go on from there; what lies over the page lives,
+so put the name, the bubbles and a flash there, with `visit: Freeze`. A longer `stay` moves everything after it along. Another panel may be visited in between:
+
+      route:
+        - {active: Runner, at: 1, stay: 2}
+        - {active: Runner, name: Freeze, stay: 3, states: {active: {plays: false}}}      # in the app: Stands still
+        - {active: Office, stay: 3}                                                       # meanwhile
+        - {active: Runner, name: Goes on, stay: 4}
+
 Everything a panel does is a setting. The usual ones make a comic:
 
 | Setting | Values, the usual one first |
@@ -758,9 +767,12 @@ params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, s
 **A speed that changes.** `speed: {points: [[1.2, 1], [2, 3.5], [2.6, 1, 0.3]]}`: points `[second of the clip, speed, softness]`. They are tied to
 pictures of the clip's file, not to the timeline, so a change stays with its movement when the piece is moved or trimmed. Before the first and after
 the last point the speed stays. Softness says which part of the way from the point before the change takes: 1 (the usual) all of it, 0.3 the end of
-it, 0 is a jump right at the point. Slowed down, frames are repeated. A clip with a curve is silent for now. `duration` is the time on the timeline,
+it, 0 is a jump right at the point. Slowed down, frames are repeated. A clip whose speed changes is silent for now. `duration` is the time on the timeline,
 as ever: a faster clip is over sooner, then `end` says what happens. Cutouts, edges and points on a figure follow by themselves, and nothing is
 rendered ahead: a curve only says which frame is shown (`motion/pace.py`). In the app a new speed leaves `duration` as it is; `hold_length: false` lets it follow the speed, `full_length` is a note of the app.
+**A freeze frame.** The fourth number of a point is how long the clip stands there: `speed: {points: [[2, 1, 1, 3]]}` runs to its second 2, stands on that picture for 3 s and goes on. For a soft stop let it get slow before
+and fast again after it: `[[1.5, 1], [2, 0.1, 1, 3], [2.5, 1]]`. The stop belongs to the picture, too. The piece does not get longer by it: give `duration` 3 s more, or the end of the clip is not seen. With one speed all the way (all points
+the same) the clip is heard, and silent while it stands. Only the clip stands, all else goes on; poses chosen by hand (`frames`) do not follow the speed. In a comic, where a whole panel waits for its bubbles, use a visit that stands instead (Comics).
 Without `end` a clip starts again; the app writes `end: hold` when a piece becomes longer than its clip.
 
 **A figure that comes nearer.** Every frame is cut out anew, so the rim and the snips stay as wide as they are set, however large the

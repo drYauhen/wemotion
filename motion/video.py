@@ -7,7 +7,7 @@
                                      # `position`; the cutout and the poses look only inside, so one clip can hold many figures
       from: 3.5                      # seconds into the clip where it starts
       to: 8                          # and ends (default: the clip's end)
-      speed: 1                       # 0.5 = half speed; or a curve: {points: [[1.2, 1], [2, 3.5]]}, see motion/pace.py
+      speed: 1                       # 0.5 = half speed; or a curve that can also stop: {points: [[1.2, 1], [2, 3.5]]}, see motion/pace.py
       end: loop                      # loop | bounce (there and back) | hold (the last frame stays) | hide
       outline: {mask: auto}          # cuts the moving figure out of every frame; `edge` goes around it (motion/edges)
 
@@ -182,7 +182,7 @@ class VideoSource:
         if not self.pace: return int(t * self.speed * fps + 1e-4)
         lap, t = divmod(max(t, 0.0) + 1e-9, self.pace.once); lap = int(lap); back = self.end == "bounce" and lap % 2 == 1
         if lap and self.end in ("hold", "hide"): return n
-        k = min(int(self.pace.at(self.pace.once - t if back else t) * fps + 1e-4), n - 1)
+        k = min(int(float(self.pace.at(self.pace.once - t if back else t)) * fps + 1e-4), n - 1)
         return lap * (n - 1) + (n - 1 - k if back else k) if self.end == "bounce" and n > 1 else lap * n + k
 
     def picture(self, i):

@@ -37,6 +37,13 @@ def test_a_sound_is_added_to_the_song():
     assert heard(x, 440, 1, 4) == alone and heard(x, 880, 1, 4, 6) == [0, 0.2, 0]      # over with its file
 
 
+def test_a_clip_that_stops_and_goes_on():
+    stop = {"points": [[1, 1, 1, 3]]}
+    x = sounds(project([RED, video(start=1, duration=7, end="hold", sound=True, speed=stop)], duration=8)); assert heard(x, 1320, 1.5, 2.5, 4.5, 5.5, 6.5) == [0.5, 0, 0, 0.5, 0]
+    x = sounds(project([RED, video(start=0, duration=8, sound=True, speed=stop)], duration=8)); assert heard(x, 1320, 0.5, 2.5, 4.5, 5.5, 7) == [0.5, 0, 0.5, 0.5, 0]      # it begins again and stops again
+    x = sounds(project([RED, video(duration=8, sound=True, speed={"points": [[0, 1], [1, 2]]})], duration=8)); assert not x.any()
+
+
 def test_from_to_speed_loop():
     x = sounds(project([RED, noise(start=1, end="loop", **{"from": 0.5, "to": 1.0})], duration=8))
     assert heard(x, 880, 0.5, 1.25, 3.3, 7.8) == [0, 0.5, 0.5, 0.5]

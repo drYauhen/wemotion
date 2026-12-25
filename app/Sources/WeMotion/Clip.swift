@@ -31,7 +31,7 @@ extension AppModel {
     func leaveClip() {
         guard clipOpen != nil || clipPlayer != nil else { return }
         if let w = clipWatch { clipPlayer?.removeTimeObserver(w) }
-        clipPlayer?.pause(); clipPlayer = nil; clipWatch = nil; clipOpen = nil; clipPlaying = false; speedPoint = nil
+        clipRest?.cancel(); clipRest = nil; clipPlayer?.pause(); clipPlayer = nil; clipWatch = nil; clipOpen = nil; clipPlaying = false; speedPoint = nil
     }
 
     func seekClip() {
@@ -41,12 +41,20 @@ extension AppModel {
     /// Plays the whole file, as fast as the piece plays it there.
     func toggleClip() {
         guard let p = clipPlayer, let (_, l) = openedClip else { return }
-        if clipPlaying { p.pause(); clipPlaying = false; return }
+        if clipPlaying { clipRest?.cancel(); clipRest = nil; p.pause(); clipPlaying = false; return }
         if clipTime >= (fileLength(l) ?? 0) - 0.05 { clipTime = 0 }
-        p.isMuted = l.isMuted || l.pace.isCurve; clipPlaying = true; p.rate = Float(max(l.pace.speed(at: clipTime), Pace.least))
+        p.isMuted = l.isMuted || !l.pace.isSteady; clipPlaying = true; p.rate = Float(max(l.pace.speed(at: clipTime), Pace.least))
     }
     private func clipTick(_ t: Double) {
-        guard clipPlaying, let p = clipPlayer, let (_, l) = openedClip else { return }
+        guard clipPlaying, clipRest == nil, let p = clipPlayer, let (_, l) = openedClip else { return }
+        if let s = l.pace.points.first(where: { $0.hold > 0 && $0.at > clipTime + 0.0005 && $0.at <= t }), t - clipTime < 1 {      // it stands here for a while
+            p.pause(); clipTime = s.at
+            clipRest = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(s.hold)); guard !Task.isCancelled, let self else { return }
+                clipRest = nil; if clipPlaying { p.rate = Float(max(l.pace.speed(at: s.at), Pace.least)) }
+            }
+            return
+        }
         clipFromPlayer = true; clipTime = t; clipFromPlayer = false
         if t >= (fileLength(l) ?? 0) - 0.04 { p.pause(); clipPlaying = false; return }
         let v = Float(max(l.pace.speed(at: t), Pace.least)); if abs(p.rate - v) > 0.01 * v { p.rate = v }

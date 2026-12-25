@@ -47,10 +47,24 @@ def test_slow_repeats_frames():
     f = frames(clip({"points": [[0, 0.5]]}), 4); assert all(f.count(i) == 2 for i in range(2, 40)) and f == sorted(f)
 
 
+def test_stops():
+    v = clip({"points": [[2, 1, 1, 3]]}, end="hold"); assert v.pace.once == 7 and v.pace.stops == [(2, 5)]
+    f = frames(v, 7); assert f[:48] == list(range(48)) and set(f[48:121]) == {48} and f[120:] == list(range(48, 96))
+    assert clip({"points": [[2, 1, 1, 3]]}, a=2.0).pace.stops == [(0, 3)] and not clip({"points": [[2, 1, 1, 3]]}, a=2.1).pace.stops and not clip({"points": [[2, 1, 1, 3]]}, b=2.0).pace.stops
+    v = clip({"points": [[1, 2, 1, 1], [3, 2, 1, 2]]}); assert v.pace.stops == [(0.5, 1.5), (2.5, 4.5)] and abs(v.pace.once - 5) < 1e-9 and frames(v, 10)[120:] == frames(v, 5)      # each time it begins again
+    f = frames(clip({"points": [[2, 1, 1, 1]]}, end="bounce"), 10); assert f[72] == 48 and 24 <= f[120:].count(48) <= 26      # on the way back, too
+    f = frames(clip({"points": [[1.5, 1], [2, 0.1, 1, 1], [2.5, 1]]}, end="hold"), 9); assert f == sorted(f) and f.count(48) > 24 and f[-1] == 95      # a soft one
+
+
+def test_steady():
+    assert pace.steady(pace.curve({"points": [[1, 2, 1, 3], [2, 2]]})) == 2 and pace.steady(pace.curve({"points": [[1, 1], [2, 1.5]]})) is None
+
+
 def test_check():
     def found(speed, **more): return [x["text"] for x in check({"width": 100, "height": 100, "duration": 2, "layers": [{"type": "video", "src": __file__, "speed": speed, **more}]}, "/", build=False)]
     assert not found(1.35, hold_length=True) and not found({"points": [[1, 1], [2, 3.5, 0.3]]}, full_length=4)
-    assert any("silent" in t for t in found({"points": [[1, 2]]}, sound=True))
+    assert any("silent" in t for t in found({"points": [[1, 2], [2, 1]]}, sound=True)) and not found({"points": [[1, 2]]}, sound=True)
+    assert not found({"points": [[1, 1, 1, 3]]}, sound=True); assert any("speed" in t for t in found({"points": [[1, 1, 1, -1]]}))
     for bad in ({"points": []}, {"points": [[1]]}, {"point": [[1, 1]]}, {"points": [[1, 0]]}, "fast"): assert any("speed" in t for t in found(bad)), bad
 
 

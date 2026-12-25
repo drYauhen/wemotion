@@ -81,6 +81,25 @@ final class SpeedTests: XCTestCase {
         XCTAssertEqual(m.naturalLength(piece("C", 0, 1, ["speed": jump.json!]))!, 5, accuracy: 0.001)
     }
 
+    func testStops() {      // the same numbers as in tests/test_pace.py
+        let p = Pace(points: [.init(at: 2, speed: 1, hold: 3)]), two = Pace(points: [.init(at: 1, speed: 2, hold: 1), .init(at: 3, speed: 2, hold: 2)])
+        XCTAssertEqual(p.time(from: 0, to: 4), 7, accuracy: 1e-6); XCTAssertEqual(two.time(from: 0, to: 4), 5, accuracy: 1e-6); XCTAssertEqual(p.time(from: 0, to: 2), 2, accuracy: 1e-6)
+        for (t, x) in [(1.5, 1.5), (2, 2), (4.9, 2), (5.5, 2.5)] { XCTAssertEqual(p.reach(from: 0, after: t), x, accuracy: 1e-6) }
+        XCTAssertEqual(two.reach(from: 0, after: 2), 2, accuracy: 1e-6); XCTAssertEqual(p.reach(from: 3, after: -2), 2); XCTAssertEqual(p.reach(from: 3, after: -4.5), 1.5, accuracy: 1e-6)
+        XCTAssertEqual(Pace(p.json), p); XCTAssertEqual(p.json, .object(["points": .array([.array([.number(2), .number(1), .number(1), .number(3)])])])); XCTAssertTrue(p.isSteady); XCTAssertFalse(jump.isSteady)
+        // longer by the stop when the length follows the speed, and back; the end may lie in the stop
+        let r = ClipRun(a: 0, b: 8, end: "hold"), one = Pace(even: 1)
+        XCTAssertEqual(r.length(6, one, p), 9, accuracy: 1e-5); XCTAssertEqual(r.length(9, p, one), 6, accuracy: 1e-5); XCTAssertEqual(r.length(3, p, p), 3, accuracy: 1e-5)
+    }
+
+    func testCuttingInAStop() {
+        let p = Pace(points: [.init(at: 2, speed: 1, hold: 3)]), m = model([piece("A", 0, 8, ["speed": p.json!])]); m.time = 3; m.selected = [m.scene.layers[0].id]; m.split()
+        let b = m.scene.layers[1]; XCTAssertEqual(m.scene.layers[0].pace, p); XCTAssertEqual(b.d["from"], .number(2)); XCTAssertEqual(b.pace.points[0].hold, 2, accuracy: 0.001)      // 1 s of it was before the cut
+        for t in [3.5, 4.9, 6.0, 7.5] { XCTAssertEqual(m.clipRun(b).place(t - 3, b.pace), ClipRun(a: 0, b: 8, end: "hold").place(t, p), accuracy: 0.002) }
+        var l = piece("B", 0, 3, ["from": .number(3), "speed": p.json!]); l.cutHead(-2.5); XCTAssertEqual(l.d["from"], .number(2)); XCTAssertEqual(l.pace.points[0].hold, 1.5, accuracy: 0.001)
+        l = piece("C", 0, 3, ["from": .number(3), "speed": p.json!]); l.cutHead(-4.5); XCTAssertEqual(l.d["from"]!.double!, 1.5, accuracy: 0.001); XCTAssertEqual(l.pace, p)
+    }
+
     func testPointsAreExactAndKeepTheirOrder() {
         let p = Pace(points: [.init(at: 1, speed: 1), .init(at: 2, speed: 2), .init(at: 3, speed: 1)]), all = 0.0...8.0
         XCTAssertEqual(SpeedPlot.moved(p, 1, at: 2.204, speed: 1.352, within: all).points[1], .init(at: 2.2, speed: 1.35))

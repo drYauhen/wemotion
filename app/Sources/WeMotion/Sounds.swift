@@ -210,7 +210,7 @@ struct ClipSoundSection: View {
                         MutedTrackRow()
                         if model.scene.clipsMuted { HStack { Text("All clips are muted here.").font(.caption).foregroundStyle(.secondary); Spacer(); Button("Unmute") { model.scene.clipsMuted = false } } }
                     }
-                    if l.pace.isCurve { Text("Silent while its speed is a curve.").font(.caption).foregroundStyle(.secondary) }
+                    if !l.pace.isSteady { Text("Silent while its speed changes.").font(.caption).foregroundStyle(.secondary) }
                     if let id = model.selection { Button("Detach Sound") { model.detachSound(id) }.disabled(!model.canDetachSound(l)).help("The sound becomes a piece of its own under the clip: move, trim or delete it apart from the picture") }
                 }
             }

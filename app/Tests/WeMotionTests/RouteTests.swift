@@ -29,6 +29,12 @@ import XCTest
         s.tie(2, to: nil); XCTAssertNil(s.layers[2].d["visit"]); XCTAssertEqual(comes(s), 9)
     }
 
+    func testAVisitThatStands() {
+        var v: Dict = ["active": .string("Bar"), "states": .object(["active": .object(["view": .string("thick")])])]; let was = v
+        Route.stand(&v, true); XCTAssertTrue(Route.stands(v)); XCTAssertEqual(v["states"]?.object?["active"]?.object?["view"], .string("thick")); Route.stand(&v, false); XCTAssertEqual(v, was)
+        v = [:]; Route.stand(&v, true); Route.stand(&v, false); XCTAssertNil(v["states"])
+    }
+
     func testSets() {
         var o: Dict = [:]; RouteFields.sets[1].2(&o); XCTAssertEqual(o["states"]?.object?["inactive"]?.object?["plays"], .bool(true)); XCTAssertEqual(o["camera"]?.object?["follow"], .bool(false))
         RouteFields.sets[0].2(&o); XCTAssertNil(o["states"]); XCTAssertNil(o["camera"]?.object?["follow"])

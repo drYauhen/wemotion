@@ -13,7 +13,7 @@ Presets, effects, edges, looks and their settings come from the engine's own lis
 fixed keys of a scene are written down below; `tests/test_check.py` holds them against the scenes there are."""
 import difflib, os
 from . import script as scripts
-from . import arrange, collage, easing, edges, effects, events, flight, form, frames, graphics, inset, looks, presets, route, shapes, slides, transitions
+from . import arrange, collage, easing, edges, effects, events, flight, form, frames, graphics, inset, looks, pace, presets, route, shapes, slides, transitions
 from .scene import resolve
 
 # ---------- kinds of values: each is (what it is called, a test) ----------
@@ -45,8 +45,8 @@ SHARED = {**CONTENT, "size": XY}
 LAYER = {"type": TEXT, "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
          "in": DICT, "idle": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
          "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "visit": TEXT, "in_relay": one("still", "spread", "place")}
-PACE = ("a number, or a curve: {points: [[second of the clip, speed, softness 0..1], ...]}", lambda v: _n(v) or isinstance(v, dict) and set(v) == {"points"} and isinstance(v["points"], list) and len(v["points"]) > 0
-        and all(isinstance(p, list) and len(p) in (2, 3) and all(map(_n, p)) and p[1] > 0 for p in v["points"]))
+PACE = ("a number, or a curve: {points: [[second of the clip, speed, softness 0..1, seconds it stands there], ...]}", lambda v: _n(v) or isinstance(v, dict) and set(v) == {"points"} and isinstance(v["points"], list) and len(v["points"]) > 0
+        and all(isinstance(p, list) and len(p) in (2, 3, 4) and all(map(_n, p)) and p[1] > 0 and (len(p) < 4 or p[3] >= 0) for p in v["points"]))
 HEARD = {"src": TEXT, "from": NUM, "to": NUM, "speed": NUM, "hold_length": YES, "full_length": NUM, "sound": YES, "volume": NUM, "fade_in": NUM, "fade_out": NUM}
 FILE = {"transition": DICT, "src": TEXT, "width": NUM, "scale": NUM, "place": DICT, "points": DICT, "edge": EDGE}
 KINDS = {
@@ -341,7 +341,7 @@ class Reader:
         for k in {"text": () if l.get("line") is not None else ("text",), "image": ("src",), "video": ("src",), "svg": ("src",), "sound": ("src",), "zone": ("box",)}.get(kind, ()):
             if not l.get(k) and not waiting: self.error(at, f"needs `{k}`")
         if kind in ("image", "video", "svg", "sound"): self.file(l.get("src"), at)
-        if kind == "video" and l.get("sound") is True and isinstance(l.get("speed"), dict): self.note(at, "a clip whose speed is a curve is silent")
+        if kind == "video" and l.get("sound") is True and PACE[1](l.get("speed")) and isinstance(l.get("speed"), dict) and pace.steady(pace.curve(l["speed"])) is None: self.note(at, "a clip whose speed changes is silent")
         if kind == "sound": self.silent(l, at)
         if kind == "text" and (l.get("font") or isinstance(l.get("text"), str) and not isinstance(l.get("bubble"), dict)): self.font(l.get("font", "Inter-ExtraBold"), at)
         here = {**styles, **(l["styles"] if kind == "slide" and isinstance(l.get("styles"), dict) else {})}

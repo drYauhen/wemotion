@@ -29,7 +29,7 @@ enum SpeedPlot {
 struct ExactField: View {
     let value: Double
     let range: ClosedRange<Double>
-    var width: CGFloat = 58
+    var width: CGFloat = 50
     let set: (Double) -> Void
     @State private var text = ""
     @FocusState private var typing: Bool
@@ -54,6 +54,7 @@ struct SpeedCurvePanel: View {
     @EnvironmentObject var model: AppModel
     @State private var shapes: [SpeedShapes.Shape] = []
     @State private var wholeClip = false
+    @State private var narrow = false      // no room for a slider beside the numbers
 
     var body: some View {
         if model.speedOpen || inside, let i = model.selectedIndex, let l = model.scene.layers[safe: i], l.type == "video" {
@@ -66,6 +67,7 @@ struct SpeedCurvePanel: View {
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
+            .onGeometryChange(for: Bool.self) { $0.size.width < 860 } action: { narrow = $0 }
             .disabled(l.isLocked || model.lockedAround != nil)
             .onAppear { shapes = SpeedShapes.saved(model.libraryDir) }
         }
@@ -73,7 +75,7 @@ struct SpeedCurvePanel: View {
 
     private func head(_ i: Int, _ l: Layer) -> some View {
         let p = l.pace, id = l.id, n = model.speedPoint.flatMap { p.points.indices.contains($0) ? $0 : nil }, file = model.fileLength(l) ?? 3600
-        return HStack(spacing: 10) {
+        return HStack(spacing: narrow ? 6 : 10) {
             if let n {
                 let q = p.points[n], lo = p.points[safe: n - 1].map { $0.at + 0.001 } ?? 0, hi = p.points[safe: n + 1].map { $0.at - 0.001 } ?? file
                 let change = { (f: (inout Pace.Point) -> Void) in setPoint(id, p, n, f) }
@@ -81,9 +83,11 @@ struct SpeedCurvePanel: View {
                     HStack(spacing: 4) { Text("Moment").fixedSize(); ExactField(value: q.at, range: lo...max(lo, hi)) { v in change { $0.at = v } }; Text("s").foregroundStyle(.secondary) }
                         .help("The second of the clip. The point stays on this picture, wherever the piece is moved or trimmed.")
                     HStack(spacing: 4) { Text("Speed").fixedSize(); ExactField(value: q.speed, range: Pace.least...Pace.most) { v in change { $0.speed = v } }; Text("×").foregroundStyle(.secondary) }
+                    HStack(spacing: 4) { Text("Stands").fixedSize(); ExactField(value: q.hold, range: 0...Pace.longest) { v in change { $0.hold = v } }; Text("s").foregroundStyle(.secondary) }
+                        .help("The clip stands on this picture for so long, then it goes on. Slow points before and after it make a soft stop.")
                     if n > 0 {
                         HStack(spacing: 4) {
-                            Text("Softness").fixedSize(); Slider(value: Binding(get: { q.soft }, set: { v in change { $0.soft = (v * 100).rounded() / 100 } }), in: 0...1).frame(width: 80)
+                            Text("Softness").fixedSize(); if !narrow { Slider(value: Binding(get: { q.soft }, set: { v in change { $0.soft = (v * 100).rounded() / 100 } }), in: 0...1).frame(width: 80) }
                             ExactField(value: q.soft * 100, range: 0...100, width: 44) { v in change { $0.soft = v / 100 } }; Text("%").foregroundStyle(.secondary)
                         }
                         .help("How the speed comes to this point from the one before. 100: slowly, all the way. 0: a jump right at the point.")
@@ -95,7 +99,7 @@ struct SpeedCurvePanel: View {
                 Text(p.isCurve ? "Click a point to set it" : "\(ExactField.write(p.even))× all the way. Add points to change it").foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
-            Button { if let x = model.secondNow(i) { add(id, p, x) } } label: { Label("Point", systemImage: "plus") }
+            Button { if let x = model.secondNow(i) { add(id, p, x) } } label: { if narrow { Image(systemName: "plus") } else { Label("Point", systemImage: "plus") } }
                 .disabled(model.secondNow(i) == nil).help("Add a point at the playhead. A double click on the curve adds one there.")
             menu(i, l, p)
             if !inside { Button { model.openClip(id) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }.buttonStyle(.borderless).help("Open the whole clip") }
@@ -189,12 +193,16 @@ struct SpeedCanvas: View {
                     if let now = model.secondNow(index), r.contains(now) { c.fill(Path(CGRect(x: x(now) - 0.75, y: 0, width: 1.5, height: h + Self.film)), with: .color(.red)) }
                 }
                 .frame(width: w, height: h + Self.film)
+                ForEach(p.points.indices.filter { p.points[$0].hold > 0 && r.contains(p.points[$0].at) }, id: \.self) { i in      // it stands here
+                    Rectangle().fill(Color.orange).frame(width: 2, height: h + Self.film).position(x: x(p.points[i].at), y: (h + Self.film) / 2)
+                }
+                .allowsHitTesting(false)
                 ForEach(p.points.indices, id: \.self) { i in
                     let q = p.points[i], on = model.speedPoint == i, at = CGPoint(x: x(q.at), y: SpeedPlot.y(q.speed, h))
                     if r.contains(q.at) {
-                        Circle().fill(on ? Color.accentColor : .purple).overlay(Circle().stroke(.white, lineWidth: 1.5)).frame(width: on ? 13 : 10, height: on ? 13 : 10).position(at)
+                        Circle().fill(on ? Color.accentColor : q.hold > 0 ? .orange : .purple).overlay(Circle().stroke(.white, lineWidth: 1.5)).frame(width: on ? 13 : 10, height: on ? 13 : 10).position(at)
                         if on || p.points.count < 9 {
-                            Text(ExactField.write(q.speed) + "×" + (on && held != nil ? "  \(String(format: "%.2f", q.at)) s" : "")).font(.system(size: on ? 11 : 9, weight: on ? .semibold : .regular)).monospacedDigit()
+                            Text(ExactField.write(q.speed) + "×" + (q.hold > 0 ? "  ❚❚ \(ExactField.write(q.hold)) s" : "") + (on && held != nil ? "  \(String(format: "%.2f", q.at)) s" : "")).font(.system(size: on ? 11 : 9, weight: on ? .semibold : .regular)).monospacedDigit()
                                 .padding(.horizontal, 4).padding(.vertical, 1).background(.regularMaterial, in: Capsule()).fixedSize()
                                 .position(x: at.x.clamped(34, max(w - 34, 34)), y: at.y < 24 ? at.y + 18 : at.y - 18)
                         }

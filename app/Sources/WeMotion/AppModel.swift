@@ -100,7 +100,7 @@ final class AppModel: ObservableObject {
     @Published var clipOpen: Layer.ID?
     @Published var clipTime: Double = 0 { didSet { if !clipFromPlayer, clipOpen != nil { seekClip() } } }
     @Published var clipPlaying = false
-    var clipPlayer: AVPlayer?, clipWatch: Any?, clipFromPlayer = false
+    var clipPlayer: AVPlayer?, clipWatch: Any?, clipFromPlayer = false, clipRest: Task<Void, Never>?
     var speedOrigin: (id: Layer.ID, scene: SceneDoc)?
     /// Steps to undo and redo (Undo.swift). They belong to the open project and are gone when it is closed.
     @Published var history = EditHistory()

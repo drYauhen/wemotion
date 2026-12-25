@@ -7,8 +7,8 @@ import SwiftUI
 // whole again when it gets faster. The curve is edited in SpeedCurve.swift, over the whole clip in Clip.swift.
 
 struct Pace: Equatable {
-    struct Point: Equatable { var at: Double, speed: Double, soft = 1.0 }      // `soft`: which part of the way from the point before the change takes
-    static let least = 0.05, most = 20.0, step = 1.0 / 240
+    struct Point: Equatable { var at: Double, speed: Double, soft = 1.0, hold = 0.0 }      // `soft`: which part of the way from the point before the change takes; `hold`: s it stands there
+    static let least = 0.05, most = 20.0, step = 1.0 / 240, longest = 600.0
 
     /// None: one speed all the way, `even`.
     var points: [Point] = []
@@ -20,16 +20,18 @@ struct Pace: Equatable {
         if let k = v?.double { even = max(k, 0) }
         points = (v?.object?["points"]?.array ?? []).compactMap { p in
             guard let a = p.array?.compactMap(\.double), a.count > 1 else { return nil }
-            return Point(at: a[0], speed: a[1].clamped(Self.least, Self.most), soft: (a[safe: 2] ?? 1).clamped(0, 1))
+            return Point(at: a[0], speed: a[1].clamped(Self.least, Self.most), soft: (a[safe: 2] ?? 1).clamped(0, 1), hold: (a[safe: 3] ?? 0).clamped(0, Self.longest))
         }.sorted { $0.at < $1.at }
     }
     var isCurve: Bool { !points.isEmpty }
+    /// It changes nowhere, at most it stops and goes on: only then a clip with a curve is heard.
+    var isSteady: Bool { points.allSatisfy { abs($0.speed - points[0].speed) < 1e-9 } }
 
     /// nil: as fast as it is.
     var json: JSONValue? {
         func r(_ v: Double) -> JSONValue { .number((v * 1000).rounded() / 1000) }
         if !isCurve { return abs(even - 1) < 0.0005 ? nil : r(even) }
-        return .object(["points": .array(points.map { .array([r($0.at), r($0.speed)] + ($0.soft < 0.9995 ? [r($0.soft)] : [])) })])
+        return .object(["points": .array(points.map { .array([r($0.at), r($0.speed)] + ($0.hold > 0.0005 ? [r($0.soft), r($0.hold)] : $0.soft < 0.9995 ? [r($0.soft)] : [])) })])
     }
 
     /// How fast it runs at the second x of the clip.
@@ -41,24 +43,37 @@ struct Pace: Equatable {
         return a.speed + (b.speed - a.speed) * q * q * (3 - 2 * q)
     }
 
-    /// How long the clip runs from its second a to its second b.
+    /// How long it stands at the second x.
+    func hold(at x: Double) -> Double { points.reduce(0) { $0 + (abs($1.at - x) < 1e-6 ? $1.hold : 0) } }
+
+    /// How long the clip runs from its second a to its second b, with the stops from a on; one at b has not begun yet.
     func time(from a: Double, to b: Double) -> Double {
         guard b > a else { return 0 }
         guard isCurve else { return (b - a) / max(even, Self.least) }
         let n = max(Int(((b - a) / Self.step).rounded(.up)), 1), d = (b - a) / Double(n)
-        return (0..<n).reduce(0) { $0 + d / speed(at: a + (Double($1) + 0.5) * d) }
+        return (0..<n).reduce(0) { $0 + d / speed(at: a + (Double($1) + 0.5) * d) } + points.reduce(0) { $0 + ($1.at > a - 1e-6 && $1.at < b - 1e-6 ? $1.hold : 0) }
     }
 
     /// Which second of the clip is seen `t` seconds after its second a (less than 0: before it).
     func reach(from a: Double, after t: Double) -> Double {
         guard isCurve else { return a + t * even }
-        var x = a, left = abs(t); let way = t < 0 ? -1.0 : 1
+        var x = a, left = abs(t); let back = t < 0, way = back ? -1.0 : 1
+        var stops = points.filter { $0.hold > 0 && (back ? $0.at < a - 1e-6 : $0.at > a - 1e-6) }; if !back { stops.reverse() }      // the next one is the last
         while left > 1e-9 {
-            let v = speed(at: x + way * Self.step / 2), need = Self.step / v
+            let next = stops.last.map { max(way * ($0.at - x), 0) } ?? .infinity, go = min(Self.step, next), v = speed(at: x + way * go / 2), need = go / v
             if need >= left { return x + way * left * v }
-            x += way * Self.step; left -= need
+            x += way * go; left -= need
+            if next <= Self.step { let s = stops.removeLast(); x = s.at; if s.hold >= left { return x }; left -= s.hold }
         }
         return x
+    }
+
+    /// A piece that begins at the second a gets its beginning cut off by `t` (less than 0: some of it back): where it begins now, and its
+    /// curve. In the middle of a stop only the rest of the stop is left, so what is seen after the cut stays as it was.
+    func cut(from a: Double, by t: Double) -> (Double, Pace) {
+        let x = reach(from: a, after: t); var p = self
+        guard let k = points.firstIndex(where: { $0.hold > 0 && abs($0.at - x) < 1e-6 }), t < 0 ? x < a - 1e-6 : t > 0 else { return (x, p) }
+        p.points[k].hold = (t < 0 ? -t - time(from: x, to: a) + points[k].hold : time(from: a, to: x) + points[k].hold - t).clamped(0, points[k].hold); return (x, p)
     }
 }
 
@@ -85,7 +100,9 @@ struct ClipRun {
     /// How long a piece of `long` seconds must be at another speed to show the same.
     func length(_ long: Double, _ old: Pace, _ new: Pace) -> Double {
         let once = b.isFinite ? old.time(from: a, to: b) : .infinity
-        if long < once + 0.0005 { return new.time(from: a, to: min(old.reach(from: a, after: long), b)) }
+        if long < once + 0.0005 {
+            let x = min(old.reach(from: a, after: long), b); return new.time(from: a, to: x) + min(max(long - old.time(from: a, to: x), 0), x < b ? new.hold(at: x) : 0)      // it may end in the middle of a stop
+        }
         let one = new.time(from: a, to: b); guard again else { return one + long - once }      // the last picture stands as long as it did
         let laps = (long / once + 1e-6).rounded(.down), x = place(long, old)
         if long - laps * once < 0.0005 { return laps * one }
