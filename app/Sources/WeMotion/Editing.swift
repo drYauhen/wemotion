@@ -306,7 +306,7 @@ struct VideoPane: View {
         ZStack {
             Color.black
             if let u = model.videoURL {
-                LoopingPlayer(url: u, model: model)
+                LoopingPlayer(url: u, model: model, ahead: model.soundAhead)
             }
             if model.videoRendering {
                 VStack(spacing: 8) {
@@ -366,14 +366,25 @@ struct VideoSizeBar: View {
 struct LoopingPlayer: NSViewRepresentable {
     let url: URL
     let model: AppModel
+    var ahead = 0.0             // the sound before its picture, seconds (SoundShift.swift)
 
     final class Coordinator {
         var url: URL?
+        var ahead = 0.0
         var player: AVPlayer?
         var timeObserver: Any?
         var endObserver: NSObjectProtocol?
 
+        /// While the sound is being moved there is no player yet.
+        var shifting: Task<Void, Never>?
+        var waiting = true
+        var wantsPlay: Bool {
+            get { shifting != nil ? waiting : (player?.rate ?? 0) > 0 }
+            set { waiting = newValue }
+        }
+
         func teardown() {
+            shifting?.cancel(); shifting = nil
             if let o = timeObserver { player?.removeTimeObserver(o) }
             if let o = endObserver { NotificationCenter.default.removeObserver(o) }
             player?.pause()
@@ -394,16 +405,29 @@ struct LoopingPlayer: NSViewRepresentable {
     }
 
     func updateNSView(_ v: AVPlayerView, context: Context) {
-        if context.coordinator.url != url { load(v, context) }
+        let c = context.coordinator
+        if c.url != url { load(v, context) } else if c.ahead != ahead { load(v, context, playing: c.wantsPlay) }
     }
 
-    private func load(_ v: AVPlayerView, _ context: Context) {
+    private func load(_ v: AVPlayerView, _ context: Context, playing: Bool = true) {
         let c = context.coordinator
         c.teardown()
-        let p = AVPlayer(url: url)
+        c.url = url; c.ahead = ahead
+        guard ahead != 0 else { return play(AVPlayerItem(url: url), v, c, playing) }
+        // the sound is moved first; the old picture stands until then
+        c.wantsPlay = playing
+        c.shifting = Task { @MainActor in
+            let item = await SoundShift.item(url, ahead: ahead) ?? AVPlayerItem(url: url)
+            if !Task.isCancelled { play(item, v, c, c.wantsPlay) }
+        }
+    }
+
+    private func play(_ item: AVPlayerItem, _ v: AVPlayerView, _ c: Coordinator, _ playing: Bool) {
+        c.shifting = nil
+        let p = AVPlayer(playerItem: item)
         p.actionAtItemEnd = .pause
         c.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime,
-                                                               object: p.currentItem, queue: .main) { [weak p] _ in
+                                                               object: item, queue: .main) { [weak p] _ in
             p?.seek(to: .zero); p?.play()
         }
         let model = self.model
@@ -411,13 +435,13 @@ struct LoopingPlayer: NSViewRepresentable {
             guard let p else { return }
             MainActor.assumeIsolated { model.videoTick(t.seconds, playing: p.rate > 0) }
         }
-        c.player = p; c.url = url
+        c.player = p
         v.player = p
         model.videoPlayer = p
         // start where the playhead is
         let start = model.videoRange.map { $0.contains(model.time) ? model.time : $0.lowerBound } ?? model.time
         p.seek(to: CMTime(seconds: max(start - model.videoOffset, 0), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        p.play()
+        if playing { p.play() }
     }
 }
 

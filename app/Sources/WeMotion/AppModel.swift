@@ -32,6 +32,11 @@ final class AppModel: ObservableObject {
     }
     @Published var hiddenMarkLayers: Set<MarkLayer> = []
     /// Settings of the app: a video that is put in is heard at once. Off: it is silent until its sound is switched on.
+    /// The sound a little earlier than the picture, for late headphones (SoundShift.swift): on or off, and milliseconds by the id of the output.
+    @Published var shiftsSound = UserDefaults.standard.bool(forKey: "shiftsSound") { didSet { UserDefaults.standard.set(shiftsSound, forKey: "shiftsSound"); watchOutput() } }
+    @Published var soundShifts = UserDefaults.standard.dictionary(forKey: "soundShifts") as? [String: Double] ?? [:] { didSet { UserDefaults.standard.set(soundShifts, forKey: "soundShifts") } }
+    @Published var output: SoundOutput?
+    var watchesOutput = false
     @Published var clipsWithSound = UserDefaults.standard.bool(forKey: "clipsWithSound") { didSet { UserDefaults.standard.set(clipsWithSound, forKey: "clipsWithSound") } }
     /// Files of clips by path: is there sound in them (Sounds.swift).
     @Published var heardFiles: [String: Bool] = [:]
@@ -244,6 +249,7 @@ final class AppModel: ObservableObject {
         libraryDir = UserDefaults.standard.string(forKey: "libraryDir").map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/WeMotion Projects")
         EnginePaths.looksDir = libraryDir.appendingPathComponent("Looks").path
+        watchOutput()
         Task { await boot() }
     }
 

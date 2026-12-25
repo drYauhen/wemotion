@@ -257,6 +257,7 @@ struct SettingsView: View {
                 Toggle("New videos come with their sound", isOn: $model.clipsWithSound)
                 Text("Only for videos you put in from now on. The sound of each one can be switched on and off at any time.").font(.caption).foregroundStyle(.secondary)
             }
+            SoundShiftSection()
         }
         .formStyle(.grouped).frame(width: 460).fixedSize(horizontal: false, vertical: true)
     }

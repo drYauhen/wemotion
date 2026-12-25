@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 import SwiftUI
 import Combine
@@ -89,6 +90,23 @@ final class WindowTests: XCTestCase {
         m.landing = m.landings((5, 3), at: 4, over: 0); try await pause(0.5); try shot("tracks-held-taken")
         m.landing = nil; while m.canUndo { m.undo() }
         XCTAssertTrue(m.project == start); try await until { !m.isDirty }
+    }
+
+    /// Needs "Sound Demo": the correction for late headphones, switched on, changed and switched off while the video is open.
+    func testSoundShift() async throws {
+        let u = UserDefaults.standard, old = (u.object(forKey: "shiftsSound"), u.object(forKey: "soundShifts")); defer { u.set(old.0, forKey: "shiftsSound"); u.set(old.1, forKey: "soundShifts") }
+        try await open("Sound Demo"); let m = model!; m.shiftsSound = false; m.soundShifts = [:]
+        func moved() -> Bool { m.videoPlayer?.currentItem?.asset is AVComposition }
+        func plain() -> Bool { m.videoPlayer?.currentItem?.asset is AVURLAsset }
+        m.previewPercent = 25; m.videoPercent = 25; m.mode = .video; try await until(60) { m.videoURL != nil && plain() }; m.videoPlayer?.isMuted = true
+        try await until { m.time > 1 }
+        m.shiftsSound = true; m.output = SoundOutput(id: "test", name: "Test Headphones"); try await pause(0.5); XCTAssertTrue(plain())          // no number yet
+        m.shiftHere = 150; try await until { moved() }; m.videoPlayer?.isMuted = true; let t = m.time; XCTAssertGreaterThan(t, 0.9); try await until { m.time > t + 0.5 }       // goes on from where it was
+        m.videoPlayer?.pause(); try await pause(0.3); let first = m.videoPlayer, at = m.time
+        m.shiftHere = 200; try await until { moved() && m.videoPlayer !== first }; try await pause(0.5); XCTAssertEqual(m.videoPlayer?.rate, 0); XCTAssertEqual(m.time, at, accuracy: 0.05)     // a pause stays one
+        m.shiftsSound = false; try await until { plain() }; XCTAssertEqual(m.shiftHere, 200); m.shiftsSound = true; m.output = SoundOutput(id: "test", name: "Test Headphones"); try await until { moved() }
+        window.contentViewController = NSHostingController(rootView: SettingsView().environmentObject(m)); try await pause(0.5); try shot("settings-shift-on")
+        m.shiftsSound = false; try await pause(0.5); try shot("settings-shift-off")
     }
 
     /// Any library with a few projects.
