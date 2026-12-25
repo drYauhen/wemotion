@@ -190,6 +190,14 @@ def allowed(spec, t, clock):
     return True
 
 
+def later(spec, by):
+    """An entry as it is on a layer that begins at `by`: its times (`at`, `start`, `end`) count from the start of the layer."""
+    if not by: return spec
+    out = {**spec, **{k: spec[k] + by for k in ("start", "end") if isinstance(spec.get(k), (int, float))}}
+    if isinstance(spec.get("at"), list): out["at"] = [t + by for t in spec["at"]]
+    return out
+
+
 def share(spec, cast, t):
     """How much an entry is for a layer at t, by its `roles`; cast: {role: fn(t) -> 0..1}. Roles that are not from here say nothing."""
     mine = [cast[r] for r in spec.get("roles") or () if r in cast] if cast else ()

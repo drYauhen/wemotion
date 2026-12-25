@@ -169,7 +169,6 @@ def panels(layers, scene, warn=lambda m: None):
         v = route and route.visit(l["visit"])
         if v is None: warn(f"Route: there is no visit “{l['visit']}”"); continue
         out[i] = {**out[i], "start": float(l.get("start", 0.0)) + v.at, "_leaves": v.end}
-        if "at" in (l.get("out") or {}): out[i]["out"] = {**l["out"], "at": l["out"]["at"] + v.at}
         if inset.is_inset(l): out[i] = inset.lasts(out[i], route.stays((i,), v), scene["duration"])
     if living and route and find: route.looks = inset.looks(out, find)
     for k, (i, sides) in enumerate(zip(mine, placed(o, len(mine), around) if mine else [])):

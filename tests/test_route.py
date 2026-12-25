@@ -43,7 +43,7 @@ def test_longer_visit_moves_the_rest():
     s["layers"].append({"type": "text", "text": "Hi", "size": 30, "position": [400, 60], "visit": "Back", "bubble": {"to": "A", "point": "top"}, "in": {"preset": "pop", "delay": 0.5, "duration": 0.2}})
     s["layers"].append({"type": "text", "text": "Ho", "size": 30, "position": [600, 60], "visit": "B", "bubble": {"kind": "caption"}, "in": {"preset": "pop", "delay": 0.1, "duration": 0.2}})
     seen = lambda sc, i, t: sc.layers[i].state(sc.layers[i].units[0], t).get("opacity", 1) > 0.01 and sc.layers[i].start <= t
-    sc = built(s); assert sc.layers[3].start == 6 and sc.layers[4].start == 4; assert sc.layers[4].anim_out["at"] == 6 and seen(sc, 4, 5.5) and seen(sc, 3, 9) and not seen(sc, 3, 6.3) and not seen(sc, 4, 6.5) and not sc.layers[3].anim_out
+    sc = built(s); assert sc.layers[3].start == 6 and sc.layers[4].start == 4; assert sc.layers[4].anim_out["at"] == 2 and seen(sc, 4, 5.5) and seen(sc, 3, 9) and not seen(sc, 3, 6.3) and not seen(sc, 4, 6.5) and not sc.layers[3].anim_out
     s["living_frame"]["route"][0]["stay"] = 4; assert built(s).layers[3].start == 7
     s["living_frame"]["bubbles"] = "stay"; assert not built(s).layers[4].anim_out
     s["layers"][3]["visit"] = "Bak"; assert any("Bak" in w for w in Scene(s).warnings)

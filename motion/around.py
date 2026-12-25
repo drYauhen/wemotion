@@ -92,7 +92,7 @@ def names(s):
 
 def box(layer):
     """[x, y, w, h] of a figure at rest, scene pixels, or None."""
-    if layer.end is not None and getattr(layer, "full", False) and layer.spec.get("scale", 1) == 1: return None   # a full-screen slide
+    if layer.is_slide and getattr(layer, "full", False) and layer.spec.get("scale", 1) == 1: return None   # a full-screen slide
     if layer.spec["type"] in ("video", "slide") or layer.spec.get("figures"):
         if layer.frame: return layer.frame
     b = None

@@ -42,7 +42,7 @@ CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "living_frame": DICT, 
            "inside_off": DICT, "switched_off": DICT, "name": TEXT}
 SCENE = {**CONTENT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "shared": DICT, "script": DICT}
 SHARED = {**CONTENT, "size": XY}
-LAYER = {"type": TEXT, "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
+LAYER = {"type": TEXT, "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
          "in": DICT, "idle": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
          "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "visit": TEXT, "in_relay": one("still", "spread", "place")}
 FILE = {"src": TEXT, "width": NUM, "scale": NUM, "place": DICT, "points": DICT, "edge": EDGE}
@@ -54,9 +54,9 @@ KINDS = {
     "video": {**FILE, "crop": BOX, "outline": DICT, "from": NUM, "to": NUM, "speed": NUM, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT},
     "svg": {**FILE, "animate": LIST},
     "shape": {"shape": one("rect", "ellipse"), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": EDGE},
-    "slide": {**CONTENT, "duration": NUM, "gap": NUM, "from": NUM, "pin": DICT, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
+    "slide": {**CONTENT, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
               "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT, "shape": TEXT},
-    "zone": {"box": BOX, "duration": NUM, "size": NUM, "only": YES},
+    "zone": {"box": BOX, "size": NUM, "only": YES},
     "flight": {"src": TEXT, "colors": COLORS, "path": one(*flight.PATHS), "when": ANY, "pick": LIST, "min_gap": NUM, "hold": NUM, "count": NUM, "size": NUM,
                "spread": NUM, "radius": NUM, "period": NUM, "tilt": NUM},
 }
@@ -281,7 +281,7 @@ class Reader:
             same = [w for w in vs if route.Route.called(w) == l["visit"]]
             if len(same) > 1: self.note(at, f"{len(same)} visits are called `{l['visit']}`, it belongs to the first one. Give the other a `name` to use that one")
             a = v.at + num(l.get("start")) + (num(l["in"].get("delay")) if isinstance(l.get("in"), dict) and l.get("type") != "slide" else 0.0)
-            gone = min(end, float("inf") if o.get("bubbles") == "stay" else v.end, v.at + l["out"]["at"] if isinstance(l.get("out"), dict) and _n(l["out"].get("at")) else float("inf"))
+            gone = min(end, float("inf") if o.get("bubbles") == "stay" else v.end, v.at + num(l.get("start")) + l["out"]["at"] if isinstance(l.get("out"), dict) and _n(l["out"].get("at")) else float("inf"))
             if a >= gone: self.note(at, f"is never seen: it comes at {a:g} s, and its visit is over at {gone:g} s"); continue
             n = len(scripts.words(l, self.spec).split()) if l.get("type") == "text" and (l.get("bubble") or {}).get("kind") != "sound" else 0; need = max(1.5, 0.4 * n)
             if n and gone - a < 0.8 * need: self.note(at, f"{n} word{'s' * (n != 1)}, seen for {gone - a:.1f} s; reading takes about {need:.1f} s")
@@ -359,12 +359,25 @@ class Reader:
                     if k not in more and k not in schema: self.error(w, f"unknown setting `{k}`{nearest(k, [*schema, *more])}")
                 self.keys({k: v for k, v in b.items() if k in more}, more, w); self.params({k: v for k, v in b.items() if k in schema}, schema, w)
                 if isinstance(b.get("point"), str) and b.get("to") is None: self.error(w, f"`point: {b['point']}` needs `to`, the layer it is on")
+        self.time(l, at, holder, markers)
         if kind == "svg": self.svg(l.get("animate"), at)
         if kind == "lyrics": self.lyrics(l, at)
         page = isinstance(holder.get("living_frame"), dict)
         if l.get("visit") is not None and not (page and not arrange.is_panel(l)): self.error(at, "`visit` is for a layer that lies over the panels of a living_frame, in the slide of the page itself")
         self.states(l.get("states"), [*at, "states"])
         if kind == "slide": self.slide(l, at, here, sets, shared, markers)
+
+    def time(self, l, at, holder, markers):
+        """When a layer comes and goes."""
+        if isinstance(l.get("pin"), dict) and self.keys(l["pin"], {"start": DICT, "end": DICT}, [*at, "pin"]):
+            for e, m in l["pin"].items():
+                if isinstance(m, dict) and self.keys(m, PIN, [*at, "pin", str(e)]) and "marker" in m: self.named(m["marker"], markers, [*at, "pin", str(e)], "marker")
+        a = l["start"] if _n(l.get("start")) else 0.0; long = l["duration"] if _n(l.get("duration")) else 3.0 if l["type"] == "slide" else None; o = l.get("out")
+        if long is not None and long <= 0: self.error(at, f"`duration` should be more than 0, it is {long:g}"); return
+        if "gap" not in l and not l.get("pin") and l.get("visit") is None and _n(holder.get("duration")) and a >= holder["duration"] + (holder.get("from") or 0.0 if holder.get("type") == "slide" else 0.0) > 0:
+            self.note(at, f"is never seen: it starts at {a:g} s, and what it lies in is over by then")
+        if long is not None and isinstance(o, dict) and _n(o.get("at")) and o["at"] >= long and not (l.get("pin") or {}).get("end"):
+            self.note([*at, "out"], f"begins {o['at']:g} s after the start, but it is over after {long:g} s. Without `at` it leaves just before its end")
 
     def inset(self, o, l, where):
         """A window over the page (motion/inset.py)."""
@@ -387,9 +400,6 @@ class Reader:
         if l.get("inset") is not None and self.keys(l["inset"], dict.fromkeys(l["inset"], ANY) if isinstance(l["inset"], dict) else {}, [*at, "inset"]): self.inset(l["inset"], l, [*at, "inset"])
         if l.get("use") is not None: self.named(l["use"], shared, at, "shared slide")
         elif not l.get("layers") and not isinstance(l.get("place"), dict) and not (inset.is_inset(l) and l["inset"].get("of") is not None): self.note(at, "is empty: no `layers`")
-        if isinstance(l.get("pin"), dict) and self.keys(l["pin"], {"start": DICT, "end": DICT}, [*at, "pin"]):
-            for e, m in l["pin"].items():
-                if isinstance(m, dict) and self.keys(m, PIN, [*at, "pin", str(e)]) and "marker" in m: self.named(m["marker"], markers, [*at, "pin", str(e)], "marker")
         c = l.get("collage")
         if isinstance(c, dict) and self.keys(c, dict.fromkeys(("in", "middle", "out"), DICT), [*at, "collage"]):
             for k, table in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT)):

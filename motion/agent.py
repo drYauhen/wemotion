@@ -302,7 +302,7 @@ class Work:
         sc = self.built[1]; length = sc.duration; outside = lambda t: t
         if slide:      # the slide's own time, as a time of the project
             outside, l = self._outside(sc, find(spec, slide)[2])
-            if l.end is None: raise Say("`slide` leads to a layer that is not a slide")
+            if not l.is_slide: raise Say("`slide` leads to a layer that is not a slide")
             length = float(l.spec.get("from") or 0.0) + l.end - l.start
         if times is None:
             if start is None and end is None and count is None and here and not slide: times = [self._outside(sc, [o["index"] for o in here["slide"]])[0](here["time"])]
@@ -330,7 +330,7 @@ class Work:
         ls = []
         for i in way:
             l = sc.layers[i]; ls.append(l)
-            if l.end is None: break
+            if not l.is_slide: break
             sc = l.units[0].sprite.scene
         def outside(t):
             for l in reversed(ls): t = l.start + l.units[0].sprite.when(t)

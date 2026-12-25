@@ -128,7 +128,9 @@ class Group:
 class Layer:
     def __init__(self, spec, scene):
         self.spec = spec; self.start = spec.get("start", 0.0)
-        self.end = self.start + spec.get("duration", 3.0) if spec["type"] == "slide" else None   # a slide has its own window
+        self.is_slide = spec["type"] == "slide"; long = spec.get("duration", 3.0 if self.is_slide else None)
+        self.end = self.start + float(long) if isinstance(long, (int, float)) else None   # None = it stays until the scene is over
+        self._until = scene.get("duration", 1e9)                        # when that is
         self.tail, self.next = 0.0, []   # a slide plays on under the transitions of the next ones (Scene._hand_over)
         self.rise, self.heirs = 0.0, []  # its sound takes over for so long, from the slides that have it as an heir (motion/sound.py)
         st = scene.get("styles") or {}
@@ -232,14 +234,14 @@ class Layer:
     # ---------- its effects and the moments they answer to (motion/lights.py) ----------
     def take_effects(self, inherited, scene):
         """The stack of the layer: what the slide gives everything inside it, then its own; an own one of the same name wins."""
-        own = [e for e in self.spec.get("effects") or [] if isinstance(e, dict)]; mine = {e.get("effect") for e in own}
+        own = [effects.later(e, self.start) for e in self.spec.get("effects") or [] if isinstance(e, dict)]; mine = {e.get("effect") for e in own}
         self.fx = [e for e in [*(e for e in inherited if e.get("effect") not in mine), *own] if not e.get("off")]
         self.implied = None       # words bob on the beat by themselves, until a Bounce of the layer says otherwise
         if self.spec["type"] == "lyrics" and "bounce" not in mine and any(u.bob for u in self.units):
             some = {u.section[0] for u in self.units if u.bob}; every = {u.section[0] for u in self.units if u.section}
             self.implied = {**lyrics.BOB, **({"sections": sorted(some)} if some != every else {})}
         self.glows = lights.ready(self.fx, self.clock, self.spec.get("seed", 1), lambda m: self._warn(scene, m), lyrics.BOB if self.implied else None)
-        if self.glows and self.end is not None: self.units[0].sprite.play_on(self.after)   # it melts after its end
+        if self.glows and self.is_slide: self.units[0].sprite.play_on(self.after)   # it melts after its end
 
     @property
     def before(self): return max([g.lead for g in self.glows] or [0.0]) if self._asks("in") else 0.0   # its light is there so long before it
@@ -292,7 +294,7 @@ class Layer:
         return lights.Moment(self.end, {"out"}, True, cut=True)
 
     @property
-    def lasts(self): return self.tail > 0 and bool(self.next) or self.end >= self._until - 1e-6   # a transition takes it over, or nothing comes after it
+    def lasts(self): return self.tail > 0 and bool(self.next) or self.end is None or self.end >= self._until - 1e-6   # a transition takes it over, or nothing comes after it
 
     def stays(self, u, t, back=0.0):
         """The figures of a unit whose picture or light is seen at t, or was `back` seconds before."""
@@ -675,9 +677,9 @@ class Layer:
     def _out_time(self, unit):
         o, own = self._anim(unit, "out")
         if "out" in unit.cues: t0 = self.start + unit.cues["out"] + o.get("delay", 0)
-        elif self.end is not None and "at" not in o:   # a slide without a set time leaves just before its end
-            return self.end - (d := self._out_length(o)), d
-        else: t0 = o.get("at", 0) + (0 if own else unit.order * o.get("stagger", 0))
+        elif "at" in o: t0 = self.start + o["at"] + (0 if own else unit.order * o.get("stagger", 0))      # seconds from its start
+        else:   # without a set time it leaves just before its end, the last piece of it too
+            t0 = (self._until if self.end is None else self.end) - self._out_length(o) - (0 if own else (len(self.units) - 1 - unit.order) * o.get("stagger", 0))
         return t0, self._out_length(o)
 
     def _out_length(self, o):
@@ -763,7 +765,6 @@ class Scene:
             l = layers[i] = {**{k: v for k, v in layers[i].items() if k not in ("in", "out", "transition", "strip")}, "_row": True}
             if self.carousel.begin == "seen": l["_lead"] = max(0.0, l["start"] - self.carousel.seen_from(j))
         self.layers = self._build(layers, spec)
-        for l in self.layers: l._until = self.duration
         self._hand_over()
         if self.carousel: self._line_up([self.layers[i] for i in row])
         self.relay = relay.Relay(spec["relay"], self) if isinstance(spec.get("relay"), dict) else None
@@ -776,10 +777,10 @@ class Scene:
                 if isinstance(u.sprite, bubble.BubbleSprite): u.sprite.meet(self, lambda m: Layer._warn(spec, m))
         self.camera = arrange.camera(self, lambda m: Layer._warn(spec, m))
         for l in self.layers if self.camera and arrange.bubbles_go(self) else ():
-            if l.anim_out or not l.units or not isinstance(l.units[0].sprite, bubble.BubbleSprite): continue      # a bubble goes with its visit, or when its panel is not active any more
+            if l.anim_out and "at" in l.anim_out or l.end is not None or not l.units or not isinstance(l.units[0].sprite, bubble.BubbleSprite): continue      # a bubble goes with its visit, or when its panel is not active any more
             at, w = l.spec.get("_leaves"), l.units[0].sprite.way
             if at is None and w: at = self.camera.route.leaves_it(arrange.numbers(self, w), l.start + float((l.anim_in or {}).get("delay") or 0))
-            if at is not None and at < self.duration: l.anim_out = {"preset": "pop", "at": at, "duration": 0.3}
+            if at is not None and at < self.duration: l.anim_out = {"preset": "pop", "duration": 0.3, **(l.anim_out or {}), "at": at - l.start}
         self._found = None
         self._share_effects(spec.get("inside_effects"))
         self.warnings = spec["_warnings"]
@@ -824,7 +825,7 @@ class Scene:
         if len(made) < len(layers): spec["_rooms"] = zones.rooms(spec, [made[i] for i in sorted(made)])
         made.update((i, Layer(l, spec)) for i, l in enumerate(layers) if l.get("type") == "lyrics")
         for n, v in spec["_visits"].items():
-            if n in named and named[n].end is None: named[n].come_with(v)
+            if n in named and not named[n].is_slide: named[n].come_with(v)
         return [made[i] for i in range(len(layers))]
 
     def _line_up(self, ls):
@@ -845,7 +846,7 @@ class Scene:
 
     def _hand_over(self):
         """A slide with a transition keeps the slides that end at its start on screen, under it, until it has taken over."""
-        ls = [l for l in self.layers if l.end is not None]
+        ls = [l for l in self.layers if l.is_slide]
         for i, b in enumerate(ls):
             tr = b.spec.get("transition"); d = min(max(transitions.length(tr), collage.lead(b.spec)), b.end - b.start)
             if isinstance(tr, dict) and tr.get("preset") and tr["preset"] not in transitions.TRANSITIONS:
@@ -872,13 +873,13 @@ class Scene:
 
     def slide_times(self):
         """[(start, duration)] of each slide that lies in this one."""
-        return [(l.start, l.end - l.start) for l in self.layers if l.end is not None]
+        return [(l.start, l.end - l.start) for l in self.layers if l.is_slide]
 
     def on_screen(self, layer, t, rest=False):
-        """Slides are drawn only in their own time; the last one stays when the clip is over."""
-        if layer.visits is not None and not rest: return layer.visit(t)
-        early, late = (0.0, 0.0) if rest or layer.end is None else (layer.before, layer.tail if layer.lasts else max(layer.tail, layer.after))
-        return layer.end is None or layer.start - early <= t < layer.end + late or (t >= self.duration and layer.end >= self.duration)
+        """Everything is drawn only in its own time; what lasts to the end stays when the clip is over."""
+        if layer.visits is not None and not rest and not layer.visit(t): return False
+        early, late = (0.0, 0.0) if rest else (layer.before, layer.tail if layer.lasts else max(layer.tail, layer.after))
+        return layer.start - early - 1e-6 <= t and (layer.end is None or t < layer.end + late - 1e-6 or (t >= self.duration and layer.end >= self.duration))
 
     @property
     def frames(self): return round(self.duration * self.fps)
@@ -916,7 +917,7 @@ class Scene:
             if not rest and layer.spec.get("_box") and layer.units[0].sprite.gone: continue
             if arrange.laid(self.spec) is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
             if not rest: arrange.clear(canvas, layer, root)
-            fx = None if rest or layer.end is None else self._taking_over(layer, t, canvas.size, scale)
+            fx = None if rest or not layer.is_slide else self._taking_over(layer, t, canvas.size, scale)
             away = [] if rest else [st for b in layer.next if not b.spec.get("off") and (f := self._taking_over(b, t, canvas.size, scale)) and (st := f.get("old"))]
             if fx is None and not away: self._draw(canvas, layer, t, rest, scale, root, part="figures" if layer in lit else None); continue
             own = Image.new("RGBA", canvas.size); self._draw(own, layer, t, rest, scale, root)
@@ -949,7 +950,7 @@ class Scene:
         if now is None: now = t
         from .graphics import place
         if stage: layer.units[0].sprite.shade = stage[1]
-        if layer.end is not None and not bare and (rest or layer.carry is None and (stage is None or stage[0] is None)) and (rest or not self.camera) and self._plain(layer, rest) and (rest or part is None):   # the slide fills the frame as it is: no resampling
+        if layer.is_slide and not bare and (rest or layer.carry is None and (stage is None or stage[0] is None)) and (rest or not self.camera) and self._plain(layer, rest) and (rest or part is None):   # the slide fills the frame as it is: no resampling
             sp = layer.units[0].sprite
             canvas.alpha_composite(sp.scene.render(sp.time(t - layer.start), rest, scale)); return
         stack = None if rest or bare else [e for e in layer.fx if not (effects.get(e.get("effect", "")) or {}).get("draw")]   # those over the whole layer
@@ -1013,7 +1014,7 @@ class Scene:
         if layer.spec.get("pieces"): drawn.sort(key=lambda d: d[1].get("h", 0.0))   # the higher piece covers the lower
         def show(u, lu):
             if rest: u.sprite.at(lu, rest)
-            else: layer.show(u, t, t - layer.start if layer.end is not None else lu)
+            else: layer.show(u, t, t - layer.start if layer.is_slide else lu)
         light = any(d[6] for d in drawn)
         ready = part == "figures" and layer._shown == (t, scale)   # the pictures are there from the first time around
         if light and part != "figures":

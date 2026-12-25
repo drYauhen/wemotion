@@ -1,0 +1,60 @@
+"""Everything on the timeline is a piece with a start and an end: pictures, texts, shapes, not only slides."""
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from motion.check import check
+from motion.scene import Scene
+
+RED, BLUE, GREEN = "#FF0000", "#0000FF", "#00FF00"
+
+
+def shape(color, **more): return {"type": "shape", "size": [100, 100], "color": color, **more}
+def scene(*layers, **more): return {"width": 100, "height": 100, "fps": 10, "layers": list(layers), **more}
+def at(sc, t, rest=False): return sc.render(t, rest).getpixel((50, 50))
+
+
+def test_three_in_a_row():
+    sc = Scene(scene(shape(RED, duration=2), shape(BLUE, start=2, duration=1), shape(GREEN, start=4, duration=1)))
+    assert sc.duration == 5      # the project ends with the last of them
+    for rest in (False, True):
+        assert at(sc, 0, rest)[:3] == at(sc, 1.99, rest)[:3] == (255, 0, 0) and at(sc, 2, rest)[:3] == (0, 0, 255)
+        assert at(sc, 3, rest)[3] == at(sc, 3.9, rest)[3] == 0 and at(sc, 4, rest)[:3] == (0, 255, 0)      # the hole stays a hole
+
+
+def test_without_an_end_it_stays():
+    sc = Scene(scene(shape(RED, start=1), duration=4)); assert at(sc, 0.5)[3] == 0 and at(sc, 1)[3] == at(sc, 3.99)[3] == 255
+    assert at(Scene(scene(shape(RED), shape(BLUE, start=1, duration=1))), 1.5)[:3] == (0, 0, 255) and Scene(scene(shape(RED), shape(BLUE, start=1, duration=1))).duration == 2
+
+
+def test_it_leaves_before_its_end():
+    fade = {"preset": "fade", "duration": 1, "easing": "linear"}
+    sc = Scene(scene(shape(RED, start=1, duration=3, out=fade), duration=8)); assert at(sc, 2.9)[3] == 255 and 100 < at(sc, 3.5)[3] < 160 and at(sc, 4)[3] == 0
+    sc = Scene(scene(shape(RED, start=1, out=fade), duration=8)); assert at(sc, 6.9)[3] == 255 and 100 < at(sc, 7.5)[3] < 160      # with the scene
+    sc = Scene(scene(shape(RED, start=1, out={**fade, "at": 2}), duration=8)); assert at(sc, 2.9)[3] == 255 and 100 < at(sc, 3.5)[3] < 160      # seconds from its start
+    word = {"type": "text", "text": "ABC", "start": 1, "duration": 3, "out": {**fade, "stagger": 0.5}}; l = Scene(scene(word, duration=8)).layers[0]
+    assert [round(sum(l._out_time(u)), 6) for u in l.units] == [3, 3.5, 4]      # the last letter is gone when the text is over
+
+
+def test_moved_with_everything_in_it():
+    """The same picture later on is the same picture: its move, its way in and out, the times of its effects."""
+    def one(a): return Scene(scene(shape(RED, start=a, duration=3, size=[40, 40], move={"x": [[0, -30], [3, 30]]}, **{"in": {"preset": "fade", "duration": 1}, "out": {"preset": "pop", "duration": 0.5}},
+                                         effects=[{"effect": "flash", "when": "at", "at": [1.5]}]), duration=12))
+    a, b = one(0), one(5)
+    for t in (0.4, 1.5, 1.6, 2.2, 2.8): assert a.render(t).tobytes() == b.render(t + 5).tobytes(), t
+
+
+def test_pinned_to_marks():
+    sc = Scene(scene(shape(RED, start=0, duration=1, pin={"start": {"marker": "A"}, "end": {"marker": "B"}}), duration=8, markers=[{"t": 2, "name": "A"}, {"t": 5, "name": "B"}]))
+    assert (sc.layers[0].start, sc.layers[0].end) == (2, 5)
+    sc = Scene(scene(shape(RED, pin={"start": {"marker": "A"}}), duration=8, markers=[{"t": 2, "name": "A"}])); assert (sc.layers[0].start, sc.layers[0].end) == (2, None)
+
+
+def test_check():
+    said = lambda *l, **m: [x["text"] for x in check(scene(*l, **m), build=False)]
+    assert not said(shape(RED, start=1, duration=2, track=1, pin={"start": {"marker": "A"}}), duration=4, markers=[{"t": 2, "name": "A"}])
+    assert "never seen" in said(shape(RED, start=5), duration=4)[0] and "more than 0" in said(shape(RED, duration=0), duration=4)[0]
+    assert "it is over after 2 s" in said(shape(RED, start=1, duration=2, out={"preset": "fade", "at": 2.5}), duration=4)[0]
+
+
+if __name__ == "__main__":
+    for n, f in list(globals().items()):
+        if n.startswith("test_"): f(); print("ok", n)

@@ -106,30 +106,32 @@ def mark_time(mark, scene):
 
 
 def settle(layers, scene):
-    """Layers with every slide's start and duration worked out: (layers, warnings). A pin whose mark is gone keeps the
-    numbers the file has (the editor stores the last known ones)."""
+    """Layers with the start and the duration of everything worked out: (layers, warnings). A slide without a duration lasts 3 s, any
+    other thing until the scene is over. A pin whose mark is gone keeps the numbers the file has (the editor stores the last known ones)."""
     out, warns, t = [], [], 0.0
     for l in layers:
-        if l.get("type") != "slide": out.append(l); continue
-        pin = l.get("pin") if isinstance(l.get("pin"), dict) else {}
+        slide = l.get("type") == "slide"; pin = l.get("pin") if isinstance(l.get("pin"), dict) else {}
+        if not slide and not pin: out.append(l); continue
+        called = l.get("name") or str(l.get("type", "layer")).capitalize()
         at = {}
         for side in ("start", "end"):
             if side not in pin: continue
             at[side] = mark_time(pin[side], scene)
-            if at[side] is None: warns.append(f"{l.get('name', 'Slide')}: the mark its {side} is pinned to is not found")
-        dur = float(l.get("duration", 3.0))
+            if at[side] is None: warns.append(f"{called}: the mark its {side} is pinned to is not found")
+        dur = float(l["duration"]) if "duration" in l else 3.0 if slide else None
         if at.get("start") is not None: a = max(0.0, at["start"])
-        else: a = max(0.0, t + l["gap"]) if "gap" in l else float(l.get("start", 0.0))
+        else: a = max(0.0, t + l["gap"]) if slide and "gap" in l else float(l.get("start", 0.0))
         if at.get("end") is not None:
             dur = at["end"] - a
-            if dur < 0.1: warns.append(f"{l.get('name', 'Slide')}: it ends before it starts, check its pins"); dur = 0.1
+            if dur < 0.1: warns.append(f"{called}: it ends before it starts, check its pins"); dur = 0.1
+        if not slide: out.append({**l, "start": a, **({} if dur is None else {"duration": dur})}); continue
         out.append({**{k: v for k, v in l.items() if k != "gap"}, "start": a, "duration": dur, **({"_open": True} if "inset" in l and "duration" not in l else {})}); t = a + dur
     return out, warns
 
 
 def length(layers):
-    """Where the last of the settled slides ends."""
-    return max([l["start"] + l["duration"] for l in layers if l.get("type") == "slide"] or [0.0])
+    """Where the last of the settled things ends; what has no duration goes with the scene and says nothing."""
+    return max([float(l.get("start", 0.0)) + float(l["duration"]) for l in layers if l.get("duration") is not None and l.get("type") != "zone"] or [0.0])
 
 
 def shift_song(song, by):
