@@ -752,7 +752,8 @@ pictures of the clip's file, not to the timeline, so a change stays with its mov
 the last point the speed stays. Softness says which part of the way from the point before the change takes: 1 (the usual) all of it, 0.3 the end of
 it, 0 is a jump right at the point. Slowed down, frames are repeated. A clip with a curve is silent for now. `duration` is the time on the timeline,
 as ever: a faster clip is over sooner, then `end` says what happens. Cutouts, edges and points on a figure follow by themselves, and nothing is
-rendered ahead: a curve only says which frame is shown (`motion/pace.py`). The app sets the length itself; `hold_length` and `full_length` are its notes.
+rendered ahead: a curve only says which frame is shown (`motion/pace.py`). In the app a new speed leaves `duration` as it is; `hold_length: false` lets it follow the speed, `full_length` is a note of the app.
+Without `end` a clip starts again; the app writes `end: hold` when a piece becomes longer than its clip.
 
 **A figure that comes nearer.** Every frame is cut out anew, so the rim and the snips stay as wide as they are set, however large the
 figure gets. `edge: {kind: scissors, params: {rim: 12}, grow: true}` lets them grow with it, as if the camera came nearer to one

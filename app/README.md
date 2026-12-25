@@ -52,8 +52,12 @@ Everything is a piece on a track, a picture, a clip, words, a shape, a slide, an
 - **Speed** of a clip: a number in the inspector, or *Speed Curve…* there or with a right click, large under the timeline. Across are the seconds of the clip's file, so a point stays on its picture when the
   piece is moved, trimmed, split or slipped. *+ Point* adds one at the playhead, a double click where you click; drag it, or type its moment and speed exactly. Nothing sticks: ⇧ drags slowly, ⌘ sticks to the lines and to
   tenths of a second. *Softness*: how the speed comes to a point, from a jump (0) to all the way from the point before (100). *Curves* has ready ones, your own (`speed_curves.json` of the library), copy and paste, also onto several
-  clips at once. A faster piece becomes shorter, a slower one longer; it ends where the next one begins, and is whole again when there is room. *Keep the Length* leaves it as long as it is. Nothing is rendered ahead; slowed down, frames
+  clips at once. The piece stays as long as it is, whatever the speed, and begins on the same picture: more or less of the clip is seen in it, only its edges make it longer or shorter. *Length Follows the Speed* turns that round for a piece: a faster one becomes shorter, a slower one longer, it ends where the next one begins and is whole again when there is room. Nothing is rendered ahead; slowed down, frames
   are repeated; a clip with a curve is silent (`Speed.swift`, `SpeedCurve.swift`, `motion/pace.py`).
+- **Inside a clip**: a double click on a clip (or ⌘↩, *Open the Whole Clip*) shows its whole file in its own seconds, as a slide is opened. What the piece shows is bright, the rest is dark, and the speed curve lies over
+  all of it, also over what is trimmed off, so an edge that is pulled out later has its speed already. *Curves* are laid over the whole file there. ⌘P plays it with its speed. Out again: *Done*, ⌘↑ or the path. In the project the clip stays
+  one layer; after a split each part has a curve of its own (`Clip.swift`).
+- **A piece longer than its clip** keeps the last picture, that part is hatched. *At the end* in the inspector can let it start again, play back and forth or disappear. A clip that began again before goes on doing so.
 - **Close a gap**: right-click the empty place on a track → *Close This Gap*, or a piece → *Close the Gap Before It* (⌥⌘B). What comes after it on this track moves up, as far as the first locked or pinned piece; the other tracks stay.
 - **Transition from the One Before**: right-click a piece that begins where another one on its track ends. It replaces the way in of the one and the way out of the other.
 - **New things** stand at the playhead: a clip as long as it is, anything else 5 s, or to the end when less is left. A project without a song becomes longer when something is put past its end.
@@ -185,7 +189,7 @@ Dropping images on the Projects grid starts a new Image project with them.
 - Open/save YAML scenes (⌘O / ⌘S / ⇧⌘S), new scene ⌘N.
 - Layers: text, image, shape. Drop a PNG on the window to add it as a layer.
 - The list on the left: search finds layers here, layers inside the slides and sung lines. What is on screen now is bright, the rest is paler.
-  A double click opens a slide; on anything else it moves the playhead to its start (for a slide: right click, Go to Its Start).
+  A double click opens a slide or a clip; on anything else it moves the playhead to its start (for a slide: right click, Go to Its Start).
 - **Eye**: hides while you work, the video still has it; ⌥-click shows only this one. **Turn Off** (right click, several at once): gone from the video too, kept with its settings.
   **Padlock**: seen, but not grabbed, changed or deleted, a slide with all that is in it. In the list, and per track on the timeline (`Locks.swift`).
 - Reorder layers by dragging in the list (top = frontmost), duplicate ⌘D, delete ⌫ (also after a click on the timeline or the canvas).

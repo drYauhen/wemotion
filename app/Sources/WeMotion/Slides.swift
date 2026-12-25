@@ -29,6 +29,7 @@ extension AppModel {
 
     /// Goes back up to a level of the path: 0 = the root.
     func closeSlides(to depth: Int) {
+        if clipOpen != nil { closeClip() }
         guard depth >= 0, depth < trail.count else { return }
         playing = false
         if mode == .video { mode = .animate }
@@ -42,7 +43,12 @@ extension AppModel {
         schedulePreview(); refreshSlideThumbs()
     }
 
-    func openSelectedSlide() { if let id = selection { openSlide(id) } }
+    func openSelectedSlide() { if let id = selection { openThing(id) } }
+    /// A double click: a slide opens, a clip shows its whole file, to everything else the playhead jumps.
+    func openThing(_ id: Layer.ID) {
+        guard let l = layers([id]).first else { return }
+        if l.isSlide { openSlide(id) } else if canOpenClip(l) { openClip(id) } else { jump(to: id) }
+    }
 
     // MARK: adding
 
@@ -204,7 +210,7 @@ extension AppModel {
 
     /// The names on the way from the root to the open slide.
     var pathNames: [String] {
-        [sceneName] + trail.map { o in o.doc.layers.first { $0.id == o.id }?.title ?? "Slide" }
+        [sceneName] + trail.map { o in o.doc.layers.first { $0.id == o.id }?.title ?? "Slide" } + (openedClip.map { [$0.l.title] } ?? [])
     }
 }
 

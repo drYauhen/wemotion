@@ -1,9 +1,10 @@
 import SwiftUI
 
 // The speed of a clip: one number, or a curve through points that are tied to pictures of the clip (`speed`, motion/pace.py). The engine
-// draws with the same count, so change both together. A new speed makes the piece shorter or longer, what it shows stays the same;
-// `hold_length` keeps the length instead. Nothing else moves: a piece that would run into the next one ends there, and
-// `full_length` remembers how long it wants to be, so that it is whole again when it gets faster. The curve is edited in SpeedCurve.swift.
+// draws with the same count, so change both together. The piece stays as long as it is, whatever the speed: only its edges change that, and
+// its first picture stays the same. `hold_length: false` lets it become shorter or longer with its speed and show the same instead. Nothing
+// else moves then: a piece that would run into the next one ends there, and `full_length` remembers how long it wants to be, so that it is
+// whole again when it gets faster. The curve is edited in SpeedCurve.swift, over the whole clip in Clip.swift.
 
 struct Pace: Equatable {
     struct Point: Equatable { var at: Double, speed: Double, soft = 1.0 }      // `soft`: which part of the way from the point before the change takes
@@ -63,7 +64,7 @@ struct Pace: Equatable {
 
 extension Layer {
     var pace: Pace { Pace(d["speed"]) }
-    var holdsLength: Bool { d["hold_length"] == .bool(true) }
+    var holdsLength: Bool { d["hold_length"] != .bool(false) }
 }
 
 /// The part of a clip a piece plays in one go, in seconds of the file; b is unlimited when the file cannot be read.
@@ -119,7 +120,7 @@ extension AppModel {
         return ClipRun(a: a, b: b > a ? b : whole.map { max($0, a + 0.05) } ?? .infinity, end: l.d["end"]?.string ?? (l.isSound ? "hide" : "loop"))
     }
 
-    /// A new speed changes how long the piece is. Not when it has no end of its own, when something else says when it ends, or when it was told to stay.
+    /// Does a new speed change how long the piece is? Only when it was told to, has an end of its own and nothing else says when it ends.
     func followsSpeed(_ i: Int, in s: SceneDoc) -> Bool {
         let l = s.layers[i]
         return !l.holdsLength && !l.isOpen && !s.isPlaced(l) && l.d["visit"] == nil && l.pin("end") == nil && (l.d["pose_beats"]?.object?["frames"]?.array ?? []).isEmpty
@@ -160,35 +161,37 @@ extension AppModel {
     /// The playhead goes to where a second of the clip is seen first, if it is seen at all.
     func show(second x: Double, of id: Layer.ID) {
         guard let i = scene.layers.firstIndex(where: { $0.id == id }) else { return }
+        if clipOpen == id { clipTime = x.clamped(0, fileLength(scene.layers[i]) ?? x); return }
         let l = scene.layers[i], span = scene.span(i), a = clipRun(l).a
         time = (span.lowerBound + l.pace.time(from: a, to: max(x, a))).clamped(span.lowerBound, max(span.upperBound - 0.01, span.lowerBound))
     }
     /// The second of the clip under the playhead, nil when the piece is not there.
     func secondNow(_ i: Int) -> Double? {
+        if scene.layers[i].id == clipOpen { return clipTime }
         let span = scene.span(i), l = scene.layers[i]
         return time >= span.lowerBound - 0.0005 && time <= span.upperBound + 0.0005 ? clipRun(l).place(time - span.lowerBound, l.pace) : nil
     }
 
     func holdLength(_ id: Layer.ID, _ on: Bool) {
         guard let i = scene.layers.firstIndex(where: { $0.id == id }) else { return }
-        var l = scene.layers[i]; l.d["hold_length"] = on ? .bool(true) : nil; if on { l.d["full_length"] = nil }; scene.layers[i] = l
+        var l = scene.layers[i]; l.d["hold_length"] = on ? nil : .bool(false); if on { l.d["full_length"] = nil }; scene.layers[i] = l
     }
 
     // MARK: curves for other clips
 
     func copySpeed(_ id: Layer.ID) {
         guard let i = scene.layers.firstIndex(where: { $0.id == id }) else { return }
-        copiedSpeed = SpeedShapes.parts(scene.layers[i].pace, of: shownPart(i, in: scene))
+        copiedSpeed = SpeedShapes.parts(scene.layers[i].pace, of: curvePart(i))
     }
-    /// A curve in parts of what is shown comes on clips, on each over all it shows. A sound takes only a plain speed.
+    /// A curve in parts of what is shown comes on clips, on each over all it shows, on an open one over the whole file. A sound takes only a plain speed.
     func giveSpeed(_ p: Pace, to ids: Set<Layer.ID>) {
         for id in scene.layers.map(\.id) where ids.contains(id) {
             guard let i = scene.layers.firstIndex(where: { $0.id == id }), scene.layers[i].type == "video" || scene.layers[i].isSound && !p.isCurve else { continue }
-            setSpeed(id, SpeedShapes.fitted(p, to: shownPart(i, in: scene)))
+            setSpeed(id, SpeedShapes.fitted(p, to: curvePart(i)))
         }
         speedPoint = nil
     }
-    func openSpeed(_ id: Layer.ID) { selected = [id]; speedOpen = true }
+    func openSpeed(_ id: Layer.ID) { selected = [id]; if clipOpen == nil { speedOpen = true } }
 }
 
 /// The speed in the inspector of a clip or a sound: one number, or the curve under the timeline.
@@ -215,7 +218,7 @@ struct HoldLengthToggle: View {
     let id: Layer.ID, on: Bool
     @EnvironmentObject var model: AppModel
     var body: some View {
-        Toggle("Keep the Length", isOn: Binding(get: { on }, set: { model.holdLength(id, $0) }))
-            .help("Off: a faster piece becomes shorter, a slower one longer, and it shows the same. On: the piece stays as long as it is and shows more or less of the clip.")
+        Toggle("Length Follows the Speed", isOn: Binding(get: { !on }, set: { model.holdLength(id, !$0) }))
+            .help("Off: the piece stays as long as it is and shows more or less of the clip. On: a faster piece becomes shorter, a slower one longer, and it shows the same.")
     }
 }

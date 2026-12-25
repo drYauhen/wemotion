@@ -46,7 +46,7 @@ extension AppModel {
     // MARK: modes
 
     func modeChanged() {
-        playing = false
+        playing = false; leaveClip()
         switch mode {
         case .edit, .animate: schedulePreview()
         case .video: ensureVideo()

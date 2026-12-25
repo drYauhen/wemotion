@@ -98,6 +98,7 @@ extension AppModel {
                 let plain = e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
                 guard plain, e.keyCode == 51 || e.keyCode == 117, self.screen == .editor, !self.selected.isEmpty, NSApp.modalWindow == nil,
                       let w = e.window, w.sheetParent == nil, w.attachedSheet == nil, w.identifier?.rawValue.hasPrefix("script") != true, !(w.firstResponder is NSText) else { return e }
+                if self.clipOpen != nil { self.removeSpeedPoint(); return nil }      // not the clip somebody is in
                 if self.speedOpen, self.speedPoint != nil { self.removeSpeedPoint() } else { self.deleteSelected() }; return nil
             }
         }

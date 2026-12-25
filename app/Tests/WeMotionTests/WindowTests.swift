@@ -299,6 +299,20 @@ final class WindowTests: XCTestCase {
         m.mode = .video; try await until(90) { !m.videoRendering && m.videoURL != nil }; try await pause(1.5); try shot("trimmed-inside-video"); XCTAssertNil(m.previewError)
     }
 
+    /// Needs "Speed Curve Demo": a clip that is open, its whole file with the curve, and it plays.
+    func testInsideAClip() async throws {
+        try await open("Speed Curve Demo"); let m = model!; m.mode = .animate
+        let c = try XCTUnwrap(m.scene.layers.first { $0.type == "video" && $0.pace.isCurve } ?? m.scene.layers.first { $0.type == "video" }).id
+        m.dragPiece(c, .trimStart, by: 0.5, from: m.scene, snap: 0); m.openThing(c); try await pause(2.5); try shot("clip-inside")
+        XCTAssertEqual(m.clipPlayer?.currentItem?.status, .readyToPlay); XCTAssertNil(m.clipPlayer?.error)
+        func screens(_ v: NSView) -> [ClipPicture.Screen] { (v as? ClipPicture.Screen).map { [$0] } ?? v.subviews.flatMap(screens) }
+        let film = try XCTUnwrap(screens(window.contentView!).first).film; XCTAssertTrue(film.isReadyForDisplay); XCTAssertGreaterThan(film.videoRect.width, 300); print("CLIP picture", film.videoRect, "in", film.frame)
+        m.clipTime = 0; try await pause(0.5); let v = m.layers([c])[0].pace.speed(at: 0); m.togglePlay(); try await pause(1)
+        XCTAssertTrue(m.clipPlaying); XCTAssertGreaterThan(m.clipTime, 0.2); print("CLIP after 1 s at", v, "is", m.clipTime, "rate", m.clipPlayer?.rate ?? 0)
+        try await until(60) { !m.clipPlaying }; XCTAssertEqual(m.clipTime, m.fileLength(m.layers([c])[0])!, accuracy: 0.15)
+        m.closeClip(); m.setSpeed(c, Pace(even: 6)); try await pause(1.5); try shot("clip-tail"); XCTAssertEqual(m.layers([c])[0].d["end"], .string("hold"))
+    }
+
     /// Pictures and clips let go on the timeline, the list and the canvas, dragged from Finder and from an app that promises files.
     /// Needs "Timeline Demo".
     func testFilesDroppedInTheWindow() async throws {

@@ -45,7 +45,7 @@ extension AppModel {
     private var cut: Double { let f = max(scene.props["fps"]?.double ?? project.props["fps"]?.double ?? 30, 1); return (time * f).rounded() / f }
 
     func canSplit(_ id: Layer.ID) -> Bool {
-        guard lockedAround == nil, let i = scene.layers.firstIndex(where: { $0.id == id }) else { return false }
+        guard clipOpen == nil, lockedAround == nil, let i = scene.layers.firstIndex(where: { $0.id == id }) else { return false }
         let l = scene.layers[i]; if l.isLocked { return false }
         if l.isZone { return canSplitZone(l) }
         guard !scene.isPlaced(l), l.d["poses"] == nil, l.d["pose_beats"] == nil, l.d["figures"] == nil, let s = scene.pieces[i] else { return false }
@@ -155,7 +155,7 @@ struct CutMenu: View {
         if ids.count == 1, let l = model.scene.layers.first(where: { ids.contains($0.id) }), !l.isZone {
             Button("Close the Gap Before It") { if let g = model.gapBefore(l.id) { model.closeGap(g) } }.disabled(model.gapBefore(l.id) == nil)
             let now = l.d["transition"]?.object?["preset"]?.string
-            if l.type == "video" { Button("Speed Curve…") { model.openSpeed(l.id) } }
+            if l.type == "video" { Button("Open the Whole Clip") { model.openClip(l.id) }.disabled(!model.canOpenClip(l)); Button("Speed Curve…") { model.openSpeed(l.id) } }
             if !l.isSound { Menu("Transition from the One Before") {
                 Toggle("None", isOn: Binding(get: { now == nil }, set: { _ in model.setTransition(l.id, nil) }))
                 Divider()

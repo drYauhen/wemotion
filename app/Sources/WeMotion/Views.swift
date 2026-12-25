@@ -101,12 +101,14 @@ struct EditorView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 360)
         } detail: {
             VStack(spacing: 0) {
-                if model.mode == .video { VideoPane() } else { PreviewCanvas() }
-                Divider()
-                TimelineBar()
-                Divider()
-                TimelineStrip()
-                SpeedCurvePanel()
+                if let c = model.openedClip { ClipView(index: c.i, layer: c.l) } else {
+                    if model.mode == .video { VideoPane() } else { PreviewCanvas() }
+                    Divider()
+                    TimelineBar()
+                    Divider()
+                    TimelineStrip()
+                    SpeedCurvePanel()
+                }
                 Divider()
                 RenderBar()
             }
@@ -234,9 +236,9 @@ struct LayerList: View {
             }
             .contextMenu(forSelectionType: Layer.ID.self) { ids in
                 if !ids.isEmpty { LayerMenu(ids: ids) }
-            } primaryAction: { ids in      // a double click: a slide opens, to everything else the playhead jumps
+            } primaryAction: { ids in      // a double click
                 guard ids.count == 1, let id = ids.first else { return }
-                if model.layers(ids).first?.isSlide == true { model.openSlide(id) } else { model.jump(to: id) }
+                model.openThing(id)
             }
             .onDeleteCommand { model.deleteSelected() }
 

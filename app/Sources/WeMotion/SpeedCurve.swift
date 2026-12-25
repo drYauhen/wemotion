@@ -50,16 +50,20 @@ struct ExactField: View {
 }
 
 struct SpeedCurvePanel: View {
+    var inside = false      // the clip is open (Clip.swift): the curve lies over the whole file and there is nothing to close
     @EnvironmentObject var model: AppModel
     @State private var shapes: [SpeedShapes.Shape] = []
     @State private var wholeClip = false
 
     var body: some View {
-        if model.speedOpen, let i = model.selectedIndex, let l = model.scene.layers[safe: i], l.type == "video" {
+        if model.speedOpen || inside, let i = model.selectedIndex, let l = model.scene.layers[safe: i], l.type == "video" {
             Divider()
             VStack(spacing: 8) {
                 head(i, l)
-                SpeedCanvas(index: i, layer: l, whole: wholeClip).frame(height: 190)
+                VStack(spacing: 0) {
+                    if inside { ClipRuler(length: model.fileLength(l) ?? 0.1, side: SpeedCanvas.side) }
+                    SpeedCanvas(index: i, layer: l, whole: wholeClip || inside).frame(height: inside ? 240 : 190)
+                }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .disabled(l.isLocked || model.lockedAround != nil)
@@ -94,7 +98,8 @@ struct SpeedCurvePanel: View {
             Button { if let x = model.secondNow(i) { add(id, p, x) } } label: { Label("Point", systemImage: "plus") }
                 .disabled(model.secondNow(i) == nil).help("Add a point at the playhead. A double click on the curve adds one there.")
             menu(i, l, p)
-            Button { model.speedOpen = false } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Close the curve")
+            if !inside { Button { model.openClip(id) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }.buttonStyle(.borderless).help("Open the whole clip") }
+            if !inside { Button { model.speedOpen = false } label: { Image(systemName: "xmark") }.buttonStyle(.borderless).help("Close the curve") }
         }
         .lineLimit(1).font(.callout).frame(minWidth: 0, maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .leading)      // always as high: the curve must not move under the pointer
     }
@@ -113,7 +118,7 @@ struct SpeedCurvePanel: View {
             Divider()
             Button("Save as a Preset…") {
                 guard let n = model.askName("Save the curve as", "Save") else { return }
-                store(shapes.filter { $0.name != n } + [(n, SpeedShapes.parts(p, of: model.shownPart(i, in: model.scene)))])
+                store(shapes.filter { $0.name != n } + [(n, SpeedShapes.parts(p, of: model.curvePart(i)))])
             }
             .disabled(!p.isCurve)
             if !shapes.isEmpty { Menu("Delete a Preset") { ForEach(shapes, id: \.name) { s in Button(s.name) { store(shapes.filter { $0.name != s.name }) } } } }
@@ -125,7 +130,7 @@ struct SpeedCurvePanel: View {
             }
             Divider()
             HoldLengthToggle(id: l.id, on: l.holdsLength)
-            Toggle("Show the Whole Clip", isOn: $wholeClip)
+            if !inside { Toggle("Show the Whole Clip", isOn: $wholeClip) }
             Button("No Curve, One Speed") { model.speedPoint = nil; model.setSpeed(l.id, Pace(even: 1)) }.disabled(!p.isCurve)
         }
         .fixedSize()
@@ -155,7 +160,7 @@ struct SpeedCanvas: View {
 
     /// A drag: what it began with, and how far the pointer has come, counted slower with ⇧.
     struct Held { let point: Int?; let pace: Pace; let view: ClosedRange<Double>; var last = CGSize.zero, way = CGSize.zero }
-    private static let film: CGFloat = 38, side: CGFloat = 34
+    static let film: CGFloat = 38, side: CGFloat = 34
 
     private func view(_ shown: ClosedRange<Double>) -> ClosedRange<Double> {
         let file = model.fileLength(layer) ?? shown.upperBound

@@ -271,6 +271,7 @@ struct PieceBlock: View {
             .background(RoundedRectangle(cornerRadius: 5).fill(tint.opacity(selected ? 0.45 : 0.25)))
             .overlay(alignment: .topLeading) { if layer.isSlide { ofASlide(w) } }
             .overlay(alignment: .topLeading) { takingOver(w) }
+            .overlay(alignment: .trailing) { if let t = model.tail(layer, long) { Hatch().frame(width: max(w - CGFloat(t * pps), 0)) } }
             .overlay { if layer.isSound || layer.type == "video" && !layer.isMuted { fades(w) } }
             .overlay(alignment: .bottomLeading) { if let s = spans { bands(s, w) } }
             .overlay(alignment: .bottomLeading) { if layer.pin("start") != nil { pinBadge("start") } }
@@ -284,7 +285,7 @@ struct PieceBlock: View {
                 if case .active(let p) = phase, !layer.isLocked { edge = isEdge(p.x, w) }
                 if edge != hoverEdge { hoverEdge = edge; if edge { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
             }
-            .onTapGesture(count: 2) { if layer.isSlide { model.openSlide(layer.id) } else { model.jump(to: layer.id) } }
+            .onTapGesture(count: 2) { model.openThing(layer.id) }
             .simultaneousGesture(TapGesture().onEnded {
                 model.speedPoint = nil      // ⌫ is for the piece now, not for a point of its curve
                 if NSEvent.modifierFlags.contains(.command) {

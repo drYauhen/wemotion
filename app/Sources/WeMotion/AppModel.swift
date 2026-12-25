@@ -82,20 +82,25 @@ final class AppModel: ObservableObject {
             if let name = refused(oldValue, scene) { syncing = true; scene = oldValue; syncing = false; lockNews = name; return }      // Locks.swift
             let before = EditState(project: project, trail: trail, scene: oldValue, selected: selected, time: time)
             // pieces follow the marks they are pinned to and keep their tracks
-            let s = settled(scene).keepingRows(of: rowsOrigin ?? oldValue, wanted: rowsWanted).takingOver()
-            if s != scene { syncing = true; scene = s; syncing = false }
+            let s = settled(scene).keepingRows(of: rowsOrigin ?? oldValue, wanted: rowsWanted).takingOver(), held = holdingLast(s, since: oldValue)
+            if held != scene { syncing = true; scene = held; syncing = false }
             commit()
             record(before)
         }
     }
     /// Selected layers. `selection` is the one the inspector shows, when exactly one is selected.
     @Published var selected: Set<Layer.ID> = [] {
-        didSet { if selected != oldValue { selectedRegion = nil; speedPoint = nil } }
+        didSet { if selected != oldValue { selectedRegion = nil; speedPoint = nil; if clipOpen != nil, selected != Set([clipOpen!]) { leaveClip() } } }
     }
     /// The speed curve under the timeline (SpeedCurve.swift): is it open, its selected point, a copied curve, and the scene when the mouse was pressed on a speed.
     @Published var speedOpen = false
     @Published var speedPoint: Int?
     @Published var copiedSpeed: Pace?
+    /// The clip that is open (Clip.swift), and the second of its file under the playhead there.
+    @Published var clipOpen: Layer.ID?
+    @Published var clipTime: Double = 0 { didSet { if !clipFromPlayer, clipOpen != nil { seekClip() } } }
+    @Published var clipPlaying = false
+    var clipPlayer: AVPlayer?, clipWatch: Any?, clipFromPlayer = false
     var speedOrigin: (id: Layer.ID, scene: SceneDoc)?
     /// Steps to undo and redo (Undo.swift). They belong to the open project and are gone when it is closed.
     @Published var history = EditHistory()
@@ -293,7 +298,7 @@ final class AppModel: ObservableObject {
         trail = t; scene = settled(s)
         syncing = false
         selected = []
-        timelineZoom = 1; timelineScroll = 0; heldLength = nil
+        timelineZoom = 1; timelineScroll = 0; heldLength = nil; leaveClip()
     }
 
     /// Another version of what is open, with the same slides around it (Agent.swift).
@@ -707,6 +712,7 @@ final class AppModel: ObservableObject {
     }
 
     func togglePlay() {
+        if clipOpen != nil { toggleClip(); return }
         if mode == .video, let p = videoPlayer {
             if p.rate > 0 { p.pause() } else { p.play() }
             return

@@ -36,7 +36,7 @@ final class SpeedTests: XCTestCase {
     }
 
     func testThePieceBecomesShorterAndLongerAndBack() {
-        let m = model([piece("A", 2, 6), piece("B", 12, 3)]), a = m.scene.layers[0].id
+        let m = model([piece("A", 2, 6, ["hold_length": .bool(false)]), piece("B", 12, 3)]), a = m.scene.layers[0].id
         m.setSpeed(a, Pace(even: 2)); XCTAssertEqual(ends(m), [2, 5]); XCTAssertEqual(ends(m, 1), [12, 15])
         m.setSpeed(a, Pace(even: 1)); XCTAssertEqual(ends(m), [2, 8]); XCTAssertNil(m.scene.layers[0].d["speed"])
         m.setSpeed(a, jump); XCTAssertEqual(ends(m)[1], 6, accuracy: 0.002)
@@ -47,10 +47,12 @@ final class SpeedTests: XCTestCase {
         m.setSpeed(a, Pace(even: 0.5)); m.dragPiece(a, .trimEnd, by: -4, from: m.scene, snap: 0); m.setSpeed(a, Pace(even: 1)); XCTAssertEqual(ends(m)[1], 5, accuracy: 0.002)
     }
 
-    func testTheLengthCanStay() {
-        let m = model([piece("A", 0, 6)]), a = m.scene.layers[0].id
-        m.holdLength(a, true); m.setSpeed(a, Pace(even: 3)); XCTAssertEqual(ends(m), [0, 6])
-        m.holdLength(a, false); m.setSpeed(a, Pace(even: 1)); XCTAssertEqual(m.scene.layers[0].d["hold_length"], nil)
+    func testTheLengthStays() {
+        let m = model([piece("A", 0, 6, ["from": .number(1)])]), a = m.scene.layers[0].id
+        m.setSpeed(a, Pace(even: 3)); XCTAssertEqual(ends(m), [0, 6]); XCTAssertEqual(m.scene.layers[0].d["from"], .number(1))
+        XCTAssertEqual(m.tail(m.scene.layers[0], 6)!, 7.0 / 3, accuracy: 0.001)      // the rest is silent
+        m.holdLength(a, false); m.setSpeed(a, Pace(even: 6)); XCTAssertEqual(ends(m)[1], 4.833, accuracy: 0.002)
+        m.holdLength(a, true); XCTAssertNil(m.scene.layers[0].d["hold_length"])
     }
 
     func testLoopsStayWhole() {
@@ -63,7 +65,7 @@ final class SpeedTests: XCTestCase {
 
     /// Everything while the mouse is held counts from where it was pressed, so there and back is where it was.
     func testADragDoesNotPileUp() {
-        let m = model([piece("A", 0, 6), piece("B", 7, 2)]), a = m.scene.layers[0].id, was = [ends(m), ends(m, 1)]; m.mouseDown = { true }
+        let m = model([piece("A", 0, 6, ["hold_length": .bool(false)]), piece("B", 7, 2)]), a = m.scene.layers[0].id, was = [ends(m), ends(m, 1)]; m.mouseDown = { true }
         for k in stride(from: 1.0, through: 0.2, by: -0.05) { m.setSpeed(a, Pace(even: k)) }
         XCTAssertEqual(ends(m), [0, 7]); for k in stride(from: 0.2, through: 3, by: 0.1) { m.setSpeed(a, Pace(even: k)) }
         m.setSpeed(a, Pace(even: 1)); XCTAssertEqual([ends(m), ends(m, 1)], was); XCTAssertNil(m.scene.layers[0].d["full_length"]); m.speedOrigin = nil

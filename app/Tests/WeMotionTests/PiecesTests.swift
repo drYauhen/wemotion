@@ -168,7 +168,7 @@ final class PiecesTests: XCTestCase {
         m.dragPiece(c, .slip, by: -9, from: o, snap: 0); XCTAssertEqual(from(), 2.5, accuracy: 0.06)      // its last 1.5 s
         m.dragPiece(c, .slip, by: 2, from: o, snap: 0); XCTAssertEqual(from(), 0)
     }
-    private static func clip(_ u: URL, frames: Int) async throws {
+    static func clip(_ u: URL, frames: Int) async throws {
         let w = try AVAssetWriter(url: u, fileType: .mp4), i = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64])
         let a = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: i, sourcePixelBufferAttributes: nil); w.add(i); w.startWriting(); w.startSession(atSourceTime: .zero)
         for n in 0..<frames { var b: CVPixelBuffer?; CVPixelBufferCreate(nil, 64, 64, kCVPixelFormatType_32ARGB, nil, &b); while !i.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 1_000_000) }; a.append(b!, withPresentationTime: CMTime(value: Int64(n), timescale: 10)) }

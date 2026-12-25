@@ -30,8 +30,8 @@ struct WeMotionApp: App {
                 Button("Redo") { model.undoCommand(redo: true) }.keyboardShortcut("z", modifiers: [.command, .shift])
             }
             CommandMenu("Slides") {
-                Button("Open Slide") { model.openSelectedSlide() }.keyboardShortcut(.return, modifiers: .command)
-                Button("Back One Level") { model.closeSlides(to: model.trail.count - 1) }.keyboardShortcut(.upArrow, modifiers: .command)
+                Button("Open Slide or Clip") { model.openSelectedSlide() }.keyboardShortcut(.return, modifiers: .command)
+                Button("Back One Level") { if model.clipOpen != nil { model.closeClip() } else { model.closeSlides(to: model.trail.count - 1) } }.keyboardShortcut(.upArrow, modifiers: .command)
                 Button("Back to the Project") { model.closeSlides(to: 0) }.keyboardShortcut("0")
                 Divider()
                 Button("New Blank Slide") { model.addBlankSlide() }.keyboardShortcut("n", modifiers: [.command, .shift])
