@@ -5,7 +5,7 @@ import SwiftUI
 // the project, in which every section says what it is for, which keys of the file are its own, and what it begins with.
 // A new feature is one more entry here. It is then found under + Add and seen on the panel only where it was added.
 //
-// A section is on the panel when its keys are in the file. The eye moves them to `switched_off` (of what is in a slide: `inside_off`),
+// A section is on the panel when its keys are in the file. The power sign (the eye only hides while working, Locks.swift) moves them to `switched_off` (of what is in a slide: `inside_off`),
 // where the engine does not look, and back; Delete Section, behind the three dots, removes them.
 
 /// What the inspector shows: a layer, or with `layer == nil` what is open, a slide or the project.
@@ -85,7 +85,7 @@ struct AddOn: Identifiable {
     func isOffered(_ s: Subject) -> Bool { fits(s) && unused(s) == nil && (several || state(s) == .absent) }
     func offers(_ s: Subject) -> [Choice] { choices?(s) ?? [Choice(title: title, help: help, start: start)] }
 
-    /// The eye: what is switched off keeps its settings.
+    /// The power sign: what is switched off keeps its settings.
     func turn(_ on: Bool, _ s: Subject) {
         change(s) { d, k, off in
             var kept = d[off]?.object ?? [:]
@@ -233,7 +233,7 @@ struct AddOnSections: View {
                     Text(title).foregroundStyle(state == .off ? .secondary : .primary)
                     Spacer()
                     if state != .absent {
-                        Button { a.turn(state == .off, s) } label: { Image(systemName: state == .off ? "eye.slash" : "eye") }
+                        Button { a.turn(state == .off, s) } label: { Image(systemName: "power").foregroundStyle(state == .off ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Color.accentColor)) }
                             .help(state == .off ? "Switch it on again" : "Switch it off for a while. Its settings are kept.")
                             .accessibilityLabel("\(state == .off ? "Switch On" : "Switch Off") \(title)")
                         DotsMenu(of: title) { Button("Delete Section", role: .destructive) { a.remove(s) } }

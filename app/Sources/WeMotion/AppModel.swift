@@ -58,10 +58,13 @@ final class AppModel: ObservableObject {
     /// The range the current preview video was rendered for.
     var videoRange: ClosedRange<Double>?
     private var syncing = false
+    /// The name of a locked thing that somebody just tried to change.
+    @Published var lockNews: String?
     /// The open slide. An edit goes up through the slides around it into the project.
     @Published var scene = SceneDoc.blank() {
         didSet {
             guard !syncing else { return }
+            if let name = refused(oldValue, scene) { syncing = true; scene = oldValue; syncing = false; lockNews = name; return }      // Locks.swift
             let before = EditState(project: project, trail: trail, scene: oldValue, selected: selected, time: time)
             // slides follow the marks they are pinned to and keep their rows on the timeline
             let s = settled(scene).keepingRows(of: rowsOrigin ?? oldValue)
@@ -345,7 +348,7 @@ final class AppModel: ObservableObject {
     var videoKey: Dict {
         func clean(_ d: Dict) -> Dict {
             var d = d
-            d["markers"] = nil; d["row"] = nil
+            d["markers"] = nil; d["row"] = nil; d["hidden"] = nil; d["locked"] = nil
             if let ls = d["layers"]?.array { d["layers"] = .array(ls.map { $0.object.map { .object(clean($0)) } ?? $0 }) }
             if let made = d["shared"]?.object { d["shared"] = .object(made.mapValues { $0.object.map { .object(clean($0)) } ?? $0 }) }
             return d
@@ -480,17 +483,25 @@ final class AppModel: ObservableObject {
         Binding(get: { [weak self] in self?.openLayer?.d ?? [:] },
                 set: { [weak self] v in
                     guard let self, let n = self.trail.indices.last, let i = self.trail[n].doc.layers.firstIndex(where: { $0.id == self.trail[n].id }) else { return }
-                    let before = self.editState
-                    self.trail[n].doc.layers[i].d = v
-                    self.commit(); self.record(before)
+                    var now = self.trail; now[n].doc.layers[i].d = v
+                    self.replaceAround(now)
                 })
     }
 
     /// Changes the slides around the open one.
     func editAround(_ f: (inout SceneDoc) -> Void) {
         var now = trail; for n in now.indices { f(&now[n].doc) }
-        if now != trail { let before = editState; trail = now; commit(); record(before) }
+        if now != trail { replaceAround(now) }
     }
+    private func replaceAround(_ now: [Opened]) {
+        for n in now.indices {
+            if n > 0, let l = lockedAround, l < n, now[n].doc != trail[n].doc { lockNews = trail[l].doc.layers.first { $0.id == trail[l].id }?.title; return }
+            if let name = trail[n].doc.brokenLock(by: now[n].doc) { lockNews = name; return }
+        }
+        let before = editState; trail = now; commit(); record(before)
+    }
+    /// Without asking the locks, for the padlock itself.
+    func changeAround(_ f: (inout [Opened]) -> Void) { var now = trail; f(&now); trail = now; commit() }
 
     func layerBinding(_ id: Layer.ID) -> Binding<Dict> {
         Binding(get: { [weak self] in self?.scene.layers.first { $0.id == id }?.d ?? [:] },
@@ -550,14 +561,15 @@ final class AppModel: ObservableObject {
 
     func deleteSelected() {
         guard !selected.isEmpty else { return }
-        let gone = selected
+        let gone = Set(layers(selected).filter { !$0.isLocked }.map(\.id))
+        guard !gone.isEmpty else { lockNews = layers(selected).first?.title; return }
         scene.layers.removeAll { gone.contains($0.id) }
         selected = []      // after the edit: undo selects them again
     }
 
     func duplicateSelected() {
         guard let i = selectedIndex else { return }
-        var l = scene.layers[i]; l.id = UUID()
+        var l = scene.layers[i]; l.id = UUID(); l.set(.locked, false)
         if l.isSlide {   // the copy stands right after it
             l = scene.content(l); l.d["use"] = nil   // with content of its own; see linkedCopy
             l.d["name"] = .string(l.title + " copy")
@@ -574,7 +586,7 @@ final class AppModel: ObservableObject {
 
     /// Dragging the selected layer in the preview (offset in scene pixels).
     func dragSelected(by t: CGSize) {
-        guard let i = selectedIndex, !scene.isPanel(scene.layers[i]) else { return }
+        guard let i = selectedIndex, !scene.isPanel(scene.layers[i]), !scene.layers[i].isLocked else { return }
         let pos = scene.layers[i].d["position"]?.array?.compactMap { $0.double } ?? [scene.width / 2, scene.height / 2]
         if dragOrigin == nil { dragOrigin = pos }
         guard let o = dragOrigin, o.count >= 2 else { return }
@@ -618,7 +630,7 @@ final class AppModel: ObservableObject {
         sharpTask?.cancel()
         guard docOpen, screen == .editor else { return }
         if previewBusy { previewPending = true; return }
-        let f = Frame(scene: activeJSON, t: time, rest: mode == .edit, opened: opened)
+        let f = Frame(scene: Self.forCanvas(activeJSON), t: time, rest: mode == .edit, opened: opened)
         if f == done { return }
         previewBusy = true
         let percent = sharp ? 100 : previewPercent

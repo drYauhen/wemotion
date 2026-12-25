@@ -31,7 +31,7 @@ def used(spec):
     out, todo = set(), [spec.get("layers") or [], *[(o or {}).get("layers") or [] for o in (spec.get("shared") or {}).values()]]
     while todo:
         for l in todo.pop():
-            if not isinstance(l, dict): continue
+            if not isinstance(l, dict) or l.get("off") is True: continue
             if l.get("line") is not None: out.add(str(l["line"]))
             if l.get("layers"): todo.append(l["layers"])
     return out

@@ -232,6 +232,52 @@ def _cast_rules(s):
     return rules
 
 
+def _selector(r):
+    """What a rule is about and where: two rules with the same one are one rule said twice."""
+    low = lambda v: tuple(sorted({_core(str(x)) for x in (v if isinstance(v, list) else [v])}))
+    return {k: low(v) if k == "match" else sorted(map(str, v if isinstance(v, list) else [v])) if k in ("ids", "n") else v for k, v in r.items() if k not in ("role", "why")}
+
+
+def tidy_cast(cast):
+    """The rules without those that are said again later for the same words in the same place. No word changes its role: the later one won anyway."""
+    cast = [r for r in cast or [] if r]
+    return [r for i, r in enumerate(cast) if not (isinstance(r, dict) and r.get("role") and any(isinstance(q, dict) and q.get("role") and _selector(q) == _selector(r) for q in cast[i + 1:]))]
+
+
+def _sung(song):
+    """Everything that has a role: (its word, line, section, the role it has without rules)."""
+    secs = _sections(song)
+    for L in song.get("lines", []):
+        ws = _clean_words(L.get("words", []))
+        if not ws: continue
+        sec = _section_at(secs, L, ws[0]["start_s"])
+        if L.get("kind") != "lead":
+            text = (L.get("text") or " ".join(w["text"] for w in ws)).strip().strip("()"); yield {"id": L["id"], "text": text}, L, sec, "backing"
+        else: yield from ((w, L, sec, "body") for w in ws)
+
+
+def set_rule(s, song, rule):
+    """`cast` with this rule chosen: it takes the place of the one for the same words, as the last one, and keeps its reason. When these
+    words have that role without it anyway, there is no rule for them."""
+    old = tidy_cast(s.get("cast")); key = _selector(rule); mine = [r for r in old if isinstance(r, dict) and _selector(r) == key]
+    rest = [r for r in old if r not in mine]; rules = _cast_rules({**s, "cast": rest}); every = [{**rule}]
+    about = [x for x in _sung(song) if role_of(every, {}, *x)[1]]
+    if about and all(role_of(rules, {}, *x)[0] == rule["role"] for x in about): return rest
+    return rest + [{**rule, **({"why": mine[-1]["why"]} if mine and mine[-1].get("why") else {})}]
+
+
+def idle_rules(s, song):
+    """Numbers of the rules (as in `_cast_rules`) that change no word: all of them can go and every word keeps its role."""
+    by_hand = s.get("words") or {}; words = [x for x in _sung(song) if role_of([], by_hand, *x)[1] is None]
+    rules = _cast_rules(s); left = set(range(len(rules)))
+    takes = [[role_of([{**r, "why": "it"}], {}, *x)[1] is not None for x in words] for r in rules]
+    def roles(some): return [next((rules[i]["role"] for i in sorted(some, reverse=True) if takes[i][k]), x[3]) for k, x in enumerate(words)]
+    now, out = roles(left), []
+    for i in range(len(rules)):
+        if roles(left - {i}) == now: left.discard(i); out.append(i)
+    return out
+
+
 def _sections(song):
     """Section facts by index: name, kind, n (count of that kind so far), n_name (count of that name so far)."""
     out, by_kind, by_name = [], {}, {}
@@ -313,7 +359,8 @@ def cast_table(s, song, size=(1920, 1080)):
                     **{k: L.get(k) for k in ("scroll", "mode", "suggest", "rushed")},
                     **({"around": around.on(L), "break": L["words"][L["break"]]["id"] if 0 < L["break"] < len(L["words"]) else None,
                         "divider": L["cfg"].get("divider", s.get("divider")) or None} if L["kind"] == "lead" else {})})
-    return {"lines": out, "rules": _cast_rules(s), "look_roles": list(look.get("roles", {})),
+    idle = set(idle_rules(s, song))
+    return {"lines": out, "rules": [{**r, "idle": i in idle} for i, r in enumerate(_cast_rules(s))], "look_roles": list(look.get("roles", {})),
             "known_roles": sorted(set(looks.CORE_ROLES) | set(looks.FALLBACK) | set(look.get("roles", {})))}
 
 

@@ -33,6 +33,8 @@ struct CastLine: Identifiable, Equatable {
     // around a figure (motion/around.py): the first word on its right
     var around = false
     var breakAt: String? = nil
+    var divider: String? = nil
+    var sectionKind: String? = nil
 }
 
 struct CastRule: Identifiable, Equatable {
@@ -41,6 +43,7 @@ struct CastRule: Identifiable, Equatable {
     let role: String
     let why: String
     let fromHeroList: Bool
+    var idle = false      // changes no word: later rules say something else everywhere
 }
 
 final class CastState: ObservableObject {
@@ -124,6 +127,7 @@ struct CastBrowser: View {
         .onAppear {
             original = stored; draft = stored
             reload()
+            tidy()
         }
         .confirmationDialog("Save the role changes to the project?", isPresented: $confirmSave) {
             Button("Save") { save() }
@@ -215,8 +219,13 @@ struct CastBrowser: View {
                 HStack(spacing: 8) {
                     Text(r.role).font(.caption.weight(.semibold))
                         .padding(.horizontal, 6).padding(.vertical, 1)
-                        .background(RoleColor.of(r.role).opacity(0.3), in: Capsule())
+                        .background(r.idle ? Color.secondary.opacity(0.15) : RoleColor.of(r.role).opacity(0.3), in: Capsule())
                     Text(r.summary).font(.callout).lineLimit(2)
+                    if r.idle {
+                        Text("no effect").font(.caption2.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 5).padding(.vertical, 1)
+                            .overlay(Capsule().stroke(Color.secondary.opacity(0.5)))
+                            .help("No word gets its role from this rule: other rules or single words decide everywhere. Without it nothing changes.")
+                    }
                     Text(r.why).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Spacer()
                     if !r.fromHeroList {
@@ -224,6 +233,7 @@ struct CastBrowser: View {
                             .buttonStyle(.borderless).help("Delete this rule")
                     }
                 }
+                .foregroundStyle(r.idle ? .secondary : .primary)
             }
         }
         .padding(10)
@@ -241,12 +251,16 @@ struct CastBrowser: View {
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(L.id).font(.caption2).monospaced().foregroundStyle(.tertiary).frame(width: 42, alignment: .trailing)
-                    if L.kind == "lead" && L.suggest != nil {
-                        LineStyleMenu(line: L, own: LineStyle.line(current, L.id)) { m in
-                            edit { d in LineStyle.setLine(&d, L.id, m); if m == "around" { model.chooseFigure(&d) } }
+                    HStack(spacing: 4) {
+                        if L.kind == "lead" && L.suggest != nil {
+                            LineStyleMenu(line: L, own: LineStyle.line(current, L.id), differs: LineStyle.differs(current, L.id, L.sectionKind)) { m in
+                                edit { d in LineStyle.setLine(&d, L.id, m); if m == "around" { model.chooseFigure(&d) } }
+                            }
+                            if L.around { LineFigureMenu(line: L, d: current) { edit($0) } }
+                            LinePlaceMenu(id: L.id, d: current, names: model.scene.allZoneNames) { edit($0) }
                         }
-                        LinePlaceMenu(id: L.id, d: current, names: model.scene.allZoneNames) { edit($0) }
-                    } else { Color.clear.frame(width: 112, height: 1) }
+                    }
+                    .frame(width: 168, alignment: .leading)
                     FlowRow(spacing: 4) {
                         if L.kind == "backing", let w0 = L.words.first {
                             chip(CastWord(id: L.id, text: "(" + w0.text + ")", core: nil, role: w0.role, why: w0.why,
@@ -334,6 +348,7 @@ struct CastBrowser: View {
     private func save() {
         guard let id = layerID, let d = draft else { return }
         model.layerBinding(id).wrappedValue = d
+        guard stored == d else { st.error = "Not saved: the lyrics, or the slide around them, are locked. Unlock them and save again."; return }
         original = d
     }
 
@@ -349,12 +364,40 @@ struct CastBrowser: View {
         }
     }
 
+    /// One rule for the same words in the same place: the engine puts this one in place of the older, or needs none (set_rule in motion/lyrics.py).
     private func addRule(_ core: String, _ role: String) {
-        edit { d in
-            var cast = d["cast"]?.array ?? []
-            cast.append(.object(["match": .array([.string(core)]), "role": .string(role), "why": .string("set by hand")]))
-            d["cast"] = .array(cast)
+        let rule: Dict = ["match": .array([.string(core)]), "role": .string(role), "why": .string("set by hand")]
+        rules(with: rule) { d in edit { $0["cast"] = d } }
+    }
+
+    /// Rules that were said twice, from before. The words keep their roles, so this is not a change to save.
+    private func tidy() {
+        rules(with: nil) { cast in
+            guard history.isEmpty, !dirty, cast != current["cast"] else { return }
+            var d = current; d["cast"] = cast
+            original = d; draft = d; reload()
         }
+    }
+
+    private func rules(with rule: Dict?, then: @escaping (JSONValue?) -> Void) {
+        guard let song = songPath else { return }
+        Task { @MainActor in
+            do {
+                while true {
+                    let before = current
+                    var req: [String: Any] = ["cmd": "cast_rule", "layer": JSONValue.object(before).any, "song": song]
+                    if let rule { req["rule"] = JSONValue.object(rule).any }
+                    let cast = JSONValue(any: try await model.server.call(req)["cast"])
+                    guard current == before else { continue }     // changed meanwhile
+                    then(cast.array?.isEmpty == false ? cast : nil); return
+                }
+            } catch { st.error = error.localizedDescription }
+        }
+    }
+
+    private var songPath: String? {
+        guard let rel = model.musicBlock?["song"]?.string else { return nil }
+        return rel.hasPrefix("/") ? rel : (model.assetBase ?? model.root).appendingPathComponent(rel).path
     }
 
     /// Rule ids count the hero list first (engine order); cast rules follow.
@@ -371,9 +414,7 @@ struct CastBrowser: View {
     // MARK: load
 
     private func reload() {
-        guard let m = model.musicBlock, let rel = m["song"]?.string else { st.error = "This project has no song."; return }
-        let base = model.assetBase ?? model.root
-        let song = rel.hasPrefix("/") ? rel : base.appendingPathComponent(rel).path
+        guard let song = songPath else { st.error = "This project has no song."; return }
         let layerAny = JSONValue.object(current).any
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("wemotion-roles").path
         Task { @MainActor in
@@ -393,11 +434,12 @@ struct CastBrowser: View {
                              },
                              scroll: L["scroll"] as? String, mode: L["mode"] as? String,
                              suggest: L["suggest"] as? String, rushed: L["rushed"] as? Bool ?? false,
-                             around: L["around"] as? Bool ?? false, breakAt: L["break"] as? String)
+                             around: L["around"] as? Bool ?? false, breakAt: L["break"] as? String,
+                             divider: L["divider"] as? String, sectionKind: L["section_kind"] as? String)
                 }
                 st.rules = (r["rules"] as? [[String: Any]] ?? []).enumerated().map { i, r in
                     CastRule(id: i, summary: Self.summary(r), role: r["role"] as? String ?? "?",
-                             why: r["why"] as? String ?? "", fromHeroList: (r["why"] as? String) == "hero list")
+                             why: r["why"] as? String ?? "", fromHeroList: (r["why"] as? String) == "hero list", idle: r["idle"] as? Bool ?? false)
                 }
                 let rs = try await model.server.call(["cmd": "role_samples", "layer": layerAny, "song": song, "dir": dir])
                 var smp: [String: RoleSample] = [:]

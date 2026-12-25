@@ -29,6 +29,9 @@ enum LineStyle {
     /// The line's own setting, or nil when it goes with its section.
     static func line(_ d: Dict, _ id: String) -> String? { of(d["lines"]?.object?[id]?.object) }
 
+    /// The line is shown in another way than its section.
+    static func differs(_ d: Dict, _ id: String, _ kind: String?) -> Bool { line(d, id).map { $0 != kind.map { section(d, $0) } ?? "off" } ?? false }
+
     static func setLine(_ d: inout Dict, _ id: String, _ mode: String?) { set(&d, "lines", id, mode.map { .string($0) }) }
 
     /// The first word on the right of the figure, nil = found by itself. The line's figure, nil = the layer's.
@@ -87,6 +90,7 @@ struct ScrollSection: View {
 struct LineStyleMenu: View {
     let line: CastLine
     let own: String?
+    var differs = false
     let set: (String?) -> Void
 
     private var label: String { line.around ? "around" : line.scroll == nil ? "plates" : LineStyle.short[line.mode ?? ""] ?? "scroll" }
@@ -105,11 +109,24 @@ struct LineStyleMenu: View {
         } label: {
             HStack(spacing: 3) {
                 if line.scroll != nil && line.rushed { Image(systemName: "hare.fill").foregroundStyle(.orange) }
-                Text(label).font(.caption2.weight(own == nil ? .regular : .semibold))
+                Text(label).font(.caption.weight(differs ? .semibold : .regular))
+                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).opacity(0.7)
             }
+            .linePill(differs)
         }
-        .menuStyle(.borderlessButton).fixedSize().frame(width: 84, alignment: .leading)
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .help(line.scroll != nil && line.rushed ? "The words go by too fast to read at this size. Plates suit this line better."
-                                                : "How this line is shown: plates, around a figure or a scrolling row")
+                                                : "How this line is shown: plates, around a figure or a scrolling row." + (differs ? " Colored: not like its section." : ""))
+    }
+}
+
+extension View {
+    /// A small button in front of a line, colored when the line goes its own way.
+    func linePill(_ own: Bool) -> some View {
+        padding(.horizontal, 7).padding(.vertical, 2)
+            .foregroundStyle(own ? Color.white : Color.primary)
+            .background(own ? Color.accentColor : Color.secondary.opacity(0.14), in: Capsule())
+            .overlay(Capsule().stroke(own ? Color.clear : Color.secondary.opacity(0.4)))
+            .contentShape(Capsule())
     }
 }

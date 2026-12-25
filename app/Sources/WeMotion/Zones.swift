@@ -267,7 +267,7 @@ extension AppModel {
             let path = Array(pathNames.prefix(level.depth + 1))
             let got = level.doc.zones.compactMap { z -> ZoneAbove? in
                 let s = z.zoneSpan(level.doc.duration), a = max(s.start - level.origin, 0), b = min(s.end - level.origin, long)
-                guard b - a > 0.001, !z.zoneOnly || plan.takes(z.id, a, b) else { return nil }
+                guard !z.has(.off), b - a > 0.001, !z.zoneOnly || plan.takes(z.id, a, b) else { return nil }
                 return ZoneAbove(id: z.id, name: z.title, depth: level.depth, path: path, only: z.zoneOnly, start: a, end: b)
             }
             return got.isEmpty ? nil : got
@@ -299,7 +299,7 @@ extension AppModel {
             let a = max(a, from), b = min(b, to)
             if b > a { out.append(.init(id: id, name: name, start: a, end: b, all: all)) }
         }
-        for (i, l) in doc.layers.enumerated() where l.isSlide && l.d["strip"] == nil && l.shown.isEmpty {
+        for (i, l) in doc.layers.enumerated() where l.isSlide && !l.has(.off) && l.d["strip"] == nil && l.shown.isEmpty {
             let a = clock + (starts[i] ?? 0), b = a + doc.length(l)
             guard min(b, to) > max(a, from) else { continue }
             let on = depth.flatMap { $0 < trail.count && trail[$0].id == l.id ? $0 + 1 : nil }
@@ -310,13 +310,13 @@ extension AppModel {
         let panels = doc.layers.filter(doc.isPanel)
         if panels.count > 1, doc.layers.contains(where: { walks($0, doc) }) { add(UUID(), LinePlace.free, from, to, false) }
         for (n, p) in panels.enumerated() { add(p.id, "panel \(n + 1)", from, to, false) }
-        for z in doc.zones { let s = z.zoneSpan(doc.duration); add(z.id, z.title, clock + s.start, clock + s.end, !z.zoneOnly) }
+        for z in doc.zones where !z.has(.off) { let s = z.zoneSpan(doc.duration); add(z.id, z.title, clock + s.start, clock + s.end, !z.zoneOnly) }
         return out
     }
 
     /// A figure that passes over the panels, not a background with a slow camera.
     private func walks(_ l: Layer, _ doc: SceneDoc) -> Bool {
-        guard !doc.isPanel(l), !["lyrics", "zone", "flight"].contains(l.type), l.d["strip"] == nil,
+        guard !l.has(.off), !doc.isPanel(l), !["lyrics", "zone", "flight"].contains(l.type), l.d["strip"] == nil,
               ["over", "behind"].contains(l.d["in_panels"]?.string ?? "") || l.d["move"]?.object != nil else { return false }
         let wide = l.isSlide ? (l.d["size"]?.array?.first?.double ?? doc.width) * (l.d["scale"]?.double ?? 1) : Double(imageFrame(l)?.width ?? 0)
         return wide < 0.7 * doc.width
@@ -365,6 +365,7 @@ struct ZoneLane: View {
                     Text("\(Image(systemName: "arrow.up")) \(z.owner): \(z.name)").font(.caption2).lineLimit(1).truncationMode(.middle)
                 } else { Text("Zones").font(.caption2) }
                 Spacer(minLength: 0)
+                if !model.scene.zones.isEmpty { StateButtons(ids: Set(model.scene.zones.map(\.id)), size: 9, eye: false) }
             }
             .frame(width: labelWidth - 8, height: Self.rowHeight, alignment: .leading)
             .padding(.leading, 8)
@@ -447,6 +448,8 @@ struct ZoneBlock: View {
         let s = zone.zoneSpan(model.scene.duration), w = max(CGFloat((s.end - s.start) * pps) - 1, 4), selected = model.selected.contains(zone.id), color = zoneColor(zone)
         HStack(spacing: 3) {
             if zone.zoneOnly, w > 30 { Image(systemName: "arrow.turn.down.right").font(.system(size: 7)) }
+            if zone.isLocked, w > 30 { Image(systemName: "lock.fill").font(.system(size: 7)).foregroundStyle(.orange) }
+            if zone.isGone, w > 30 { Image(systemName: zone.has(.off) ? "power" : "eye.slash").font(.system(size: 7)) }
             Text(zone.title).font(.system(size: 9, weight: .medium)).lineLimit(1)
             Spacer(minLength: 0)
         }
@@ -460,10 +463,11 @@ struct ZoneBlock: View {
             .clipShape(RoundedRectangle(cornerRadius: 3))
         }
         .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(color, lineWidth: selected ? 2 : 1))
+        .opacity(zone.has(.off) ? 0.4 : 1)
         .clipped().contentShape(Rectangle())
         .onContinuousHover { phase in
             var edge = false
-            if case .active(let p) = phase { edge = isEdge(p.x, w) }
+            if case .active(let p) = phase, !zone.isLocked { edge = isEdge(p.x, w) }
             if edge != hoverEdge { hoverEdge = edge; if edge { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
         }
         .onDisappear { if hoverEdge { NSCursor.pop() } }
@@ -474,6 +478,7 @@ struct ZoneBlock: View {
         })
         .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("zones"))
             .onChanged { v in
+                if zone.isLocked || model.lockedAround != nil { model.pickZone(zone.id); return }
                 if origin == nil {
                     origin = model.scene; model.pickZone(zone.id)
                     let x = v.startLocation.x - CGFloat(s.start * pps)
@@ -558,7 +563,7 @@ struct ZoneOverlay: View {
         let s = model.scene, t = min(model.time, s.duration - 0.001)
         ZStack(alignment: .topLeading) {
             if !model.playing {
-                ForEach(s.zones.filter { z in let a = z.zoneSpan(s.duration); return model.selected.contains(z.id) || model.showZones && a.start <= t && t < a.end }) { z in
+                ForEach(s.zones.filter { z in let a = z.zoneSpan(s.duration); return !z.isGone && (model.selected.contains(z.id) || model.showZones && a.start <= t && t < a.end) }) { z in
                     ZoneFrame(zone: z, size: CGSize(width: s.width * k, height: s.height * k), k: k)
                 }
             }
@@ -586,6 +591,7 @@ private struct ZoneFrame: View {
                         .lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 2).background(color)
                 }
                 .frame(width: r.width, height: r.height).contentShape(Rectangle())
+                .allowsHitTesting(!zone.isLocked)
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("canvas"))
                     .onChanged { v in
                         if wasSelected == nil { wasSelected = selected; model.pickZone(zone.id) }
@@ -599,7 +605,7 @@ private struct ZoneFrame: View {
                 .contextMenu { LayerMenu(ids: [zone.id]) }
                 .offset(x: r.minX, y: r.minY)
                 .help((zone.zoneOnly ? "Lines sent to this zone stand here." : "Lines stand here.") + " Drag to move, the corner to resize. The eye of the Zones lane hides the frames.")
-            RoundedRectangle(cornerRadius: 2).fill(.white).overlay(RoundedRectangle(cornerRadius: 2).stroke(color, lineWidth: 2))
+            if !zone.isLocked { RoundedRectangle(cornerRadius: 2).fill(.white).overlay(RoundedRectangle(cornerRadius: 2).stroke(color, lineWidth: 2))
                 .frame(width: 12, height: 12).frame(width: 20, height: 20).contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("canvas"))
                     .onChanged { v in
@@ -608,7 +614,7 @@ private struct ZoneFrame: View {
                     }
                     .onEnded { _ in start = nil })
                 .offset(x: r.maxX - 16, y: r.maxY - 16)
-                .help("Drag to resize")
+                .help("Drag to resize") }
         }
     }
 

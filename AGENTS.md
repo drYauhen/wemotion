@@ -52,6 +52,8 @@ Prefer them when you have them. `status` says what is open, selected and marked;
 assets, `edit_scene` changes and checks, `look` gives frames of what is open, saved or not. One idea per `edit_scene`, with a `summary` in Eugene's
 language that says what and why: he learns from it. Rendering stays with the command line (step 7); the app saves about a second after a change.
 
+A layer that is `locked` stays as it is, with everything in it: ask Eugene to unlock it. `off: true` takes a layer out of the video and keeps it, better than deleting; `hidden` only hides it in the app.
+
 ## A comic, or somebody speaks
 A whole small one that works is at the end of `README.md`, "Comics" (`guide` with the topic `A whole small comic`). Copy its form, not its story.
 1. Write the **script** first, all of it, into `script:` of the project: scenes, what happens, lines with an `id`. Read it as a book before you draw.

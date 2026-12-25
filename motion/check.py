@@ -42,7 +42,7 @@ CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "living_frame": DICT, 
            "inside_off": DICT, "switched_off": DICT, "name": TEXT}
 SCENE = {**CONTENT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "shared": DICT, "script": DICT}
 SHARED = {**CONTENT, "size": XY}
-LAYER = {"type": TEXT, "name": TEXT, "start": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
+LAYER = {"type": TEXT, "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
          "in": DICT, "idle": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
          "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "visit": TEXT, "in_relay": one("still", "spread", "place")}
 FILE = {"src": TEXT, "width": NUM, "scale": NUM, "place": DICT, "points": DICT, "edge": EDGE}
@@ -269,7 +269,7 @@ class Reader:
         for v in vs:
             if v.at >= end: self.note(living, f"the visit at {v.at:g} s begins after the slide is over ({end:g} s)")
         for i, l in enumerate(d.get("layers") or []):
-            if not isinstance(l, dict): continue
+            if not isinstance(l, dict) or l.get("off"): continue
             at = [*where, f"layers[{i}] {l.get('name') or l.get('type') or ''}".rstrip()]; v = r.visit(l["visit"]) if l.get("visit") is not None else None
             if inset.is_inset(l) and l.get("name"):      # is it there when it is active?
                 for k, w in enumerate(vs):

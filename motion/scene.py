@@ -896,8 +896,8 @@ class Scene:
         canvas = Image.new("RGBA", (max(1, round(self.w * scale)), max(1, round(self.h * scale))))
         root = None if scale == 1.0 else scale_matrix(scale)
         if near: root = near if root is None else mul(root, near)
-        color = (arrange.laid(self.spec) or {}).get("color"); ghosts = [] if rest else self.ghosts
-        lit = [l for l in self.layers if not rest and self.relay and id(l) in self.relay.layers]; dark = bool(lit)
+        color = (arrange.laid(self.spec) or {}).get("color"); ghosts = [] if rest else [g for g in self.ghosts if not g.spec.get("off")]
+        lit = [l for l in self.layers if not rest and self.relay and id(l) in self.relay.layers and not l.spec.get("off")]; dark = bool(lit)
         for i in self.order if rest else arrange.lifted(self):
             layer = self.layers[i]
             if dark and layer is lit[0]:   # all halos of a relay lie under all its figures
@@ -905,6 +905,7 @@ class Scene:
                     if self.on_screen(l, t): self._draw(canvas, l, t, rest, scale, root, part="light")
                 dark = False
             if color and arrange.is_panel(layer.spec): canvas.alpha_composite(Image.new("RGBA", canvas.size, rgba(color))); color = None
+            if layer.spec.get("off"): continue      # turned off, or hidden in the editor (`off: hidden`, the app sends it): its place and its time stay empty
             if layer.stage and not rest:
                 for g in ghosts:
                     if g.stage(t): self._draw(canvas, g, g.end - 0.02, rest, scale, root, g.stage(t), now=t)
@@ -916,7 +917,7 @@ class Scene:
             if arrange.laid(self.spec) is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
             if not rest: arrange.clear(canvas, layer, root)
             fx = None if rest or layer.end is None else self._taking_over(layer, t, canvas.size, scale)
-            away = [] if rest else [st for b in layer.next if (f := self._taking_over(b, t, canvas.size, scale)) and (st := f.get("old"))]
+            away = [] if rest else [st for b in layer.next if not b.spec.get("off") and (f := self._taking_over(b, t, canvas.size, scale)) and (st := f.get("old"))]
             if fx is None and not away: self._draw(canvas, layer, t, rest, scale, root, part="figures" if layer in lit else None); continue
             own = Image.new("RGBA", canvas.size); self._draw(own, layer, t, rest, scale, root)
             for st in away: own = transitions.moved(own, st)
@@ -928,7 +929,7 @@ class Scene:
         own, holes = Image.new("RGBA", canvas.size), Image.new("RGBA", canvas.size)
         self._draw(own, layer, t, rest, scale, root)
         for p in self.layers:
-            if not arrange.is_panel(p.spec) or not self.on_screen(p, t, rest): continue
+            if not arrange.is_panel(p.spec) or p.spec.get("off") or not self.on_screen(p, t, rest): continue
             sp = p.units[0].sprite; sp.bare = True
             try: self._draw(holes, p, t, rest, scale, root, bare=True)
             finally: sp.bare = False

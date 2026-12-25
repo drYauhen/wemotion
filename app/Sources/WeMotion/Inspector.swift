@@ -5,13 +5,16 @@ struct Inspector: View {
 
     var body: some View {
         Form {
-            if let id = model.selection, model.scene.layers.contains(where: { $0.id == id }) {
+            if let id = model.selection, let l = model.scene.layers.first(where: { $0.id == id }) {
+                StateSection(ids: [id])
                 LayerInspector(d: model.layerBinding(id))
-                    .id(id)
+                    .id(id).disabled(l.isLocked || model.lockedAround != nil)
             } else if model.selected.count > 1 {
+                StateSection(ids: model.selected)
                 SelectionSection()
             } else {
-                SceneInspector()
+                StateSection(ids: [])
+                SceneInspector().disabled(model.lockedAround != nil)
             }
         }
         .formStyle(.grouped)

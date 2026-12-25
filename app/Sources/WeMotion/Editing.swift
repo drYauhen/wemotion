@@ -59,6 +59,7 @@ extension AppModel {
     func hit(_ p: CGPoint) -> (Layer.ID, Int?)? {
         for i in scene.layers.indices.reversed() where i < layout.count {
             let lb = layout[i], l = scene.layers[i]
+            if l.isLocked || l.isGone { continue }
             // a slide is on the canvas only in its own time
             if l.isSlide, let a = scene.starts[i], !(a..<(a + scene.length(l))).contains(time) { continue }
             guard lb.box.contains(p) else { continue }
@@ -81,7 +82,7 @@ extension AppModel {
 
     /// Scales the selected layer from its size when the resize began.
     func resizeSelected(by f: Double) {
-        guard let i = selectedIndex else { return }
+        guard let i = selectedIndex, !scene.layers[i].isLocked else { return }
         if resizeOrigin == nil { resizeOrigin = scene.layers[i].d }
         guard let o = resizeOrigin else { return }
         let f = max(f, 0.05)
@@ -235,8 +236,10 @@ struct EditOverlay: View {
                         .offset(x: u.minX * k, y: u.minY * k)
                         .allowsHitTesting(false)
                 }
-                ResizeHandle(center: CGPoint(x: r.midX, y: r.midY))
-                    .offset(x: r.maxX - 6, y: r.maxY - 6)
+                if !model.all(model.selected, .locked) {
+                    ResizeHandle(center: CGPoint(x: r.midX, y: r.midY))
+                        .offset(x: r.maxX - 6, y: r.maxY - 6)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -323,6 +326,9 @@ struct VideoSizeBar: View {
             Text(status).font(.callout).monospacedDigit().foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
+            if model.rendering { ProgressView(value: model.renderProgress).frame(width: 120) }
+            Button { model.render() } label: { Label(model.rendering ? "Stop Final Render" : "Render Final Video", systemImage: model.rendering ? "stop.fill" : "film") }
+                .help("The whole project at full size, in the formats chosen below, into the folder \(model.renderDir.lastPathComponent). What plays here is only a preview.")
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
@@ -491,13 +497,14 @@ struct TimelineStrip: View {
                     }
                 }
                 .overlay(alignment: .topLeading) { playhead(w, view, shift, dur) }
+                if model.timelineZoom > 1.001 { TimelineScroller(view: view, label: labelWidth) }
                 }
                 .background(TimelineWheel(model: model, label: labelWidth))
             }
         }
         .frame(height: min(rows.reduce(0) { $0 + ($1.lanes.isEmpty ? rowHeight + 2 : (slideHeight + 2) * CGFloat($1.lanes.count)) } + 10 + TimeRuler.height + 2, 230)
                + (model.marksExpanded ? CGFloat(MarkLayer.allCases.count) * (MarkLanes.laneHeight + 1) + 3 : 0)
-               + (laneOfZones > 0 ? laneOfZones + 1 : 0))
+               + (laneOfZones > 0 ? laneOfZones + 1 : 0) + (model.timelineZoom > 1.001 ? TimelineScroller.height : 0))
         .background(Color(nsColor: .controlBackgroundColor))
         .onChange(of: model.time) { _, _ in model.followPlayhead() }
         .onChange(of: model.scene.duration) { _, _ in model.scrollTimeline(to: model.timelineScroll) }
@@ -535,6 +542,7 @@ struct TimelineStrip: View {
                             if placed, lane.count == 1 { Text(model.scene.panelsKey != nil ? "panel" : "Carousel").font(.system(size: 9)).foregroundStyle(.secondary) }
                         }
                         Spacer(minLength: 0)
+                        StateButtons(ids: Set(lane.compactMap { layers[safe: $0]?.id }), size: 9)
                     }
                     .frame(width: labelWidth - 8, height: slideHeight, alignment: .leading)
                     .padding(.leading, 8)
@@ -580,6 +588,7 @@ struct TimelineStrip: View {
                 if row.indent { Spacer().frame(width: 12) }
                 Text(row.title).font(.caption).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
+                if !row.indent { StateButtons(ids: [row.layerID], size: 9) }
             }
             .frame(width: labelWidth - 8, alignment: .leading)
             .padding(.leading, 8)
@@ -596,6 +605,7 @@ struct TimelineStrip: View {
                 bar(row.spans.exit, Color.orange.opacity(0.85))
             }
             .frame(width: w, height: rowHeight)
+            .opacity(model.layers([row.layerID]).first?.isGone == true ? 0.35 : 1)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -619,6 +629,41 @@ struct TimelineStrip: View {
         }
         model.selection = row.layerID
         model.selectedRegion = row.region
+    }
+}
+
+/// Under a timeline that is wider than its room: which part of it is seen. Drag it, or click beside it to turn a page.
+struct TimelineScroller: View {
+    @EnvironmentObject var model: AppModel
+    static let height: CGFloat = 13
+    let view: CGFloat
+    let label: CGFloat
+    @State private var from: Double?
+
+    /// (left edge, width) of the part that is seen, on a bar `w` wide.
+    static func thumb(_ w: CGFloat, zoom: Double, scroll: Double, duration: Double) -> (x: CGFloat, w: CGFloat) {
+        let long = max(w / CGFloat(max(zoom, 1)), 24), room = max(duration - duration / zoom, 0.0001)
+        return ((w - long) * CGFloat((scroll / room).clamped(0, 1)), long)
+    }
+
+    var body: some View {
+        let dur = max(model.scene.duration, 0.01), t = Self.thumb(view, zoom: model.timelineZoom, scroll: model.timelineScroll, duration: dur), part = dur / model.timelineZoom
+        ZStack(alignment: .leading) {
+            Capsule().fill(Color.secondary.opacity(0.12)).frame(width: view, height: 7)
+            Capsule().fill(Color.secondary.opacity(from == nil ? 0.5 : 0.75)).frame(width: t.w, height: 7).offset(x: t.x)
+        }
+        .frame(width: view, height: Self.height).contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                if from == nil {
+                    from = model.timelineScroll
+                    if v.startLocation.x < t.x || v.startLocation.x > t.x + t.w { from = model.timelineScroll + (v.startLocation.x < t.x ? -part : part); model.scrollTimeline(to: from!); from = model.timelineScroll }
+                }
+                if abs(v.translation.width) > 1 { model.scrollTimeline(to: from! + Double(v.translation.width / max(view - t.w, 1)) * (dur - part)) }
+            }
+            .onEnded { _ in from = nil })
+        .help("The part of the timeline that is seen. Drag to move along it.")
+        .padding(.leading, label).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

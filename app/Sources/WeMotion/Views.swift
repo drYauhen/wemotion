@@ -13,8 +13,7 @@ struct ContentView: View {
             case .editor: EditorView()
             }
         }
-        .overlay { if let w = model.waiting { WaitCover(text: w).transition(.opacity) } }
-        .animation(.easeOut(duration: 0.15), value: model.waiting == nil)
+        .overlay { WaitCover(waiting: model.waiting) }
         .overlay(alignment: .top) { if let c = model.agentNews { AgentBanner(change: c).transition(.move(edge: .top).combined(with: .opacity)) } }
         .animation(.easeOut(duration: 0.2), value: model.agentNews)
         .navigationTitle(model.title)
@@ -31,29 +30,47 @@ struct ContentView: View {
 /// Covers the window while a project or a slide is being opened, so nothing can be clicked before it works.
 /// A short wait only blocks; the loader comes up when it lasts.
 struct WaitCover: View {
-    let text: String
+    let waiting: String?
+    @State private var text: String?
     @State private var step = 0   // 0: nothing is seen yet, 1: the loader, 2: it takes long
+    @State private var since: Date?      // when the loader came
+    static let least = 0.5
+
+    /// A loader that came stays long enough to be seen as one, not as a flicker.
+    static func left(since: Date?, now: Date = Date()) -> Double { since.map { max(least - now.timeIntervalSince($0), 0) } ?? 0 }
 
     var body: some View {
         ZStack {
-            Rectangle().fill(.black.opacity(step == 0 ? 0.001 : 0.25)).contentShape(Rectangle())
-            if step > 0 {
-                VStack(spacing: 10) {
-                    ProgressView()
-                    Text(text).font(.headline).lineLimit(1).truncationMode(.middle)
-                    if step > 1 {
-                        Text("Preparing pictures and videos. The first time takes longer.").font(.callout).foregroundStyle(.secondary)
+            if let text = waiting ?? text {
+                Rectangle().fill(.black.opacity(step == 0 ? 0.001 : 0.25)).contentShape(Rectangle())
+                if step > 0 {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                        Text(text).font(.headline).lineLimit(1).truncationMode(.middle)
+                        if step > 1 {
+                            Text("Preparing pictures and videos. The first time takes longer.").font(.callout).foregroundStyle(.secondary)
+                        }
                     }
+                    .padding(24).frame(minWidth: 260, maxWidth: 420)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                 }
-                .padding(24).frame(minWidth: 260, maxWidth: 420)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
         }
         .animation(.easeOut(duration: 0.15), value: step)
-        .task {
-            try? await Task.sleep(nanoseconds: 300_000_000); if Task.isCancelled { return }; step = 1
-            try? await Task.sleep(nanoseconds: 3_000_000_000); if Task.isCancelled { return }; step = 2
+        .animation(.easeOut(duration: 0.15), value: waiting ?? text)
+        .task(id: waiting == nil) {
+            func rest(_ s: Double) async -> Bool { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)); return !Task.isCancelled }
+            if waiting != nil {
+                text = waiting
+                if step == 0 { guard await rest(0.3) else { return }; step = 1; since = Date() }
+                if await rest(3) { step = 2 }
+            } else {
+                let s = Self.left(since: since)
+                if s > 0 { guard await rest(s) else { return } }
+                text = nil; step = 0; since = nil
+            }
         }
+        .onChange(of: waiting) { _, w in if let w { text = w } }
     }
 }
 
@@ -130,73 +147,75 @@ struct EditorView: View {
 
 struct LayerList: View {
     @EnvironmentObject var model: AppModel
+    @State private var words = ""
 
     var body: some View {
+        let looking = !words.trimmingCharacters(in: .whitespaces).isEmpty
+        let mine = { (l: Layer) in !looking || model.scene.answers(l, words) }
         VStack(spacing: 0) {
+            HStack(spacing: 5) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Find a layer or a sung line", text: $words).textFieldStyle(.plain).onExitCommand { words = "" }
+                if looking { Button { words = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).help("Show everything again (Esc)") }
+            }
+            .font(.callout).padding(.horizontal, 8).padding(.vertical, 5)
+            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 7)).padding(8)
             List(selection: $model.selected) {
-                Section {
-                    Button { model.selection = nil } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Label(model.trail.isEmpty ? "Project \(Int(model.scene.width))×\(Int(model.scene.height)), \(fmt(model.scene.duration)) s"
-                                  : "This slide, \(fmt(model.scene.duration)) s", systemImage: "rectangle.dashed")
-                            if let b = model.openBehaviorSummary { Label(b, systemImage: SceneDoc.icon(model.openBehavior)).font(.caption) }
+                if !looking {
+                    Section {
+                        Button { model.selection = nil } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label(model.trail.isEmpty ? "Project \(Int(model.scene.width))×\(Int(model.scene.height)), \(fmt(model.scene.duration)) s"
+                                      : "This slide, \(fmt(model.scene.duration)) s", systemImage: "rectangle.dashed")
+                                if let b = model.openBehaviorSummary { Label(b, systemImage: SceneDoc.icon(model.openBehavior)).font(.caption) }
+                            }
+                            .foregroundStyle(model.selected.isEmpty ? Color.accentColor : .primary)
+                            .contentShape(Rectangle())
                         }
-                        .foregroundStyle(model.selected.isEmpty ? Color.accentColor : .primary)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        if model.lockedAround != nil {
+                            Button { model.unlockAround() } label: { Label("Locked. Click to unlock", systemImage: "lock.fill").foregroundStyle(.orange) }.buttonStyle(.plain)
+                                .help("This slide, or one around it, is locked: nothing in it can be changed")
+                        }
                     }
-                    .buttonStyle(.plain)
                 }
-                if !model.scene.zones.isEmpty {
+                if model.scene.zones.contains(where: mine) {
                     Section("Zones — for the lyrics") {
-                        ForEach(model.scene.zones.reversed()) { z in
+                        ForEach(model.scene.zones.reversed().filter(mine)) { z in
                             let s = z.zoneSpan(model.scene.duration)
-                            Label {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(z.title)
-                                    if z.zoneOnly { Text("only lines sent to it").font(.caption).foregroundStyle(.secondary) }
-                                }
-                            } icon: { Image(systemName: z.icon).foregroundStyle(.pink) }
-                                .lineLimit(1)
-                                .badge(Text("\(clock(s.start))–\(clock(s.end))").font(.caption).monospacedDigit())
-                                .tag(z.id)
+                            LayerRow(layer: z, note: z.zoneOnly ? "only lines sent to it" : nil, badge: "\(clock(s.start))–\(clock(s.end))", tint: .pink).tag(z.id)
                         }
-                        .onMove { from, to in
+                        .onMove(perform: looking ? nil : { from, to in
                             var rev = Array(model.scene.zones.reversed()); rev.move(fromOffsets: from, toOffset: to)
                             model.scene.layers = model.scene.layers.filter { !$0.isZone } + rev.reversed()
-                        }
+                        })
                     }
                 }
-                Section("Layers — top is frontmost") {
+                Section(looking ? "Layers" : "Layers — top is frontmost") {
                     // shown reversed: the top of the list draws over the rest
-                    ForEach(model.scene.layers.filter { !$0.isZone }.reversed()) { layer in
+                    ForEach(model.scene.layers.filter { !$0.isZone && mine($0) }.reversed()) { layer in
                         let own = layer.isSlide ? SceneDoc.title(model.behavior(of: layer)).nonEmpty : nil
-                        Label {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(layer.title)
-                                if let note = [model.role(layer), own.map { "inside: " + $0 }].compactMap({ $0 }).joined(separator: " · ").nonEmpty {
-                                    Text(note).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        } icon: { Image(systemName: layer.icon) }
-                            .lineLimit(1)
-                            .badge(layer.isSlide ? Text(fmt(model.scene.length(layer)) + " s").font(.caption).monospacedDigit() : nil)
-                            .tag(layer.id)
+                        LayerRow(layer: layer, note: [model.role(layer), own.map { "inside: " + $0 }].compactMap({ $0 }).joined(separator: " · ").nonEmpty,
+                                 badge: layer.isSlide ? fmt(model.scene.length(layer)) + " s" : nil)
+                            .tag(layer.id).moveDisabled(layer.isLocked)
                     }
                     .onInsert(of: ImageDrop.types) { _, providers in
                         ImageDrop.load(providers) { model.addImages($0) }
                     }
-                    .onMove { from, to in
+                    .onMove(perform: looking ? nil : { from, to in
                         // indices in the reversed list -> in the scene array
                         var rev = Array(model.scene.layers.filter { !$0.isZone }.reversed())
                         rev.move(fromOffsets: from, toOffset: to)
                         model.scene.layers = rev.reversed() + model.scene.zones
-                    }
+                    })
                 }
+                if looking { FoundRows(words: words) }
             }
             .contextMenu(forSelectionType: Layer.ID.self) { ids in
                 if !ids.isEmpty { LayerMenu(ids: ids) }
-            } primaryAction: { ids in
-                if ids.count == 1, let id = ids.first { model.openSlide(id) }
+            } primaryAction: { ids in      // a double click: a slide opens, to everything else the playhead jumps
+                guard ids.count == 1, let id = ids.first else { return }
+                if model.layers(ids).first?.isSlide == true { model.openSlide(id) } else { model.jump(to: id) }
             }
             .onDeleteCommand { model.deleteSelected() }
 
@@ -221,7 +240,7 @@ struct LayerList: View {
                 } label: { Image(systemName: "plus") }
                 .menuStyle(.borderlessButton).fixedSize()
                 Button { model.deleteSelected() } label: { Image(systemName: "minus") }
-                    .buttonStyle(.borderless).disabled(model.selected.isEmpty)
+                    .buttonStyle(.borderless).disabled(model.selected.isEmpty || model.all(model.selected, .locked))
                 Spacer()
                 Text("Drop PNG / SVG / video here").font(.caption).foregroundStyle(.secondary)
             }
@@ -294,6 +313,7 @@ struct PreviewCanvas: View {
                     .padding(8).textSelection(.enabled)
             }
         }
+        .overlay(alignment: .top) { if let n = model.lockNews { LockBanner(name: n) } }
         .overlay(alignment: .topTrailing) {
             if model.drawing && !model.playing && model.waiting == nil {
                 HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Drawing…").font(.callout) }

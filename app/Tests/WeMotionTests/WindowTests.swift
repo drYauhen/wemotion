@@ -724,3 +724,33 @@ final class WindowTests: XCTestCase {
         XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)"); try await until { !m.isDirty }
     }
 }
+
+/// Eye, Turn off, padlock, search, the scrollbar and Words & Roles, as pictures.
+extension WindowTests {
+    func testBacklog() async throws {
+        let m = model!
+        try await open("Around Demo")
+        let ids = m.scene.layers.map(\.id)
+        try shot("backlog-0-plain")
+        if ids.count > 1 { m.set(.hidden, true, [ids[0]]); m.set(.locked, true, [ids[1]]) }
+        if ids.count > 2 { m.set(.off, true, [ids[2]]) }
+        m.selected = [ids[min(1, ids.count - 1)]]
+        m.zoomTimeline(4); m.scrollTimeline(to: m.scene.duration * 0.3)
+        try await pause(3); try shot("backlog-1-states")
+        m.scene.layers[1].d["seed"] = .number(77); XCTAssertNotNil(m.lockNews)
+        try await pause(0.5); try shot("backlog-2-refused")
+        m.mode = .video; try await pause(3); try shot("backlog-3-video"); m.mode = .edit
+        for n in ["Perfect, Perfect, Perfect", "Around Demo"] {
+            try await open(n)
+            let l = try XCTUnwrap(m.scene.layers.first { $0.type == "lyrics" }); m.selected = [l.id]
+            if let i = m.scene.layers.firstIndex(where: { $0.id == l.id }) {      // two rules for one word, a rule for a word nobody sings, a line that differs
+                let rule = { (w: String, r: String) in JSONValue.object(["match": .array([.string(w)]), "role": .string(r), "why": .string("set by hand")]) }
+                m.scene.layers[i].d["cast"] = .array([rule("i", "hero"), rule("nobodysings", "hero")] + (m.scene.layers[i].d["cast"]?.array ?? []) + [rule("i", "shout")])
+                LineStyle.setLine(&m.scene.layers[i].d, "L2", "around"); LineStyle.put(&m.scene.layers[i].d, "lines", "L2", "divider", .string(""))
+            }
+            window.contentView = NSHostingView(rootView: CastBrowser().environmentObject(m).frame(width: 960, height: 1800).background(.white))
+            try await pause(6); try shot("backlog-4-cast-\(n)")
+            window.contentView = NSHostingView(rootView: ContentView().environmentObject(m).frame(width: 1440, height: 868)); try await pause(1)
+        }
+    }
+}

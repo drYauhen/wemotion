@@ -140,6 +140,27 @@ def _owner(spec, at, key):
     return (holder(d, spec) if way and str(key[0]) in check.SHARED else d), way
 
 
+def locked(spec):
+    """What is locked, with everything in it, as (its way by names, how it is). A linked copy brings the content that it shares."""
+    out = []
+    def go(ls, way):
+        for l in ls or []:
+            if not isinstance(l, dict): continue
+            here = (*way, title(l))
+            if l.get("locked"): out.append((here, json.dumps([{k: v for k, v in l.items() if k != "hidden"}, holder(l, spec).get("layers") if l.get("use") is not None else None], sort_keys=True, ensure_ascii=False)))
+            elif l.get("use") is None: go(l.get("layers"), here)
+    go(spec.get("layers"), ())
+    for n, d in (spec.get("shared") or {}).items(): go((d or {}).get("layers"), (n,))
+    return out
+
+
+def keep_locked(old, new):
+    """A locked layer stays as it is and where it is. The person unlocks it in the app."""
+    left = Counter(locked(new)); left.subtract(Counter(locked(old)))
+    gone = [way for (way, _), n in left.items() if n < 0]
+    if gone: raise Say(f"“{' > '.join(gone[0])}” is locked: it is not moved, changed or removed, nor is anything in it. Nothing was changed. Ask the person to unlock it (the padlock in the list of layers)")
+
+
 def change(spec, ops):
     """Does the operations on `spec`; gives the way to the last thing that was touched."""
     way = []
@@ -167,6 +188,7 @@ def change(spec, ops):
             elif op == "move":
                 if not at: raise Say("needs `at`, the layer to move")
                 l, ls, was = find(spec, at); to = o.get("to")
+                if l.get("locked"): raise Say(f"“{title(l)}” is locked, ask the person to unlock it")
                 if to is None: del ls[was[-1]]; way = [*was[:-1], _place(ls, l, o.get("index"))]
                 else:
                     into, _, w = find(spec, to)
@@ -205,6 +227,7 @@ def _num(v): return f"{v:g}" if isinstance(v, (int, float)) else str(v)
 def _line(i, l, spec):
     out = [f"{i} {l.get('type')} “{title(l)}”"]
     if l.get("name") and l["name"] != title(l): out.append(f"name “{l['name']}”")
+    out += [w for k, w in (("off", "turned off"), ("hidden", "hidden in the editor, still in the video"), ("locked", "locked, only the person unlocks it")) if l.get(k)]
     if l.get("type") == "slide":
         out.append((f"gap {_num(l['gap'])}" if "gap" in l else f"start {_num(l.get('start', 0))}") + (", until its visit is over" if "duration" not in l and l.get("visit") and l.get("inset") else f", {_num(l.get('duration', 3))} s") + (f", from {_num(l['from'])}" if l.get("from") else ""))
         if l.get("use") is not None: out.append(f"linked copy of “{l['use']}”")
@@ -474,7 +497,7 @@ class Agent:
             spec, s = self.live(); now = (s.get("dir"), s["revision"])
             if self.seen is None or self.seen[0] != now[0]: raise Say(f"The open project is “{s['name']}” and you have not read it. `read_scene` first")
             if by_number and self.seen != now: raise Say("The person changed the project since you read it, so numbers of layers may be others now. `read_scene` again, or use names")
-            before = self.found(spec, now[0], now[1]); after = json.loads(json.dumps(spec)); way = change(after, operations)
+            before = self.found(spec, now[0], now[1]); after = json.loads(json.dumps(spec)); way = change(after, operations); keep_locked(spec, after)
             if after == spec: return "Nothing changes: it is already like that"
             got = self.found(after, now[0]); had = Counter((x["level"], x["text"]) for x in before); new = []
             for x in got:

@@ -23,7 +23,7 @@ def _inside(layer):
 
 
 def _sings(scene):
-    return bool(scene.spec.get("music")) or any(l.end is not None and _sings(_inside(l).scene) for l in scene.layers)
+    return bool(scene.spec.get("music")) or any(l.end is not None and l.spec.get("off") is not True and _sings(_inside(l).scene) for l in scene.layers)
 
 
 def _rise(layer, ts):
@@ -34,7 +34,7 @@ def _rise(layer, ts):
 def heard(scene, ts):
     """([(file, its time, power)], cover) at the moments ts of the scene. `cover`: how much of the sound around it is silenced."""
     left, out, covers = np.ones(len(ts)), [], {}
-    order = sorted((i for i, l in enumerate(scene.layers) if l.end is not None and not l.spec.get("_mute")), key=lambda i: (scene.layers[i].start, i), reverse=True)
+    order = sorted((i for i, l in enumerate(scene.layers) if l.end is not None and not l.spec.get("_mute") and l.spec.get("off") is not True), key=lambda i: (scene.layers[i].start, i), reverse=True)
     for l in (scene.layers[i] for i in order):
         sp = _inside(l)
         if not _sings(sp.scene): continue

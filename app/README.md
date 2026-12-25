@@ -45,7 +45,7 @@ done for the first time, did not work. A note is about the project, a slide, or 
 A project is a slide, and a slide can hold other slides, like compound clips in a video editor. The window is the same at
 every level: layers, timeline, inspector.
 - **Open** a slide with a double-click or ⌘↩. The path at the top shows where you are; click a name in it to go back,
-  or use ⌘↑ (one level) and ⌘0 (the project). **All Projects** (⇧⌘L) closes the project.
+  or use ⌘↑ (one level) and ⌘0 (the project). The four squares, **All Projects** (⇧⌘L), close the project.
 - **Turn into a Slide** (⌘G) puts the selected layers into a new slide where they were; **Take Apart** (⇧⌘G) undoes it. It is
   off for a slide that was moved, trimmed or has its own animation or effects, because taking it apart would change the picture.
 - **New Blank Slide** (⇧⌘N) appears at the playhead, under the lyrics; with a song it lasts to the end of the section.
@@ -146,18 +146,22 @@ The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):
   sliced image, drag to move, use the corner handle to resize, drag guides. Drop images from Finder onto the canvas.
 - **Animate** — live preview from the engine with a time slider. Exact pixels, but playback may skip frames.
 - **Video** — renders a preview video in the background and plays it smoothly in the window. The bar above it shows
-  the preview's size and switches it: Full, 75%, 50% (default), 25%. Smaller is faster; Render always uses full size.
+  the preview's size and switches it: Full, 75%, 50% (default), 25%. Smaller is faster. **Render Final Video** there, like Render below, always uses full size.
 
 A preview range (⌥-drag on the time ruler) belongs to the project it was made in: it comes back when you reopen that
 project, until you quit the app.
 
 Under the canvas, a timeline shows one row per layer and per region with its In (blue), Idle (green) and Out (orange).
-Click a row to select it; click or drag on the bars to move the playhead (switches to Animate).
+Click a row to select it; click or drag on the bars to move the playhead (switches to Animate). Zoomed in, it has a scrollbar below.
 Dropping images on the Projects grid starts a new Image project with them.
 
 ## What it does (v0.5)
 - Open/save YAML scenes (⌘O / ⌘S / ⇧⌘S), new scene ⌘N.
 - Layers: text, image, shape. Drop a PNG on the window to add it as a layer.
+- The list on the left: search finds layers here, layers inside the slides and sung lines. What is on screen now is bright, the rest is paler.
+  A double click opens a slide; on anything else it moves the playhead to its start (for a slide: right click, Go to Its Start).
+- **Eye**: hides while you work, the video still has it; ⌥-click shows only this one. **Turn Off** (right click, several at once): gone from the video too, kept with its settings.
+  **Padlock**: seen, but not grabbed, changed or deleted, a slide with all that is in it. In the list, and per track on the timeline (`Locks.swift`).
 - Reorder layers by dragging in the list (top = frontmost), duplicate ⌘D, delete ⌫ (also after a click on the timeline or the canvas).
 - **Undo** ⌘Z, **redo** ⇧⌘Z, also in the toolbar: everything that changes the project, up to 300 steps back. One drag is one step, so is typing
   in one field without a pause. A step made inside another slide opens that slide. The steps are gone when the project is closed.

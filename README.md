@@ -22,7 +22,7 @@ See [app/README.md](app/README.md).
 
 ### The inspector: what a thing is, and what was added to it
 On top is what a thing cannot be without: its file or text, size, place, time. Everything else is an add-on: it is on the panel only
-where it was added, and always found under **+ Add**, in groups and by search. The eye switches one off and keeps its settings, **Delete
+where it was added, and always found under **+ Add**, in groups and by search. The power sign switches one off and keeps its settings, **Delete
 Section** behind the three dots takes it away; both are undone with ⌘Z. The rule is the same for pictures, videos, texts, slides and the project.
 
 All add-ons are one list, `AddOn.all` in `app/Sources/WeMotion/AddOns.swift`. **A new feature is one more entry there**: its name and
@@ -93,6 +93,12 @@ name. The app side: `app/README.md`, "Agents". Checks: `tests/test_agent.py`.
 - `image` — any PNG (for example from an image generator), `width`/`scale`, optional `guides` + `regions` (see below)
 - `shape` — `rect | ellipse`, `size`, `radius`, `color`/`gradient`
 - `svg` — an SVG file rendered with resvg, `width`/`scale`, plus `animate`: tracks on elements inside it (see below)
+
+### Off, hidden, locked
+Any layer, slides and zones too, can say:
+- `off: true`: not on the picture, not heard and not in the video, but kept here with its settings. Its place and time stay empty: a panel leaves a hole, a slide in a row leaves its seconds.
+- `hidden: true`: only the app hides it while somebody works. The video has it, the engine does not look at it.
+- `locked: true`: seen, but nobody moves, changes or removes it or anything in it. The app and the MCP server (`edit_scene`) refuse, only the person takes the lock off.
 
 ## Layer animation
     in:   {preset: drop, duration: 0.9, stagger: 0.09, order: forward|reverse|center|random, easing: outBack, params: {...}}
@@ -250,9 +256,11 @@ In the app: + → Zone, the Zones lane of the timeline, Lyrics inspector → Whe
 Every word plays a **role** (`body`, `hero`, `backing`, or any name such as `name`, `shout`); the look decides how
 a role is drawn, the project decides who plays it. `cast:` rules apply in order, later ones win; selectors are all
 optional: `match` (word forms), `ids` (word or line ids), `kind` / `section` + `n` (the n-th chorus…), `lines`
-(lead | backing); `why` says the reason. Hand changes per word go to `words: {L24.W6: {role: hero}}` and win.
+(lead | backing); `why` says the reason. There is one rule for the same words in the same place: choosing a role again replaces it and puts it last, and there is
+none when the words have that role anyway. “Every i” and “every i in the choruses” are two rules. A rule that changes no word is grey in the app, “no effect”. Hand changes per word go to `words: {L24.W6: {role: hero}}` and win.
 A role the look has no recipe for falls back (`fallback:` in the look, then name/accent/title/shout → hero,
 whisper → body), so new roles never break old looks. In the app: Lyrics inspector → Words & Roles….
+A line that is not shown like its section has a colored menu there; a line around a figure has a menu for a figure of its own (`lines: {L6: {divider: Name}}`).
 
 ### Looks
 How the plates look (colors, fonts, plate recipe) is a **look**, kept apart from motion and layout

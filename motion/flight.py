@@ -48,6 +48,7 @@ def on_screen(scene):
     from . import slides
     out = []; layers = slides.settle(scene.get("layers") or [], scene)[0]
     for i, f in enumerate(layers):
+        if f.get("off") is True: continue
         if f.get("type") == "flight": out += [(a + f.get("start", 0.0), b + f.get("start", 0.0)) for a, b in windows(f, scene)]
         elif f.get("type") == "slide":
             by = f["start"] - f.get("from", 0.0); end = f["start"] + f["duration"]

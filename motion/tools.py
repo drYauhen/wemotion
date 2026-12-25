@@ -71,7 +71,7 @@ def _svg_behaviors():
 
 
 # key order in saved YAML, so the file reads naturally
-_ORDER = ["type", "name", "place", "line", "text", "bubble", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
+_ORDER = ["type", "name", "off", "hidden", "locked", "place", "line", "text", "bubble", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "outline", "edge", "pieces",
           "ground_shadow", "from", "to", "speed", "end", "poses", "pose_beats", "jitter", "split", "seed", "start",
           "gap", "duration", "pin", "transition", "panels", "living_frame", "states", "visit", "inset", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "row", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "music", "styles", "markers", "switched_off", "inside_off", "use", "layers"]
@@ -237,7 +237,7 @@ def bubble_spot(spec, way, t=None, base=None):
     if not isinstance(sp, BubbleSprite): raise ValueError("this layer is not a bubble")
     if t is not None: ts = [t]
     else: a, b = sp.span(); ts = [a, (a + b) / 2, b] if b - a > 0.6 else [a]
-    others = [o for o in sc.layers if o is not L and o.units and isinstance(o.units[0].sprite, BubbleSprite)]; come = lambda o: o.units[0].sprite.span()[0]
+    others = [o for o in sc.layers if o is not L and o.units and not o.spec.get("off") and isinstance(o.units[0].sprite, BubbleSprite)]; come = lambda o: o.units[0].sprite.span()[0]
     more = any(come(L) < come(o) < ts[-1] for o in others)      # somebody answers while it is there
     hide = {id(L), *map(id, others)}; sc.order = [i for i in sc.order if id(sc.layers[i]) not in hide]; camera, views = sc.camera, []
     for t in ts:
@@ -350,6 +350,12 @@ def serve():
                 from . import lyrics
                 with open(req["song"]) as f: song = json.load(f)
                 resp = {"ok": True, **lyrics.cast_table(req.get("layer") or {}, song, tuple(req.get("size") or (1920, 1080)))}
+            elif cmd == "cast_rule":     # the rules with one more chosen, or without `rule` only without those said twice
+                from . import lyrics
+                s = req.get("layer") or {}
+                if req.get("rule"):
+                    with open(req["song"]) as f: song = json.load(f)
+                resp = {"ok": True, "cast": lyrics.set_rule(s, song, req["rule"]) if req.get("rule") else lyrics.tidy_cast(s.get("cast"))}
             elif cmd == "word_options":
                 from . import lyrics
                 with open(req["song"]) as f: song = json.load(f)

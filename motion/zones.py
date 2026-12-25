@@ -64,7 +64,7 @@ def _walk(layers, boxes, size, end):
     who = []
     for l in layers:
         s = l.spec
-        if s.get("_box") or s["type"] in ("lyrics", "zone", "flight") or not (s.get("in_panels") in ("over", "behind") or s.get("move")): continue
+        if s.get("off") is True or s.get("_box") or s["type"] in ("lyrics", "zone", "flight") or not (s.get("in_panels") in ("over", "behind") or s.get("move")): continue
         if s["type"] == "slide":      # its canvas: what is in it may come later
             if s.get("strip") or not l.units: continue
             sc, k, (x, y) = l.units[0].sprite.scene, float(s.get("scale", 1.0)), s.get("position", (size[0] / 2, size[1] / 2))
@@ -95,10 +95,11 @@ def rooms(spec, layers, place=(0.0, 0.0, 1.0), clock=0.0, span=(float("-inf"), f
     """The zones that can be seen from a scene, the highest last: [{name, from, to, all, box: (x, y, w, h, size)}] in pixels and time
     of the scene. place: where the slide's corner is and how large it is drawn, clock: when its time 0 is, span: when it is seen."""
     W, H = spec["width"], spec["height"]; x0, y0, k = place; out = []
+    there = lambda l: l.spec.get("off") is not True      # what is only hidden in the editor still takes its lines
     slides = [l for l in layers if l.spec["type"] == "slide" and l.units]
     for l in slides:
         s, inner = l.spec, l.units[0].sprite.scene
-        if s.get("strip"): continue      # the same slide many times over
+        if s.get("strip") or not there(l): continue      # the same slide many times over
         z, sx, sy = float(s.get("scale", 1.0)), 0.0, 0.0; cx, cy = s.get("position", (W / 2, H / 2))
         if s.get("_box"):
             from .arrange import window
@@ -116,7 +117,7 @@ def rooms(spec, layers, place=(0.0, 0.0, 1.0), clock=0.0, span=(float("-inf"), f
                         "boxes": [(*_panel_box(l.spec, place), 1.0) for l in mine]})
         for i, l in enumerate(mine, 1):
             out.append({"name": panel(i), "from": span[0], "to": span[1], "all": False, "box": (*_panel_box(l.spec, place), 1.0)})
-    for o in (l.spec for l in layers if l.spec["type"] == "zone"):
+    for o in (l.spec for l in layers if l.spec["type"] == "zone" and there(l)):
         if not (b := _box(o)): continue
         a = clock + _num(o.get("start"), 0.0); e = a + d if (d := _num(o.get("duration"), None)) is not None else span[1]
         a, e = max(a, span[0]), min(e, span[1])

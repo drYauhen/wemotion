@@ -255,14 +255,10 @@ struct Breadcrumbs: View {
     var body: some View {
         HStack(spacing: 4) {
             Button { model.showLibrary() } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "square.grid.2x2")
-                    Text("All Projects")
-                }
-                .contentShape(Rectangle())
+                Image(systemName: "square.grid.2x2").frame(width: 22, height: 22).contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Close this project and go back to all projects (⇧⌘L). It saves itself.")
+            .help("All Projects: close this one and go back to the list (⇧⌘L). It saves itself.").accessibilityLabel("All Projects")
             let names = model.pathNames
             ForEach(names.indices, id: \.self) { i in
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
@@ -300,7 +296,9 @@ struct LayerMenu: View {
             Toggle("Only Lines Sent to It", isOn: Binding(get: { l.zoneOnly }, set: { v in if let i = model.scene.layers.firstIndex(where: { $0.id == l.id }) { model.scene.layers[i].zoneOnly = v } }))
         } else { Button(ids.count > 1 ? "Turn \(ids.count) Layers into a Slide" : "Turn into a Slide") { model.selected = ids; model.makeSlide() } }
         if ids.count == 1 { Button("Duplicate") { model.selected = ids; model.duplicateSelected() } }
-        Button("Delete", role: .destructive) { model.selected = ids; model.deleteSelected() }
+        Divider()
+        StateMenu(ids: ids)
+        Button("Delete", role: .destructive) { model.selected = ids; model.deleteSelected() }.disabled(model.all(ids, .locked))
     }
 }
 
@@ -343,6 +341,9 @@ struct SlideBlock: View {
             if w > 24 {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 3) {
+                        if layer.isLocked { Image(systemName: "lock.fill").font(.system(size: 8)).foregroundStyle(.orange) }
+                        if layer.has(.off) { Image(systemName: "power").font(.system(size: 8, weight: .bold)).foregroundStyle(.red).help("Turned off: not in the video") }
+                        if layer.has(.hidden) { Image(systemName: "eye.slash").font(.system(size: 8)).help("Hidden here, still in the video") }
                         if places > 1 { Image(systemName: "link").font(.system(size: 8)).help("The same slide stands in \(places) places: a change inside is seen in all of them") }
                         if let song { Image(systemName: "music.note").font(.system(size: 8)).help("It has a song of its own: \(song)") }
                         Text(layer.title).font(.caption).fontWeight(.medium).lineLimit(1)
@@ -353,6 +354,7 @@ struct SlideBlock: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, w > 24 ? 4 : 0)
+        .opacity(layer.has(.off) ? 0.4 : layer.has(.hidden) ? 0.6 : 1)
         .frame(width: w, height: height, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(selected ? 0.4 : 0.2)))
         .overlay(alignment: .topLeading) {   // marks inside the slide
@@ -375,7 +377,7 @@ struct SlideBlock: View {
         .contentShape(Rectangle())
         .onContinuousHover { phase in
             var edge = false
-            if case .active(let p) = phase { edge = isEdge(p.x, w) }
+            if case .active(let p) = phase, !layer.isLocked { edge = isEdge(p.x, w) }
             if edge != hoverEdge { hoverEdge = edge; if edge { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
         }
         .onTapGesture(count: 2) { model.openSlide(layer.id) }
@@ -387,6 +389,7 @@ struct SlideBlock: View {
         // the timeline's own space: the block moves under the pointer while it is dragged
         .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("timeline"))
             .onChanged { v in
+                if layer.isLocked || model.lockedAround != nil { if model.selected != [layer.id] { model.selected = [layer.id] }; return }
                 if origin == nil {
                     origin = model.scene; model.selected = [layer.id]
                     let x = v.startLocation.x - CGFloat(start * pps)
@@ -519,6 +522,12 @@ struct SelectionSection: View {
 
     var body: some View {
         Section("\(model.selected.count) layers selected") {
+            HStack {
+                Button(model.all(model.selected, .off) ? "Turn On" : "Turn Off") { model.toggle(.off, model.selected) }
+                    .help("Not on the picture and not in the video, kept here with all settings")
+                Button(model.all(model.selected, .hidden) ? "Show" : "Hide") { model.toggle(.hidden, model.selected) }.help("Only while you work, the video still has them")
+                Button(model.all(model.selected, .locked) ? "Unlock" : "Lock") { model.toggle(.locked, model.selected) }
+            }
             Button("Turn into a Slide") { model.makeSlide() }
             Text("They move into a new slide in the same place. The picture stays as it is.").font(.caption).foregroundStyle(.secondary)
             Button("Delete", role: .destructive) { model.deleteSelected() }

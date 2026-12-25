@@ -72,6 +72,42 @@ struct FigureRows: View {
     }
 }
 
+/// Who stands in the middle of this one line (`lines: {L6: {divider: Name}}`), in Words & Roles.
+struct LineFigureMenu: View {
+    @EnvironmentObject var model: AppModel
+    let line: CastLine
+    let d: Dict
+    let edit: ((inout Dict) -> Void) -> Void
+
+    /// nil: as the layer says. Empty: nobody, the middle stays free.
+    static func own(_ d: Dict, _ id: String) -> String? { d["lines"]?.object?[id]?.object?["divider"]?.string }
+
+    var body: some View {
+        let own = Self.own(d, line.id), usual = d["divider"]?.string?.nonEmpty, now = own ?? line.divider ?? ""
+        let gone = !now.isEmpty && !model.scene.figureLayers.contains { $0.d["name"]?.string == now }
+        Menu {
+            item("Like the other lines (\(usual ?? "nobody"))", own == nil) { edit { LineStyle.put(&$0, "lines", line.id, "divider", nil) } }
+            item("Nobody, the middle stays free", own == "") { edit { LineStyle.put(&$0, "lines", line.id, "divider", .string("")) } }
+            Divider()
+            ForEach(model.scene.figureLayers) { l in
+                item(l.title, own?.nonEmpty != nil && l.d["name"]?.string == own) {
+                    var c = d; model.setFigure(&c, l.id)      // gives it a name when it has none
+                    let name = c["divider"]; edit { LineStyle.put(&$0, "lines", line.id, "divider", name) }
+                }
+            }
+        } label: {
+            Image(systemName: gone ? "exclamationmark.triangle" : "figure.stand").font(.caption).linePill(own != nil)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .help(gone ? "“\(now)” is not in this slide any more" : "In the middle of this line: \(now.isEmpty ? "nobody" : now)" + (own != nil ? ", only here" : ""))
+        .accessibilityLabel("Figure of this line")
+    }
+
+    @ViewBuilder private func item(_ t: String, _ on: Bool, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { if on { Label(t, systemImage: "checkmark") } else { Text(t) } }
+    }
+}
+
 /// Between two words of a line around a figure: here the figure divides it, or could.
 struct BreakMark: View {
     let on: Bool
