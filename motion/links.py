@@ -6,6 +6,9 @@ when the app opens or saves the project. When a file is not at its path any more
   2. by size + content, in the project, the library and on Google Drive
 and writes the new path into the scene. A PNG is compared by its picture data alone: text written into the file may change.
 
+The files that lie outside the project are also listed in ~/Library/Application Support/WeSang/Links: PinShell warns before one is renamed,
+moved or deleted.
+
     python -m motion --links                the same for all projects of the library, and what is still missing
     python -m motion --links --whole-disk   the rescue plan without Google Drive: by content in the home folder and on other disks
 
@@ -93,6 +96,28 @@ def same_content(path, rec):
     except OSError:
         pass
     return False
+
+def shared_folder():
+    return os.environ.get("WESANG_LINKS") or os.path.expanduser("~/Library/Application Support/WeSang/Links")
+
+
+def tell(app, project, name, records):
+    """Tell PinShell which files this project uses: one small list per project, replaced on every save."""
+    if not os.environ.get("WESANG_LINKS") and os.path.realpath(project).startswith(("/private/tmp/", "/private/var/")):
+        return                                     # tests and throwaway copies
+    files = [{k: r.get(k) for k in ("drive", "size", "hash")} | {"path": r["abs"]} for r in records]
+    new = json.dumps({"app": app, "project": project, "name": name, "files": sorted(files, key=lambda f: f["path"])}, ensure_ascii=False, indent=1)
+    to = os.path.join(shared_folder(), hashlib.sha256(project.encode()).hexdigest()[:20] + ".json")
+    try:
+        with open(to, encoding="utf-8") as f:
+            if f.read() == new:
+                return
+    except OSError:
+        pass
+    os.makedirs(shared_folder(), exist_ok=True)
+    with open(to + ".new", "w", encoding="utf-8") as f:
+        f.write(new)
+    os.replace(to + ".new", to)
 
 
 def drive_roots():
@@ -231,6 +256,8 @@ def remember(spec, folder):
         except OSError: pass
         if rec: new[raw] = rec
     if new != old: _write(folder, new)
+    folder = os.path.abspath(folder)       # copies inside the project are its own, nobody renames them in PinShell
+    tell("WeMotion", folder, os.path.basename(folder), [r for r in new.values() if not r["abs"].startswith(folder + os.sep)])
 
 
 def missing(spec, folder): return sorted({d[k] for d, k in _places(spec) if not os.path.isfile(_at(d[k], folder))})

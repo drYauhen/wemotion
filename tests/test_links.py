@@ -1,11 +1,13 @@
 """Renamed and moved files of a project are found again (motion/links.py).
 Run: .venv/bin/python tests/test_links.py"""
-import os, shutil, sys, tempfile
+import json, os, shutil, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PIL import Image
 from motion import links
 from motion.scene import load
 from motion.tools import save_yaml
+
+SHARED = os.environ["WESANG_LINKS"] = tempfile.mkdtemp()
 
 
 def _project(root):
@@ -44,5 +46,12 @@ def test_another_file_is_not_taken():
     os.remove(os.path.join(d, links.FILE)); assert "still missing: assets/a.png" in links.library(root)
 
 
+def test_list_for_pinshell():
+    links.drive_roots = lambda: []
+    root = tempfile.mkdtemp(); d, path, song = _project(root); lists = [json.load(open(os.path.join(SHARED, f))) for f in os.listdir(SHARED)]
+    mine = [x for x in lists if x["project"] == d]; assert len(mine) == 1 and mine[0]["name"] == "One" and [f["path"] for f in mine[0]["files"]] == [song]
+    spec = load(path); del spec["music"]; links.saved(spec, path); assert [x["files"] for x in (json.load(open(os.path.join(SHARED, f))) for f in os.listdir(SHARED)) if x["project"] == d] == [[]]   # replaced, not grown
+
+
 if __name__ == "__main__":
-    for f in (test_rename_move_text_and_trash, test_another_file_is_not_taken): f(); print("ok", f.__name__)
+    for f in (test_rename_move_text_and_trash, test_another_file_is_not_taken, test_list_for_pinshell): f(); print("ok", f.__name__)
