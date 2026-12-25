@@ -66,8 +66,8 @@ final class AppModel: ObservableObject {
             guard !syncing else { return }
             if let name = refused(oldValue, scene) { syncing = true; scene = oldValue; syncing = false; lockNews = name; return }      // Locks.swift
             let before = EditState(project: project, trail: trail, scene: oldValue, selected: selected, time: time)
-            // slides follow the marks they are pinned to and keep their rows on the timeline
-            let s = settled(scene).keepingRows(of: rowsOrigin ?? oldValue)
+            // pieces follow the marks they are pinned to and keep their tracks
+            let s = settled(scene).keepingRows(of: rowsOrigin ?? oldValue, wanted: rowsWanted)
             if s != scene { syncing = true; scene = s; syncing = false }
             commit()
             record(before)
@@ -215,6 +215,7 @@ final class AppModel: ObservableObject {
     var resizeOrigin: Dict?
     /// The scene when the drag on the timeline began: rows are counted from it, so a slide dragged across others comes back.
     var rowsOrigin: SceneDoc?
+    var rowsWanted: [Layer.ID: Double] = [:]
     private let previewPath = FileManager.default.temporaryDirectory
         .appendingPathComponent("wemotion-preview-\(ProcessInfo.processInfo.processIdentifier).rgba")
     private var sharpTask: Task<Void, Never>?
@@ -348,7 +349,7 @@ final class AppModel: ObservableObject {
     var videoKey: Dict {
         func clean(_ d: Dict) -> Dict {
             var d = d
-            d["markers"] = nil; d["row"] = nil; d["hidden"] = nil; d["locked"] = nil
+            d["markers"] = nil; d["track"] = nil; d["row"] = nil; d["hidden"] = nil; d["locked"] = nil
             if let ls = d["layers"]?.array { d["layers"] = .array(ls.map { $0.object.map { .object(clean($0)) } ?? $0 }) }
             if let made = d["shared"]?.object { d["shared"] = .object(made.mapValues { $0.object.map { .object(clean($0)) } ?? $0 }) }
             return d
@@ -541,12 +542,10 @@ final class AppModel: ObservableObject {
 
     @discardableResult
     func addImages(_ urls: [URL]) -> Bool {
-        var added = false
-        for u in urls where ImageDrop.isImage(u) {
-            add(mediaLayer(u, canvas: scene.width, scene.height))   // image, svg or video layer
-            added = true
-        }
-        return added
+        let new = urls.filter(ImageDrop.isImage).map { standing(mediaLayer($0, canvas: scene.width, scene.height), at: time) }   // image, svg or video layers
+        guard let last = new.last else { return false }
+        var s = scene; s.layers += new; scene = grown(s); selection = last.id
+        return true
     }
 
     /// Paths inside the engine folder are stored relative, so the scene stays portable.
@@ -555,8 +554,10 @@ final class AppModel: ObservableObject {
         return p.hasPrefix(r) ? String(p.dropFirst(r.count)) : p
     }
 
+    /// A new layer on top, from the playhead on.
     func add(_ l: Layer) {
-        scene.layers.append(l); selection = l.id
+        let l = standing(l, at: time); var s = scene
+        s.layers.append(l); scene = grown(s); selection = l.id
     }
 
     func deleteSelected() {
@@ -570,18 +571,20 @@ final class AppModel: ObservableObject {
     func duplicateSelected() {
         guard let i = selectedIndex else { return }
         var l = scene.layers[i]; l.id = UUID(); l.set(.locked, false)
-        if l.isSlide {   // the copy stands right after it
+        let span = scene.span(i); l.d["track"] = nil
+        // the copy stands right after it; what is there until the end gets it on top
+        if !l.isZone, !l.isOpen, l.d["visit"] == nil, !scene.isPlaced(l) || scene.behavior == "carousel", scene.behavior != "relay", grows || span.upperBound < scene.duration - 0.1 { l.setStart(span.upperBound) }
+        l.d["pin"] = nil
+        if l.isSlide {
             l = scene.content(l); l.d["use"] = nil   // with content of its own; see linkedCopy
             l.d["name"] = .string(l.title + " copy")
-            l.d["pin"] = nil
-            if !l.inRow, l.d["visit"] == nil { l.setStart((scene.starts[i] ?? 0) + l.slideDuration) }
         }
         else if l.isZone {   // later in time when there is room, else on top of it
             let s = l.zoneSpan(scene.duration)
             if s.end + 0.1 < scene.duration { l.setZoneSpan(s.end, min(s.end + s.end - s.start, scene.duration), scene.duration) }
         }
         else { l.d["name"] = nil }   // lines around a figure find it by its name
-        scene.layers.insert(l, at: i + 1); selection = l.id
+        var s = scene; s.layers.insert(l, at: i + 1); scene = grown(s); selection = l.id
     }
 
     /// Dragging the selected layer in the preview (offset in scene pixels).

@@ -40,8 +40,8 @@ struct SceneInspector: View {
             NumField(label: "FPS", value: p.num("fps", 30))
             NumField(label: model.trail.isEmpty ? "Duration, s" : "Slide duration, s",
                      value: Binding(get: { model.scene.duration }, set: { model.scene.props["duration"] = .number($0) }))
-            if model.trail.isEmpty, model.scene.layers.contains(where: \.isSlide) {
-                Toggle("Ends with its last slide", isOn: Binding(
+            if model.trail.isEmpty, model.scene.layers.contains(where: { !$0.isZone && !$0.isOpen }) {
+                Toggle("Ends with its last piece", isOn: Binding(
                     get: { model.scene.props["duration"] == nil },
                     set: { model.scene.props["duration"] = $0 ? nil : .number(model.scene.duration) }))
             }
@@ -99,6 +99,7 @@ struct LayerInspector: View {
         default: Text("Unknown layer type: \(type)")
         }
         if type == "slide", let i = model.selectedIndex { PlacesSection(index: i) }
+        else if type != "zone", let i = model.selectedIndex { Section("Time") { TimeRows(d: $d, index: i) } }
         if !["flight", "lyrics", "zone"].contains(type) {
             if !(model.scene.layers.first { $0.id == model.selection }.map(model.scene.isPanel) ?? false) { PositionSection(d: $d) }
             // its part in the behavior of the slide around it
@@ -119,8 +120,7 @@ struct PositionSection: View {
         Section("Position") {
             NumField(label: "Center X", value: $d.item("position", 0, c))
             NumField(label: "Center Y", value: $d.item("position", 1, c))
-            if d["inset"] != nil { } else if d["type"]?.string == "slide" { NumField(label: "Scale", value: $d.num("scale", 1)) }
-            else { NumField(label: "Layer start, s", value: $d.num("start", 0)) }
+            if d["inset"] == nil, d["type"]?.string == "slide" { NumField(label: "Scale", value: $d.num("scale", 1)) }
             Button("Center") { d["position"] = .array(c.map { .number($0) }) }
         }
     }
@@ -391,7 +391,12 @@ struct AnimFields: View {
             if !info.doc.isEmpty { Text(info.doc).font(.caption).foregroundStyle(.secondary) }
             let a = $d.obj(key)
             if kind == .out && !isSlide {
-                NumField(label: "Starts at, s", value: a.num("at", max(model.scene.duration - 0.5, 0)))
+                Toggle("Leaves at its end", isOn: Binding(get: { a.wrappedValue["at"] == nil }, set: { on in
+                    let long = model.selectedIndex.map { let s = model.scene.span($0); return s.upperBound - s.lowerBound } ?? 1
+                    a.wrappedValue["at"] = on ? nil : .number((max(long - max(info.duration ?? 0, 0.5), 0) * 100).rounded() / 100)
+                }))
+                .help("Off: at a moment of its own, counted from its start")
+                if a.wrappedValue["at"] != nil { NumField(label: "Leaves after, s", value: a.num("at", 0)) }
             }
             if current == "appear" {   // a moment, not a motion: no duration, no easing
                 if !inheritable { NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05)) }
@@ -440,10 +445,6 @@ struct AnimFields: View {
             a["params"] = ps.isEmpty ? nil : .object(ps)
         }
         if kind != .idle { a["easing"] = nil }
-        if kind == .out && d["type"]?.string != "slide" && a["at"] == nil {   // early enough to be over at the end
-            let long = max(info?.duration ?? 0, 0.5)
-            a["at"] = .number(max((model.scene.duration - long) * 100, 0).rounded() / 100)
-        }
         d[key] = .object(a)
     }
 }

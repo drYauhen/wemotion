@@ -313,8 +313,7 @@ struct PiecesFields: View {
         Menu("Ready-made") {
             Button("Burst away, like a mosaic") {
                 d["pieces"] = pieces(["count": 34, "style": "mosaic", "rim": 3])
-                let at = max(((model.scene.duration - 2.2) * 100).rounded() / 100, 0)
-                d["out"] = .object(["preset": .string("shatter"), "at": .number(at)])
+                d["out"] = .object(["preset": .string("shatter")])
             }
             Button("Fly together into the picture") {
                 d["pieces"] = pieces(["count": 26, "style": "torn", "rim": 7])

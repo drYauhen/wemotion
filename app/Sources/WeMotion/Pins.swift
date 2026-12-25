@@ -1,6 +1,6 @@
 import Foundation
 
-// A slide can stand on marks instead of numbers: `pin: {start: {section: Chorus, n: 2}, end: {marker: Drop, plus: -0.3}}`.
+// A piece can stand on marks instead of numbers: `pin: {start: {section: Chorus, n: 2}, end: {marker: Drop, plus: -0.3}}`.
 // The engine works the times out by itself (motion/slides.py, `settle`); the editor does the same after every edit and keeps
 // the last known `start` and `duration` in the file, so everything else here can go on using plain numbers.
 
@@ -58,19 +58,20 @@ extension SceneDoc {
     /// The slides with their pins worked out, at every depth. `origin`: where time 0 of this slide is on the timeline of the
     /// song it hears; `own` reads the sections of a slide's own song.
     func settled(sections: [SongSection], origin: Double, own: (Dict) -> [SongSection] = { _ in [] }) -> SceneDoc {
-        guard layers.contains(where: { Self.hasPins($0.d) }) else { return self }
+        let me = withoutGaps()
+        guard layers.contains(where: { Self.hasPins($0.d) }) else { return me }
         let marks = TimeMark.all(sections: sections, origin: origin, markers: markers)
         func time(_ pin: Dict?) -> Double? {
             guard let pin, let m = marks.first(where: { $0.key == TimeMark.key(pin) }) else { return nil }
             return m.time + (pin["plus"]?.double ?? 0)
         }
         func r(_ v: Double) -> JSONValue { .number((v * 1000).rounded() / 1000) }
-        var out = self
-        for i in out.layers.indices where out.layers[i].isSlide && Self.hasPins(out.layers[i].d) {
+        var out = me
+        for i in out.layers.indices where !out.layers[i].isZone && Self.hasPins(out.layers[i].d) {
             if let a = time(out.layers[i].pin("start")) { out.layers[i].d["start"] = r(max(a, 0)) }
-            let start = out.starts[i] ?? 0
+            let start = out.span(i).lowerBound
             if let b = time(out.layers[i].pin("end")) { out.layers[i].d["duration"] = r(max(b - start, 0.1)) }
-            if out.layers[i].use != nil { continue }   // shared content has a different time in every place: the engine works it out
+            if !out.layers[i].isSlide || out.layers[i].use != nil { continue }   // shared content has a different time in every place: the engine works it out
             let inside = out.opened(out.layers[i])
             let s = inside.song.map { inside.settled(sections: own($0), origin: 0, own: own) }
                 ?? inside.settled(sections: sections, origin: origin + start - out.layers[i].slideFrom, own: own)
@@ -80,7 +81,7 @@ extension SceneDoc {
     }
 
     private static func hasPins(_ d: Dict) -> Bool {
-        d["type"]?.string == "slide" && (d["pin"] != nil || (d["layers"]?.array ?? []).contains { $0.object.map(hasPins) ?? false })
+        d["pin"] != nil || (d["layers"]?.array ?? []).contains { $0.object.map(hasPins) ?? false }
     }
 
     /// Slides pinned to a marker follow its new name, or are left without the pin.

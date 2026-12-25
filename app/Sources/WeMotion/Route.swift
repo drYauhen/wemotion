@@ -114,10 +114,13 @@ extension SceneDoc {
 }
 
 extension Layer {
-    /// Moves when it comes and goes. The delay of its `in` takes it, so a layer has one number for it.
+    /// Moves when it comes; when it goes counts from there. What would begin before 0 waits less before it comes in.
     mutating func shift(_ by: Double) {
-        if !isSlide, var a = d["in"]?.object { a["delay"] = Route.round((a["delay"]?.double ?? 0) + by); d["in"] = .object(a) } else { d["start"] = Route.round(max((d["start"]?.double ?? 0) + by, 0)) }
-        if var o = d["out"]?.object, let at = o["at"]?.double { o["at"] = Route.round(at + by); d["out"] = .object(o) }
+        let t = (d["start"]?.double ?? 0) + by
+        d["start"] = t > 0.0005 ? Route.round(t) : nil
+        guard t < -0.0005 else { return }
+        if var a = d["in"]?.object, let w = a["delay"]?.double { a["delay"] = Route.round(max(w + t, 0)); d["in"] = .object(a) }
+        if var o = d["out"]?.object, let at = o["at"]?.double { o["at"] = Route.round(max(at + t, 0)); d["out"] = .object(o) }
     }
     mutating func leaveVisit(_ zero: Double) { d["visit"] = nil; shift(zero) }
 }

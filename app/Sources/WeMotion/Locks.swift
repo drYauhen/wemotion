@@ -20,8 +20,8 @@ extension SceneDoc {
     /// Where every layer is seen in this slide's own time, as far as its own settings say.
     func isOn(_ i: Int, at t: Double, _ visible: ClosedRange<Double>?) -> Bool {
         let l = layers[i], t = min(t, duration - 0.001)
-        if l.isSlide { let a = starts[i] ?? 0; return a <= t && t < a + length(l) }
         if l.isZone { let s = l.zoneSpan(duration); return s.start <= t && t < s.end }
+        let p = span(i); if t < p.lowerBound - 0.0005 || t >= p.upperBound { return false }
         return visible?.contains(t) ?? true
     }
 
@@ -37,6 +37,7 @@ extension SceneDoc {
             if !b.isLocked { b.set(.locked, true) }      // it was unlocked
             // written in another way, a slide can still stand where it stood
             if l.isSlide, abs((was[i] ?? 0) - (now[k] ?? 0)) < 0.001 { for key in ["start", "gap"] { a.d[key] = nil; b.d[key] = nil } }
+            for key in ["track", "row"] { a.d[key] = nil; b.d[key] = nil }      // where it is drawn on the timeline
             if a != b || content(l).d["layers"] != new.content(n).d["layers"] { return l.title }
         }
         return nil
@@ -99,7 +100,7 @@ extension AppModel {
     func beginning(_ id: Layer.ID) -> Double? {
         guard let i = scene.layers.firstIndex(where: { $0.id == id }) else { return nil }
         let l = scene.layers[i]
-        return (l.isSlide ? scene.starts[i] ?? 0 : l.isZone ? l.zoneSpan(scene.duration).start : spans(layer: l.d, units: 1, region: nil).visible.lowerBound).clamped(0, scene.duration)
+        return (l.isZone ? l.zoneSpan(scene.duration).start : scene.span(i).lowerBound).clamped(0, scene.duration)
     }
     func jump(to id: Layer.ID) { if let t = beginning(id) { playing = false; time = t } }
 }

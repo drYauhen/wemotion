@@ -149,6 +149,13 @@ struct LayerList: View {
     @EnvironmentObject var model: AppModel
     @State private var words = ""
 
+    /// When it is there, for what is not there all the time.
+    private func badge(_ l: Layer) -> String? {
+        if l.isSlide { return fmt(model.scene.length(l)) + " s" }
+        guard !l.isOpen || (l.d["start"]?.double ?? 0) > 0, let i = model.scene.layers.firstIndex(where: { $0.id == l.id }) else { return nil }
+        let s = model.scene.span(i); return "\(clock(s.lowerBound))–\(clock(s.upperBound))"
+    }
+
     var body: some View {
         let looking = !words.trimmingCharacters(in: .whitespaces).isEmpty
         let mine = { (l: Layer) in !looking || model.scene.answers(l, words) }
@@ -196,7 +203,7 @@ struct LayerList: View {
                     ForEach(model.scene.layers.filter { !$0.isZone && mine($0) }.reversed()) { layer in
                         let own = layer.isSlide ? SceneDoc.title(model.behavior(of: layer)).nonEmpty : nil
                         LayerRow(layer: layer, note: [model.role(layer), own.map { "inside: " + $0 }].compactMap({ $0 }).joined(separator: " · ").nonEmpty,
-                                 badge: layer.isSlide ? fmt(model.scene.length(layer)) + " s" : nil)
+                                 badge: badge(layer))
                             .tag(layer.id).moveDisabled(layer.isLocked)
                     }
                     .onInsert(of: ImageDrop.types) { _, providers in

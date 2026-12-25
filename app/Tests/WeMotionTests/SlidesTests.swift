@@ -121,18 +121,21 @@ final class SlidesTests: XCTestCase {
         XCTAssertEqual(m.scene.layers.count, 4); XCTAssertEqual(m.scene.duration, 12)
     }
 
-    func testRowFlowsAndFreeSlideStays() {
+    func testTrimmingMovesNothingElse() {
         let m = model([row("A", 5), row("B", 3)], duration: nil)
+        XCTAssertNil(m.scene.layers[1].d["gap"]); XCTAssertEqual(m.scene.starts, [0: 0, 1: 5])      // written with its own start
         let o = m.scene
-        m.dragSlide(o.layers[0].id, .trimEnd, by: 2, from: o, snap: 0)
-        XCTAssertEqual(m.scene.starts[1], 7)
-        m.dragSlide(o.layers[0].id, .trimStart, by: 2, from: o, snap: 0)
-        XCTAssertEqual(m.scene.layers[0].slideFrom, 2); XCTAssertEqual(m.scene.starts[1], 3)
+        m.dragPiece(o.layers[0].id, .trimEnd, by: 2, from: o, snap: 0)
+        XCTAssertEqual(m.scene.starts[1], 5); XCTAssertEqual(m.scene.rows, [0: 0, 1: 1])
+        m.dragPiece(o.layers[0].id, .trimEnd, by: -2, from: o, snap: 0)
+        XCTAssertEqual(m.scene.starts[1], 5); XCTAssertEqual(m.scene.rows, [0: 0, 1: 0])             // the gap stays
+        m.dragPiece(o.layers[0].id, .trimStart, by: 2, from: o, snap: 0)
+        XCTAssertEqual(m.scene.layers[0].slideFrom, 2); XCTAssertEqual(m.scene.starts, [0: 2, 1: 5])
         var f = Layer.slide("F", duration: 4); f.setStart(6)
         let n = model([f]); let p = n.scene
-        n.dragSlide(f.id, .trimStart, by: 1, from: p, snap: 0)
+        n.dragPiece(f.id, .trimStart, by: 1, from: p, snap: 0)
         XCTAssertEqual(n.scene.starts[0], 7); XCTAssertEqual(n.scene.layers[0].slideDuration, 3); XCTAssertEqual(n.scene.layers[0].slideFrom, 1)
-        n.dragSlide(f.id, .move, by: -5.8, from: p, snap: 0.3)
+        n.dragPiece(f.id, .move, by: -5.8, from: p, snap: 0.3)
         XCTAssertEqual(n.scene.starts[0], 0)                      // stuck to the beginning
     }
 
@@ -162,13 +165,13 @@ final class SlidesTests: XCTestCase {
         let m = model([a]); m.scene.markers = [Marker(id: 0, t: 6, name: "Drop")]
         m.time = 15
         let o = m.scene
-        m.dragSlide(a.id, .move, by: 4.9, from: o, snap: 0.3)      // let go near the marker: pinned
+        m.dragPiece(a.id, .move, by: 4.9, from: o, snap: 0.3)      // let go near the marker: pinned
         XCTAssertEqual(m.scene.layers[0].pin("start"), ["marker": .string("Drop")])
         m.moveMarker(0, to: 8); XCTAssertEqual(m.scene.starts[0], 8)
         XCTAssertEqual(m.project.starts[0], 8)
         let p = m.scene
-        m.dragSlide(a.id, .trimEnd, by: 3, from: p, snap: 0); XCTAssertEqual(m.scene.starts[0], 8); XCTAssertNotNil(m.scene.layers[0].pin("start"))
-        m.dragSlide(a.id, .move, by: 2, from: p, snap: 0.3)        // pulled away: free
+        m.dragPiece(a.id, .trimEnd, by: 3, from: p, snap: 0); XCTAssertEqual(m.scene.starts[0], 8); XCTAssertNotNil(m.scene.layers[0].pin("start"))
+        m.dragPiece(a.id, .move, by: 2, from: p, snap: 0.3)        // pulled away: free
         XCTAssertNil(m.scene.layers[0].d["pin"]); XCTAssertEqual(m.scene.starts[0], 10)
         m.scene = p; m.deleteMarker(0)
         XCTAssertNil(m.scene.layers[0].d["pin"]); XCTAssertEqual(m.scene.starts[0], 8)
@@ -234,18 +237,18 @@ final class SlidesTests: XCTestCase {
         func rows() -> [Int] { m.scene.rows.sorted { $0.key < $1.key }.map(\.value) }
         XCTAssertEqual(rows(), [0, 1, 0, 1])                       // the front slide in the upper row
         let o = m.scene, d2 = o.layers[3].id, p1 = o.layers[0].id
-        m.dragSlide(d2, .move, by: 5, from: o, snap: 0); XCTAssertEqual(rows(), [0, 1, 0, 1])
-        m.dragSlide(d2, .move, by: 48, from: o, snap: 0)           // clear of its paper
+        m.dragPiece(d2, .move, by: 5, from: o, snap: 0); XCTAssertEqual(rows(), [0, 1, 0, 1])
+        m.dragPiece(d2, .move, by: 48, from: o, snap: 0)           // clear of its paper
         XCTAssertEqual(rows(), [0, 1, 0, 1])
         XCTAssertEqual(SceneDoc(json: m.project.json).rows.sorted { $0.key < $1.key }.map(\.value), [0, 1, 0, 1])   // and after reopening
-        m.dragSlide(d2, .move, by: -50, from: o, snap: 0)          // over the other dancers: a row of its own on top
+        m.dragPiece(d2, .move, by: -50, from: o, snap: 0)          // over the other dancers: a row of its own on top
         XCTAssertEqual(rows(), [0, 1, 0, 2])
-        m.dragSlide(d2, .move, by: 0, from: o, snap: 0); XCTAssertEqual(rows(), [0, 1, 0, 1])
-        XCTAssertNil(m.scene.layers[3].d["row"])                   // nothing to remember
-        m.dragSlide(p1, .move, by: 60, from: o, snap: 0)           // the lowest slide goes below all it runs into
+        m.dragPiece(d2, .move, by: 0, from: o, snap: 0); XCTAssertEqual(rows(), [0, 1, 0, 1])
+        XCTAssertNil(m.scene.layers[3].d["track"])                   // nothing to remember
+        m.dragPiece(p1, .move, by: 60, from: o, snap: 0)           // the lowest slide goes below all it runs into
         XCTAssertEqual(rows(), [0, 2, 1, 2])
         // the engine draws the same whatever the rows are
-        XCTAssertNil(m.scene.opened(m.scene.layers[0]).props["row"])
+        XCTAssertNil(m.scene.opened(m.scene.layers[0]).props["track"])
     }
 
     func testSmallSlideKeepsItsOwnCanvas() {

@@ -183,7 +183,7 @@ extension AppModel {
     }
 
     /// A zone dragged on its lane, counted from how the scene was when the drag began.
-    func dragZone(_ id: Layer.ID, _ kind: SlideDrag, by dt: Double, from origin: SceneDoc, snap: Double) {
+    func dragZone(_ id: Layer.ID, _ kind: PieceDrag, by dt: Double, from origin: SceneDoc, snap: Double) {
         guard let i = scene.layers.firstIndex(where: { $0.id == id }), var l = origin.layers.first(where: { $0.id == id }) else { return }
         let end = origin.duration, s = l.zoneSpan(end), long = s.end - s.start
         let points = snapPoints(except: id, in: origin) + origin.zones.filter { $0.id != id }.flatMap { z in let o = z.zoneSpan(end); return [o.start, o.end] }
@@ -441,7 +441,7 @@ struct ZoneBlock: View {
     let height: CGFloat
     var pale: [ZonePlan.Pale] = []      // where its lines go to another zone
     @State private var origin: SceneDoc?
-    @State private var kind = AppModel.SlideDrag.move
+    @State private var kind = AppModel.PieceDrag.move
     @State private var hoverEdge = false
 
     var body: some View {

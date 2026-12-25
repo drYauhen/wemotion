@@ -46,7 +46,7 @@ extension AppModel {
     func addBubble(_ line: String? = nil) {
         let who = line.flatMap { Script.line(scene.props, $0)?["who"]?.string } ?? "", caption = line != nil && who.isEmpty
         var d: Dict = ["type": .string("text"), "position": .array([.number((scene.width / 2).rounded()), .number((scene.height / 4).rounded())]),
-                       "in": .object(["preset": .string("pop"), "delay": .number((time * 100).rounded() / 100), "duration": .number(0.3)])]
+                       "in": .object(["preset": .string("pop"), "duration": .number(0.3)])]
         Self.bubble(&d, kind: caption ? "caption" : "speech")
         d["size"] = .number((min(scene.width, scene.height) * 0.046).rounded())
         if let line { d["line"] = .string(line) } else { d["text"] = .string("Say something") }
@@ -55,7 +55,7 @@ extension AppModel {
         if caption { b["color"] = .string("#F2C230") }
         d["bubble"] = .object(b)
         let l = Layer(d: d); add(l)
-        if let k = scene.route?.index(at: time), let i = scene.layers.firstIndex(where: { $0.id == l.id }) { scene.tie(i, to: k) }
+        if let k = scene.route?.index(at: time), let i = scene.layers.firstIndex(where: { $0.id == l.id }) { var s = scene; s.tie(i, to: k); s.layers[i].d["duration"] = nil; scene = s }      // it stays until the visit is over
         findSpot(l.id)
     }
 

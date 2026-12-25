@@ -74,9 +74,10 @@ extension AppModel {
             s.setContent(c, of: i)
         }
         var l = s.layers[i]; l.id = UUID(); l.d["pin"] = nil
-        if !l.inRow, l.d["visit"] == nil { l.setStart((s.starts[i] ?? 0) + l.slideDuration) }
+        l.d["track"] = nil
+        if l.d["visit"] == nil { l.setStart((s.starts[i] ?? 0) + l.slideDuration) }
         s.layers.insert(l, at: i + 1)
-        scene = s; selected = [l.id]
+        scene = grown(s); selected = [l.id]
     }
 
     /// The place gets content of its own; the other places stay linked.

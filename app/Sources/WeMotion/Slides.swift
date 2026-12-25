@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 // Slides inside slides. The project is the root slide; a slide holds layers, and a layer can be a slide again.
 // Every level is edited with the same tools: open a slide by double-click, go back through the path in the toolbar.
-// A slide stands at a time of its own (`start`) or right after the slide before it (`gap`), see motion/slides.py.
+// On the timeline a slide is a piece like any other (Pieces.swift).
 
 extension AppModel {
     // MARK: moving between levels
@@ -48,7 +48,7 @@ extension AppModel {
 
     private var slideCount: Int { scene.layers.filter(\.isSlide).count }
 
-    /// Puts new slides into the open one: after the selected slide, else at the end of the row, else at the playhead.
+    /// Puts new slides into the open one, one after another: after the selected slide, else at the playhead. Nothing else moves.
     /// They go under the lyrics, so the words stay on top.
     func insertSlides(_ new: [Layer]) {
         guard !new.isEmpty else { return }
@@ -58,20 +58,15 @@ extension AppModel {
             return
         }
         if scene.behavior == "relay" { scene.addToRelay(new); selected = [new[0].id]; if mode == .edit { mode = .animate }; return }
-        let slides = scene.layers.indices.filter { scene.layers[$0].isSlide }
-        let anchor = selectedIndex.flatMap { scene.layers[$0].isSlide ? $0 : nil } ?? slides.last { scene.layers[$0].inRow }
-        var at = scene.topOfSlides, new = new
-        if let a = anchor {
-            at = a + 1
-            let end = (scene.starts[a] ?? 0) + scene.layers[a].slideDuration
-            for i in new.indices { if i > 0 || scene.layers[a].inRow { new[i].d["gap"] = .number(0) } else { new[i].setStart(end) } }
-        } else {
-            for i in new.indices { if i > 0 { new[i].d["gap"] = .number(0) } else { new[i].setStart(time) } }
-        }
-        // the row keeps flowing: a slide after the new ones moves along
-        scene.layers.insert(contentsOf: new, at: at)
+        let anchor = selectedIndex.flatMap { scene.layers[$0].isSlide ? $0 : nil }
+        var new = new, s = scene, first = anchor.map { (scene.starts[$0] ?? 0) + scene.length(scene.layers[$0]) } ?? time
+        if anchor == nil, grows, scene.duration - first < 0.3 { first = scene.duration }
+        var a = first
+        for i in new.indices { new[i].setStart(a); a += new[i].slideDuration }
+        s.layers.insert(contentsOf: new, at: anchor.map { $0 + 1 } ?? s.topOfSlides)
+        scene = grown(s)
         selected = [new[0].id]
-        if scene.props["duration"] == nil || time < (scene.starts[at] ?? 0) { time = (scene.starts[at] ?? 0).clamped(0, scene.duration) }
+        if !(first..<a).contains(time) { time = first.clamped(0, scene.duration) }
         if mode == .edit { mode = .animate }
     }
 
@@ -105,33 +100,40 @@ extension AppModel {
         return true
     }
 
-    /// Files dropped on the canvas: new slides where there are slides already, layers otherwise.
+    /// Files dropped on the canvas: panels and screens where a behaviour places slides, one on top of the other while a picture is
+    /// composed (Edit), else pieces one after another from the playhead.
     @discardableResult
     func dropImages(_ urls: [URL]) -> Bool {
-        slideCount > 0 && mode != .edit ? addImageSlides(urls) : addImages(urls)
+        if mode == .edit { return addImages(urls) }
+        if scene.panelsKey != nil || scene.behavior == "carousel" || scene.behavior == "relay" { return addImageSlides(urls) }
+        return insideCollage ? addImages(urls) : addRow(urls, at: time)
     }
 
     // MARK: turning layers into a slide and back
 
-    /// Selected layers become one slide in the same place. The picture stays as it was.
+    /// Selected layers become one slide in the same place, as long as they are together. The picture stays as it was.
     func makeSlide() {
         let picked = scene.layers.indices.filter { selected.contains(scene.layers[$0].id) }
         guard let last = picked.last else { return }
         let top = picked.last { !scene.layers[$0].isZone } ?? min(scene.topOfSlides, last)     // zones go in with the rest, the slide lies among the layers
-        let starts = scene.starts
+        let all = scene.pieces, dur = scene.duration
+        let spans = picked.map { i -> ClosedRange<Double> in if let p = all[i] { return p }; let z = scene.layers[i].zoneSpan(dur); return z.start...z.end }
+        let a = max(spans.map(\.lowerBound).min()!, 0), b = max(min(spans.map(\.upperBound).max()!, max(dur, a + 0.1)), a + 0.1)
         var inside: [Layer] = []
-        for i in picked {
+        for (n, i) in picked.enumerated() {
             var l = scene.layers[i]
-            // a slide whose neighbour stays outside keeps its time, not its place in the row
-            if l.isSlide, l.inRow, let a = starts[i] {
-                let before = scene.layers.indices.last { $0 < i && scene.layers[$0].isSlide }
-                if before.map({ !picked.contains($0) }) ?? false { l.setStart(a) }
+            l.dropMarkerPins()   // the markers stay outside
+            if l.isZone { l.setZoneSpan(spans[n].lowerBound - a, spans[n].upperBound - a, b - a) }
+            else {
+                let pin = l.d["pin"]; l.setStart(spans[n].lowerBound - a); l.d["pin"] = pin
+                if l.d["start"] == .number(0), !l.isSlide { l.d["start"] = nil }
+                if l.d["visit"] != nil { l.d["visit"] = nil; if l.isOpen { l.setDuration(spans[n].upperBound - spans[n].lowerBound) } }
             }
-            if l.isSlide { l.dropMarkerPins() }   // the markers stay outside
+            l.d["track"] = nil
             inside.append(l)
         }
-        var s = Layer.slide("Slide \(slideCount + 1)", duration: scene.duration, layers: inside)
-        s.setStart(0)
+        var s = Layer.slide("Slide \(slideCount + 1)", duration: b - a, layers: inside)
+        s.setStart(a)
         let gone = Set(inside.map(\.id)), below = scene.layers[..<top].filter { !gone.contains($0.id) }.count
         scene.rearrange { ls in
             ls.removeAll { gone.contains($0.id) }
@@ -140,75 +142,29 @@ extension AppModel {
         selected = [s.id]
     }
 
-    /// A slide can be taken apart when its layers would look the same outside: it starts with the open timeline
-    /// and has no motion or place of its own.
+    /// A slide can be taken apart when its layers would look the same outside: all of it is there and it has no motion or place of its own.
     func canUnpack(_ l: Layer) -> Bool {
-        guard l.isSlide, let i = scene.layers.firstIndex(where: { $0.id == l.id }) else { return false }
-        return abs((scene.starts[i] ?? 0) - l.slideFrom) < 0.0005 && scene.content(l).d["size"] == nil
+        guard l.isSlide else { return false }
+        return l.slideFrom < 0.0005 && scene.content(l).d["size"] == nil
             && ["in", "idle", "out", "move", "effects", "position", "scale", "ground_shadow", "transition", "strip", "collage", "edge", "inset", "shape", "in_panels", "in_carousel", "in_relay", "place"].allSatisfy { l.d[$0] == nil }
             && scene.opened(l).behavior.isEmpty && scene.content(l).d["inside_effects"] == nil && !scene.isPanel(l) && scene.ownSong(l) == nil && scene.content(l).d["styles"] == nil
     }
 
     func unpackSlide(_ id: Layer.ID) {
         guard let i = scene.layers.firstIndex(where: { $0.id == id }), canUnpack(scene.layers[i]) else { return }
-        let inner = scene.opened(scene.layers[i])
+        let inner = scene.opened(scene.layers[i]).withoutGaps(), all = inner.pieces, zero = scene.starts[i] ?? 0, whole = zero < 0.0005 && inner.duration > scene.duration - 0.0005
         var out = inner.layers
-        for (k, a) in inner.starts { if out[k].inRow { out[k].setStart(a) }; out[k].dropMarkerPins() }
-        for k in out.indices where out[k].isZone {   // outside it lasts no longer than the slide did
-            let s = out[k].zoneSpan(inner.duration); out[k].setZoneSpan(max(s.start, scene.layers[i].slideFrom), min(s.end, inner.duration), scene.duration)
+        for k in out.indices {   // outside nothing lasts longer than the slide did
+            out[k].d["track"] = nil
+            guard let p = all[k] else { let s = out[k].zoneSpan(inner.duration); out[k].setZoneSpan(zero + s.start, zero + min(s.end, inner.duration), scene.duration); continue }
+            out[k].dropMarkerPins()
+            let pin = out[k].d["pin"], open = out[k].isOpen, end = min(p.upperBound, inner.duration)
+            if zero > 0.0005 || out[k].isSlide { out[k].setStart(zero + p.lowerBound) }
+            if open ? !whole && out[k].d["out"]?.object?["at"] == nil : p.upperBound > end + 0.0005 { out[k].setDuration(end - p.lowerBound) }
+            out[k].d["pin"] = pin
         }
         scene.rearrange { $0.replaceSubrange(i...i, with: out) }
         selected = Set(out.map(\.id))
-    }
-
-    // MARK: moving and trimming on the timeline
-
-    enum SlideDrag { case move, trimStart, trimEnd }
-
-    /// Applies a drag of `dt` seconds to the slide, counted from how the scene was when the drag began.
-    func dragSlide(_ id: Layer.ID, _ kind: SlideDrag, by dt: Double, from origin: SceneDoc, snap: Double) {
-        guard let i = origin.layers.firstIndex(where: { $0.id == id }), let start = origin.starts[i] else { return }
-        let o = origin.layers[i], long = origin.length(o), end = start + long, zero = origin.visitStart(o)
-        var l = o
-        func r(_ v: Double) -> JSONValue { .number((v * 1000).rounded() / 1000) }
-        func place(_ a: Double) {   // a slide of the row keeps its place in it: the pause before it changes
-            if let g = o.d["gap"]?.double { l.d["gap"] = r(a - (start - g)) } else { l.setStart(a - zero) }
-        }
-        let points = snapPoints(except: id, in: origin)
-        func near(_ t: Double) -> Double? {
-            points.min { abs($0 - t) < abs($1 - t) }.flatMap { abs($0 - t) <= snap ? $0 : nil }
-        }
-        // an edge let go on a mark is pinned to it, an edge pulled away from its mark is free again
-        func pin(_ side: String, _ t: Double) { l.setPin(side, marks(in: origin).first { $0.fits(side) && abs($0.time - t) < 0.0005 }?.key) }
-        switch kind {
-        case .move:
-            l.d["pin"] = nil
-            var a = max(start + dt, zero), stuck = false
-            if let p = near(a) { a = p; stuck = true } else if let p = near(a + long) { a = max(p - long, zero) }
-            place(a)
-            if stuck, !o.inRow, zero == 0 { pin("start", a) }
-        case .trimEnd:
-            let p = near(end + dt), e = max(p ?? end + dt, start + 0.1)
-            l.d["duration"] = r(e - start); l.setPin("end", nil)
-            if p != nil { pin("end", e) }
-        case .trimStart:
-            let p = near(start + dt)
-            var a = p ?? start + dt
-            a = min(max(a, o.isInset ? zero : start - o.slideFrom, zero), end - 0.1)
-            let from = o.isInset ? o.slideFrom : o.slideFrom + a - start      // an inset comes later, what is in it does not begin later
-            l.d["from"] = from > 0.0005 ? r(from) : nil
-            l.d["duration"] = r(end - a)
-            if !o.inRow { place(a); if a == p, zero == 0 { pin("start", a) } }   // in the row the slides after it close up
-        }
-        l.d["row"] = scene.layers[i].d["row"]
-        if scene.layers[i] != l { rowsOrigin = origin; scene.layers[i] = l; rowsOrigin = nil }
-    }
-
-    /// Times a dragged edge sticks to: song sections, markers, the playhead, other slides, the ends of the timeline.
-    func snapPoints(except id: Layer.ID, in s: SceneDoc) -> [Double] {
-        var out = [0, s.duration, time] + marks(in: s).map(\.time)
-        for (i, a) in s.starts where s.layers[i].id != id { out += [a, a + s.length(s.layers[i])] }
-        return out
     }
 
     // MARK: thumbnails
@@ -319,175 +275,22 @@ struct SlideThumb: View {
     }
 }
 
-// MARK: - A slide on the timeline
-
-struct SlideBlock: View {
-    @EnvironmentObject var model: AppModel
-    let layer: Layer
-    let start: Double
-    let pps: Double          // points per second
-    let height: CGFloat
-    @State private var origin: SceneDoc?
-    @State private var kind = AppModel.SlideDrag.move
-    @State private var hoverEdge = false
-
-    var body: some View {
-        let selected = model.selected.contains(layer.id)
-        let places = model.places(of: layer), inside = model.behavior(of: layer)
-        let long = model.scene.length(layer), w = max(CGFloat(long * pps) - 1, 4), song = model.scene.ownSong(layer).map(SongFile.name)
-        HStack(spacing: 6) {
-            let seen = layer.shown.first.flatMap { n in model.scene.layers.first { $0.isSlide && !$0.isInset && $0.title == n }?.id }      // an inset looks like the panel in it
-            if w > 70 { SlideThumb(id: seen ?? layer.id).frame(width: 58, height: height - 8) }
-            if w > 24 {
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 3) {
-                        if layer.isLocked { Image(systemName: "lock.fill").font(.system(size: 8)).foregroundStyle(.orange) }
-                        if layer.has(.off) { Image(systemName: "power").font(.system(size: 8, weight: .bold)).foregroundStyle(.red).help("Turned off: not in the video") }
-                        if layer.has(.hidden) { Image(systemName: "eye.slash").font(.system(size: 8)).help("Hidden here, still in the video") }
-                        if places > 1 { Image(systemName: "link").font(.system(size: 8)).help("The same slide stands in \(places) places: a change inside is seen in all of them") }
-                        if let song { Image(systemName: "music.note").font(.system(size: 8)).help("It has a song of its own: \(song)") }
-                        Text(layer.title).font(.caption).fontWeight(.medium).lineLimit(1)
-                    }
-                    Text("\(fmt(long)) s" + (inside.isEmpty ? "" : " · " + SceneDoc.title(inside)) + (song.map { $0 == layer.title ? "" : " · " + $0 } ?? "")).font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, w > 24 ? 4 : 0)
-        .opacity(layer.has(.off) ? 0.4 : layer.has(.hidden) ? 0.6 : 1)
-        .frame(width: w, height: height, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(selected ? 0.4 : 0.2)))
-        .overlay(alignment: .topLeading) {   // marks inside the slide
-            ForEach(model.scene.opened(layer).markers) { m in
-                Rectangle().fill(Color.yellow).frame(width: 2, height: 8)
-                    .offset(x: CGFloat((m.t - layer.slideFrom) * pps)).help(m.name)
-            }
-        }
-        .overlay(alignment: .topLeading) {   // its transition: the new slide grows over the old one
-            let t = model.transitionLength(layer)
-            if t > 0 {
-                Path { p in let x = min(CGFloat(t * pps), w); p.move(to: .zero); p.addLine(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: 0, y: height)); p.closeSubpath() }
-                    .fill(Color.orange.opacity(0.55)).allowsHitTesting(false)
-            }
-        }
-        .overlay(alignment: .bottomLeading) { if layer.pin("start") != nil { pinBadge("start") } }
-        .overlay(alignment: .bottomTrailing) { if layer.pin("end") != nil && w > 24 { pinBadge("end") } }
-        .overlay(RoundedRectangle(cornerRadius: 5).stroke(selected ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: selected ? 2 : 1))
-        .clipped()
-        .contentShape(Rectangle())
-        .onContinuousHover { phase in
-            var edge = false
-            if case .active(let p) = phase, !layer.isLocked { edge = isEdge(p.x, w) }
-            if edge != hoverEdge { hoverEdge = edge; if edge { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
-        }
-        .onTapGesture(count: 2) { model.openSlide(layer.id) }
-        .simultaneousGesture(TapGesture().onEnded {
-            if NSEvent.modifierFlags.contains(.command) {
-                if model.selected.contains(layer.id) { model.selected.remove(layer.id) } else { model.selected.insert(layer.id) }
-            } else if NSEvent.modifierFlags.contains(.shift) { model.selected.insert(layer.id) } else { model.selected = [layer.id] }
-        })
-        // the timeline's own space: the block moves under the pointer while it is dragged
-        .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("timeline"))
-            .onChanged { v in
-                if layer.isLocked || model.lockedAround != nil { if model.selected != [layer.id] { model.selected = [layer.id] }; return }
-                if origin == nil {
-                    origin = model.scene; model.selected = [layer.id]
-                    let x = v.startLocation.x - CGFloat(start * pps)
-                    kind = !isEdge(x, w) ? .move : x < w / 2 ? .trimStart : .trimEnd
-                }
-                if let o = origin { model.dragSlide(layer.id, kind, by: Double(v.translation.width) / pps, from: o, snap: 7 / pps) }
-            }
-            .onEnded { _ in origin = nil })
-        .contextMenu { LayerMenu(ids: model.selected.contains(layer.id) ? model.selected : [layer.id]) }
-        .help("\(layer.title): \(clock(start))–\(clock(start + model.scene.length(layer))). Double-click to open, drag to move, drag an edge to trim.")
-        .offset(x: CGFloat(start * pps))
-    }
-
-    private func pinBadge(_ side: String) -> some View {
-        let key = TimeMark.key(layer.pin(side) ?? [:])
-        let mark = model.marks(in: model.scene).first { $0.key == key }
-        return Image(systemName: mark == nil ? "pin.slash" : "pin.fill").font(.system(size: 8))
-            .foregroundStyle(mark == nil ? Color.red : Color.accentColor).padding(2)
-            .help(mark.map { "Its \(side) is pinned to \($0.title) and moves with it. Drag the edge away to free it." } ?? "The mark it was pinned to is gone")
-    }
-
-    private func isEdge(_ x: CGFloat, _ w: CGFloat) -> Bool {
-        let grip = min(7, w / 4)
-        return x < grip || x > w - grip
-    }
-}
-
 // MARK: - Inspector
 
 struct SlideSection: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
 
-    private func pinned(_ side: String) -> Bool { Layer(d: d).pin(side) != nil }
-    private func nearest(_ side: String, _ t: Double, after: Double = -1) -> Dict? {
-        model.marks(in: model.scene).filter { $0.fits(side) && $0.time >= 0 && $0.time > after + 0.1 && $0.time <= model.scene.duration + 0.001 }
-            .min { abs($0.time - t) < abs($1.time - t) }?.key
-    }
-
     var body: some View {
-        let i = model.selectedIndex ?? 0
-        let start = model.scene.starts[i] ?? 0
-        if d["visit"] != nil { ofAVisit } else { onItsOwn(i, start) }
-    }
-
-    /// It comes and goes with a visit of the route.
-    private var ofAVisit: some View {
+        let l = model.selectedIndex.flatMap { model.scene.layers[safe: $0] }
         Section("Slide") {
             TextField("Name", text: $d.str("name", "Slide"))
-            NumField(label: "Comes after, s", value: $d.num("start", 0)).help("Counted from the beginning of its visit")
-            if d["inset"] != nil {
-                Toggle("Stays until the visit is over", isOn: Binding(get: { d["duration"] == nil }, set: { on in d["duration"] = on ? nil : .number((model.scene.length(Layer(d: d)) * 100).rounded() / 100) }))
-            }
-            if d["duration"] != nil || d["inset"] == nil { NumField(label: "Duration, s", value: $d.num("duration", 3)) }
-            if Layer(d: d).shown.isEmpty { Button("Open Slide") { model.openSelectedSlide() } }
-        }
-    }
-
-    private func onItsOwn(_ i: Int, _ start: Double) -> some View {
-        Section("Slide") {
-            TextField("Name", text: $d.str("name", "Slide"))
-            Picker("Stands", selection: Binding(get: { pinned("start") ? 2 : d["gap"] != nil ? 1 : 0 }, set: { how in
-                var l = Layer(d: d)
-                l.setStart(start)
-                if how == 1 { l.d["start"] = nil; l.d["gap"] = .number(0) }
-                if how == 2 { l.setPin("start", nearest("start", start)) }
-                d = l.d
-            })) {
-                Text("at its own time").tag(0); Text("right after the slide before it").tag(1)
-                if pinned("start") || nearest("start", start) != nil { Text("on a mark").tag(2) }
-            }
-            if pinned("start") {
-                PinFields(side: "start", d: $d)
-                LabeledContent("Starts at", value: clock(start))
-            } else if d["gap"] != nil {
-                NumField(label: "Pause before, s", value: $d.num("gap", 0))
-                LabeledContent("Starts at", value: clock(start))
-            } else {
-                NumField(label: "Starts at, s", value: $d.num("start", 0))
-            }
-            let end = start + Layer(d: d).slideDuration
-            Picker("Ends", selection: Binding(get: { pinned("end") }, set: { on in
-                var l = Layer(d: d); l.setPin("end", on ? nearest("end", end, after: start) : nil); d = l.d
-            })) {
-                Text("after its duration").tag(false)
-                if pinned("end") || nearest("end", end, after: start) != nil { Text("on a mark").tag(true) }
-            }
-            if pinned("end") {
-                PinFields(side: "end", d: $d)
-                LabeledContent("Duration", value: "\(fmt(end - start)) s")
-            } else {
-                NumField(label: "Duration, s", value: $d.num("duration", 3))
-            }
-            NumField(label: "Skip its first, s", value: $d.num("from", 0))
-            if let l = model.scene.layers[safe: i] { SlideContentRows(layer: l) }
+            TimeRows(d: $d, index: model.selectedIndex ?? 0)
+            if d["inset"] == nil { NumField(label: "Skip its first, s", value: $d.num("from", 0)) }
+            if let l, d["visit"] == nil { SlideContentRows(layer: l) }
             HStack {
-                Button("Open Slide") { model.openSelectedSlide() }
-                if let l = model.scene.layers[safe: i], model.canUnpack(l) { Button("Take Apart") { model.unpackSlide(l.id) } }
+                if Layer(d: d).shown.isEmpty { Button("Open Slide") { model.openSelectedSlide() } }
+                if let l, model.canUnpack(l) { Button("Take Apart") { model.unpackSlide(l.id) } }
             }
         }
     }

@@ -1,74 +1,77 @@
 import Foundation
 
-// Rows of slides on the timeline. Neighbouring slides of the layer list share rows, like clips on tracks, and of two slides
-// that overlap in time the upper row is always the one drawn in front. A row is remembered in the file (`row`, 0 = the lowest;
-// the engine does not read it) as soon as it differs from the plain packing, so that moving one slide never moves another.
+// Tracks of the timeline. Everything but the zones is a piece that lies on a track, like in a video editor, and of two pieces that
+// overlap in time the one on the higher track is always the one drawn in front, because the order of the layers in the file is the
+// order of drawing. A track is remembered in the file (`track`, 0 = the lowest; the engine does not read it) as soon as it differs
+// from the plain packing, so that moving one piece never moves another.
 
 extension SceneDoc {
-    /// Layer indices of slides that lie next to each other in the list, from the back to the front.
-    var slideGroups: [[Int]] {
-        var out: [[Int]] = [], last = -2
-        for i in layers.indices where layers[i].isSlide {
-            if i == last + 1 { out[out.count - 1].append(i) } else { out.append([i]) }
-            last = i
-        }
-        return out
+    private static func overlap(_ x: ClosedRange<Double>, _ y: ClosedRange<Double>) -> Bool {
+        x.lowerBound < y.upperBound - 0.001 && y.lowerBound < x.upperBound - 0.001
     }
 
-    private func overlap(_ a: Int, _ b: Int, _ st: [Int: Double]) -> Bool {
-        let x = st[a] ?? 0, y = st[b] ?? 0
-        return x < y + layers[b].slideDuration - 0.001 && y < x + layers[a].slideDuration - 0.001
-    }
-
-    /// Rows by layer index: the wanted row where the slides behind it leave it free, else the first one above them.
-    private func stacked(_ group: [Int], _ wanted: [Int: Double]) -> [Int: Int] {
-        let st = starts
-        var at: [Int: Double] = [:]
-        for i in group {
-            let floor = group.filter { at[$0] != nil && overlap($0, i, st) }.map { at[$0]! }.max() ?? -.infinity
+    /// Tracks by layer index: the wanted track where the pieces behind it leave it free, else the first one above them.
+    private func stacked(_ sp: [Int: ClosedRange<Double>], _ wanted: [Int: Double]) -> [Int: Int] {
+        var at: [(i: Int, on: Double, span: ClosedRange<Double>)] = []
+        for i in sp.keys.sorted() {
+            let floor = at.filter { Self.overlap($0.span, sp[i]!) }.map(\.on).max() ?? -.infinity
             let above = floor.isFinite ? floor + 1 : 0
-            at[i] = wanted[i].map { $0 > floor ? $0 : above } ?? above
+            at.append((i, wanted[i].map { $0 > floor ? $0 : above } ?? above, sp[i]!))
         }
-        let used = Set(at.values).sorted()
-        return at.mapValues { used.firstIndex(of: $0)! }
+        let used = Dictionary(uniqueKeysWithValues: Set(at.map(\.on)).sorted().enumerated().map { ($1, $0) })
+        return Dictionary(uniqueKeysWithValues: at.map { ($0.i, used[$0.on]!) })
     }
 
-    /// The row of every slide in its group.
+    /// The track of every piece, 0 = the lowest.
     var rows: [Int: Int] {
-        slideGroups.reduce(into: [:]) { out, g in
-            out.merge(stacked(g, g.reduce(into: [:]) { $0[$1] = layers[$1].d["row"]?.double })) { $1 }
-        }
+        let sp = pieces; return stacked(sp, sp.keys.reduce(into: [:]) { $0[$1] = layers[$1].d["track"]?.double })
     }
 
-    /// The slides stay in the rows they had in `old`. Only a slide that moved in time and now runs into another one gets a
-    /// different row: the nearest free one, or a new row between.
-    func keepingRows(of old: SceneDoc) -> SceneDoc {
-        guard layers.contains(where: \.isSlide) else { return self }
-        let oldRows = old.rows, oldStarts = old.starts, st = starts
+    /// The pieces stay on the tracks they had in `old`. Only a piece that moved in time and now runs into another one gets a
+    /// different track: the nearest free one, or a new one between. `wanted`: tracks somebody chose just now.
+    func keepingRows(of old: SceneDoc, wanted: [Layer.ID: Double] = [:]) -> SceneDoc {
+        guard layers.contains(where: { !$0.isZone }) else { return self }
+        let oldRows = old.rows, was = old.pieces, now = pieces
         let before = Dictionary(old.layers.indices.map { (old.layers[$0].id, $0) }) { a, _ in a }
-        var out = self
-        for i in out.layers.indices { out.layers[i].d["row"] = nil }
-        let plain = out.rows
-        for g in slideGroups {
-            var at: [Int: Double] = [:], moved: [Int] = []
-            for i in g {
-                if let k = before[layers[i].id], let r = oldRows[k], abs((oldStarts[k] ?? 0) - (st[i] ?? 0)) < 0.0005,
-                   abs(old.layers[k].slideDuration - layers[i].slideDuration) < 0.0005 { at[i] = Double(r) } else { moved.append(i) }
-            }
-            for i in moved {
-                let near = at.keys.filter { overlap($0, i, st) }
-                let lo = near.filter { $0 < i }.map { at[$0]! }.max() ?? -.infinity
-                let hi = near.filter { $0 > i }.map { at[$0]! }.min() ?? .infinity
-                let want = before[layers[i].id].flatMap { oldRows[$0] }.map(Double.init)
-                if let w = want, lo < w, w < hi { at[i] = w; continue }
-                let w = want ?? (lo.isFinite ? lo + 1 : 0)
-                let free = Set(at.values).filter { lo < $0 && $0 < hi }
-                at[i] = free.min { abs($0 - w) < abs($1 - w) }
-                    ?? (lo.isFinite && hi.isFinite ? (lo + hi) / 2 : lo.isFinite ? lo + 1 : hi.isFinite ? hi - 1 : 0)
-            }
-            let rows = stacked(g, at)
-            if g.contains(where: { rows[$0] != plain[$0] }) { for i in g { out.layers[i].d["row"] = .number(Double(rows[i]!)) } }
+        var out = self, at: [Int: Double] = [:], moved: [Int] = []
+        for i in out.layers.indices { out.layers[i].d["track"] = nil; out.layers[i].d["row"] = nil }
+        let plain = out.rows, all = now.keys.sorted()
+        for i in all {
+            if let w = wanted[layers[i].id] { at[i] = w; continue }
+            if let k = before[layers[i].id], let r = oldRows[k], let a = was[k], abs(a.lowerBound - now[i]!.lowerBound) < 0.0005, abs(a.upperBound - now[i]!.upperBound) < 0.0005 { at[i] = Double(r) }
+            else { moved.append(i) }
         }
+        for i in moved {
+            let near = at.keys.filter { Self.overlap(now[$0]!, now[i]!) }
+            let lo = near.filter { $0 < i }.map { at[$0]! }.max() ?? -.infinity
+            let hi = near.filter { $0 > i }.map { at[$0]! }.min() ?? .infinity
+            let want = before[layers[i].id].flatMap { oldRows[$0] }.map(Double.init)
+            if let w = want, lo < w, w < hi { at[i] = w; continue }
+            let w = want ?? (lo.isFinite ? lo + 1 : 0)
+            let free = Set(at.values).filter { lo < $0 && $0 < hi }
+            at[i] = free.min { abs($0 - w) < abs($1 - w) }
+                ?? (lo.isFinite && hi.isFinite ? (lo + hi) / 2 : lo.isFinite ? lo + 1 : hi.isFinite ? hi - 1 : 0)
+        }
+        let rows = stacked(now, at)
+        if all.contains(where: { rows[$0] != plain[$0] }) { for i in all { out.layers[i].d["track"] = .number(Double(rows[i]!)) } }
         return out
     }
+
+    /// Puts pieces on a track. Where it is taken at their time they get a new one beside it: above it on the way `up`, else below.
+    /// The list follows, for its order is the order of drawing; panels and screens keep their order among themselves.
+    /// Returns the tracks of all pieces for `keepingRows`. `tracks`: those before.
+    mutating func lift(_ ids: Set<Layer.ID>, to track: Int, up: Bool, tracks: [Layer.ID: Int]) -> [Layer.ID: Double] {
+        let sp = pieces, mine = sp.filter { ids.contains(layers[$0.key].id) }.map(\.value)
+        let taken = sp.contains { i, a in !ids.contains(layers[i].id) && tracks[layers[i].id] == track && mine.contains { Self.overlap($0, a) } }
+        var wanted = tracks.mapValues(Double.init)
+        for id in ids { wanted[id] = Double(track) + (taken ? (up ? 0.5 : -0.5) : 0) }
+        let placed = layers.filter(isPlaced), on = { (l: Layer) in l.isZone ? Double.infinity : wanted[l.id] ?? 0 }
+        layers = layers.enumerated().sorted { (on($0.element), $0.offset) < (on($1.element), $1.offset) }.map(\.element)
+        var next = placed.makeIterator()
+        for i in layers.indices where isPlaced(layers[i]) { layers[i] = next.next()! }
+        return wanted
+    }
+
+    /// Tracks by the id of the piece.
+    var tracks: [Layer.ID: Int] { Dictionary(uniqueKeysWithValues: rows.map { (layers[$0].id, $1) }) }
 }

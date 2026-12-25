@@ -107,11 +107,14 @@ struct SceneDoc: Equatable {
     var width: Double { props["width"]?.double ?? 1920 }
     var height: Double { props["height"]?.double ?? 1080 }
     var fps: Double { props["fps"]?.double ?? 30 }
-    /// Without a set duration the slide ends with the last slide inside it.
+    /// Without a set duration the slide ends with the last piece in it that has an end.
     var duration: Double {
         if let d = props["duration"]?.double { return d }
         let st = starts
-        return st.isEmpty ? 3 : st.map { $1 + layers[$0].slideDuration }.max()!
+        return layers.indices.compactMap { i in
+            let l = layers[i]
+            return l.isSlide ? (st[i] ?? 0) + l.slideDuration : l.isZone ? nil : l.d["duration"]?.double.map { visitStart(l) + (l.d["start"]?.double ?? 0) + $0 }
+        }.max() ?? 3
     }
 
     /// Start of every slide among the layers: {layer index: time}. Mirrors `place` in motion/slides.py.
@@ -148,7 +151,7 @@ struct SceneDoc: Equatable {
     /// Settings that are the same for every slide of a project.
     static let shared = ["width", "height", "fps", "preview_bg", "shared", "effect_sets", "script"]
     /// Settings that belong to the place where a slide stands, not to what is in it.
-    static let ofThePlace = ["use", "strip", "row", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow",
+    static let ofThePlace = ["use", "strip", "row", "track", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow",
                              "pin", "transition", "collage", "in_collage", "seed", "edge", "focus", "states", "visit", "inset", "shape", "in_panels", "in_carousel", "in_relay", "place", "off", "hidden", "locked", AddOn.off]
 
     /// The slide layer `l` of this scene, opened.
@@ -326,8 +329,6 @@ extension Layer {
     var slideDuration: Double { d["duration"]?.double ?? 3 }
     /// The slide's own time when it comes on screen (more than 0 = its beginning is trimmed off).
     var slideFrom: Double { d["from"]?.double ?? 0 }
-    /// It stands right after the slide before it instead of at a time of its own.
-    var inRow: Bool { d["gap"] != nil }
 
     mutating func setStart(_ t: Double) {
         d["gap"] = nil; setPin("start", nil)

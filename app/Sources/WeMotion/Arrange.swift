@@ -54,9 +54,8 @@ extension SceneDoc {
             let spans = mine.compactMap { i in starts[i].map { ($0, $0 + layers[i].slideDuration) } }.sorted { $0.0 < $1.0 }
             guard zip(spans, spans.dropFirst()).contains(where: { $1.0 < $0.1 - 0.01 }) else { return }
             for (k, i) in mine.enumerated() {
-                layers[i].setStart(0); layers[i].setPin("end", nil)
-                if k > 0 { layers[i].d["start"] = nil; layers[i].d["gap"] = .number(0) }
-                layers[i].d["duration"] = .number((length / Double(mine.count) * 1000).rounded() / 1000)
+                let each = (length / Double(mine.count) * 1000).rounded() / 1000
+                layers[i].setStart(each * Double(k)); layers[i].setDuration(each)
             }
         }
     }

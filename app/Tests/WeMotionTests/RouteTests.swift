@@ -10,7 +10,7 @@ import XCTest
         return s
     }
     private func starts(_ s: SceneDoc) -> [Double] { s.route!.visits.indices.map(s.route!.start) }
-    private func comes(_ s: SceneDoc) -> Double { s.zero(s.layers[2]) + s.layers[2].d["in"]!.object!["delay"]!.double! }
+    private func comes(_ s: SceneDoc) -> Double { s.zero(s.layers[2]) + (s.layers[2].d["start"]?.double ?? 0) + s.layers[2].d["in"]!.object!["delay"]!.double! }
 
     func testTimes() {
         var s = doc(); XCTAssertEqual(starts(s), [1, 5, 8, 12]); XCTAssertEqual(s.route!.visits.compactMap { $0["at"] }.count, 1); XCTAssertEqual(s.route!.index(at: 8.5), 2); XCTAssertNil(s.route!.index(at: 0.5))

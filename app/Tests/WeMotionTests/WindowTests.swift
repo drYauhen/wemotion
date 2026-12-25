@@ -252,7 +252,7 @@ final class WindowTests: XCTestCase {
         try await open("Running Strip Demo")
         let l = try XCTUnwrap(model.scene.layers.last { $0.d["strip"] != nil }), o = model.scene, rows = o.rows
         model.selected = [l.id]; model.time = 118; try await pause(2); try shot("rows-before")
-        for k in 1...10 { model.dragSlide(l.id, .move, by: Double(k) * 4.8, from: o, snap: 0) }
+        for k in 1...10 { model.dragPiece(l.id, .move, by: Double(k) * 4.8, from: o, snap: 0) }
         XCTAssertEqual(model.scene.rows, rows); try await pause(2); try shot("rows-after")
         XCTAssertTrue(model.warnings.isEmpty)
     }

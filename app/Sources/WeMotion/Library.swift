@@ -195,11 +195,12 @@ extension AppModel {
         }
     }
 
-    /// A moment when the layers are on screen: past the intros, before the first exit.
+    /// A moment when as much as possible is on screen, past its intro and before its exit, not far from the later middle.
     func thumbTime(_ s: SceneDoc) -> Double {
-        let outs = s.layers.compactMap { $0.d["out"]?.object?["at"]?.double }
-        let t = min(s.duration * 0.6, (outs.min() ?? s.duration) - 0.05)
-        return max(0, t)
+        let sp = s.pieces.filter { !s.layers[$0.key].has(.off) }.map(\.value), best = s.duration * 0.6
+        func there(_ t: Double) -> Int { sp.filter { let edge = min(0.6, ($0.upperBound - $0.lowerBound) / 2.5); return $0.lowerBound + ($0.lowerBound > 0 ? edge : 0) <= t && t <= $0.upperBound - ($0.upperBound < s.duration ? edge : 0) }.count }
+        return ([best] + sp.map { ($0.lowerBound + min($0.upperBound, s.duration)) / 2 }).filter { $0 <= s.duration }
+            .map { (t: $0, n: there($0)) }.max { ($0.n, -abs($0.t - best)) < ($1.n, -abs($1.t - best)) }?.t ?? 0
     }
 
     /// Project thumbnail: the first slide at a moment when its layers are on screen.

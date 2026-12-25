@@ -57,11 +57,12 @@ extension AppModel {
 
     /// Picks the frontmost layer under a point (scene pixels); for a sliced image also the region.
     func hit(_ p: CGPoint) -> (Layer.ID, Int?)? {
+        let there = scene.pieces
         for i in scene.layers.indices.reversed() where i < layout.count {
             let lb = layout[i], l = scene.layers[i]
             if l.isLocked || l.isGone { continue }
-            // a slide is on the canvas only in its own time
-            if l.isSlide, let a = scene.starts[i], !(a..<(a + scene.length(l))).contains(time) { continue }
+            // everything is on the canvas only in its own time; what lasts to the end is there at the end, too
+            if let p = there[i], time < p.lowerBound - 0.0005 || time >= p.upperBound && p.upperBound < scene.duration - 0.0005 { continue }
             guard lb.box.contains(p) else { continue }
             if lb.sliced, let r = lb.units.firstIndex(where: { $0.contains(p) }) { return (scene.layers[i].id, r) }
             if !lb.sliced { return (scene.layers[i].id, nil) }
@@ -120,7 +121,8 @@ extension AppModel {
             }
             return (d[k]?.object, false)
         }
-        let visit = scene.visitSpan(d), zero = visit?.lowerBound ?? 0, start = zero + (d["start"]?.double ?? 0)      // the times of a visit's layer count from the visit
+        let visit = scene.visitSpan(d), start = (visit?.lowerBound ?? 0) + (d["start"]?.double ?? 0)      // the times of a visit's layer count from the visit
+        let end = max(d["duration"]?.double.map { start + $0 } ?? visit?.upperBound ?? scene.duration, start)
         var enter: ClosedRange<Double>?, exit: ClosedRange<Double>?, idle: ClosedRange<Double>?
         let (a, ownIn) = anim("in")
         if let a {
@@ -132,15 +134,15 @@ extension AppModel {
         let (o, ownOut) = anim("out")
         if let o {
             let n = ownOut ? 1 : max(units, 1)
-            let t0 = o["at"]?.double.map { $0 + zero } ?? scene.duration
-            let t1 = t0 + Double(n - 1) * (ownOut ? 0 : (o["stagger"]?.double ?? 0)) + (o["duration"]?.double ?? naturalDuration(o) ?? 0.4)
+            let long = Double(n - 1) * (ownOut ? 0 : (o["stagger"]?.double ?? 0)) + (o["duration"]?.double ?? naturalDuration(o) ?? 0.4)
+            let t0 = o["at"]?.double.map { $0 + start } ?? max(end - long, start), t1 = t0 + long
             exit = t0...max(t1, t0)
         }
         if anim("idle").0 != nil {
-            let a = enter?.upperBound ?? start, b = exit?.lowerBound ?? scene.duration
+            let a = enter?.upperBound ?? start, b = exit?.lowerBound ?? end
             if b > a { idle = a...b }
         }
-        let vEnd = min(exit?.upperBound ?? visit?.upperBound ?? scene.duration, scene.duration)
+        let vEnd = min(exit?.upperBound ?? end, end)
         return Spans(visible: start...max(vEnd, start), enter: enter, idle: idle, exit: exit)
     }
 
@@ -411,6 +413,8 @@ struct TimelineStrip: View {
     private let labelWidth: CGFloat = 150
     private let rowHeight: CGFloat = 20
     private let slideHeight: CGFloat = 42
+    private let pieceHeight: CGFloat = 26
+    @State private var dropping = false
 
     struct Row: Identifiable {
         let id: String
@@ -418,40 +422,24 @@ struct TimelineStrip: View {
         let region: Int?
         let title: String
         let spans: Spans
-        let indent: Bool
-        var lanes: [[Int]] = []   // rows of slides, the front one first: layer indices
     }
 
-    private var rows: [Row] {
-        var out: [Row] = []
-        let layers = model.scene.layers, groups = model.scene.slideGroups, at = model.scene.rows
-        for i in layers.indices.reversed() {
-            let l = layers[i]
-            if l.isZone { continue }   // they have a lane of their own
-            if l.isSlide {   // neighbours in the list share rows (Rows.swift)
-                guard let g = groups.firstIndex(where: { $0.last == i }) else { continue }
-                let lanes = Dictionary(grouping: groups[g]) { at[$0] ?? 0 }.sorted { $0.key > $1.key }.map(\.value)
-                out.append(Row(id: "slides-\(g)", layerID: l.id, region: nil, title: "", spans: Spans(visible: 0...0), indent: false, lanes: lanes))
-                continue
-            }
-            let lb = i < model.layout.count ? model.layout[i] : nil
-            let units = lb?.units.count ?? 1
-            out.append(Row(id: "\(l.id)", layerID: l.id, region: nil, title: l.title,
-                           spans: model.spans(layer: l.d, units: lb?.sliced == true ? 1 : units, region: nil), indent: false))
-            if lb?.sliced == true {
-                let b = model.layerBinding(l.id)
-                for r in 0..<units {
-                    out.append(Row(id: "\(l.id)-\(r)", layerID: l.id, region: r,
-                                   title: regionName(r, rows: b.regionRows, cols: b.regionCols),
-                                   spans: model.spans(layer: l.d, units: 1, region: b.region(r).wrappedValue), indent: true))
-                }
-            }
+    /// The tracks, the highest first: layer indices.
+    private var lanes: [[Int]] { Dictionary(grouping: model.scene.rows.sorted { $0.key < $1.key }, by: \.value).sorted { $0.key > $1.key }.map { $1.map(\.key) } }
+    private func height(_ lane: [Int]) -> CGFloat { lane.contains { model.scene.layers[safe: $0]?.isSlide ?? false } ? slideHeight : pieceHeight }
+
+    /// The regions of the selected picture, when it is cut into slices.
+    private var regions: [Row] {
+        guard let i = model.selectedIndex, let lb = model.layout[safe: i], lb.sliced, let l = model.scene.layers[safe: i] else { return [] }
+        let b = model.layerBinding(l.id)
+        return lb.units.indices.map { r in
+            Row(id: "\(l.id)-\(r)", layerID: l.id, region: r, title: regionName(r, rows: b.regionRows, cols: b.regionCols),
+                spans: model.spans(layer: l.d, units: 1, region: b.region(r).wrappedValue))
         }
-        return out
     }
 
     var body: some View {
-        let rows = self.rows, laneOfZones = ZoneLane.height(model.scene, above: model.zonesAbove.count)
+        let lanes = self.lanes, regions = self.regions, laneOfZones = ZoneLane.height(model.scene, above: model.zonesAbove.count)
         VStack(spacing: 0) {
             GeometryReader { geo in
                 let view = max(geo.size.width - labelWidth - 12, 10)
@@ -476,10 +464,8 @@ struct TimelineStrip: View {
                 }
                 ScrollView(.vertical) {
                     VStack(spacing: 2) {
-                        ForEach(rows) { row in
-                            if row.lanes.isEmpty { rowView(row, width: w, duration: dur, view: view, shift: shift) }
-                            else { slideRows(row, width: w, duration: dur, view: view, shift: shift) }
-                        }
+                        tracks(lanes, width: w, duration: dur, view: view, shift: shift)
+                        ForEach(regions) { row in rowView(row, width: w, duration: dur, view: view, shift: shift) }
                     }
                     .padding(.vertical, 4)
                 }
@@ -502,7 +488,7 @@ struct TimelineStrip: View {
                 .background(TimelineWheel(model: model, label: labelWidth))
             }
         }
-        .frame(height: min(rows.reduce(0) { $0 + ($1.lanes.isEmpty ? rowHeight + 2 : (slideHeight + 2) * CGFloat($1.lanes.count)) } + 10 + TimeRuler.height + 2, 230)
+        .frame(height: min(max(lanes.reduce(0) { $0 + height($1) + 2 }, slideHeight) + CGFloat(regions.count) * (rowHeight + 2) + 10 + TimeRuler.height + 2, 260)
                + (model.marksExpanded ? CGFloat(MarkLayer.allCases.count) * (MarkLanes.laneHeight + 1) + 3 : 0)
                + (laneOfZones > 0 ? laneOfZones + 1 : 0) + (model.timelineZoom > 1.001 ? TimelineScroller.height : 0))
         .background(Color(nsColor: .controlBackgroundColor))
@@ -525,34 +511,19 @@ struct TimelineStrip: View {
         }
     }
 
-    /// Slides side by side in rows, like clips on tracks. All rows are one view, so a dragged slide can change its row.
-    private func slideRows(_ row: Row, width w: CGFloat, duration dur: Double, view: CGFloat, shift: CGFloat) -> some View {
-        let layers = model.scene.layers, starts = model.scene.starts, step = slideHeight + 2
-        let laneOf = Dictionary(row.lanes.enumerated().flatMap { n, l in l.map { ($0, n) } }) { a, _ in a }
+    /// Pieces side by side on tracks. All tracks are one view, so a dragged piece can change its track.
+    private func tracks(_ lanes: [[Int]], width w: CGFloat, duration dur: Double, view: CGFloat, shift: CGFloat) -> some View {
+        let layers = model.scene.layers, spans = model.scene.pieces
+        let highs = lanes.map(height), tops = highs.indices.map { n in highs[..<n].reduce(0) { $0 + $1 + 2 } }
+        let laneOf = Dictionary(lanes.enumerated().flatMap { n, l in l.map { ($0, n) } }) { a, _ in a }
+        /// The track at a height, 0 = the lowest; over the highest and under the lowest there is room for a new one.
+        func track(_ y: CGFloat) -> Int { y < 0 ? lanes.count : y > (tops.last ?? 0) + (highs.last ?? 0) + 2 ? -1 : lanes.count - 1 - (tops.lastIndex { $0 <= y } ?? 0) }
         return HStack(alignment: .top, spacing: 0) {
-            VStack(spacing: 2) {
-                ForEach(row.lanes.indices, id: \.self) { n in
-                    let lane = row.lanes[n]
-                    HStack(spacing: 4) {
-                        let placed = lane.contains { i in layers[safe: i].map(model.scene.isPlaced) ?? false }, kind = model.scene.behavior
-                        Image(systemName: placed ? SceneDoc.icon(kind) : "rectangle.stack").font(.system(size: 9)).foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(lane.count == 1 ? layers[safe: lane[0]]?.title ?? "" : placed ? "\(SceneDoc.title(kind)) (\(lane.count))" : "Slides (\(lane.count))")
-                                .font(.caption).lineLimit(1).truncationMode(.tail)
-                            if placed, lane.count == 1 { Text(model.scene.panelsKey != nil ? "panel" : "Carousel").font(.system(size: 9)).foregroundStyle(.secondary) }
-                        }
-                        Spacer(minLength: 0)
-                        StateButtons(ids: Set(lane.compactMap { layers[safe: $0]?.id }), size: 9)
-                    }
-                    .frame(width: labelWidth - 8, height: slideHeight, alignment: .leading)
-                    .padding(.leading, 8)
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.selected = Set(lane.compactMap { model.scene.layers[safe: $0]?.id }) }
-                }
-            }
+            VStack(spacing: 2) { ForEach(lanes.indices, id: \.self) { n in label(lanes[n], height: highs[n]) } }
+                .frame(width: labelWidth, alignment: .leading)
             ZStack(alignment: .topLeading) {
-                ForEach(row.lanes.indices, id: \.self) { n in
-                    Rectangle().fill(Color.secondary.opacity(0.08)).frame(width: w, height: slideHeight).offset(y: CGFloat(n) * step)
+                ForEach(lanes.indices, id: \.self) { n in
+                    Rectangle().fill(Color.secondary.opacity(0.08)).frame(width: w, height: highs[n]).offset(y: tops[n])
                 }
                 Color.clear.contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0).onChanged { v in
@@ -560,15 +531,42 @@ struct TimelineStrip: View {
                         model.time = (Double(v.location.x / w) * dur).clamped(0, dur)
                     })
                 ForEach(laneOf.keys.sorted().compactMap { i in layers[safe: i].map { (i: i, l: $0) } }, id: \.l.id) { i, l in
-                    SlideBlock(layer: l, start: starts[i] ?? 0, pps: Double(w) / dur, height: slideHeight)
-                        .offset(y: CGFloat(laneOf[i] ?? 0) * step)
+                    let n = laneOf[i] ?? 0, units = model.layout[safe: i].map { $0.sliced ? 1 : $0.units.count } ?? 1
+                    PieceBlock(layer: l, span: spans[i] ?? 0...dur, spans: l.isSlide || l.type == "lyrics" ? nil : model.spans(layer: l.d, units: units, region: nil),
+                               pps: Double(w) / dur, height: highs[n], trackAt: { up in track(tops[n] + highs[n] / 2 - up) })
+                        .offset(y: tops[n])
                 }
             }
-            .frame(width: w, height: CGFloat(row.lanes.count) * step - 2, alignment: .topLeading)
+            .frame(width: w, height: max((tops.last ?? 0) + (highs.last ?? 0), slideHeight), alignment: .topLeading)
             .coordinateSpace(name: "timeline")
+            .background(Color.accentColor.opacity(dropping ? 0.12 : 0))
+            .onDrop(of: ImageDrop.types, isTargeted: $dropping) { providers, at in
+                let t = (Double(at.x / w) * dur).clamped(0, dur), near = model.snapPoints(except: Layer.ID(), in: model.scene).min { abs($0 - t) < abs($1 - t) }
+                let snapped = near.flatMap { abs($0 - t) * Double(w) / dur <= 7 ? $0 : nil } ?? t, n = lanes.isEmpty ? nil : track(at.y)
+                ImageDrop.load(providers) { model.drop($0, at: snapped, track: n) }
+                return true
+            }
             .modifier(TimeWindow(width: view, shift: shift))
             Spacer(minLength: 0)
         }
+    }
+
+    private func label(_ lane: [Int], height: CGFloat) -> some View {
+        let ls = lane.compactMap { model.scene.layers[safe: $0] }, placed = ls.contains(where: model.scene.isPlaced), kind = model.scene.behavior, slides = ls.allSatisfy(\.isSlide)
+        return HStack(spacing: 4) {
+            Image(systemName: placed ? SceneDoc.icon(kind) : ls.count == 1 ? ls[0].icon : slides ? "rectangle.stack" : "square.stack.3d.down.right").font(.system(size: 9)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(ls.count == 1 ? ls[0].title : placed ? "\(SceneDoc.title(kind)) (\(ls.count))" : "\(slides ? "Slides" : "Pieces") (\(ls.count))")
+                    .font(.caption).lineLimit(1).truncationMode(.tail)
+                if placed, ls.count == 1 { Text(model.scene.panelsKey != nil ? "panel" : "Carousel").font(.system(size: 9)).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 0)
+            StateButtons(ids: Set(ls.map(\.id)), size: 9)
+        }
+        .frame(width: labelWidth - 8, height: height, alignment: .leading)
+        .padding(.leading, 8)
+        .contentShape(Rectangle())
+        .onTapGesture { model.selected = Set(ls.map(\.id)) }
     }
 
     private func rowView(_ row: Row, width w: CGFloat, duration dur: Double, view: CGFloat, shift: CGFloat) -> some View {
@@ -585,10 +583,9 @@ struct TimelineStrip: View {
         }
         return HStack(spacing: 0) {
             HStack(spacing: 4) {
-                if row.indent { Spacer().frame(width: 12) }
+                Spacer().frame(width: 12)
                 Text(row.title).font(.caption).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
-                if !row.indent { StateButtons(ids: [row.layerID], size: 9) }
             }
             .frame(width: labelWidth - 8, alignment: .leading)
             .padding(.leading, 8)
@@ -622,11 +619,6 @@ struct TimelineStrip: View {
     }
 
     private func pick(_ row: Row) {
-        if NSEvent.modifierFlags.contains(.command) || NSEvent.modifierFlags.contains(.shift), row.region == nil {
-            if model.selected.contains(row.layerID), model.selected.count > 1 { model.selected.remove(row.layerID) }
-            else { model.selected.insert(row.layerID) }
-            return
-        }
         model.selection = row.layerID
         model.selectedRegion = row.region
     }
