@@ -43,6 +43,17 @@ final class WindowTests: XCTestCase {
         try await pause(4)
     }
 
+    /// A copy of “Backwards Demo”: the switch, the curve turned around, and a clip that is open plays from its end.
+    func testBackwards() async throws {
+        guard model.projects.contains(where: { $0.name == "Backwards Demo" }) else { throw XCTSkip("no such project") }
+        try await open("Backwards Demo"); let i = model.scene.layers.firstIndex { $0.title == "Bike, curve and a stop" }!, l = model.scene.layers[i]
+        model.selected = [l.id]; model.time = 12; model.openSpeed(l.id); try await pause(3); try shot("backwards-curve")
+        model.openClip(l.id); model.clipTime = 2.5; try await pause(2); try shot("backwards-inside")
+        let from = model.clipTime; model.toggleClip(); try await pause(1.5); XCTAssertLessThan(model.clipTime, from - 0.1); XCTAssertTrue(model.clipPlaying); try shot("backwards-playing")
+        try await until(8) { !self.model.clipPlaying }; XCTAssertLessThan(model.clipTime, 0.1)
+        model.toggleClip(); try await pause(1); XCTAssertGreaterThan(model.clipTime, 4); model.toggleClip(); model.closeClip()
+    }
+
     func testEveryProjectOpensUnchanged() async throws {
         for p in model.projects {
             let before = try String(contentsOf: p.sceneURL, encoding: .utf8)
