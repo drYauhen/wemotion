@@ -124,11 +124,12 @@ def torn(m, rim, rough, seed, size=1.0, least=None):
     N = lambda cell, i: noise(m.shape, cell * size, seed + i); fine = N(2.2, 9)
     soft = lambda x, by: (cv2.GaussianBlur(x, (0, 0), by) > 127).astype(np.uint8) * 255; by = (3 * rough + 1) * size
     base = sdf(soft(snips(m, 1), by))
-    if least is not None: base = np.minimum(base, gaps(m, least, lambda g, half: soft(g, min(by, max(half * 0.3, 0.5))), rim * 4 + (40 * rough + 20) * size))
-    base = base + rim * 0.5
-    sheet = base + ((N(90 * rough + 10, 0) * 9 + N(34, 1) * 2.4) * rough + N(9, 7) * 0.9 + fine * 0.7) * size
-    width = np.clip(rim * (1.15 + 0.95 * N(70, 2) + 0.35 * N(14, 3)), min(1.5, rim), rim * 3.4)
-    return sheet, sheet - width + (fine * 0.8 + N(12, 4) * 1.3) * size
+    ragged = ((N(90 * rough + 10, 0) * 9 + N(34, 1) * 2.4) * rough + N(9, 7) * 0.9 + fine * 0.7) * size; ink = (fine * 0.8 + N(12, 4) * 1.3) * size
+    width = np.clip(rim * (1.15 + 0.95 * N(70, 2) + 0.35 * N(14, 3)), min(1.5, rim), rim * 3.4); sheet = base + rim * 0.5 + ragged; photo = sheet - width + ink
+    if least is not None:      # torn with more care: what lies beside a gap, an arm, is often thin and would be gone
+        hole = gaps(m, least, lambda g, half: soft(g, min(by, max(half * 0.3, 0.5))), rim * 4 + (40 * rough + 20) * size) + rim * 0.5 + ragged * 0.5
+        sheet, photo = np.minimum(sheet, hole), np.minimum(photo, hole - np.minimum(width, rim * 1.2) + ink * 0.5)
+    return sheet, photo
 
 
 def finish(sheet, photo, color, seed):
