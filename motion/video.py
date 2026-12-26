@@ -20,7 +20,7 @@ import fcntl, hashlib, json, math, os, shutil, subprocess
 from collections import OrderedDict
 from functools import lru_cache
 from PIL import Image, ImageChops
-from . import cache, edges, masks, pace, paper
+from . import cache, edges, held, masks, pace, paper
 from .graphics import detail, sharp
 
 CHUNK = 2.0
@@ -192,10 +192,12 @@ class VideoSource:
         self.pad = edges.margin(self.edge, self.whole)
         self.sizes = self._sizes() if self.outline[0] == "auto" and edges.known(self.edge) and self.edge.get("grow") else None
         if self.sizes: self.pad = math.ceil(self.pad * max(self.sizes[1]))
+        self.hold = held.least(self.edge) if self.outline[0] == "auto" and edges.known(self.edge) else None; self._cuts = OrderedDict()      # one cut stays for many frames
         self.fine = min(info["width"] / w, 1.0 if self.cut else 99.0)      # how many pixels of its own it has for every px here; a cut-out one is made at its size
         self.size = (self.w + 2 * self.pad, self.h + 2 * self.pad)
         self.over = None        # its piece ends here (seconds from its start) and another one takes over: it does not begin again then
         self.near = None        # the same clip with more pixels, for when it is seen from near
+        self._plan = None       # which frames share one cut, when it is held
         self._fixed = None      # the edge of an outline that does not move is made once
         # the same frames for every layer that shows the clip in the same way, also when the scene is built again
         self._id = (cache.stamp(path), self.w, self.h, self.box, json.dumps([self.outline, self.edge, self.sizes, self.moving], sort_keys=True)); self._failed = False
@@ -265,6 +267,30 @@ class VideoSource:
 
     def _shape(self, i): return _tidy(self.mask(i).resize((self.w, self.h), Image.BILINEAR))
 
+    def _small(self):
+        """The figure in every frame between `from` and `to`, small (bool), and the first of them. Made once and kept beside the clip's masks."""
+        fps = self.clip.info["fps"]; a = min(int(round(self.a * fps)), self.clip.count - 1); b = min(max(a + 1, int(round(self.b * fps))), self.clip.count)
+        return _small_masks(os.path.join(self.clip.dir, "-".join(map(str, ("small", a, b, *(self.box or ())))) + ".npz"), lambda: [self.mask(i) for i in range(a, b)]), a
+
+    def stretch(self, i):
+        """(first, end): the clip frames that share the cut of frame i."""
+        if self._plan is None:
+            import numpy as np
+            small, a = self._small(); k = small.shape[2] / self.w; near = np.array([self.grown(a + j) for j in range(len(small))])
+            self._plan = [(a + x, a + y) for x, y in held.plan(small, edges.rim(self.edge) * k * near, max(1, round(self.hold * self.clip.info["fps"])))]
+        return next(((x, y) for x, y in self._plan if x <= i < y), (i, i + 1))
+
+    def _held(self, i):
+        """The edge around the figure for all the frames that share the cut of frame i."""
+        s = self.stretch(i)
+        if s not in self._cuts:
+            small, a = self._small(); g = self.grown(s[0]); part = small[s[0] - a:s[1] - a]
+            if not len(part): import numpy as np; part = [np.asarray(self._shape(i)) > 127]
+            m = Image.fromarray(held.around(part, (self.w, self.h), edges.rim(self.edge) * g)); made = self._cuts[s] = edges.grown(self.edge, m, g, self.pad) if self.sizes else edges.make(self.edge, m)
+            while len(self._cuts) > 4: self._cuts.popitem(last=False)
+            return made
+        return self._cuts[s]
+
     def _steady(self, m, i):
         """The figure of clip frame i without gaps that are there for one frame alone: a hole of the finder, not of the figure. It would flash."""
         import cv2, numpy as np
@@ -293,15 +319,33 @@ class VideoSource:
             m = pic.getchannel("A")
             if self.outline[0] == "points" and len(self.outline[1]) >= 3: m = ImageChops.darker(m, paper.polygon((self.w, self.h), self.outline[1]))
             if not m.getbbox(): return Image.new("RGBA", self.size)
+            if self.hold is not None: return edges.moving_in(self._held(i), self.edge, m).put(pic)
             return (edges.grown(self.edge, m, self.grown(i), self.pad) if self.sizes else edges.make(self.edge, m)).put(pic)
         if self.outline[0] == "auto":
-            try: m = self._shape(i); m = self._steady(m, i) if self.moving and edges.gapped(self.edge) else m
+            try:
+                if self.hold is not None: return edges.moving_in(self._held(i), self.edge, self._shape(i)).put(pic)
+                m = self._shape(i); m = self._steady(m, i) if self.moving and edges.gapped(self.edge) else m
             except RuntimeError as e: self._failed = True; self.warn(f"Cutout: {e}"); m = Image.new("L", (self.w, self.h), 255)
             return (edges.grown(self.edge, m, self.grown(i), self.pad) if self.sizes else edges.make(self.edge, m)).put(pic)
         if self._fixed is None:
             size = (self.w, self.h); m = Image.new("L", size, 255) if self.whole else paper.polygon(size, self.outline[1])
             self._fixed = edges.make(self.edge, m, self.whole)
         return self._fixed.put(pic)
+
+
+def _small_masks(path, make, wide=480):
+    return paper.memo(("small masks", path), lambda: _read_small(path, make, wide))
+
+
+def _read_small(path, make, wide):
+    import numpy as np
+    with open(path + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not os.path.exists(path):
+            m = make(); w = min(wide, m[0].width); to = (w, max(2, round(w * m[0].height / m[0].width)))
+            with open(path + ".tmp", "wb") as f: np.savez(f, size=to, bits=np.packbits([np.asarray(_tidy(x.resize(to, Image.BILINEAR))) > 127 for x in m], axis=2))
+            os.replace(path + ".tmp", path)
+    with np.load(path) as f: return np.unpackbits(f["bits"], axis=2, count=int(f["size"][0])).astype(bool)
 
 
 def on_gray(im):

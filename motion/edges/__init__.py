@@ -132,6 +132,17 @@ def gapped(o):
     k = setting(o); return max(k("least"), 1) if k("gaps") == "open" else None
 
 
+def rim(o):
+    """How wide the edge `o` stands around a figure, px."""
+    k = setting(o); return next((k(n) for n in ("rim", "width") if n in EDGES[o["kind"]].params), 12)
+
+
+def moving_in(made, o, figure):
+    """The picture of one moment for an edge that stays while the figure (L, as large as the picture) moves inside it: around the figure the bare paper is seen."""
+    f = ImageOps.expand(figure, made.pad); paper_ = "rim" in EDGES[o["kind"]].params      # what is torn or cut lets all of the figure be seen that lies on the paper
+    return Made(made.size, made.pad, ImageChops.darker(f, made.sheet.getchannel("A") if paper_ else made.share), made.sheet, made.back, made.mask)
+
+
 def _radius(o):
     """How round the shape is before the edge `o` gets it, px."""
     return setting(o)("radius") if known(o) and EDGES[o["kind"]].params.get("radius") is ROUND else 0

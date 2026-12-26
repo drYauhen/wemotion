@@ -798,6 +798,12 @@ around the main figure of a clip (`outline: {mask: auto}`). In the editor: Edge 
 following points on the figure (`_growth` in `motion/video.py`), so it is also right when the frame cuts the figure off. The first time
 the masks of the whole part between `from` and `to` are made at once.
 
+**A cut that is held.** `edge: {kind: scissors, params: {rim: 40}, hold: true}`: the paper stays as it is while the figure moves inside it, and is cut anew only when the figure would leave
+it, like cutout animation shot by hand. The clip is known as a whole, so every cut is made around all that the figure does while it lasts and nothing is cut off. The `rim` says how much room
+there is: `rim: 8` stays close and changes often, `rim: 25` lies easy, `rim: 60` is a deliberately rough outline that does not go round the fingers, closes the gaps it fills and can stay for seconds.
+White paper is seen where the figure is not. However fast it dances, one cut stays 0.125 s; `hold: 0.5` = at least half a second. Goes with every edge and with `grow`; around the main figure of a clip
+(`outline: {mask: auto}`). In the editor: Edge → When the figure moves. How the cuts are chosen: `motion/held.py`.
+
 **Several figures in one clip.** `crop` puts a frame around one of them: the cutout and the search for poses look only inside,
 a neighbour's hand that reaches in is left out. The frame's center stands at `position` and `width` stays the width of the whole
 clip, so figures from frames of one size follow each other on the same spot at the same scale. One file, any number of places.

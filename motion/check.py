@@ -45,6 +45,7 @@ SHARED = {**CONTENT, "size": XY}
 LAYER = {"type": TEXT, "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
          "in": DICT, "idle": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
          "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "visit": TEXT, "in_relay": one("still", "spread", "place")}
+HOLD = ("true, or how many seconds one cut stays at least", lambda v: isinstance(v, bool) or _n(v) and v > 0)
 PACE = ("a number, or a curve: {points: [[second of the clip, speed, softness 0..1, seconds it stands there], ...]}", lambda v: _n(v) or isinstance(v, dict) and set(v) == {"points"} and isinstance(v["points"], list) and len(v["points"]) > 0
         and all(isinstance(p, list) and len(p) in (2, 3, 4) and all(map(_n, p)) and p[1] > 0 and (len(p) < 4 or p[3] >= 0) for p in v["points"]))
 HEARD = {"src": TEXT, "from": NUM, "to": NUM, "speed": NUM, "hold_length": YES, "full_length": NUM, "sound": YES, "volume": NUM, "fade_in": NUM, "fade_out": NUM}
@@ -216,8 +217,9 @@ class Reader:
     def edge(self, o, where, figure=False):
         """figure: it goes around a figure that is found in every frame of a clip."""
         if isinstance(o, str): o = {"extends": o}
-        if o is None or not self.keys(o, {"kind": TEXT, "params": DICT, "seed": NUM, "grow": YES, "extends": TEXT, "view": TEXT, "views": DICT, "roles": DICT, "shadow": DICT}, where): return
-        if o.get("grow") and not figure: self.note(where, "`grow` works only around a figure that is found in a clip: a video with `outline: {mask: auto}`")
+        if o is None or not self.keys(o, {"kind": TEXT, "params": DICT, "seed": NUM, "grow": YES, "hold": HOLD, "extends": TEXT, "view": TEXT, "views": DICT, "roles": DICT, "shadow": DICT}, where): return
+        for k in ("grow", "hold"):
+            if o.get(k) and not figure: self.note(where, f"`{k}` works only around a figure that is found in a clip: a video with `outline: {{mask: auto}}`")
         if "extends" in o and not self.named(o["extends"], frames.files(), where, "frame of the library"): return
         all_ = frames.whole(o); views = all_.get("views") or {}; looks_ = [([], {**all_, "params": o.get("params")}), *(([f"view {n}"], {**views[n], "params": (v or {}).get("params")}) for n, v in (o.get("views") or {}).items())]
         for more, v in looks_:

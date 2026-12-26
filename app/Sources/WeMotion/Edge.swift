@@ -152,10 +152,21 @@ struct LayerEdgeFields: View {
         return (o["mask"]?.string ?? "auto") == "auto"
     }
 
+    private func set(_ key: String, _ v: JSONValue?) { var e = FrameInfo.edge(d["edge"]); e[key] = v; d["edge"] = .object(e) }
+
     var body: some View {
         EdgeFields(none: nil, bare: true, states: d["type"]?.string == "slide" && model.inLivingFrame, d: $d)
         if followsFigure {
-            Picker("When the figure grows", selection: Binding(get: { FrameInfo.edge(d["edge"])["grow"] == .bool(true) }, set: { v in var e = FrameInfo.edge(d["edge"]); e["grow"] = v ? .bool(true) : nil; d["edge"] = .object(e) })) {
+            let hold = FrameInfo.edge(d["edge"])["hold"], held = hold != nil && hold != .bool(false)
+            Picker("When the figure moves", selection: Binding(get: { held }, set: { v in set("hold", v ? .bool(true) : nil) })) {
+                Text("cut anew in every frame").tag(false); Text("cut stays while it fits").tag(true)
+            }
+            .help("Cut anew: the edge follows every movement. Stays: the figure moves inside the paper, and a new cut is made only when it would leave it. The white rim says how much room it has: narrow = close to the figure and changes often, wide = rough, easy and rare.")
+            if held {
+                SliderField(label: "One cut stays at least, s", value: Binding(get: { hold?.double ?? 0.125 }, set: { set("hold", .number($0)) }), range: 0.04...2,
+                            help: "However fast the figure is, the cut is not changed more often than this. It is always large enough for all that the figure does meanwhile")
+            }
+            Picker("When the figure grows", selection: Binding(get: { FrameInfo.edge(d["edge"])["grow"] == .bool(true) }, set: { v in set("grow", v ? .bool(true) : nil) })) {
                 Text("edge stays the same").tag(false); Text("edge grows with it").tag(true)
             }
             .help("Stays the same: every frame is cut out anew, with a rim of one width. Grows with it: as if the camera came nearer to one paper cutout, the rim and the snips get larger with the figure. The settings above are for the first frame shown.")

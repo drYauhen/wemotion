@@ -154,6 +154,31 @@ def test_no_flash_of_a_gap_in_a_clip():
     assert not video.VideoSource(path("flat.mp4"), {"width": 300, "poses": 5, "outline": {"mask": "auto"}}).moving
 
 
+def test_a_cut_that_is_held():
+    """The paper stays while the figure moves in it, all of the figure lies on it, a wide rim holds longer; a jump and a fast figure make a new one."""
+    from motion import held, video
+    n = 24; at = lambda i: 100 + round(12 * np.sin(i / 3)); figure = lambda x: (np.hypot(*(np.mgrid[:180, :240] - np.array([90, x])[:, None, None])) < 40)
+    masks = np.array([figure(at(i)) for i in range(n)])
+    cuts = lambda room, fewest=1, m=masks: held.plan(m, room, fewest)
+    assert len(cuts(40)) == 1 and n > len(cuts(3)) > len(cuts(12)) > 1 and len(cuts(0.1)) > 12 and cuts(40)[0] == (0, n)
+    assert min(b - a for a, b in cuts(0.1, 4)[:-1]) >= 4 and [a for a, _ in cuts(12)][1:] == [b for _, b in cuts(12)][:-1]
+    far = np.array([figure(60)] * 3 + [figure(190)] * 3); assert cuts(500, 10, far) == [(0, 3), (3, 6)] and held.plan(masks[:0], 5, 1) == []
+    empty = np.zeros((4, 180, 240), bool); assert cuts(9, 2, empty)[-1][1] == 4 and not held.around(empty, (240, 180), 9).any()
+    hand = np.zeros((1, 180, 240), bool); hand[0, 60:120, 40:200] = True; hand[0, 40:60, 60:180:20] = True; hand[0, 40:60, 65:180:20] = True
+    wide, near = held.around(hand, (240, 180), 25) > 0, held.around(hand, (240, 180), 0) > 0; assert (near == hand[0]).all() and wide[hand[0]].all() and wide[45, 71] and not wide[20].any()      # not round the fingers
+    for e in edges.EDGES:
+        s = video.VideoSource(path("flat.mp4"), {"width": 240, "outline": {"mask": "auto"}, "edge": {"kind": e, "hold": True, "params": {"rim": 30} if "rim" in edges.EDGES[e].params else {}}})
+        s.clip.count = n; s.b = 2.4; s._small = lambda: (masks, 0); s._shape = lambda i: Image.fromarray(masks[i].astype(np.uint8) * 255); s.picture = lambda i: Image.new("RGB", SIZE, RED)
+        a, b = (np.asarray(s._draw(i)).astype(int) for i in (0, 4)); p = s.pad
+        assert abs(a[p + 90, p + at(0), :3] - RED).max() < 60 and (abs(a - b).max(2) > 60).any(), e
+        if "rim" in edges.EDGES[e].params:
+            assert s.stretch(0) == s.stretch(4) and (a[..., 3] == b[..., 3]).all() and (a[p:-p, p:-p, 3][masks[0]] == 255).all(), e      # the same paper, nothing cut off
+            out = a[p:-p, p:-p][masks[4] & ~masks[0]]; assert (out[:, 1] > 150).mean() > 0.8, e      # bare paper where the figure is not now
+    from motion import check
+    spec = lambda kind, **o: {"width": W, "height": H, "duration": 1, "layers": [{**KINDS[kind], "outline": {"mask": "auto"}, "edge": {"kind": "scissors", **o}}]}
+    assert not [m for m in check.check(spec("clip", hold=0.5), TMP) if "hold" in str(m)] and [m for m in check.check(spec("picture", hold=True), TMP) if "hold" in str(m)]
+
+
 def test_old_files():
     old = {"width": W, "height": H, "panels": {"frame": {"kind": "film"}}, "shared": {"A": {"layers": [{"type": "image", "cutout": {}}]}}, "layers": [
         {"type": "image", "cutout": {"mask": "points", "points": POINTS, "edge": "mixed", "rim": 9, "torn_side": "top", "seed": 4}},

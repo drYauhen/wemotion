@@ -216,7 +216,7 @@ def forget(key): _memo.pop(key, None)
 def _weight(v):
     """Bytes of the pictures in a remembered result."""
     if isinstance(v, Image.Image): return v.width * v.height * len(v.getbands())
-    return sum(map(_weight, v)) if isinstance(v, (tuple, list)) else 0
+    return sum(map(_weight, v)) if isinstance(v, (tuple, list)) else getattr(v, "nbytes", 0)
 
 
 def memo(key, make, room=400_000_000):
