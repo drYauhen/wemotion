@@ -29,6 +29,13 @@ struct WeMotionApp: App {
                 Button("Undo") { model.undoCommand() }.keyboardShortcut("z")
                 Button("Redo") { model.undoCommand(redo: true) }.keyboardShortcut("z", modifiers: [.command, .shift])
             }
+            CommandGroup(before: .toolbar) {
+                Button("Look Closer") { model.looking.zoom(by: 1.5) }.keyboardShortcut("=")
+                Button("Look from Farther") { model.looking.zoom(by: 1 / 1.5) }.keyboardShortcut("-")
+                Button("Fit") { model.looking.fit() }.keyboardShortcut("0", modifiers: [.command, .option])
+                Button("1:1") { model.looking.pixels() }.keyboardShortcut("1", modifiers: [.command, .option])
+                Divider()
+            }
             CommandMenu("Slides") {
                 Button("Open Slide or Clip") { model.openSelectedSlide() }.keyboardShortcut(.return, modifiers: .command)
                 Button("Back One Level") { if model.clipOpen != nil { model.closeClip() } else { model.closeSlides(to: model.trail.count - 1) } }.keyboardShortcut(.upArrow, modifiers: .command)

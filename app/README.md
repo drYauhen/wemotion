@@ -181,6 +181,11 @@ The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):
 - **Video** — renders a preview video in the background and plays it smoothly in the window. The bar above it shows
   the preview's size and switches it: Full, 75%, 50% (default), 25%. Smaller is faster. **Render Final Video** there, like Render below, always uses full size.
 
+**Looking closer**: pinch over the picture (or ⌘-scroll), it grows around the pointer; two fingers move it; a double tap with two fingers is 1:1 and back.
+In its corner: **Fit** (⌥⌘0), **1:1** (⌥⌘1: one pixel of the video is one pixel of the screen) and how close it is; also ⌘= and ⌘-. Out ends at Fit;
+only 1:1 is smaller, when the window is larger than the video. It works in all three modes and inside an open clip, and is not saved: another slide or project begins with Fit.
+In code: `Look.swift`. The picture is laid out larger, so overlays need nothing but their `k`.
+
 A preview range (⌥-drag on the time ruler) belongs to the project it was made in: it comes back when you reopen that
 project, until you quit the app.
 

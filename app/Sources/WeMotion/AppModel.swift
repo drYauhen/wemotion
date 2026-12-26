@@ -30,6 +30,8 @@ final class AppModel: ObservableObject {
     @Published var marksExpanded = UserDefaults.standard.bool(forKey: "marksExpanded") {
         didSet { UserDefaults.standard.set(marksExpanded, forKey: "marksExpanded") }
     }
+    /// How close the picture is looked at (Look.swift).
+    let looking = Looking()
     @Published var hiddenMarkLayers: Set<MarkLayer> = []
     /// Settings of the app: a video that is put in is heard at once. Off: it is silent until its sound is switched on.
     /// The sound a little earlier than the picture, for late headphones (SoundShift.swift): on or off, and milliseconds by the id of the output.
@@ -291,6 +293,7 @@ final class AppModel: ObservableObject {
 
     /// Opens a slide of the project without counting it as an edit.
     func show(_ s: SceneDoc, trail t: [Opened]) {
+        looking.fit()
         previewRange = nil   // a range belongs to the timeline it was made on
         opened += 1; layout = []; insideMoments = nil; insideRoles = []
         if s.width != scene.width || s.height != scene.height { previewImage = nil }

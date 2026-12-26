@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import XCTest
 import SwiftUI
 import Combine
@@ -939,4 +940,32 @@ extension WindowTests {
     func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
     var springLoadingHighlight: NSSpringLoadingHighlight { .none }
     func resetSpringLoading() {}
+}
+
+extension WindowTests {
+    /// The picture looked at closely, WEMOTION_TEST_PROJECT names the project. Clicks do not reach SwiftUI in a test, they were tried in the app.
+    func testLook() async throws {
+        try await open(ProcessInfo.processInfo.environment["WEMOTION_TEST_PROJECT"] ?? "Sticker"); let m = model!, l = m.looking, start = m.project
+        func find(_ v: NSView) -> LookWheel.Catcher? { (v as? LookWheel.Catcher) ?? v.subviews.lazy.compactMap(find).first }
+        m.mode = .edit; m.selection = m.scene.layers.last?.id; try await pause(1); try shot("look-fit"); let c = try XCTUnwrap(find(window.contentView!)); c.pressed = { false }
+        for (name, z) in [("pixels", 1.0), ("closer", 3.0), ("closest", 8.0)] as [(String, CGFloat)] { l.look.set(z, in: l.room); try await pause(0.7); try shot("look-\(name)") }
+        // two fingers and ⌘-scroll
+        func wheel(_ x: Int32, _ y: Int32, _ flags: CGEventFlags = []) -> NSEvent { let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: y, wheel2: x, wheel3: 0)!; e.flags = flags; return NSEvent(cgEvent: e)! }
+        l.look.set(3, in: l.room); var was = l.look.frame(in: l.room)
+        XCTAssertNil(c.handle(wheel(-40, 30), .zero, l)); XCTAssertEqual(l.look.frame(in: l.room).minX, was.minX - 40, accuracy: 0.6); XCTAssertEqual(l.look.frame(in: l.room).minY, was.minY + 30, accuracy: 0.6)
+        was = l.look.frame(in: l.room); XCTAssertNil(c.handle(wheel(0, 20, .maskCommand), NSPoint(x: 400, y: 300), l)); XCTAssertGreaterThan(l.look.frame(in: l.room).width, was.width)
+        l.fit(); XCTAssertNotNil(c.handle(wheel(0, 20), .zero, l))
+        // at rest it is sharp, whatever the size of the preview
+        m.previewPercent = 25; l.pixels(); try await until { m.previewImage?.size.width == l.room.canvas.width }
+        m.videoPercent = 25; m.mode = .video; try await until(60) { m.videoURL != nil && !m.videoRendering }; try await pause(1); try shot("look-video"); XCTAssertEqual(l.look.zoom, 1)
+        // a film is not in the shots: where the player stands is asked instead
+        func player(_ v: NSView) -> AVPlayerView? { (v as? AVPlayerView) ?? v.subviews.lazy.compactMap(player).first }
+        let film = try XCTUnwrap(player(window.contentView!)), stage = try XCTUnwrap(find(window.contentView!))
+        for z in [nil, 1, 3] as [CGFloat?] {
+            l.look.set(z, in: l.room); try await pause(0.6); let f = l.look.frame(in: l.room), r = stage.convert(film.bounds, from: film)
+            for (a, b) in [(r.minX, f.minX), (r.minY, f.minY), (r.width, f.width), (film.videoBounds.width, f.width)] { XCTAssertEqual(a, b, accuracy: 1, "\(z ?? 0)") }
+            XCTAssertEqual(film.controlsStyle, z == nil ? .floating : .none)
+        }
+        XCTAssertEqual(start, m.project)
+    }
 }
