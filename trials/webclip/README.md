@@ -25,4 +25,4 @@ Room for later: `info` can carry beats and words when `asset.json` says the page
 - The snapshot of the web view is painted apart from what is on the screen, hence the two bold lines (WebKit bug 221662).
 - Not taken over by the driver: workers and sound with their own clock, anything from the internet (blocked on purpose), WebGPU (not tried), three.js (not tried, only WebGL written by hand).
 - A page that adds up its steps (particles) can not be shown at a second directly, it has to run there from the start. `show(t)` that computes from `t` can.
-- **A video layer of WeMotion loses transparency**: `Clip._make` in `motion/video.py` unpacks frames as JPEG, the ground becomes black. The demo project works around it with 150 pictures in a slide.
+- A video layer of WeMotion lost the transparency; that is repaired (`motion/video.py`, README "Video layers"), so the `.mov` can be put in as it is. `project.py` still works around it.

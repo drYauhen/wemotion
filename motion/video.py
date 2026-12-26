@@ -12,7 +12,10 @@
       outline: {mask: auto}          # cuts the moving figure out of every frame; `edge` goes around it (motion/edges)
 
 The clip is unpacked by ffmpeg in pieces of two seconds, only where it is needed, into the cache folder; any frame can
-then be drawn alone and in any order, so renders stay parallel and repeatable. Its sound is heard with `sound: true` (motion/sound.py)."""
+then be drawn alone and in any order, so renders stay parallel and repeatable. Its sound is heard with `sound: true` (motion/sound.py).
+
+A clip that is transparent somewhere (ProRes 4444, WebM with alpha...) stays so, and its own shape is its figure: a cutout or an edge
+follows it, nothing is searched for."""
 import fcntl, hashlib, json, math, os, shutil, subprocess
 from collections import OrderedDict
 from functools import lru_cache
@@ -23,12 +26,14 @@ from .graphics import detail, sharp
 CHUNK = 2.0
 TIERS = (480, 960, 1920)
 ENDS = ("loop", "bounce", "hold", "hide")
+CLEAR = ("yuva", "rgba", "bgra", "argb", "abgr", "gbrap", "ya", "pal8")      # pictures of ffmpeg with transparency
+ALPHA = {"vp8": "libvpx", "vp9": "libvpx-vp9"}      # the usual decoders of WebM leave the transparency out
 
 
 @lru_cache(64)
 def _probe(stamp, path):
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                        "stream=width,height,avg_frame_rate,duration:stream_side_data=rotation:format=duration", "-of", "json", path],
+                        "stream=codec_name,pix_fmt,width,height,avg_frame_rate,duration:stream_tags=alpha_mode:stream_side_data=rotation:format=duration", "-of", "json", path],
                        capture_output=True, text=True)
     try:
         d = json.loads(r.stdout); s = d["streams"][0]
@@ -37,14 +42,35 @@ def _probe(stamp, path):
         w, h = int(s["width"]), int(s["height"])
         rot = next((x["rotation"] for x in s.get("side_data_list", []) if "rotation" in x), 0)
         if abs(int(rot)) % 180 == 90: w, h = h, w
-        return {"width": w, "height": h, "fps": min(float(a) / max(float(b), 1.0), 60.0) or 30.0, "duration": dur}
+        fmt = s.get("pix_fmt", ""); tagged = any(k.lower() == "alpha_mode" and str(v) == "1" for k, v in s.get("tags", {}).items())
+        alpha = ALPHA.get(s.get("codec_name"), "") if tagged else "" if fmt.startswith(CLEAR) or s.get("codec_name") == "hevc" else None      # HEVC says it only in its frames
+        return {"width": w, "height": h, "fps": min(float(a) / max(float(b), 1.0), 60.0) or 30.0, "duration": dur, "alpha": alpha}
     except (KeyError, IndexError, ValueError):
         raise ValueError(f"not a video: {os.path.basename(path)}")
 
 
 def probe(path):
-    """{width, height, fps, duration} of a clip."""
+    """{width, height, fps, duration, alpha} of a clip; alpha: None = its file has none, else the decoder that reads it ("" = the usual one)."""
     return _probe(cache.stamp(path), path)
+
+
+@lru_cache(64)
+def _clear(stamp, path):
+    """Is a clip whose file can be transparent so in fact? Many programs write ProRes 4444 with nothing to see through. A few moments are looked at, once."""
+    p = os.path.join(cache.folder("alpha"), hashlib.sha1(stamp.encode()).hexdigest()[:20])
+    if not os.path.exists(p):
+        info = _probe(stamp, path); found = False
+        first = subprocess.run(["ffmpeg", "-hide_banner", *_decoder(info), "-i", path, "-an", "-frames:v", "1", "-vf", "showinfo", "-f", "null", "-"], capture_output=True, text=True).stderr
+        for k in range(9 if any(f"fmt:{c}" in first for c in CLEAR) else 0):
+            r = subprocess.run(["ffmpeg", "-v", "error", *_decoder(info), "-ss", f"{max(info['duration'] - 1.5 / info['fps'], 0) * k / 8:.5f}", "-i", path, "-an", "-frames:v", "1",
+                                "-vf", "format=rgba,alphaextract", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True)
+            if r.stdout and min(r.stdout) < 250: found = True; break
+        with open(f"{p}.{os.getpid()}", "w") as f: f.write("1" if found else "0")
+        os.replace(f"{p}.{os.getpid()}", p)
+    with open(p) as f: return f.read() == "1"
+
+
+def _decoder(info): return ["-c:v", info["alpha"]] if info["alpha"] else []
 
 
 class Clip:
@@ -53,7 +79,9 @@ class Clip:
         self.path, self.info = path, probe(path)
         self.w = next((t for t in TIERS if t >= width), None)
         self.w = min(self.w or self.info["width"], self.info["width"])
-        key = hashlib.sha1(f"{cache.stamp(path)}|{self.w}|1".encode()).hexdigest()[:20]
+        self.alpha = self.info["alpha"] is not None and _clear(cache.stamp(path), path)
+        self.ext = "png" if self.alpha else "jpg"
+        key = hashlib.sha1(f"{cache.stamp(path)}|{self.w}|1{'a' * self.alpha}".encode()).hexdigest()[:20]
         self.dir = cache.folder("video", key); os.utime(self.dir)
         self.count = max(1, int(math.floor(self.info["duration"] * self.info["fps"] + 1e-3)))
         self.per = max(1, round(CHUNK * self.info["fps"]))
@@ -71,9 +99,12 @@ class Clip:
         tmp = f"{d}.{os.getpid()}"; os.makedirs(tmp, exist_ok=True)
         if kind == "f":
             fps = self.info["fps"]
-            r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{c * self.per / fps:.5f}", "-i", self.path, "-an",
-                                "-vf", f"fps={fps:.5f}:start_time=0,scale={self.w}:-2:flags=lanczos", "-frames:v", str(self.per),
-                                "-q:v", "2", os.path.join(tmp, "%04d.jpg")], capture_output=True, text=True)
+            size = f"scale={self.w}:-2:flags=lanczos"; how = ["-q:v", "2"]
+            if self.alpha:       # colors are made smaller together with their transparency, or the dark behind them comes into the edge
+                size = f"format=gbrap,premultiply=inplace=1,{size},unpremultiply=inplace=1" if self.w != self.info["width"] else "null"; how = ["-pix_fmt", "rgba", "-compression_level", "1"]
+            r = subprocess.run(["ffmpeg", "-y", "-v", "error", *(_decoder(self.info) if self.alpha else ()), "-ss", f"{c * self.per / fps:.5f}", "-i", self.path, "-an",
+                                "-vf", f"fps={fps:.5f}:start_time=0,{size}", "-frames:v", str(self.per),
+                                *how, os.path.join(tmp, f"%04d.{self.ext}")], capture_output=True, text=True)
             if r.returncode: shutil.rmtree(tmp, ignore_errors=True); raise RuntimeError("ffmpeg: " + r.stderr.strip()[-300:])
         else:
             src = self._chunk(c)
@@ -98,11 +129,14 @@ class Clip:
             i -= 1
 
     def picture(self, i, width=None):
-        """Frame i. With `width` it may come smaller, down to that: a JPEG can be read at 1/2, 1/4 or 1/8 at once."""
-        im = Image.open(self._file(i, "f", "jpg"))
+        """Frame i, RGB, or RGBA when the clip is transparent. With `width` it may come smaller, down to that: a JPEG can be read at 1/2, 1/4 or 1/8 at once."""
+        im = Image.open(self._file(i, "f", self.ext))
+        if self.alpha: return im.convert("RGBA")
         if width: im.draft("RGB", (width, 1))
         return im.convert("RGB")
-    def mask(self, i, box=None): return Image.open(self._file(i, "m", "png", box)).convert("L")
+    def mask(self, i, box=None):
+        if self.alpha: a = self.picture(i).getchannel("A"); return a.crop(box) if box else a
+        return Image.open(self._file(i, "m", "png", box)).convert("L")
 
     def height(self): return self.picture(0).height
 
@@ -153,6 +187,7 @@ class VideoSource:
         self.cut = bool(o) or edges.known(self.edge)
         self.warn = warn or (lambda m: None)
         self.whole = self.outline[0] != "auto" and not (self.outline[0] == "points" and len(self.outline[1]) >= 3)
+        if self.clip.alpha: self.whole = False       # the edge goes around what is seen of it
         self.pad = edges.margin(self.edge, self.whole)
         self.sizes = self._sizes() if self.outline[0] == "auto" and edges.known(self.edge) and self.edge.get("grow") else None
         if self.sizes: self.pad = math.ceil(self.pad * max(self.sizes[1]))
@@ -239,6 +274,11 @@ class VideoSource:
         if part != 1: return self._rough(i, max(1, round(self.w * part)), max(1, round(self.h * part)))
         pic = self.picture(i).resize((self.w, self.h), Image.LANCZOS)
         if not self.cut: return pic.convert("RGBA")
+        if self.clip.alpha:
+            m = pic.getchannel("A")
+            if self.outline[0] == "points" and len(self.outline[1]) >= 3: m = ImageChops.darker(m, paper.polygon((self.w, self.h), self.outline[1]))
+            if not m.getbbox(): return Image.new("RGBA", self.size)
+            return (edges.grown(self.edge, m, self.grown(i), self.pad) if self.sizes else edges.make(self.edge, m)).put(pic)
         if self.outline[0] == "auto":
             try: m = _tidy(self.mask(i).resize((self.w, self.h), Image.BILINEAR))
             except RuntimeError as e: self._failed = True; self.warn(f"Cutout: {e}"); m = Image.new("L", (self.w, self.h), 255)
@@ -247,6 +287,12 @@ class VideoSource:
             size = (self.w, self.h); m = Image.new("L", size, 255) if self.whole else paper.polygon(size, self.outline[1])
             self._fixed = edges.make(self.edge, m, self.whole)
         return self._fixed.put(pic)
+
+
+def on_gray(im):
+    """RGB; what is transparent is gray."""
+    if im.mode != "RGBA": return im.convert("RGB")
+    flat = Image.new("RGBA", im.size, "#808080"); flat.alpha_composite(im); return flat.convert("RGB")
 
 
 def part(crop):
@@ -283,8 +329,11 @@ def figures(source):
     try:
         pairs = []
         for i in ids:
-            p = os.path.join(tmp, f"{i}.jpg"); clip.picture(i).save(p, quality=92); pairs.append((p, p[:-4] + ".png"))
-        masks.lift(pairs); seen = []
+            p = os.path.join(tmp, f"{i}.jpg"); pairs.append((p, p[:-4] + ".png"))
+            if clip.alpha: clip.mask(i).save(pairs[-1][1])
+            else: clip.picture(i).save(p, quality=92)
+        if not clip.alpha: masks.lift(pairs)
+        seen = []
         for _, q in pairs:
             m = (np.asarray(Image.open(q).convert("L")) > 127).astype(np.uint8); h, w = m.shape
             _, _, st, mid = cv2.connectedComponentsWithStats(m)

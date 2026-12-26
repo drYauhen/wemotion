@@ -182,11 +182,11 @@ def _points(req):
 def _clip_part(req):
     """The whole frame of a clip at `t`, to draw a frame on: {path, from, to, fps}; with `find` also the figures in it."""
     from .scene import resolve
-    from .video import VideoSource, figures
+    from .video import VideoSource, figures, on_gray
     l = {k: v for k, v in req["layer"].items() if k not in ("crop", "outline", "edge", "width")}
     src = VideoSource(resolve(l["src"], {"_base": req.get("base")}), {**l, "width": 960})
     out = {"from": src.a, "to": src.b, "fps": src.clip.info["fps"]}
-    if req.get("path"): src.still(max(src.a, min(float(req.get("t", src.a)), src.b - 0.5 / out["fps"]))).convert("RGB").save(req["path"]); out["path"] = req["path"]
+    if req.get("path"): on_gray(src.still(max(src.a, min(float(req.get("t", src.a)), src.b - 0.5 / out["fps"])))).save(req["path"]); out["path"] = req["path"]
     if req.get("find"): out["figures"] = figures(src)
     return out
 

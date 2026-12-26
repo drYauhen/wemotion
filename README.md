@@ -767,6 +767,9 @@ params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, s
       outline: {mask: auto}       # cuts the moving figure out of every frame; mask: points = a fixed torn or cut piece
       crop: [0.34, 0.05, 0.3, 0.9]   # only this part of the clip: x, y, width, height as fractions of it
 
+**A transparent clip** (ProRes 4444, HEVC and WebM with alpha, PNG or Animation in mov) stays transparent. Its own shape is its figure: `outline: {mask: auto}` and an `edge`
+follow it at once, nothing is searched for. A file that could be transparent and is not is treated like any other. Frames are kept as PNG then, larger than the usual JPEG (`tests/test_clear_clips.py`).
+
 **A speed that changes.** `speed: {points: [[1.2, 1], [2, 3.5], [2.6, 1, 0.3]]}`: points `[second of the clip, speed, softness]`. They are tied to
 pictures of the clip's file, not to the timeline, so a change stays with its movement when the piece is moved or trimmed. Before the first and after
 the last point the speed stays. Softness says which part of the way from the point before the change takes: 1 (the usual) all of it, 0.3 the end of

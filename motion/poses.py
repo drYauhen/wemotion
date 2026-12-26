@@ -178,6 +178,7 @@ def propose(source, count):
     """`count` moments (seconds of the clip) with clear poses that differ from their neighbours, in the clip's order and
     evenly spread over it, so the movement keeps its tempo. source: a VideoSource (its from / to and cutout are used)."""
     import cv2
+    from .video import on_gray
     clip, fps = source.clip, source.clip.info["fps"]
     a = int(round(source.a * fps)); b = min(max(a + 1, int(round(source.b * fps))), clip.count)
     ids = list(range(a, b, max(1, math.ceil((b - a) / LOOKS)))); count = max(1, min(int(count), len(ids)))
@@ -185,7 +186,7 @@ def propose(source, count):
     figure = source.outline[0] == "auto"
     small, masks_, sharp, crumbs, area = [], [], [], [], []
     for i in ids:
-        p = cv2.cvtColor(np.asarray(source.picture(i)), cv2.COLOR_RGB2GRAY)
+        p = np.asarray(on_gray(source.picture(i)).convert("L"))
         g = cv2.resize(p, size, interpolation=cv2.INTER_AREA).astype(np.float32)
         m = np.ones(g.shape, np.uint8)
         if figure: m = (np.asarray(source.mask(i).resize(size)) > 127).astype(np.uint8)
