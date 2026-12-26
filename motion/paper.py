@@ -50,6 +50,49 @@ def snips(m, eps):
     return out
 
 
+def inside(m):
+    """The gaps of a figure, such as the one between an arm and the body: [(where: slices, mask 0/1, half of its width)]."""
+    import cv2
+    free = np.pad((m <= 127).astype(np.uint8), 1, constant_values=1); n, lab, st, _ = cv2.connectedComponentsWithStats(free, connectivity=4); out = []
+    for k in range(1, n):
+        x, y, w, h = (int(v) for v in st[k][:4])
+        if k == lab[0, 0]: continue      # all that lies around the figure
+        g = np.pad((lab[y:y + h, x:x + w] == k).astype(np.uint8), 1); out.append(((slice(y - 1, y - 1 + h), slice(x - 1, x - 1 + w)), g[1:-1, 1:-1], float(cv2.distanceTransform(g, cv2.DIST_L2, 5).max())))
+    return out
+
+
+def gaps(m, least, form, reach):
+    """px to the nearest gap inside the figure, less than 0 in it, `reach` and more far from all of them. form(gap, half of its width): the gap (0/255) as
+    the tool cuts it. A gap narrower than `least` px is none, up to twice as wide it opens little by little: in a clip nothing appears at once."""
+    out = np.full(m.shape, float(reach), np.float32); big = None; p = int(reach) + 2
+    for (rows, cols), g, half in inside(m):
+        if half * 2 <= least: continue
+        if big is None: big = int((m > 127).sum())
+        g = np.pad(g, p) * np.uint8(255); shut = max(least - half, 0.0)
+        near = shut - sdf(form(_no_islands(g, big * 0.02), half))
+        y, x = max(rows.start - p, 0), max(cols.start - p, 0); b, r = min(rows.stop + p, m.shape[0]), min(cols.stop + p, m.shape[1])
+        oy, ox = y - rows.start + p, x - cols.start + p; out[y:b, x:r] = np.minimum(out[y:b, x:r], near[oy:oy + b - y, ox:ox + r - x])
+    return out
+
+
+def _no_islands(g, small):
+    """A gap without the crumbs that lie loose in it."""
+    import cv2
+    cs, tree = cv2.findContours(g, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE); g = g.copy()
+    for c, t in zip(cs, tree[0] if tree is not None else ()):
+        if t[3] >= 0 and cv2.contourArea(c) < small: cv2.fillPoly(g, [c], 255)
+    return g
+
+
+def _snipped(eps):
+    """The form of a gap that is cut out with straight snips, shorter ones in a small gap."""
+    import cv2
+    def form(g, half):
+        cs, _ = cv2.findContours(g, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE); out = np.zeros_like(g)
+        cv2.fillPoly(out, [cv2.approxPolyDP(c, max(min(eps, half * 0.35), 0.5), True) for c in cs], 255); return out
+    return form
+
+
 def polygon(size, points):
     """A mask from [[x, y], ...] in fractions."""
     import cv2
@@ -65,18 +108,24 @@ def spread(img, pad):
     return Image.fromarray(cv2.copyMakeBorder(np.asarray(img), pad, pad, pad, pad, cv2.BORDER_REPLICATE)) if pad else img
 
 
-def scissors(m, rim, snip):
-    """(paper, photo): distances to their outlines, cut with straight snips. The two are cut separately, so the rim varies like by hand."""
-    ins = sdf(snips(m, snip)); sheet = sdf(snips(((ins > -rim) * 255).astype(np.uint8), snip * 0.55))
+def scissors(m, rim, snip, least=None):
+    """(paper, photo): distances to their outlines, cut with straight snips. The two are cut separately, so the rim varies like by hand.
+    least: gaps inside the figure from this width on are cut out too, px; None: they are left, as when somebody cuts only around it."""
+    ins = sdf(snips(m, snip)); on = lambda d: ((d > -rim) * 255).astype(np.uint8); sheet = sdf(snips(on(ins), snip * 0.55))
+    if least is not None:
+        reach = rim * 2 + 40; ins = np.minimum(ins, gaps(m, least, _snipped(snip), reach)); sheet = np.minimum(sheet, gaps(on(ins), 0, _snipped(snip * 0.55), reach))
     return sheet, np.minimum(sheet - rim * 0.95, ins + rim * 0.15) if rim else sheet
 
 
-def torn(m, rim, rough, seed, size=1.0):
+def torn(m, rim, rough, seed, size=1.0, least=None):
     """The same, ripped by hand: a ragged outline with a strip of bare fibre, from almost nothing to very wide.
-    size: of the whole tear, the rim stays as wide as it is."""
+    size: of the whole tear, the rim stays as wide as it is. least: as with scissors."""
     import cv2
     N = lambda cell, i: noise(m.shape, cell * size, seed + i); fine = N(2.2, 9)
-    base = sdf((cv2.GaussianBlur(snips(m, 1), (0, 0), (3 * rough + 1) * size) > 127).astype(np.uint8) * 255) + rim * 0.5
+    soft = lambda x, by: (cv2.GaussianBlur(x, (0, 0), by) > 127).astype(np.uint8) * 255; by = (3 * rough + 1) * size
+    base = sdf(soft(snips(m, 1), by))
+    if least is not None: base = np.minimum(base, gaps(m, least, lambda g, half: soft(g, min(by, max(half * 0.3, 0.5))), rim * 4 + (40 * rough + 20) * size))
+    base = base + rim * 0.5
     sheet = base + ((N(90 * rough + 10, 0) * 9 + N(34, 1) * 2.4) * rough + N(9, 7) * 0.9 + fine * 0.7) * size
     width = np.clip(rim * (1.15 + 0.95 * N(70, 2) + 0.35 * N(14, 3)), min(1.5, rim), rim * 3.4)
     return sheet, sheet - width + (fine * 0.8 + N(12, 4) * 1.3) * size

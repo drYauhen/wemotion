@@ -126,6 +126,34 @@ def test_worn():
     big = bare(got((960, 700))); assert (big[:300, :300] == b[:300, :300]).mean() > 0.99      # a frame that opens keeps its specks
 
 
+def _ring(hole, at=(150, 150), size=(300, 300)):
+    m = Image.new("L", size); d = ImageDraw.Draw(m); d.ellipse((30, 30, 270, 270), fill=255); d.ellipse((at[0] - hole, at[1] - hole, at[0] + hole, at[1] + hole), fill=0); return m
+
+
+def test_gaps_inside_a_figure():
+    """What has the setting cuts out a gap and gives it a rim, or leaves the picture in it. The outer edge is the same both ways."""
+    im = Image.new("RGBA", (300, 300), RED); seen = 0
+    for e, fn in edges.EDGES.items():
+        if "gaps" not in fn.params: continue
+        def got(hole, **p):
+            o = {"kind": e, "params": {"rim": 8, **({"rough": 0.4} if "rough" in fn.params else {}), **p}}; made = edges.make(o, _ring(hole)); a = np.asarray(made.put(im)).astype(int); return a[made.pad:-made.pad, made.pad:-made.pad]
+        a, b, full = got(50), got(50, gaps="closed"), got(0, gaps="closed"); seen += 1; rows, cols = np.mgrid[:300, :300]; far = np.hypot(rows - 150, cols - 150)
+        assert a[150, 150, 3] == 0 and b[150, 150, 3] == 255 and (b == full).all(), e
+        assert (a == b)[far > 85].all(), f"{e}: a gap changes the outer edge"
+        ring = a[far < 60]; assert ((ring[:, 1] > 150) & (ring[:, 3] > 200)).sum() > 700, f"{e}: no paper along the gap"
+        clear = [int((got(h)[..., 3][far < 100] < 128).sum()) for h in (6, 8, 12, 16, 20, 30, 50)]; assert clear[:2] == [0, 0] and clear == sorted(clear) and clear[-1] > 2500, (e, clear)      # opens little by little
+        assert (got(7) == full).all() and got(14, least=0, rim=2)[150, 150, 3] == 0 and got(50, least=120)[150, 150, 3] == 255, e
+    assert seen >= 3
+
+
+def test_no_flash_of_a_gap_in_a_clip():
+    from motion import video
+    src = video.VideoSource(path("flat.mp4"), {"width": 300, "outline": {"mask": "auto"}, "edge": {"kind": "scissors"}})
+    here = {4: 40, 7: 40, 8: 41, 9: 42}; src._shape = lambda i: _ring(here.get(i, 0)); hole = lambda i: np.asarray(src._steady(src._shape(i), i))[150, 150] == 0
+    assert [hole(i) for i in (3, 4, 7, 8)] == [False, False, True, True] and src.moving
+    assert not video.VideoSource(path("flat.mp4"), {"width": 300, "poses": 5, "outline": {"mask": "auto"}}).moving
+
+
 def test_old_files():
     old = {"width": W, "height": H, "panels": {"frame": {"kind": "film"}}, "shared": {"A": {"layers": [{"type": "image", "cutout": {}}]}}, "layers": [
         {"type": "image", "cutout": {"mask": "points", "points": POINTS, "edge": "mixed", "rim": 9, "torn_side": "top", "seed": 4}},

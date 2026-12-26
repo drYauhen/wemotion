@@ -126,6 +126,12 @@ def setting(o):
     return k
 
 
+def gapped(o):
+    """From which width on the edge `o` cuts out the gaps inside a figure, px; None: it leaves them as they are."""
+    if not known(o) or "gaps" not in EDGES[o["kind"]].params: return None
+    k = setting(o); return max(k("least"), 1) if k("gaps") == "open" else None
+
+
 def _radius(o):
     """How round the shape is before the edge `o` gets it, px."""
     return setting(o)("radius") if known(o) and EDGES[o["kind"]].params.get("radius") is ROUND else 0

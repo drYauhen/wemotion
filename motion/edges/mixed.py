@@ -2,7 +2,7 @@ import numpy as np
 from .. import paper
 from ..presets import P
 from . import ROUND, edge
-from .scissors import PAPER, RIM, SNIP
+from .scissors import GAPS, LEAST, PAPER, RIM, SNIP, least
 from .torn import ROUGH, room
 
 
@@ -19,9 +19,9 @@ def _share(m, side, part):
 
 @edge("mixed", "Partly torn", {"rim": RIM, "snip": SNIP, "rough": ROUGH,
       "side": P("bottom", choices=["top", "bottom", "left", "right"], doc="Which side is torn, the rest is cut", label="Torn side"),
-      "part": P(0.5, 0, 1, "How much of it is torn", label="Torn part"), "radius": ROUND, "paper": PAPER}, room, back="paper")
+      "part": P(0.5, 0, 1, "How much of it is torn", label="Torn part"), "gaps": GAPS, "least": LEAST, "radius": ROUND, "paper": PAPER}, room, back="paper")
 def mixed(shape, k, seed):
     """Cut with scissors, one side of it torn"""
     m = shape.mask; q = _share(m, k("side"), k("part"))
-    both = zip(paper.scissors(m, k("rim"), k("snip")), paper.torn(m, k("rim"), k("rough"), seed))
+    both = zip(paper.scissors(m, k("rim"), k("snip"), least(k)), paper.torn(m, k("rim"), k("rough"), seed, least=least(k)))
     return paper.finish(*(a * (1 - q) + b * q for a, b in both), k("paper"), seed)

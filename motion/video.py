@@ -185,6 +185,7 @@ class VideoSource:
         self.end = spec.get("end", "loop") if spec.get("end", "loop") in ENDS else "loop"
         o = spec.get("outline") if isinstance(spec.get("outline"), dict) else {}; self.edge, self.outline = spec.get("edge"), (o.get("mask", "auto") if o else None, o.get("points") or [])
         self.cut = bool(o) or edges.known(self.edge)
+        self.moving = not (spec.get("poses") or spec.get("pose_beats"))      # frames follow each other; a pose that is held shows its own gaps
         self.warn = warn or (lambda m: None)
         self.whole = self.outline[0] != "auto" and not (self.outline[0] == "points" and len(self.outline[1]) >= 3)
         if self.clip.alpha: self.whole = False       # the edge goes around what is seen of it
@@ -197,7 +198,7 @@ class VideoSource:
         self.near = None        # the same clip with more pixels, for when it is seen from near
         self._fixed = None      # the edge of an outline that does not move is made once
         # the same frames for every layer that shows the clip in the same way, also when the scene is built again
-        self._id = (cache.stamp(path), self.w, self.h, self.box, json.dumps([self.outline, self.edge, self.sizes], sort_keys=True)); self._failed = False
+        self._id = (cache.stamp(path), self.w, self.h, self.box, json.dumps([self.outline, self.edge, self.sizes, self.moving], sort_keys=True)); self._failed = False
 
     def index(self, t):
         """Clip frame at layer time t, or None when the clip is over (end: hide)."""
@@ -262,6 +263,20 @@ class VideoSource:
         if not self._failed: _ready.put((self._id, i, part), im)   # a failed one is tried, and warned about, again
         return im
 
+    def _shape(self, i): return _tidy(self.mask(i).resize((self.w, self.h), Image.BILINEAR))
+
+    def _steady(self, m, i):
+        """The figure of clip frame i without gaps that are there for one frame alone: a hole of the finder, not of the figure. It would flash."""
+        import cv2, numpy as np
+        a = np.asarray(m); found = [g for g in paper.inside(a) if g[2] * 2 > edges.gapped(self.edge)]
+        if not found: return m
+        step = max(1, round(self.clip.info["fps"] / 24)); near = [np.asarray(self._shape(j)) <= 127 for j in (i - step, i + step) if 0 <= j < self.clip.count]; a = a.copy()
+        for (rows, cols), g, half in found:
+            p = round(self.w * 0.02) + 1; y, x = max(rows.start - p, 0), max(cols.start - p, 0); big = cv2.dilate(np.pad(g, p), np.ones((2 * p + 1, 2 * p + 1), np.uint8))      # it may have moved
+            big = big[y - rows.start + p:, x - cols.start + p:]; big = big[:a.shape[0] - y, :a.shape[1] - x] > 0; h, w = big.shape
+            if near and max((n[y:y + h, x:x + w] & big).sum() for n in near) < 0.35 * g.sum(): a[rows, cols][g > 0] = 255
+        return Image.fromarray(a)
+
     def _rough(self, i, w, h):
         """The picture smaller or larger than its place (never a cut-out one), read from the file no larger than it has to be."""
         full = w if not self.box else math.ceil(w * self.clip.w / (self.box[2] - self.box[0])); clip = self.clip
@@ -280,7 +295,7 @@ class VideoSource:
             if not m.getbbox(): return Image.new("RGBA", self.size)
             return (edges.grown(self.edge, m, self.grown(i), self.pad) if self.sizes else edges.make(self.edge, m)).put(pic)
         if self.outline[0] == "auto":
-            try: m = _tidy(self.mask(i).resize((self.w, self.h), Image.BILINEAR))
+            try: m = self._shape(i); m = self._steady(m, i) if self.moving and edges.gapped(self.edge) else m
             except RuntimeError as e: self._failed = True; self.warn(f"Cutout: {e}"); m = Image.new("L", (self.w, self.h), 255)
             return (edges.grown(self.edge, m, self.grown(i), self.pad) if self.sizes else edges.make(self.edge, m)).put(pic)
         if self._fixed is None:

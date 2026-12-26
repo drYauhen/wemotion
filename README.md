@@ -678,15 +678,19 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
 
 | kind | settings | |
 |---|---|---|
-| `scissors` | rim, snip, radius, paper | straight snips, white paper left around |
-| `torn` | rim, rough, size, solid, radius, paper | ripped by hand; `size: 0.25` = seen from far away, `solid: 0.5` = the picture is seen through the white rim |
+| `scissors` | rim, snip, gaps, least, radius, paper | straight snips, white paper left around |
+| `torn` | rim, rough, size, solid, gaps, least, radius, paper | ripped by hand; `size: 0.25` = seen from far away, `solid: 0.5` = the picture is seen through the white rim |
 | `worn` | wear, reach, size, corners, radius, paper | an old print: a straight outline, the ink rubbed off in patches and specks, more in the corners |
-| `mixed` | rim, snip, rough, side, part, radius, paper | cut, one side torn |
+| `mixed` | rim, snip, rough, side, part, gaps, least, radius, paper | cut, one side torn |
 | `line` | width, radius, color | inside a full picture or a slide, outside around a figure, like on a sticker |
 | `film` | width, color | perforations along the long sides; around a figure the strip follows its outline |
 | `flowers` | size, count, radius, color, second, middle, leaf | small flowers all along the outline |
 | `comic` | width, style, color, radius, shadow, deep | the ink line of a comic page; `width: 0` = no line, only round corners and the shadow inside |
 | `none` | | no edge at all: for a panel on a page whose panels have one, or for a whole page |
+
+**Gaps inside a figure**, such as between an arm and the body, are cut out too and get the same paper edge. `gaps: closed` cuts only around the figure, the
+picture stays in them, as when somebody cuts roughly. A gap narrower than `least` (16 px) stays closed and one up to twice as wide opens little by little, so nothing flickers in
+a clip; a gap that is there for one frame alone is passed over, unless the layer holds poses. A wide `rim` fills a narrow gap with paper.
 
 **Frames with views** (`motion/frames.py`). A frame of the library is an edge with any number of views on one base: thinner, thicker, another color, a shadow under it, even another kind of
 edge. Each view says in words what it is meant for, and `roles` is the advice which one goes with which state, so the frame works on a page as it is. The ready ones lie in

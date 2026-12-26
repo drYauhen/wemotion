@@ -90,11 +90,12 @@ def test_paper_edge_and_the_frame():
     b = s.layout()[0]; assert abs(b["frame"][0] + b["frame"][2] / 2 - 200) < 2 and not b["sliced"]
 
 
-def test_transparent_holes_are_paper():
+def test_transparent_holes():
+    """A hole of the picture itself is a gap like any other; `gaps: closed` lays paper under it."""
     im = Image.new("RGBA", (200, 200), (0, 0, 0, 0)); ImageDraw.Draw(im).ellipse((30, 30, 170, 170), outline=(200, 0, 0, 255), width=30)
     im.save(os.path.join(TMP, "ring.png"))
-    s = Scene({"width": 200, "height": 200, "duration": 1, "layers": [{"type": "image", "src": "ring.png", "width": 200, "cutout": {"mask": "full"}, "ground_shadow": False}]}, TMP)
-    p = s.render(0.5).getpixel((100, 100)); assert min(p) > 200, p
+    def middle(**p): return Scene({"width": 200, "height": 200, "duration": 1, "layers": [{"type": "image", "src": "ring.png", "width": 200, "edge": {"kind": "scissors", "params": p}, "ground_shadow": False}]}, TMP).render(0.5).getpixel((100, 100))
+    assert middle()[3] == 0 and min(middle(gaps="closed")) > 200
 
 
 def test_wrong_input():
