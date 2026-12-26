@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Bagel; src: url(fonts/BagelFatOne-Regular.ttf); }
+  @font-face { font-family: RobotoVF; src: url(fonts/Roboto-VF.ttf); font-weight: 100 1000; font-stretch: 75% 151%; }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body { width: 1920px; height: 1080px; position: relative; }
+  canvas { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+  /* the small line: pure CSS, a wave of weight and width goes through a variable font */
+  #line { position: absolute; left: 0; right: 0; top: 800px; text-align: center; white-space: pre; color: #fff;
+          font: 400 64px/1 RobotoVF; text-transform: uppercase; animation: gone .5s 3.45s ease-in both; }
+  #line span { display: inline-block; animation: come .7s calc(1.3s + var(--i) * .035s) cubic-bezier(.2,1.5,.4,1) both,
+               wave 1.5s calc(1.3s + var(--i) * .07s) ease-in-out infinite; }
+  @keyframes come { from { opacity: 0; transform: translateY(46px); } }
+  @keyframes wave { 0%, 100% { font-variation-settings: "wght" 200, "wdth" 75; } 50% { font-variation-settings: "wght" 1000, "wdth" 140; } }
+  @keyframes gone { to { opacity: 0; transform: translateY(30px); } }
+</style>
+<div id="line"></div>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script src="honey.js"></script>
