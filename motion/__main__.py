@@ -32,6 +32,7 @@ def main():
     ap.add_argument("--check", action="store_true", help="say what is wrong in the scene and stop; exit code 1 when there are errors")
     ap.add_argument("--mouths", nargs="+", metavar="LAYER", help='find the mouths in a picture or a clip, the way to it by names or numbers: --mouths Page Bar "Bar clip"')
     ap.add_argument("--bubble-spot", nargs="+", metavar="LAYER", help="propose a free place for a speech bubble that is in the scene, the way to it by names or numbers")
+    ap.add_argument("--words", nargs="*", metavar="SLIDE", help="the words and beats of the song with their seconds, in the project or in a slide: marks for `pin`")
     ap.add_argument("--notes", nargs="+", metavar="FILE", help="what pictures and clips say about themselves: spoiled seconds, what to hide")
     ap.add_argument("--json", action="store_true", help="with --check: the findings as JSON")
     ap.add_argument("--reviews", nargs="?", const="", metavar="PROJECT", help="stars and notes of the projects in the library, one line each, or all notes of one")
@@ -69,6 +70,10 @@ def main():
     if a.to_json: print(json.dumps(spec, ensure_ascii=False)); return
     if a.save_yaml: tools.save_yaml(spec, a.save_yaml); print(a.save_yaml); return
 
+    if a.words is not None:
+        from .agent import Say, Work
+        try: print(Work().words(spec, a.base or os.path.dirname(os.path.abspath(a.scene)), a.words)); return
+        except Say as e: sys.exit(str(e))
     if a.mouths or a.bubble_spot:
         from .agent import Say, Work
         try: print((Work().mouths if a.mouths else Work().bubble_spot)(spec, a.base or os.path.dirname(os.path.abspath(a.scene)), a.mouths or a.bubble_spot))

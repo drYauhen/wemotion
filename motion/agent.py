@@ -252,11 +252,13 @@ def _line(i, l, spec):
     if isinstance(l.get("inset"), dict): out.append("inset" + (f" of {' > '.join(of) if isinstance(of, list) else of}" if (of := l["inset"].get("of")) else ""))
     if l.get("shape") and l.get("type") == "slide": out.append(f"form {l['shape']}")
     if l.get("visit"): out.append(f"visit “{l['visit']}”")
-    out += [k for k in ("panels", "living_frame", "carousel", "relay", "collage", "strip", "pin", "edge", "move", "place", "music") if l.get(k)]
+    out += [k for k in ("panels", "living_frame", "carousel", "relay", "collage", "strip", "edge", "move", "place", "music") if l.get(k)]
     for k in ("in", "idle", "out", "transition"):
         if isinstance(l.get(k), dict): out.append(f"{k} {l[k].get('preset', '')}".strip())
     fx = [str(e.get("effect") or e.get("set")) for e in l.get("effects") or [] if isinstance(e, dict)]
     if fx: out.append("effects " + " ".join(fx))
+    for side, m in (l["pin"].items() if isinstance(l.get("pin"), dict) else ()):
+        if isinstance(m, dict): out.append(f"{side} pinned to " + " ".join(f"{k} {_num(v)}" if k != "word" else f"“{v}”" for k, v in m.items()))
     return " | ".join(out)
 
 
@@ -306,6 +308,20 @@ class Work:
         try: p = tools.bubble_spot(spec, find(spec, at)[2], time, folder)
         except ValueError as e: raise Say(str(e)) from None
         return f"Free: position {p}. It is a proposal: set it and `look`, also at the end of the line and through the camera"
+
+    def words(self, spec, folder, slide=None, search=None):
+        """The words of the song that is heard in a slide, on its own time."""
+        from motion import music, slides, words
+        way = find(spec, slide or [])[2]; sc = {**slides.upgrade(json.loads(json.dumps(spec))), "_base": folder}; music.tune(sc)
+        for i in way:
+            l = slides.settle(sc.get("layers") or [], sc)[0][i]
+            if l.get("type") != "slide": raise Say("`slide` leads to a layer that is not a slide")
+            sc = slides.inner(l, sc)
+        got = words.listing(sc); beats = sc["_clock"]._grid()[0] if sc.get("_clock") else []
+        if search: got = "\n".join(x for x in got.split("\n") if words.plain(search) in words.plain(x.split(" | ")[0].split("] ", 1)[-1]))
+        first = next((i for i, b in enumerate(beats) if b + sc["_clock"].offset >= 0), None)
+        rhythm = f"{len(beats)} beats, one every {sc['_clock'].beat_period():.3f} s" + (f"; the first after 0 s is beat {first + 1}, at {beats[first] + sc['_clock'].offset:.2f} s" if first is not None else "") if beats else "no beats"
+        return f"Seconds of {'the slide' if way else 'the project'}, less than 0 = before it begins. {rhythm}\n" + (got or ("No line has these words" if search else "No words are heard here"))
 
     def look(self, spec, folder, times=None, start=None, end=None, count=None, slide=None, here=None):
         """`here`: what is open in the app, for the moment under the playhead."""
@@ -566,6 +582,8 @@ class Agent:
     def find_mouths(self, at): spec, folder, s = self.scene(); return self.work("mouths", spec=spec, folder=folder, at=at)
     def bubble_spot(self, at, time=None): spec, folder, s = self.scene(); return self.work("bubble_spot", spec=spec, folder=folder, at=at, time=time)
 
+    def song_words(self, slide=None, search=None, project=None): spec, folder, s = self.scene(project); return self.work("words", spec=spec, folder=folder, slide=slide, search=search)
+
     def _folder(self):
         s = ask(cmd="state")
         if not s["open"] or not s.get("dir"): raise Say("No project is open in WeMotion")
@@ -617,6 +635,9 @@ TOOLS = [
         "check_only": {**BOOL, "description": "Only say whether it would work"}}, ["summary", "operations"], False),
     _t("look", "Frames of the live scene as a picture. `times`: one moment large, or up to 12 on a sheet; or `count` frames between `start` and `end`. Without anything: where the playhead is. "
        "With `slide` the seconds are of that slide, the picture is still the whole one.", {"times": {"type": "array", "items": NUM_}, "start": NUM_, "end": NUM_, "count": INT, "slide": AT, "project": WHICH}),
+    _t("song_words", "The words of the song heard in the project or in a `slide`, line by line with their seconds there, and its beats. To let a layer come exactly on a word or a beat and stay with it when the song moves, "
+       "set its `pin` instead of its times: {start: {word: Fine, line: <the whole line>, n: 1}, end: {the same, edge: end | line}} or {start: {beat: 34}, end: {beat: 36}}; `plus` = seconds later. `n` counts this word in such lines. "
+       "Without `end` its `duration` counts.", {"slide": AT, "search": {**STR, "description": "Only lines with this in them"}, "project": WHICH}),
     _t("find_mouths", "Finds the mouths in a picture or a clip, for the tails of speech bubbles: gives `points` to set on that layer. Changes nothing.", {"at": AT}, ["at"]),
     _t("bubble_spot", "Proposes a free place for a speech bubble that is in the scene already: near its speaker, off the faces and other bubbles, as long as it is there, and read after the bubbles before it. Go line by line in the order they are said and set each place before the next. Changes nothing.",
        {"at": AT, "time": {**NUM_, "description": "Only this second of the slide the bubble lies in; without it, all the time that it is there"}}, ["at"]),

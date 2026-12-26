@@ -12,11 +12,17 @@ struct TimeMark: Identifiable, Equatable {
     var id: Dict { key }
 
     /// Sections end where the next begin; for the start of a slide the beginning is the one to offer, for its end the end.
-    func fits(_ side: String) -> Bool { key["section"] == nil || (key["edge"] != nil) == (side == "end") }
+    func fits(_ side: String) -> Bool { key["section"] == nil && key["word"] == nil || (key["edge"] != nil) == (side == "end") }
 
     /// The same mark always gives the same key.
     static func key(_ pin: Dict) -> Dict {
         if let m = pin["marker"] { return ["marker": m] }
+        if let b = pin["beat"] { return ["beat": b] }
+        if let w = pin["word"] {
+            var k: Dict = ["word": w, "n": .number(pin["n"]?.double ?? 1)]; k["line"] = pin["line"]
+            if let e = pin["edge"]?.string, e != "start" { k["edge"] = .string(e) }
+            return k
+        }
         var k: Dict = ["section": pin["section"] ?? .string("?"), "n": .number(pin["n"]?.double ?? 1)]
         if pin["edge"]?.string == "end" { k["edge"] = .string("end") }
         return k
@@ -56,12 +62,13 @@ extension Layer {
 
 extension SceneDoc {
     /// The slides with their pins worked out, at every depth. `origin`: where time 0 of this slide is on the timeline of the
-    /// song it hears; `own` reads the sections of a slide's own song.
-    func settled(sections: [SongSection], origin: Double, own: (Dict) -> [SongSection] = { _ in [] }) -> SceneDoc {
+    /// song it hears; `own` reads a slide's own song.
+    func settled(song: HeardSong, origin: Double, own: (Dict) -> HeardSong = { _ in HeardSong() }) -> SceneDoc {
         let me = withoutGaps()
         guard layers.contains(where: { Self.hasPins($0.d) }) else { return me }
-        let marks = TimeMark.all(sections: sections, origin: origin, markers: markers)
+        let marks = TimeMark.all(sections: song.sections, origin: origin, markers: markers)
         func time(_ pin: Dict?) -> Double? {
+            if let pin, TimeMark.isSung(pin) { return song.words?.time(TimeMark.key(pin)).map { $0 + song.offset - origin + (pin["plus"]?.double ?? 0) } }
             guard let pin, let m = marks.first(where: { $0.key == TimeMark.key(pin) }) else { return nil }
             return m.time + (pin["plus"]?.double ?? 0)
         }
@@ -73,8 +80,8 @@ extension SceneDoc {
             if let b = time(out.layers[i].pin("end")) { out.layers[i].d["duration"] = r(max(b - start, 0.1)) }
             if !out.layers[i].isSlide || out.layers[i].use != nil { continue }   // shared content has a different time in every place: the engine works it out
             let inside = out.opened(out.layers[i])
-            let s = inside.song.map { inside.settled(sections: own($0), origin: 0, own: own) }
-                ?? inside.settled(sections: sections, origin: origin + start - out.layers[i].slideFrom, own: own)
+            let s = inside.song.map { inside.settled(song: own($0), origin: 0, own: own) }
+                ?? inside.settled(song: song, origin: origin + start - out.layers[i].slideFrom, own: own)
             if s != inside { out.layers[i].d["layers"] = .array(s.layers.map { .object($0.d) }) }
         }
         return out
@@ -98,7 +105,7 @@ extension AppModel {
     /// Marks on the open timeline a slide can be pinned to.
     func marks(in s: SceneDoc) -> [TimeMark] { TimeMark.all(sections: songSections, origin: songOrigin, markers: s.markers) }
 
-    func settled(_ s: SceneDoc) -> SceneDoc { s.zonesLast().settled(sections: songSections, origin: songOrigin, own: sections(of:)) }
+    func settled(_ s: SceneDoc) -> SceneDoc { s.zonesLast().settled(song: heard, origin: songOrigin, own: heard(of:)) }
 
     /// Seconds the slide's transition takes, 0 without one.
     func transitionLength(_ l: Layer) -> Double {

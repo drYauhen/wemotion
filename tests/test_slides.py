@@ -103,6 +103,21 @@ def test_pins():
     assert slides.mark_time({"section": "A", "n": 2}, s) is None
 
 
+def test_words_and_beats():
+    from motion import music
+    line = lambda t, *ws: {"text": t, "start_s": ws[0][1], "end_s": ws[-1][2], "words": [{"text": w, "start_s": a, "end_s": b} for w, a, b in ws]}
+    one, two = line("I'm fine, fine!", ("I'm", 1, 1.2), ("fine,", 1.5, 1.8), ("fine!", 2, 2.4)), line("Fine by me", ("Fine", 5, 5.5), ("by", 5.6, 5.8), ("me", 6, 30))
+    s = {"_song": {"lines": [one, two, {**one, **line("I'm fine, fine!", ("I'm", 11, 11.2), ("fine,", 11.5, 11.8), ("fine!", 12, 12.4))}]}, "_clock": music.Clock({"beat_s": [0.5, 1, 1.5]}, offset=10)}
+    at = lambda **m: slides.mark_time(m, s)
+    assert at(word="Fine") == 1.5 and at(word="fine", n=3) == 5 and at(word="FINE", line="fine by me") == 5 and at(word="fine", line="I'm fine, fine", n=3) == 11.5
+    assert at(word="fine", edge="end") == 1.8 and at(word="fine", edge="line", plus=0.1) == 2.5 and at(word="me", edge="end") == 9      # a stretched last word
+    assert at(word="fine", n=6) is None and at(word="fine", line="gone") is None and at(beat=2) == 11 and at(beat=4) is None and at(beat=0) is None
+    # a gone word leaves the layer where it was, and says so; the song moves and the layer with it
+    ls, warns = slides.settle([{"type": "text", "name": "A", "start": 7, "duration": 2, "pin": {"start": {"word": "fine", "line": "gone"}}}, {"type": "text", "start": 0, "pin": {"start": {"word": "by"}, "end": {"word": "by", "edge": "line"}}}], s)
+    assert (ls[0]["start"], ls[0]["duration"]) == (7, 2) and "“Fine by me”" in warns[0] and len(warns) == 1 and (ls[1]["start"], round(ls[1]["duration"], 3)) == (5.6, 3.4)
+    assert slides.mark_time({"word": "by"}, {"_song": slides.shift_song(s["_song"], 4)}) == 5.6 - 4
+
+
 def test_transitions():
     from motion.transitions import TRANSITIONS
     full = lambda c: {"type": "shape", "size": [W, H], "color": c}

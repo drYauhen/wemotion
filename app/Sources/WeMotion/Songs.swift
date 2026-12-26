@@ -94,6 +94,22 @@ extension AppModel {
         }
     }
 
+    /// Its words and beats, on its own seconds; nil when it has neither.
+    func words(of m: Dict) -> SongWords? {
+        func file(_ k: String) -> (url: URL, stamp: String)? {
+            guard let rel = m[k]?.string else { return nil }
+            let u = rel.hasPrefix("/") ? URL(fileURLWithPath: rel) : (assetBase ?? root).appendingPathComponent(rel)
+            guard let date = try? FileManager.default.attributesOfItem(atPath: u.path)[.modificationDate] as? Date else { return nil }
+            return (u, "\(u.path)|\(date.timeIntervalSince1970)")
+        }
+        let song = file("song"), beats = file("beats"), key = "\(song?.stamp ?? "")\n\(beats?.stamp ?? "")"
+        if song == nil, beats == nil { return nil }
+        if let w = SongCache.words[key] { return w }
+        func read(_ u: URL?) -> [String: Any]? { u.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } }
+        let w = SongWords(song: read(song?.url), beats: read(beats?.url)?["beat_s"] as? [Double] ?? []); SongCache.words[key] = w
+        return w
+    }
+
     /// The songs of all projects in the library.
     func librarySongs() async -> [SongFile] {
         guard let r = try? await helper.call(["cmd": "songs", "dir": libraryDir.path]) else { return [] }
@@ -131,7 +147,7 @@ extension AppModel {
     }
 }
 
-private enum SongCache { static var sections: [String: [SongSection]] = [:] }
+private enum SongCache { static var sections: [String: [SongSection]] = [:], words: [String: SongWords] = [:] }
 
 /// The song of a slide, of the open slide or of the project. Just added, it waits for one to be chosen.
 struct SongFields: View {

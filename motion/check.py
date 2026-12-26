@@ -83,7 +83,7 @@ BLOCKS = {     # small blocks: key of the layer -> its keys
     "title": {"text": TEXT, "intro": XY, "outro": XY, "step": NUM, "row": DICT, "sticker": TEXT, "sticker_pos": ANY},
 }
 MOVE = {"origin": XY, **dict.fromkeys(("x", "y", "scale", "rot", "opacity"), LIST)}
-PIN = {"section": TEXT, "marker": TEXT, "n": NUM, "plus": NUM, "edge": one("start", "end")}
+PIN = {"section": TEXT, "marker": TEXT, "word": TEXT, "line": TEXT, "beat": NUM, "n": NUM, "plus": NUM, "edge": one("start", "end", "line")}
 CAST = {"role": TEXT, "match": NAME, "ids": LIST, "kind": TEXT, "section": TEXT, "n": ANY, "lines": one("lead", "backing"), "why": TEXT, "plate": TEXT, "pairs": LIST, "from": ANY, "to": ANY}
 WORD = {"role": TEXT, "why": TEXT, "bg": COLOR, "fg": COLOR, "hero": YES, "plate": TEXT}
 SVG = {"target": TEXT, "behavior": TEXT, "params": DICT, "prop": TEXT, "keys": LIST, "loop": ANY, "yoyo": YES, "origin": ANY, "delay": NUM, "stagger": NUM}

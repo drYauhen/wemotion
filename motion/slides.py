@@ -8,7 +8,7 @@
       from: 0                # its own time at that moment (more than 0 = its beginning is trimmed off)
       pin:                   # instead of numbers: its start and / or end stand on marks and move with them
         start: {section: Chorus, n: 2, plus: -0.3}    # the 2nd Chorus of the song, 0.3 s earlier
-        end: {section: Chorus, n: 2, edge: end}       # or {marker: Drop}, a marker of the slide around it
+        end: {section: Chorus, n: 2, edge: end}       # or {marker: Drop}, a marker of the slide around it, or a word or a beat (motion/words.py)
       transition: {preset: tear, duration: 0.6}       # how it takes over from the slide before (motion/transitions.py)
       size: [600, 900]       # a small canvas of its own (default: the project's). What is outside of it is not seen
       edge: {kind: torn}                              # torn paper, a line, flowers around it (motion/edges)
@@ -41,7 +41,7 @@ What is really heard when several songs meet is in motion/sound.py.
 Files written before nesting had a top-level `slides:` list; `upgrade` turns them into this form."""
 import copy, math
 from PIL import Image
-from . import edges, music
+from . import edges, music, words
 from .graphics import MovingSprite, detail, mix, place, scale_matrix, sharper, zoom
 from .window import fine
 
@@ -90,11 +90,12 @@ def _nested(spec):
 
 def mark_time(mark, scene):
     """When a mark is, on the timeline of `scene`, or None: a section of the song (`n`-th of its name, its start or
-    `edge: end`) or a marker of the scene; `plus` seconds are added."""
+    `edge: end`), a word or a beat of it, or a marker of the scene; `plus` seconds are added."""
     if not isinstance(mark, dict): return None
     t = None
     if "marker" in mark:
         t = next((m.get("t") for m in scene.get("markers") or [] if m.get("name") == mark["marker"]), None)
+    elif "word" in mark or "beat" in mark: t = words.time(mark, scene)
     elif "section" in mark:
         same = [s for s in (scene.get("_song") or {}).get("sections") or [] if s.get("name") == mark["section"]]
         n = int(mark.get("n", 1))
@@ -118,7 +119,7 @@ def settle(layers, scene):
         for side in ("start", "end"):
             if side not in pin: continue
             at[side] = mark_time(pin[side], scene)
-            if at[side] is None: warns.append(f"{called}: the mark its {side} is pinned to is not found")
+            if at[side] is None: warns.append(f"{called}: the mark its {side} is pinned to is not found" + (f", {words.missing(pin[side], scene)}. It keeps its last known time" if isinstance(pin[side], dict) and ("word" in pin[side] or "beat" in pin[side]) else ""))
         dur = float(l["duration"]) if "duration" in l else 3.0 if slide else None
         if at.get("start") is not None: a = max(0.0, at["start"])
         else: a = max(0.0, t + l["gap"]) if slide and "gap" in l else float(l.get("start", 0.0))

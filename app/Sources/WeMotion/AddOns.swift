@@ -62,6 +62,7 @@ struct AddOn: Identifiable {
     let title: String
     let help: String
     let keys: [String]                                        // it is there when one of them is
+    var mine: (JSONValue) -> Bool = { _ in true }             // else the key says something of somebody else
     var along: (Dict) -> [String] = { _ in [] }               // more keys that go and come back with them
     let fits: (Subject) -> Bool
     var heading: ((Subject) -> String)? = nil
@@ -77,8 +78,8 @@ struct AddOn: Identifiable {
     static func isContent(_ key: String) -> Bool { SceneDoc.contentKeys.contains(key) }
 
     func state(_ s: Subject) -> State {
-        if keys.contains(where: { k in (Self.isContent(k) ? s.content[Self.insideOff] : s.d[Self.off])?.object?[k] != nil }) { return .off }
-        if keys.contains(where: { k in (Self.isContent(k) ? s.content : s.d)[k].map { $0 != none } ?? usual(s.d) }) { return .on }
+        if keys.contains(where: { k in (Self.isContent(k) ? s.content[Self.insideOff] : s.d[Self.off])?.object?[k].map(mine) ?? false }) { return .off }
+        if keys.contains(where: { k in (Self.isContent(k) ? s.content : s.d)[k].map { $0 != none && mine($0) } ?? usual(s.d) }) { return .on }
         return .absent
     }
     func isShown(_ s: Subject) -> Bool { fits(s) && (state(s) != .absent || given(s)) }
@@ -182,6 +183,7 @@ extension AddOn {
               rows: { AnyView(LetterShadowFields(d: $0.place)) }),
 
         // how it moves
+        tie,
         AddOn(id: "transition", group: .motion, title: "Transition from the One Before", help: "How it takes over from what ends on its track where it starts", keys: ["transition"], fits: \.isPlaced,
               unused: { s in s.isScreen ? "Not used here: the carousel brings the screens." : s.type == "slide" || s.layer.map(s.model.canTakeOver) ?? false ? nil : "Nothing on its track ends where it starts." },
               start: { s in if let id = s.layer?.id { s.model.setTransition(id, "fade") } }, rows: { AnyView(AnimFields(key: "transition", kind: .transition, d: $0.place)) }),

@@ -154,7 +154,7 @@ final class SlidesTests: XCTestCase {
         var deep = Layer.slide("Deep", duration: 1); deep.setPin("start", ["section": .string("Chorus"), "n": .number(1)])
         var a = Layer.slide("A", duration: 5, layers: [deep])
         a.setPin("start", ["section": .string("Verse"), "plus": .number(4)]); a.setPin("end", ["section": .string("Chorus"), "n": .number(2), "edge": .string("end")])
-        let s = SceneDoc(props: ["duration": .number(60)], layers: [a]).settled(sections: song, origin: 0)
+        let s = SceneDoc(props: ["duration": .number(60)], layers: [a]).settled(song: HeardSong(sections: song), origin: 0)
         XCTAssertEqual(s.starts[0], 4); XCTAssertEqual(s.layers[0].slideDuration, 36)
         XCTAssertEqual(s.opened(s.layers[0]).starts[0], 6)
         XCTAssertEqual(TimeMark.all(sections: song, origin: 0, markers: []).first { $0.title == "End of Verse" }?.time, 10)

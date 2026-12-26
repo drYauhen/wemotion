@@ -179,13 +179,16 @@ extension AppModel {
         let o = origin.layers[i], start = span.lowerBound, end = span.upperBound, long = end - start, zero = origin.visitStart(o)
         if o.type == "lyrics", kind == .move { return }      // the song says when words come
         var doc = origin, l = o
-        let points = snapPoints(except: id, in: origin)
+        let ties = ties(of: o, kind), points = snapPoints(except: id, in: origin) + (kind == .move ? [] : ties.map(\.time))
         func near(_ t: Double) -> Double? { points.min { abs($0 - t) < abs($1 - t) }.flatMap { abs($0 - t) <= snap ? $0 : nil } }
-        // an edge let go on a mark is pinned to it, an edge pulled away from its mark is free again
-        func pin(_ side: String, _ t: Double) { l.setPin(side, marks(in: origin).first { $0.fits(side) && abs($0.time - t) < 0.0005 }?.key) }
+        // an edge let go on a mark is pinned to it, an edge pulled away from its mark is free again; only what is tied to a word or a beat finds others
+        func pin(_ side: String, _ t: Double) { l.setPin(side, (ties + marks(in: origin)).first { $0.fits(side) && abs($0.time - t) < 0.0005 }?.key) }
         switch kind {
         case .move:
             var a = max(start + dt, zero), stuck = false
+            if TimeMark.isSung(o.pin("start")), abs(dt) >= 0.0005, let m = ties.min(by: { abs($0.time - a) < abs($1.time - a) }), abs(m.time - a) <= snap, m.time >= 0 {      // from word to word
+                l.d["pin"] = o.d["pin"]; l.tie(to: m.key); break
+            }
             if abs(dt) < 0.0005 { a = start } else if let p = near(a) { a = p; stuck = true } else if let p = near(a + long) { a = max(p - long, zero) }
             if abs(a - start) > 0.0005 {
                 l.d["pin"] = nil; l.setStart(a - zero)
@@ -306,7 +309,7 @@ struct PieceBlock: View {
                     }
                     if let o = origin { model.dragPiece(layer.id, kind, by: Double(v.translation.width) / pps, track: pick?(NSEvent.mouseLocation.y - from), from: o, snap: 7 / pps) }
                 }
-                .onEnded { _ in origin = nil; pick = nil; model.heldLength = nil })
+                .onEnded { _ in if let o = origin { model.tellFreed(layer.id, since: o) }; origin = nil; pick = nil; model.heldLength = nil })
             .contextMenu { LayerMenu(ids: model.selected.contains(layer.id) ? model.selected : [layer.id]) }
             .help("\(layer.title): \(clock(start))–\(clock(span.upperBound)). " + (layer.type == "lyrics" ? "The song says when words come. Drag an edge to trim." : "Drag to move, also to another track, drag an edge to trim." + (model.canSlip(layer) ? " ⌥-drag pulls what is in it, the piece stays." : "")) + (layer.isSlide ? " Double-click to open." : ""))
             .offset(x: CGFloat(start * pps))
@@ -380,11 +383,10 @@ struct PieceBlock: View {
     }
 
     private func pinBadge(_ side: String) -> some View {
-        let key = TimeMark.key(layer.pin(side) ?? [:])
-        let mark = model.marks(in: model.scene).first { $0.key == key }
-        return Image(systemName: mark == nil ? "pin.slash" : "pin.fill").font(.system(size: 8))
+        let pin = layer.pin(side) ?? [:], mark = model.mark(pin), sung = TimeMark.isSung(pin)
+        return Image(systemName: mark == nil ? "pin.slash" : sung ? "music.note" : "pin.fill").font(.system(size: 8, weight: sung ? .bold : .regular))
             .foregroundStyle(mark == nil ? Color.red : Color.accentColor).padding(2)
-            .help(mark.map { "Its \(side) is pinned to \($0.title) and moves with it. Drag the edge away to free it." } ?? "The mark it was pinned to is gone")
+            .help(mark.map { "Its \(side) is pinned to \($0.title) and moves with it. Drag the edge away to free it." } ?? "\(sung ? "\(TimeMark.title(sung: TimeMark.key(pin))) is not in the song any more" : "The mark it was pinned to is gone"). It stays where it was")
     }
 
     private func isEdge(_ x: CGFloat, _ w: CGFloat) -> Bool {
@@ -415,6 +417,8 @@ struct TimeRows: View {
                 Toggle("Stays until the visit is over", isOn: Binding(get: { d["duration"] == nil }, set: { on in var l = l; if on { l.d["duration"] = nil } else { l.setDuration(end - start) }; d = l.d }))
             }
             if d["duration"] != nil || l.isSlide && !l.isInset { NumField(label: "Duration, s", value: $d.num("duration", 3)) }
+        } else if l.isTied {      // the section On a Word or a Beat has the rest
+            LabeledContent("Starts at", value: clock(start)); LabeledContent("Duration", value: "\(fmt(end - start)) s")
         } else {
             if pinned("start") || nearest("start", start) != nil {
                 Picker("Begins", selection: Binding(get: { pinned("start") }, set: { on in

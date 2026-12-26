@@ -39,7 +39,7 @@ final class AddOnTests: XCTestCase {
 
     func testEveryOneOnEverythingItFits() async {
         XCTAssertEqual(Set(AddOn.all.map(\.id)).count, AddOn.all.count)
-        for a in AddOn.all where a.id != "effects" && a.id != "figures" && a.id != "strip" {       // these ask the engine
+        for a in AddOn.all where !["effects", "figures", "strip", "tie"].contains(a.id) {       // these ask the engine, or need a song (TieTests)
             var fits = false
             for t in kinds {
                 let m = model([layer(t)]), id = m.scene.layers[0].id; m.selection = id
