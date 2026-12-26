@@ -17,7 +17,7 @@ import math
 from collections import OrderedDict
 import numpy as np
 from PIL import Image, ImageChops
-from .graphics import rgba
+from .graphics import cut_out, own_part, rgba, with_part
 
 COLOR = "#F7F1E2"
 PIECES = {"count": 26, "style": "torn", "rim": 7, "loose": 0.0, "seams": False, "border": 0, "edge": None, "paper": COLOR, "seed": 1}
@@ -189,7 +189,7 @@ def tear(img, options=None):
     from . import edges
     o = {**PIECES, **(options or {})}
     torn, rim, seed = o["style"] != "mosaic", max(float(o["rim"]), 0.0), int(o["seed"])
-    img = img.convert("RGBA"); w, h = img.size
+    img = with_part(img.convert("RGBA"), own_part(img)); w, h = img.size
     lab, n = _regions((h, w), max(1, min(int(o["count"]), 200)), seed, torn)
     P0, out = 30, []
     for i in range(n):
@@ -197,9 +197,10 @@ def tear(img, options=None):
         if not len(xs): continue
         lib = edges.known(o["edge"]); room = 1 if lib else P0
         y0, y1, x0, x1 = (int(v) for v in (max(ys.min() - room, 0), min(ys.max() + room, h), max(xs.min() - room, 0), min(xs.max() + room, w)))
-        m, part, mid = ((lab[y0:y1, x0:x1] == i) * 255).astype(np.uint8), img.crop((x0, y0, x1, y1)), (float(xs.mean()), float(ys.mean()))
+        m, part, mid = ((lab[y0:y1, x0:x1] == i) * 255).astype(np.uint8), cut_out(img, (x0, y0, x1, y1)), (float(xs.mean()), float(ys.mean()))
         if lib:
             p, pad = edges.cut(part, Image.fromarray(m), {**o["edge"], "seed": int(o["edge"].get("seed", 1)) + i})
+            if own_part(part): p.picture = ImageChops.darker(own_part(p), spread(own_part(part), pad)) if own_part(p) else spread(own_part(part), pad)
             out.append((p, (x0 - pad, y0 - pad), mid)); continue
         s = sdf(cv2.copyMakeBorder(m, 40, 40, 40, 40, cv2.BORDER_REPLICATE))[40:-40, 40:-40]   # the picture's own border is no tear
         if s.max() <= 0: continue
@@ -210,7 +211,8 @@ def tear(img, options=None):
             photo_s = paper_s - width + noise(sh, 9, sd + 3) * 0.9
         else: paper_s = s + 1; photo_s = paper_s - rim
         sheet = _bare(paper_s, o["paper"], noise(sh, 3, sd + 4), noise(sh, 9, sd + 5))
-        p = Image.composite(part, sheet, Image.fromarray((np.clip(photo_s + 0.5, 0, 1) * 255).round().astype(np.uint8)))
+        seen = Image.fromarray((np.clip(photo_s + 0.5, 0, 1) * 255).round().astype(np.uint8)); p = Image.composite(part, sheet, seen)
+        with_part(p, ImageChops.darker(seen, own_part(part)) if own_part(part) else seen)
         p.putalpha(ImageChops.darker(sheet.getchannel("A"), part.getchannel("A")))
         out.append((p, (x0, y0), mid))
     return out

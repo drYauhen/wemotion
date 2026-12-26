@@ -1,0 +1,35 @@
+description: The color of a picture or a clip - grey, brighter, all in one tint. The paper or the line around a figure stays as it is.
+when: always
+fits: [always, in, out, moves]
+spares_edge: true
+resting: true
+amount: 1.0
+params:
+  saturation: {default: 0, min: 0, max: 2, label: Color, help: "0 = grey, 1 = as it is, 2 = twice as strong"}
+  brightness: {default: 1, min: 0, max: 2, help: "1 = as it is"}
+  contrast: {default: 1, min: 0, max: 2, help: "1 = as it is, 0 = all of one grey"}
+  tint: {default: 0, min: 0, max: 1, label: One tint, help: "how much everything takes the tint below: dark stays dark, light stays light"}
+  tint_color: {default: "#C98A4B", label: Tint}
+  on_edge: {default: 0, min: 0, max: 1, label: Edge too, help: "how much the paper or the line around it changes, too"}
+looks:
+  Grey: {}
+  Faded: {saturation: 0.45, contrast: 0.85, brightness: 1.08}
+  Brighter: {saturation: 1.1, brightness: 1.25}
+  Vivid: {saturation: 1.5, contrast: 1.1}
+  Old Photo: {tint: 0.85, contrast: 0.95}
+  Night: {tint: 0.8, tint_color: "#3F6FB5", brightness: 0.7}
+shader: |
+  uniform float saturation, brightness, contrast, tint, on_edge;
+  uniform vec3 tint_color;
+  const vec3 W = vec3(0.2126, 0.7152, 0.0722);
+  vec4 fx(vec2 p) {
+    vec4 c = src(p);
+    vec3 v = clamp((c.rgb * brightness - 0.5) * contrast + 0.5, 0.0, 1.0);
+    float g = dot(v, W);
+    v = clamp(mix(vec3(g), v, saturation), 0.0, 1.0);
+    // black, the tint at its own lightness, white
+    float at = clamp(dot(tint_color, W), 0.05, 0.95);
+    vec3 one = g < at ? tint_color * g / at : mix(tint_color, vec3(1.0), (g - at) / (1.0 - at));
+    v = mix(v, one, tint);
+    return vec4(mix(c.rgb, v, clamp(amount, 0.0, 1.0) * mix(pic(p), 1.0, on_edge)), c.a);
+  }

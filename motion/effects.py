@@ -23,6 +23,9 @@ seed, dep(uv) (0 far .. 1 near; effects with `needs: depth`), and its params by 
 `reach: {x: ..., y: ...}` says how far outside the frame src() may look, in scene px: a number or a formula over the
 effect's params, amount, w and h (the frame). The layer is drawn that much larger before its effects and cropped after,
 so an effect that bends the picture finds the real picture behind the frame edge. Without `reach` the edge is stretched.
+`spares_edge: true`: pic(uv) says how much of the pixel is the picture itself (1) and not the paper or the line around it, its
+shadow or a light (0). Such an effect goes before the others, while everything is still in its place.
+`resting: true`: it is seen in the editor's composition view, too, where nothing moves.
 `fill: true`: where the picture itself ends inside that margin, it is enlarged just enough to cover it (depth).
 
 `fits: [moves, always]`: the moments the effect is best for, the best one first. The app lists effects that fit what happens to a layer
@@ -44,6 +47,7 @@ BUILTIN = os.path.join(os.path.dirname(__file__), "effects")
 PRELUDE = """#version 330
 uniform sampler2D tex;
 uniform sampler2D depthTex;
+uniform sampler2D picTex;
 uniform vec2 res;
 uniform float time, amount, progress, seed, scale;
 in vec2 uv;
@@ -54,6 +58,7 @@ uniform vec2 fxPad, fxLo, fxHi;
 vec2 fxMap(vec2 p) { return (clamp(p, fxLo, fxHi) + fxPad) / (1.0 + 2.0 * fxPad); }
 vec4 src(vec2 p) { return texture(tex, fxMap(p)); }
 float dep(vec2 p) { return texture(depthTex, fxMap(p)).r; }
+float pic(vec2 p) { return texture(picTex, fxMap(p)).r; }
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float hash13(vec3 p3) { p3 = fract(p3 * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
@@ -65,7 +70,7 @@ in vec2 pos; out vec2 uv;
 uniform vec2 fxPad;
 void main() { uv = (pos * 0.5 + 0.5) * (1.0 + 2.0 * fxPad) - fxPad; gl_Position = vec4(pos, 0.0, 1.0); }
 """
-TIMING = ("when", "every", "strong", "offset", "at", "duration", "attack", "sections", "amount", "start", "end")
+TIMING = ("when", "every", "strong", "offset", "at", "duration", "attack", "sections", "amount", "start", "end", "fade_in", "fade_out")
 
 
 def user_dir():
@@ -198,6 +203,20 @@ def later(spec, by):
     return out
 
 
+def faded(spec, a, b):
+    """An entry that fades needs to know from when to when: without a `start` or an `end` of its own it is there as long as its layer (a to b)."""
+    return {"start": a, "end": b, **spec} if spec.get("fade_in") or spec.get("fade_out") else spec
+
+
+def fade(spec, t):
+    """How much of an entry is there at t by its `fade_in` and `fade_out`, seconds from its start and before its end."""
+    out = 1.0
+    for k, edge, way in (("fade_in", "start", 1), ("fade_out", "end", -1)):
+        long, at = spec.get(k), spec.get(edge)
+        if isinstance(long, (int, float)) and long > 0 and isinstance(at, (int, float)): out *= _ease(min(max((t - at) * way / long, 0.0), 1.0))
+    return out
+
+
 def share(spec, cast, t):
     """How much an entry is for a layer at t, by its `roles`; cast: {role: fn(t) -> 0..1}. Roles that are not from here say nothing."""
     mine = [cast[r] for r in spec.get("roles") or () if r in cast] if cast else ()
@@ -219,8 +238,8 @@ def envelope(spec, t, clock, moments=None):
     """(amount, progress) of one stack entry at scene time t. amount 0 = the pass is skipped.
     moments(when, a, b): the times in (a, b] when something of that kind happens to the layer. It may also have
     `during(when, t)` -> (how strong, how far 0..1) or None, for what lasts, and `cast`, the roles of the layer."""
-    amt = float(spec.get("amount", 1.0))
     if not allowed(spec, t, clock): return 0.0, 0.0
+    amt = float(spec.get("amount", 1.0)) * fade(spec, t)
     when = spec.get("when", "always")
     cast = getattr(moments, "cast", None)
     if when == "always": return amt * share(spec, cast, t), (t % 1.0)
@@ -310,7 +329,7 @@ class _GPU:
         import moderngl
         self.ctx = moderngl.create_standalone_context()
         self.vbo = self.ctx.buffer(np.array([-1, -1, 1, -1, -1, 1, 1, 1], dtype="f4").tobytes())
-        self.progs, self.size, self.tex, self.fbo, self.depth = {}, None, None, None, None
+        self.progs, self.size, self.tex, self.fbo, self.extra = {}, None, None, None, {}
 
     def prog(self, name, shader):
         key = (name, hash(shader))
@@ -318,6 +337,13 @@ class _GPU:
             p = self.ctx.program(vertex_shader=VERT, fragment_shader=PRELUDE + shader + MAIN)
             self.progs[key] = (p, self.ctx.vertex_array(p, [(self.vbo, "2f", "pos")]))
         return self.progs[key]
+
+    def more(self, unit, img):
+        """One more picture for the shaders, as texture `unit`."""
+        t = self.extra.get(unit)
+        if t is None or t.size != img.size:
+            t = self.extra[unit] = self.ctx.texture(img.size, 4); t.filter = (self.ctx.LINEAR, self.ctx.LINEAR)
+        t.write(img.convert("RGBA").transpose(Image.FLIP_TOP_BOTTOM).tobytes()); return t
 
     def textures(self, size):
         if self.size != size:
@@ -354,9 +380,15 @@ def needs(stack):
     return out
 
 
-def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None, pad=(0, 0), bounds=None, moments=None):
+def spares(stack):
+    """Whether an effect of the stack has to know what is the picture and what the edge around it."""
+    return any((get(e.get("effect", "")) or {}).get("spares_edge") for e in stack or [])
+
+
+def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None, pad=(0, 0), bounds=None, moments=None, picture=None):
     """Run the layer's effect stack over its frame (an RGBA PIL image of the whole canvas).
     depth: the layer drawn with its depth map instead of its pixels (same size), for effects that need it.
+    picture: the same, white where the picture itself is and black where its edge is, for effects that spare the edge.
     pad: img is larger than the frame by this many pixels on each side; the result is cropped to the frame.
     bounds: (x0, y0, x1, y1) in frame pixels, where the layer has picture to show; beyond it the edge is stretched."""
     frame = (img.width - 2 * pad[0], img.height - 2 * pad[1])
@@ -376,8 +408,9 @@ def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None, pad=(0, 0), bo
         if fx.get("needs") == "depth" and depth is None:
             if warn is not None: warn(f"Effect {spec['effect']}: no depth map for this layer (image layers only)")
             continue
-        passes.append((spec["effect"], fx["shader"], amount, progress, params, spec.get("seed", i + 1)))
+        passes.append((spec["effect"], fx["shader"], amount, progress, params, spec.get("seed", i + 1), not fx.get("spares_edge")))
     if not passes: return crop(img)
+    passes.sort(key=lambda p: p[-1])
     g = gpu()
     if g is None:
         if warn is not None: warn(f"Effects are off: no GPU context ({_gpu_error})")
@@ -389,14 +422,9 @@ def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None, pad=(0, 0), bo
     tex, fbo = g.textures((w, h))
     # GL rows go bottom-up: flip in, flip out
     tex[0].write(img.transpose(Image.FLIP_TOP_BOTTOM).tobytes())
-    dtex = None
-    if depth is not None:
-        if g.depth is None or g.depth.size != (w, h):
-            g.depth = g.ctx.texture((w, h), 4); g.depth.filter = (g.ctx.LINEAR, g.ctx.LINEAR)
-        g.depth.write(depth.convert("RGBA").transpose(Image.FLIP_TOP_BOTTOM).tobytes())
-        dtex = g.depth
+    more = {name: (unit, g.more(unit, im)) for unit, name, im in ((1, "depthTex", depth), (2, "picTex", picture if not all(p[-1] for p in passes) else None)) if im is not None}
     cur = 0
-    for name, shader, amount, progress, params, seed in passes:
+    for name, shader, amount, progress, params, seed, _ in passes:
         try: prog, vao = g.prog(name, shader)
         except Exception as e:
             if warn is not None: warn(f"Effect {name}: shader error: {str(e).strip()[:300]}")
@@ -411,8 +439,8 @@ def apply(img, stack, t, clock, scale=1.0, warn=None, depth=None, pad=(0, 0), bo
             prog[k].value = _hex(v) if isinstance(v, str) and v.startswith("#") else float(v)
         tex[cur].use(0)
         if "tex" in prog: prog["tex"].value = 0
-        if dtex is not None and "depthTex" in prog:
-            dtex.use(1); prog["depthTex"].value = 1
+        for k, (unit, t2) in more.items():
+            if k in prog: t2.use(unit); prog[k].value = unit
         fbo[1 - cur].use()
         vao.render(mode=5)   # triangle strip
         cur = 1 - cur

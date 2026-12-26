@@ -1038,3 +1038,26 @@ extension WindowTests {
         XCTAssertEqual(start, m.project)
     }
 }
+
+/// Needs "Go Girls, words tied to the song": captions on their words, a color that comes back on "fine".
+extension WindowTests {
+    func testTies() async throws {
+        try await open("Go Girls, words tied to the song"); try await until(60) { self.model.waiting == nil }; let m = model!
+        func panel(_ name: String, _ v: some View, _ size: NSSize) async throws {
+            let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: v.environmentObject(m)); w.orderFront(nil)
+            let whole = window; window = w; try await pause(1); try shot(name); window = whole; w.close()
+        }
+        let words = try XCTUnwrap(m.scene.layers.first { $0.title == "Words: bad day fine" }).id
+        m.openSlide(words); try await until(60) { m.waiting == nil }; try await pause(1)
+        let i = try XCTUnwrap(m.scene.layers.firstIndex { $0.d["text"]?.string == "FINE" }), id = m.scene.layers[i].id
+        XCTAssertEqual(m.scene.span(i).lowerBound, 1.63, accuracy: 0.01); m.mode = .animate; m.selection = id; m.time = 1.9; try await pause(2); try shot("ties-window")
+        try await panel("ties-section", Form { Section("On a Word or a Beat") { TieFields(d: m.layerBinding(id), id: id) } }.formStyle(.grouped), NSSize(width: 360, height: 420))
+        try await panel("ties-picker", WordPicker(chosen: m.scene.layers[i].d["pin"]?.object?["start"]?.object) { _ in }, NSSize(width: 420, height: 460))
+        m.scene.layers[i].d["pin"] = .object(["start": .object(["word": .string("Fine"), "line": .string("A line that is gone")])]); try await pause(2); try shot("ties-gone"); m.undo()
+        m.closeSlides(to: 0); try await until(60) { m.waiting == nil }
+        m.openSlide(try XCTUnwrap(m.scene.layers.first { $0.title.hasPrefix("7 Bruise") }).id); try await until(60) { m.waiting == nil }
+        let c = try XCTUnwrap(m.scene.layers.first { $0.title == "Coco (clip)" }).id; m.selection = c; m.time = 1; m.mode = .edit; try await pause(3); try shot("color-window")
+        try await panel("color-settings", Form { Section("Effects") { EffectRow(e: Binding(get: { m.scene.layers.first { $0.id == c }?.d["effects"]?.array?.first?.object ?? [:] }, set: { _ in }), info: EffectCatalog.shared.info("color"), expanded: .constant(true), up: nil, down: nil, remove: {}) } }.formStyle(.grouped), NSSize(width: 360, height: 760))
+    }
+}

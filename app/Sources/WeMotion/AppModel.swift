@@ -309,15 +309,18 @@ final class AppModel: ObservableObject {
         opened += 1; layout = []; insideMoments = nil; insideRoles = []
         if s.width != scene.width || s.height != scene.height { previewImage = nil }
         syncing = true
-        trail = t; scene = settled(s)
+        put(s, trail: t)
         syncing = false
         selected = []
         timelineZoom = 1; timelineScroll = 0; heldLength = nil; heldZone = nil; leaveClip()
     }
 
+    /// First it is what is open, then its pins are worked out: which song is heard, and from when, depends on what is open.
+    private func put(_ s: SceneDoc, trail t: [Opened]) { trail = t; scene = s; scene = settled(s) }
+
     /// Another version of what is open, with the same slides around it (Agent.swift).
     func replaceOpen(_ s: SceneDoc, trail t: [Opened]) {
-        syncing = true; trail = t; scene = settled(s); syncing = false
+        syncing = true; put(s, trail: t); syncing = false
     }
     func recordAgent(_ before: EditState, _ who: String) { history.record(before, editState, mouseDown: false, agent: who); history.close() }
     /// The project with the open slide written back into it.

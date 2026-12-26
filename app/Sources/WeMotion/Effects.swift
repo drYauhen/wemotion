@@ -391,6 +391,26 @@ struct EffectRow: View {
         Binding(get: { e["off"] != .bool(true) }, set: { e["off"] = $0 ? nil : .bool(true) })
     }
 
+    /// The playhead in the times of the effect: they count from the start of its layer.
+    private var playhead: Double {
+        let zero = inside ? 0 : model.selectedIndex.map { model.scene.span($0).lowerBound } ?? 0
+        return ((model.time - zero) * 100).rounded() / 100
+    }
+
+    /// When a lasting effect begins or ends; empty: with the layer.
+    private func moment(_ label: String, _ key: String, _ word: String) -> some View {
+        LabeledContent(label) {
+            HStack(spacing: 4) {
+                TextField("", text: Binding(get: { e[key]?.double.map { String(format: "%g", $0) } ?? "" },
+                                            set: { s in let v = Double(s.replacingOccurrences(of: ",", with: ".")); if let v { e[key] = .number(v) } else if s.trimmingCharacters(in: .whitespaces).isEmpty { e[key] = nil } }),
+                          prompt: Text(word))
+                    .multilineTextAlignment(.trailing).frame(width: 80)
+                Button { e[key] = .number(playhead) } label: { Image(systemName: "arrow.down.to.line") }.buttonStyle(.borderless).help("Here, at the playhead")
+            }
+        }
+        .help("Seconds from the start of the layer. Empty: as long as the layer is there.")
+    }
+
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             if let info { Text(info.description).font(.caption).foregroundStyle(.secondary) }
@@ -426,12 +446,16 @@ struct EffectRow: View {
                     .multilineTextAlignment(.trailing)
                 }
                 Button("Add Playhead Time") {
-                    let zero = model.selectedIndex.map { model.scene.span($0).lowerBound } ?? 0      // its times count from its start
-                    let t = ((model.time - zero) * 100).rounded() / 100
+                    let t = playhead
                     var a = (e["at"]?.array ?? []).compactMap { $0.double }
                     a.append(t)
                     e["at"] = .array(a.sorted().map { .number($0) })
                 }
+            }
+            if when.wrappedValue == "always", info?.draw != true {
+                moment("From, s", "start", "its start"); moment("Until, s", "end", "its end")
+                NumField(label: "Comes over, s", value: $e.num("fade_in", 0)).help("It grows softly for so many seconds. 0: it is there at once.")
+                NumField(label: "Goes over, s", value: $e.num("fade_out", 0)).help("It goes away softly in its last seconds: a grey picture gets its colors back. 0: at once.")
             }
             if when.wrappedValue != "always", !Moments.lasts(when.wrappedValue), info?.draw != true {
                 NumField(label: "Duration, s", value: $e.num("duration", def("duration")?.double ?? 0.5))

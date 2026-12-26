@@ -67,4 +67,14 @@ final class TieTests: XCTestCase {
         let k = model(["start": .number(4)], song(fine)); k.scene.markers = [Marker(id: 0, t: 6, name: "Drop")]; k.scene.layers[0].setPin("start", ["marker": .string("Drop")])
         XCTAssertEqual(addOn.state(subject(k)), .absent); XCTAssertEqual(span(k)[0], 6)
     }
+
+    /// A slide that is opened has another time 0: its pieces stand on their words there, too, and on the way back.
+    func testInAnOpenedSlide() {
+        let m = AppModel(); var s = SceneDoc.blank(); s.props["duration"] = .number(60); s.props["music"] = .object(song(fine))
+        let text: Dict = ["type": .string("text"), "text": .string("FINE"), "start": .number(0), "duration": .number(1), "pin": .object(["start": .object(["word": .string("fine"), "line": .string("Fine by me")])])]
+        s.layers = [Layer(d: ["type": .string("slide"), "start": .number(14), "duration": .number(5), "layers": .array([.object(text)])])]
+        m.loadDoc(s); m.screen = .editor; m.mouseDown = { false }
+        m.openSlide(m.scene.layers[0].id); XCTAssertEqual(m.scene.span(0).lowerBound, 1, accuracy: 0.001)      // sung at 15
+        m.closeSlides(to: 0); XCTAssertEqual(m.scene.layers[0].d["layers"]?.array?.first?.object?["start"]?.double ?? -1, 1, accuracy: 0.001)
+    }
 }

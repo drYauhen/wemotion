@@ -19,7 +19,7 @@ from functools import cached_property, lru_cache
 import numpy as np
 from PIL import Image, ImageChops, ImageOps
 from .. import paper
-from ..graphics import rgba
+from ..graphics import rgba, with_part
 from ..presets import P
 
 EDGES = {}
@@ -101,6 +101,11 @@ class Made:
     def put(self, img):
         """The picture with its edge."""
         if img.size != self.size: return self.sized(img.size).put(img)   # a rough preview
+        part = self.share
+        if part and img.mode == "RGBA" and img.getextrema()[3][0] < 255: part = ImageChops.darker(part, paper.spread(img.getchannel("A"), self.pad))
+        return with_part(self._put(img), part)
+
+    def _put(self, img):
         if self.back:
             if img.mode == "RGBA" and img.getextrema()[3][0] < 255:
                 flat = Image.new("RGBA", img.size, rgba(self.back)); flat.alpha_composite(img); img = flat

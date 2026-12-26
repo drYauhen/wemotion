@@ -42,7 +42,7 @@ Files written before nesting had a top-level `slides:` list; `upgrade` turns the
 import copy, math
 from PIL import Image
 from . import edges, music, words
-from .graphics import MovingSprite, detail, mix, place, scale_matrix, sharper, zoom
+from .graphics import MovingSprite, detail, mix, own_part, part_twin, place, scale_matrix, sharper, with_part, zoom
 from .window import fine
 
 CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off", "clip_sound", "tracks", "active_until")   # part of a slide's content, like its layers
@@ -337,7 +337,9 @@ class ViewSprite(MovingSprite):
         p = 0
         if made: made = made if made.size == im.size else made.sized(im.size); p = made.pad; made = made.shorter(size)
         part = im.crop(box); part = made.put(part) if made else part
-        out = Image.new(part.mode, (w + 2 * p, h + 2 * p)); out.paste(part, box[:2]); return out
+        out = Image.new(part.mode, (w + 2 * p, h + 2 * p)); out.paste(part, box[:2]); own = own_part(part)
+        if own: out.picture = Image.new("L", out.size); out.picture.paste(own, box[:2])
+        return out
 
     def at(self, t, rest=False):
         w, k = self.window or (0, 0, *self.slide.size), self.slide.k      # what is seen of the slide, on its own canvas: without and with the sides moved in
@@ -353,7 +355,7 @@ class ViewSprite(MovingSprite):
             if self.window: im = im.crop([round(v * im.width / w) for v in self.window])
             made = self._formed() if self.form else self.made; im = self._moved_in(im, made) if self.inset and not self.form else made.put(im) if made else im
             if self.still: self.kept = ((detail(), zoom()), im)
-        if self.shade < 0.999 and not rest: im = im.point([round(v * self.shade) for v in range(256)] * 3 + list(range(256)))
+        if self.shade < 0.999 and not rest: im = with_part(im.point([round(v * self.shade) for v in range(256)] * 3 + list(range(256))), own_part(im))
         self.show(im)
 
 
@@ -399,7 +401,7 @@ class StripSprite(SlideSprite):
 
     def at(self, t, rest=False):
         o, made, q = self.o, {}, detail()
-        img = Image.new("RGBA", [max(1, round(v * q)) for v in self.size]); fw, fh = self.fig; p = 2 * self.made.pad if self.made else 0
+        img = Image.new("RGBA", [max(1, round(v * q)) for v in self.size]); own = Image.new("RGBA", img.size) if self.made else None; fw, fh = self.fig; p = 2 * self.made.pad if self.made else 0
         for r in range(self.rows):
             back = (o["direction"] in ("left", "up")) != bool(o["counter"] and r % 2)
             run = (0 if rest else t * float(o["speed"])) * (-1 if back else 1)
@@ -415,9 +417,9 @@ class StripSprite(SlideSprite):
                 if self.joined: row.append(made[k].img); continue
                 a, b = x0 + i * self.step, r * max(self.pitch, 1) + (fh if self.flat else fw) / 2
                 made[k].pos = (a, b) if self.flat else (b, a)
-                place(img, made[k], {}, None if q == 1 else scale_matrix(q))
+                for c, s in ((img, made[k]), *([(own, part_twin(made[k]))] if own else ())): place(c, s, {}, None if q == 1 else scale_matrix(q))
             if self.joined: place(img, self._row(row, x0 + (first + last) / 2 * self.step, r * max(self.pitch, 1) + (fh if self.flat else fw) / 2, q), {}, None if q == 1 else scale_matrix(q))
-        self.show(img)
+        self.show(with_part(img, own and own.getchannel("R")))
 
     def _row(self, figures, a, b, q):
         """Figures that stand edge to edge as one picture with its middle at (a, b): laid pixel to pixel and moved together. Moved one by one,

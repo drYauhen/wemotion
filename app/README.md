@@ -102,6 +102,9 @@ every level: layers, timeline, inspector.
   Several images can become one slide each (Slides menu).
 - **On a mark:** an edge let go on a section of the song or on a marker is pinned to it (a small pin on the block) and moves
   with it; pull the edge away to free it. It works for every piece. In the inspector: Begins / Ends → *on a mark*, with an offset in seconds.
+- **On a word or a beat:** *+ Add → On a Word or a Beat* on any layer. Choose the word in the lyrics; the layer comes on it, moves with the song, and leaves at the end of
+  the word, of the line, or after a set time. Such a piece has a note on the timeline. Dragged, it hops from word to word (beat to beat); pulled away from them
+  it is free, and a line says so. When the word is gone from the lyrics the piece stays where it was, with a red sign. Deleting the section keeps the time.
 - **Transition from the one before** in the inspector, for slides and any other piece: fade, push, cover, zoom, flash, iris, wipe, tear, shapes. It starts at the
   start of the piece, and the one before plays on underneath. The orange corner of a block shows how long it takes.
 - **Shapes**, a preset of In, Out and Transition: the picture comes or goes through growing figures. Click the figures in the grid (several
@@ -220,7 +223,7 @@ Dropping images on the Projects grid starts a new Image project with them.
 - Layer inspector: text, font, size, animate by characters/words/lines, color or gradient, stroke, shadow.
 - Animation: In, Idle and Out — a preset from the list, timing, easing and preset parameters
   (the list comes from `motion/presets.py`; a new preset shows up after Restart Engine).
-- **Effects** of a layer: Add Effect opens the library. Around the figure: Flash, Sparks. Moves the figure and brings it back: Bounce. Over the whole layer: Grain, Glitch, Wave, Depth
+- **Effects** of a layer: Add Effect opens the library. Around the figure: Flash, Sparks. Moves the figure and brings it back: Bounce. Over the whole layer: Color (grey, brighter, one tint; the paper edge stays), Grain, Glitch, Wave, Depth
   and others. Each row has its own moment (it comes, goes, a new pose, on the beat, at times, always), ready kinds and its own settings;
   several add up. The list of moments shows only what happens to this layer; an effect whose moment is gone (its poses were taken away,
   no song is heard) keeps its settings and says so in its row. A slide and the project also have **Effects on Everything Inside**: one list for all layers in it, a layer can switch

@@ -72,6 +72,7 @@ or for Codex in `~/.codex/config.toml`, with full paths:
 | Tools | |
 |---|---|
 | see | `status` (what is open, selected, marked), `read_scene`, `look` (frames), `check`, `list_projects`, `reviews` |
+| words of the song | `song_words` (lines and words with their seconds, for `pin`) |
 | comics | `find_mouths` (points for the tails), `bubble_spot` (a free place); both change nothing |
 | learn | `guide` (AGENTS.md, chapters of this file, design moves), `catalog` (every name, settings by search) |
 | change | `edit_scene`, `undo` (only its own last change), `add_files`, `add_song`, `create_project` |
@@ -353,6 +354,11 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   `pin: {start: {section: Chorus, n: 2, plus: -0.3}, end: {section: Chorus, n: 2, edge: end}}`, or `{marker: Drop}` for a
   marker (`markers: [{t: 51.2, name: Drop}]`) of the slide around it. `n` counts sections of the same name. Song sections work
   at any depth. `start` / `duration` in the file are then the last known values, used when the mark is gone (with a warning).
+  **A word or a beat** of the song is a mark, too: `pin: {start: {word: Fine, line: "Bad day, fine"}, end: {word: Fine, line: "Bad day, fine", edge: end}}`,
+  `edge: line` = when its line is over; `pin: {start: {beat: 34}, end: {beat: 36}}`. Capitals and commas do not matter, `n` is the n-th such word in lines
+  with this text. The line belongs to the mark: when the lyrics change and it is gone, the layer stays where it was and `--check` says so, it never
+  jumps to another word. The song is the nearest one above the layer. `--words` after the scene file lists lines, words and their seconds (`--words "Slide"`
+  = in the time of that slide). Code: `motion/words.py`; checks: `tests/test_slides.py`.
 - **Transitions.** `transition: {preset: tear, duration: 0.7, easing: inOutCubic, params: {from: left}}` on a slide: how it takes over
   from the one before. Presets: fade, push, cover, zoom, flash, iris, wipe, tear (torn paper), shapes (growing figures, see Layer animation). It begins at the slide's start; the
   slide that ends there plays on underneath until it is over, so nothing has to overlap. The new slide must lie above the old
@@ -939,7 +945,12 @@ Three kinds, in one library:
   Shake). `in` and `out` change whether the figure is there, an effect only pushes it for a moment. On the beat by default, weaker on weak
   beats (`weak`); its halo and shadow go along, sparks that flew off do not. Code: `motion/bounce.py`. The older `idle: {preset: beat_bob}`
   still works.
-- **over the whole layer**, GPU shader passes (ModernGL): `grain`, `vignette_leak`, `wave`, `glitch`, `punch`, `blur` (out of focus, or smeared along a line or towards the middle), `depth` (2.5D parallax).
+- **over the whole layer**, GPU shader passes (ModernGL): `grain`, `vignette_leak`, `wave`, `glitch`, `punch`, `blur` (out of focus, or smeared along a line or towards the middle), `depth` (2.5D parallax),
+  `color`.
+- **`color`**: `saturation` (0 = grey), `brightness`, `contrast`, `tint` with `tint_color` (everything in one tone); kinds Grey, Faded, Brighter, Vivid, Old Photo,
+  Night. It colors the picture, not the paper or the line around it (`on_edge: 1`: that, too), nor its shadow. On a slide it takes the slide as one picture, with all
+  edges inside; in `inside_effects` every layer keeps its own. Grey that gets its colors back: `{effect: color, when: in, duration: 0.9}` as the layer
+  comes, or `{effect: color, end: 1.9, fade_out: 0.5}` at a time. It is seen at rest in the editor, too. Checks: `tests/test_color.py`.
 
 **Points.** A layer of type image, video or svg can have named places on its figure: `points: {mouth: [0.42, 0.31]}`, or one for every pose,
 `hand: [{pose: 1.26, at: [0.52, 0.20]}, ...]` (`pose`: the moment in the clip or the window from `figures`; places are fractions of the whole
@@ -949,10 +960,10 @@ figure without that point gets the usual start. An effect's module finds the pla
 `motion/points.py`; checks: `tests/test_points.py`.
 
 Timing keys: `when`, `every` (N-th beat, or N-th bar with `strong: true`), `strong`, `offset`, `at`, `duration`, `attack`, `sections`
-(kinds or names), `start`/`end`, `amount`, `off`. Each effect is one YAML file (`motion/effects/`, or the user's
+(kinds or names), `start`/`end` (seconds of the layer), `fade_in`/`fade_out` (it comes and goes softly over so many seconds; without `start` and `end`, with its layer), `amount`, `off`. Each effect is one YAML file (`motion/effects/`, or the user's
 `<library>/Effects`): `description`, `params` {name: {default, min, max, help, label}}, default timing, `looks` (ready
 kinds: {name: values}), and either `draw: flash | sparks` | bounce` (your own variant of it; `moves: true` for bounce) or `shader:`
-GLSL defining `vec4 fx(vec2 uv)` with `src(uv)`, `amount`, `progress`, `time`, `res`, `px`, `scale`, `seed`,
+GLSL defining `vec4 fx(vec2 uv)` with `src(uv)`, `pic(uv)` (with `spares_edge: true`: 1 = the picture itself, 0 = its edge), `amount`, `progress`, `time`, `res`, `px`, `scale`, `seed`,
 the params as uniforms (numbers → float, "#RRGGBB" → vec3) and `hash12`/`hash13`/`vnoise`. See `motion/effects.py`.
 
 **On lyrics** every word is a figure of its own: `in` is the word that is sung, `out` the word that goes, `line` the first word of a line,

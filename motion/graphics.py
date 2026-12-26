@@ -274,6 +274,31 @@ def _warp(img, size, c):
     return Image.frombuffer("RGBa", size, out.tobytes(), "raw", "RGBa", 0, 1)
 
 
+def own_part(img):
+    """Where the picture itself is in a picture with an edge around it (L), or None: all of it is the picture (edges.Made.put says it)."""
+    return getattr(img, "picture", None)
+
+
+def with_part(img, part):
+    """img, and which part of it is the picture itself."""
+    if part is not None: img.picture = part
+    return img
+
+
+def cut_out(img, box):
+    """A part of a picture that still knows what in it is its edge."""
+    p = own_part(img); return with_part(img.crop(box), p and p.crop(box))
+
+
+def part_twin(sprite):
+    """The sprite with white in place of its picture and black in place of its edge."""
+    img, size = sprite.pixels(); had = getattr(sprite, "_twin", None)
+    if had and had[0] is img: return had[1]
+    p = own_part(img) or Image.new("L", img.size, 255); twin = MovingSprite(size, sprite.pivot, sprite.pos); twin.show(Image.merge("RGBA", (p, p, p, img.getchannel("A"))))
+    if not isinstance(sprite, MovingSprite): sprite._twin = img, twin      # a moving one has another picture in a moment
+    return twin
+
+
 def place(canvas, sprite, st, parent=None, alpha=1.0):
     """Draw a sprite with transform st (x, y, sx, sy, rot, opacity, blur).
     parent: a matrix applied after the sprite's own (its group, the layer's move, the render scale).

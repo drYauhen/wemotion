@@ -239,6 +239,7 @@ class Layer:
         """The stack of the layer: what the slide gives everything inside it, then its own; an own one of the same name wins."""
         own = [effects.later(e, self.start) for e in self.spec.get("effects") or [] if isinstance(e, dict)]; mine = {e.get("effect") for e in own}
         self.fx = [e for e in [*(e for e in inherited if e.get("effect") not in mine), *own] if not e.get("off")]
+        self.fx = [effects.faded(e, self.start, self._until if self.end is None else self.end) for e in self.fx]
         self.implied = None       # words bob on the beat by themselves, until a Bounce of the layer says otherwise
         if self.spec["type"] == "lyrics" and "bounce" not in mine and any(u.bob for u in self.units):
             some = {u.section[0] for u in self.units if u.bob}; every = {u.section[0] for u in self.units if u.section}
@@ -503,7 +504,7 @@ class Layer:
         o = {**paper.PIECES, **s["pieces"]}; p = resolve(s["src"], scene)
         if o["border"] > 0:   # a photo print: white paper around the picture
             b = round(o["border"]); big = Image.new("RGBA", (img.width + 2 * b, img.height + 2 * b), rgba(o["paper"]))
-            big.alpha_composite(img, (b, b)); img = big
+            big.alpha_composite(img, (b, b)); own = Image.new("L", big.size); own.paste(graphics.own_part(img) or 255, (b, b, b + img.width, b + img.height)); img = graphics.with_part(big, own)
         key = ("tear", cache.stamp(p) if os.path.exists(p) else p, img.size, json.dumps([o, s.get("outline"), s.get("edge"), s.get("crop")], sort_keys=True))
         parts = paper.memo(key, lambda: paper.tear(img, o))
         cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2]); w, h = img.size
@@ -575,7 +576,7 @@ class Layer:
                 own_in = anims.get("in") or self.anim_in
                 pivot = ov.get("pivot") or (presets.DEFAULTS.get(own_in["preset"], {}).get("pivot", "center")
                                             if own_in and own_in.get("preset") else self.pivot)
-                piece = img.crop((x0, y0, x1, y1)); pv = _pivot(pivot, piece.size)
+                piece = graphics.cut_out(img, (x0, y0, x1, y1)); pv = _pivot(pivot, piece.size)
                 units.append(Unit(Sprite(piece, pv, (left + x0 + pv[0], top + y0 + pv[1])), 0, anims))
         return units
 
@@ -991,9 +992,9 @@ class Scene:
         if layer.is_slide and not bare and (rest or layer.carry is None and (stage is None or stage[0] is None)) and (rest or not self.camera) and self._plain(layer, rest) and (rest or part is None):   # the slide fills the frame as it is: no resampling
             sp = layer.units[0].sprite
             canvas.alpha_composite(sp.scene.render(sp.time(t - layer.start), rest, scale)); return
-        stack = None if rest or bare else [e for e in layer.fx if not (effects.get(e.get("effect", "")) or {}).get("draw")]   # those over the whole layer
+        stack = None if bare else [e for e in layer.fx if (fx := effects.get(e.get("effect", "")) or {}).get("resting") or not rest and not fx.get("draw")]   # those over the whole layer
         glows = [] if rest or bare else layer.glows                                                                         # those drawn around its figures
-        target, dcanvas, pad, bounds = canvas, None, (0, 0), None
+        target, dcanvas, pcanvas, pad, bounds = canvas, None, None, (0, 0), None
         lm, la = layer.move_matrix(t, rest)
         cm, ca, lift = layer.carry(t) if layer.carry and not rest else (None, 1.0, 0.0)
         if ca <= 0.003: return
@@ -1014,6 +1015,7 @@ class Scene:
             size = (canvas.width + 2 * pad[0], canvas.height + 2 * pad[1])
             canvas = Image.new("RGBA", size)
             if any(getattr(u, "depth", None) for u in layer.units): dcanvas = Image.new("RGBA", size)
+            if effects.spares(stack): pcanvas = Image.new("RGBA", size)
         whole = 0.0 if rest and layer.whole is None else 1.0 if rest else layer.whole_alpha(t)
         turns = self.relay.seen(layer, t) if part else self.relay.all(layer) if rest and self.relay else None
         drawn = []   # (unit, state, parent matrix, opacity, its time, its picture instead of the unit's own, looks of its drawn effects)
@@ -1076,6 +1078,7 @@ class Scene:
             place(canvas, sprite, st, parent, alpha)
             for g, l in looks: g.how.over(canvas, l)
             if dcanvas is not None and getattr(u, "depth", None): place(dcanvas, u.depth, st, parent, alpha)
+            if pcanvas is not None: place(pcanvas, graphics.part_twin(sprite), st, parent, alpha)
             if melt: mixed = graphics.mix(mixed or Image.new("RGBA", page.size), canvas, st["melt"]) if "melt" in st else Image.alpha_composite(mixed, canvas) if mixed else canvas
         if mixed: page.alpha_composite(mixed)
         canvas = page
@@ -1087,15 +1090,17 @@ class Scene:
             if shadow is not None and whole >= 1:
                 ground_shadow(canvas, layer.whole, {"h": lift} if lift else {}, shadow, base, la, scale, 1e9 if rest else t - layer._whole_from)
             place(canvas, layer.whole, {}, base, la * whole)
+            if pcanvas is not None: place(pcanvas, graphics.part_twin(layer.whole), {}, base, la * whole)
         if stack:
-            target.alpha_composite(effects.apply(canvas, stack, now, self.clock, scale, warn, dcanvas, pad, bounds, moments))
+            target.alpha_composite(effects.apply(canvas, stack, now, self.clock, scale, warn, dcanvas, pad, bounds, moments, pcanvas))
             canvas = target
 
     @staticmethod
     def _plain(layer, rest):
         s = layer.spec
         if s.get("scale", 1) != 1 or "position" in s or s.get("strip") or s.get("edge") or s.get("_box") or not layer.full: return False
-        return rest or not any(s.get(k) for k in ("in", "idle", "out", "move", "ground_shadow")) and \
+        if rest: return not any((effects.get(e.get("effect", "")) or {}).get("resting") for e in layer.fx)
+        return not any(s.get(k) for k in ("in", "idle", "out", "move", "ground_shadow")) and \
             not layer.fx
 
     @staticmethod
