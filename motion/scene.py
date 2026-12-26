@@ -192,7 +192,7 @@ class Layer:
 
     def pose_number(self, i):
         """The number in the list of the pose that is the i-th one played, or None."""
-        n = len(self.pose_list()); return poses.turn(i, n, self.source.end) if n else None
+        n = len(self.pose_list()); return self.pose_time.number(i, n, self.source.end) if n else None
 
     def part(self, pose=None):
         """The part of the file the layer's picture shows (in this pose of a picture): x, y, width, height as fractions of it."""
@@ -206,7 +206,7 @@ class Layer:
         if src is None: return None
         if not mine: img = src.frame(max(on - self.start, 0.0))
         else:
-            k = poses.turn(i, len(mine), src.end)
+            k = self.pose_time.number(i, len(mine), src.end)
             if k is None: return None
             img = src.still(k if self.spec["type"] == "image" else mine[k])
         if id(img) not in self._pics or self._pics[id(img)].img is not img:

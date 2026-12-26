@@ -60,6 +60,9 @@ Everything is a piece on a track, a picture, a clip, words, a shape, a slide, an
   clips at once. The piece stays as long as it is, whatever the speed, and begins on the same picture: more or less of the clip is seen in it, only its edges make it longer or shorter. *Length Follows the Speed* turns that round for a piece: a faster one becomes shorter, a slower one longer, it ends where the next one begins and is whole again when there is room. Nothing is rendered ahead; slowed down, frames
   are repeated; a clip whose speed changes is silent. *Stands*: the clip stops on the picture of the point for so many seconds and goes on, an orange line shows where; the piece does not get longer by it, unless its length follows the speed.
   A cut in the middle of a stop leaves the rest of it to the second part (`Speed.swift`, `SpeedCurve.swift`, `motion/pace.py`).
+- **Play Backwards**, for a clip or a sound, in the inspector or with a right click: the piece stays where it is and as long as it is, the same part runs from its end to its beginning, with its sound. ◀◀ on the piece says so. Pulled longer it
+  shows what comes next in its own direction. To turn only a part around, split it first (⌘B). The speed curve and the inside of the clip are drawn turned around then, so time always goes to the right
+  (`backwards`, `Speed.swift`, `Pieces.swift`, `Cuts.swift`).
 - **Inside a clip**: a double click on a clip (or ⌘↩, *Open the Whole Clip*) shows its whole file in its own seconds, as a slide is opened. What the piece shows is bright, the rest is dark, and the speed curve lies over
   all of it, also over what is trimmed off, so an edge that is pulled out later has its speed already. *Curves* are laid over the whole file there. ⌘P plays it with its speed. Out again: *Done*, ⌘↑ or the path. In the project the clip stays
   one layer; after a split each part has a curve of its own (`Clip.swift`).

@@ -99,8 +99,8 @@ struct VideoSection: View {
                 }
             } }
             NumField(label: d["crop"] == nil ? "Width, px" : "Whole clip width, px", value: $d.num("width", 500))
-            NumField(label: "From, s", value: $d.num("from", 0)).help("Where in the clip it starts")
-            LabeledContent("To, s") {
+            NumField(label: "From, s", value: $d.num("from", 0)).help(d["backwards"] == .bool(true) ? "How far back it can go" : "Where in the clip it starts")
+            LabeledContent(d["backwards"] == .bool(true) ? "To, s (begins here)" : "To, s") {
                 TextField("", text: Binding(
                     get: { d["to"]?.double.map { String(format: "%g", $0) } ?? "" },
                     set: { d["to"] = Double($0.replacingOccurrences(of: ",", with: ".")).map { .number($0) } }), prompt: Text("end of the clip"))

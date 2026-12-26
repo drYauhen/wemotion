@@ -68,7 +68,7 @@ extension AppModel {
             let span = s.span(i), zero = s.visitStart(s.layers[i]); var a = s.layers[i], b = a
             b.id = UUID(); if b.type != "text" || b.d["name"] != nil { b.d["name"] = .string(Self.next(a.d["name"]?.string ?? a.title, s.layers.map(\.title))) }      // words are called by what they say
             let ends = b.d["pin"]?.object?["end"]
-            if !b.isInset { b.cutHead(t - span.lowerBound) }
+            if !b.isInset { b.cutHead(t - span.lowerBound, whole: b.isBackwards ? fileLength(b) : nil) }
             b.d["pin"] = nil; b.setStart(t - zero); if !a.isOpen { b.setDuration(span.upperBound - t) }
             if let ends { b.d["pin"] = .object(["end": ends]) }
             for k in ["in", "transition", "fade_in"] { b.d[k] = nil }; without("in", &b)
@@ -94,6 +94,15 @@ extension AppModel {
 
     /// The piece stays, what is in it is pulled by `dt` seconds. A clip cannot be pulled past its ends.
     func slip(_ l: inout Layer, by dt: Double, long: Double) {
+        if l.isBackwards {
+            guard let whole = fileLength(l) else { return }
+            let first = min(l.d["to"]?.double ?? whole, whole), from = l.d["from"]?.double, used = from.map { first - $0 }, p = l.pace
+            let last = used ?? p.reach(from: 0, after: -long)      // from here on it still ends with the first picture of the clip
+            let b = max(min(p.reach(from: first, after: -dt), whole), first > last ? min(last, whole) : first)
+            l.d["to"] = b < whole - 0.0005 ? .number((b * 1000).rounded() / 1000) : nil
+            if let used { let a = b - used; l.d["from"] = a > 0.0005 ? .number((a * 1000).rounded() / 1000) : .number(0) }
+            return
+        }
         let from = l.d["from"]?.double ?? 0, pace = l.isSlide ? Pace(even: 1) : l.pace; var a = max(pace.reach(from: from, after: -dt), 0)
         if !l.isSlide {
             guard let whole = fileLength(l) else { return }
@@ -164,6 +173,8 @@ struct CutMenu: View {
             }
             .disabled(l.isLocked || now == nil && !model.canTakeOver(l)) }
         }
+        let turn = model.scene.layers.filter { ids.contains($0.id) && model.canRunBackwards($0) }
+        if !turn.isEmpty { BackwardsToggle(ids: ids, on: turn.allSatisfy(\.isBackwards)) }
         if let c = model.copiedSpeed, model.scene.layers.contains(where: { ids.contains($0.id) && $0.type == "video" }) { Button("Paste the Speed Curve") { model.giveSpeed(c, to: ids) } }
     }
 }

@@ -786,6 +786,10 @@ the last point the speed stays. Softness says which part of the way from the poi
 it, 0 is a jump right at the point. Slowed down, frames are repeated. A clip whose speed changes is silent for now. `duration` is the time on the timeline,
 as ever: a faster clip is over sooner, then `end` says what happens. Cutouts, edges and points on a figure follow by themselves, and nothing is
 rendered ahead: a curve only says which frame is shown (`motion/pace.py`). In the app a new speed leaves `duration` as it is; `hold_length: false` lets it follow the speed, `full_length` is a note of the app.
+**Backwards.** `backwards: true` runs the same part from its end to its beginning, on a clip and on a `sound`: the first picture is the one at `to` (default: the end of the file), then it goes
+back as far as `from` (default 0), as long as the layer lasts. `{from: 2, to: 5, backwards: true}` begins at 5. To turn only a part around, make two layers of the clip, one after another: `from: 2` for 3 s, then `to: 5, backwards: true`
+for 3 s comes back over the same movement. All else is as for any clip: speed, curves and stops belong to their pictures, `end`, edges, cutouts, effects, transitions; chosen poses (`frames`) come in the opposite order,
+its sound is heard backwards.
 **A freeze frame.** The fourth number of a point is how long the clip stands there: `speed: {points: [[2, 1, 1, 3]]}` runs to its second 2, stands on that picture for 3 s and goes on. For a soft stop let it get slow before
 and fast again after it: `[[1.5, 1], [2, 0.1, 1, 3], [2.5, 1]]`. The stop belongs to the picture, too. The piece does not get longer by it: give `duration` 3 s more, or the end of the clip is not seen. With one speed all the way (all points
 the same) the clip is heard, and silent while it stands. Only the clip stands, all else goes on; poses chosen by hand (`frames`) do not follow the speed. In a comic, where a whole panel waits for its bubbles, use a visit that stands instead (Comics).

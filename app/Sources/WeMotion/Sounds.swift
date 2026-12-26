@@ -88,7 +88,7 @@ extension AppModel {
         guard let i = scene.layers.firstIndex(where: { $0.id == id }), canDetachSound(scene.layers[i]) else { return }
         let l = scene.layers[i], span = scene.span(i); var s = scene
         var a = Layer(d: ["type": .string("sound"), "name": .string(l.title + ", sound")])
-        for k in ["src", "from", "to", "speed", "volume", "fade_in", "fade_out"] { a.d[k] = l.d[k] }
+        for k in ["src", "from", "to", "speed", "backwards", "volume", "fade_in", "fade_out"] { a.d[k] = l.d[k] }
         if l.d["end"]?.string ?? "loop" == "loop", let one = naturalLength(l), one < span.upperBound - span.lowerBound - 0.05 { a.d["end"] = .string("loop") }
         if span.lowerBound > 0.0005 { a.setStart(span.lowerBound) }
         a.setDuration(span.upperBound - span.lowerBound)
@@ -100,7 +100,7 @@ extension AppModel {
 
     /// Why a sound cannot be the song, nil when it can.
     func notASong(_ l: Layer) -> String? {
-        l.d["speed"]?.double ?? 1 != 1 ? "A song runs at its own speed, this sound is faster or slower." : l.isLocked || lockedAround != nil ? "It is locked." : nil
+        l.isBackwards ? "A song runs forwards, this sound runs backwards." : l.d["speed"]?.double ?? 1 != 1 ? "A song runs at its own speed, this sound is faster or slower." : l.isLocked || lockedAround != nil ? "It is locked." : nil
     }
 
     /// The sound becomes the song of the open slide or of the project, at the moment where it lies; all of it is heard then. The song there was becomes a sound.

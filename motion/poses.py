@@ -130,7 +130,7 @@ class Timing:
         o = spec.get("pose_beats") or {}; self.even = not isinstance(spec.get("pose_beats"), dict) or o.get("every") == "even"
         if self.even: clock = None
         self.start, self.rate = start, float(spec.get("poses") or 0) or EVEN
-        self.frames = [float(v) for v in o.get("frames") or []]
+        self.frames = [float(v) for v in o.get("frames") or []]; self.back = spec.get("type") == "video" and spec.get("backwards") is True      # the last pose comes first
         every, quiet = o.get("every", "beat"), o.get("quiet", "bar")
         self.cues = clock.pose_cues(every if every in EVERY else "beat", quiet if quiet in QUIET else "bar",
                                     float(o.get("hits") or 0)) if clock else None
@@ -156,8 +156,12 @@ class Timing:
 
     def moment(self, i, end="loop"):
         """The place in the clip of pose i, by the layer's `end`; None = the poses are over (end: hide)."""
-        i = turn(i, len(self.frames), end)
+        i = self.number(i, len(self.frames), end)
         return None if i is None else self.frames[i]
+
+    def number(self, i, n, end="loop"):
+        """Which of n poses is the i-th one played, None = they are over."""
+        i = turn(i, n, end); return n - 1 - i if self.back and i is not None else i
 
 
 def turn(i, n, end="loop"):
