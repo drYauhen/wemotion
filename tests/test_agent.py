@@ -89,6 +89,15 @@ def test_look_and_files():
     assert "clock" in a.catalog("inset") and "living_frame.slant" in a.catalog("slant") and "route" in a.catalog("living_frame") and "burst" in a.catalog() and "magnifying" in a.guide("insets") and "yaml" in a.guide("a whole small comic")
 
 
+def test_notes_of_clips():
+    """A note that lies in a clip reaches the agent: when it adds the clip, in the outline, and at the layer."""
+    app = agent.ask = App(); a = Agent(); f = os.path.join(tempfile.mkdtemp(), "clip.mp4"); note = json.dumps({"wesang": 1, "note": "0-4 s: morphing"})
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=64x36:d=1", "-metadata", "comment=" + note, f], check=True)
+    r = a.add_files([f]); assert r.startswith("src: assets/clip.mp4\n") and "note: 0-4 s: morphing" in r, r
+    assert "noted when" not in a.read_scene(); app.p["layers"].append({"type": "video", "name": "Clip", "src": "assets/clip.mp4"})
+    assert "“Clip”" in a.read_scene().split("noted when")[1] and "0-4 s: morphing" in a.read_scene(at=["Clip"])
+
+
 def test_protocol():
     env = {**os.environ, "WEMOTION_SOCKET": "/nowhere/x.sock"}; here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     ms = [{"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "clientInfo": {"name": "t"}}}, {"method": "notifications/initialized"}, {"id": 2, "method": "tools/list"},

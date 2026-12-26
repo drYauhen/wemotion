@@ -25,6 +25,15 @@ never guess. Do not switch to another project than the open one unless the perso
 class Say(Exception): """Something the agent is told instead of an answer."""
 
 
+def _media(d):
+    """Every picture and clip of a scene, at any depth."""
+    if isinstance(d, dict):
+        if d.get("type") in ("image", "video") and isinstance(d.get("src"), str): yield d
+        for v in d.values(): yield from _media(v)
+    elif isinstance(d, list):
+        for x in d: yield from _media(x)
+
+
 # --- the app
 
 def ask(wait=45, **req):
@@ -353,8 +362,9 @@ class Work:
         os.makedirs(os.path.join(folder, "assets"), exist_ok=True); return "\n".join(f"page: {{folder: {self._copy_page(f, folder)}}}" if os.path.isdir(f) else f"src: {self._copy(f, folder)}" + self.noted(f) for f in paths)
 
     def noted(self, path):
-        """What the file says about itself, for the one who edits with it."""
+        """What the file says about itself, for the one who edits with it. Of a list of files: only which of them say something."""
         from motion import notes
+        if isinstance(path, list): return [p for p in path if notes.read(p)]
         said = notes.read(path); return "\nabout it, from when it was made (seconds of the file):\n  " + said.replace("\n", "\n  ") if said else ""
 
     @staticmethod
@@ -498,7 +508,10 @@ class Agent:
         if s: self.know(s)
         if not at and not key and not deep:
             top = {k: v for k, v in spec.items() if k not in ("layers", "shared")}
-            return f"{text(top)}\nlayers (the first lies lowest; at: their names or numbers):\n{outline(spec)}" + (f"\nshared slides: {', '.join(spec['shared'])}" if spec.get("shared") else "") + (f"\nlines of the script that nobody says on the picture yet: {', '.join(str(l.get('id')) for l in left)}" if (left := script.waiting(spec)) else "")
+            files = {}
+            for l in _media(spec): files.setdefault(resolve(l["src"], {"_base": folder}), title(l))
+            said = [files[p] for p in self.work("noted", path=list(files))] if files else []
+            return f"{text(top)}\nlayers (the first lies lowest; at: their names or numbers):\n{outline(spec)}" + (f"\nshared slides: {', '.join(spec['shared'])}" if spec.get("shared") else "") + (f"\nlines of the script that nobody says on the picture yet: {', '.join(str(l.get('id')) for l in left)}" if (left := script.waiting(spec)) else "") + (f"\nnoted when they were made (spoiled seconds, what to hide), read each with `at` before you work with it: {', '.join(f'“{x}”' for x in said)}" if said else "")
         d = find(spec, at or [])[0]
         if key:
             k = _keys(key); d = _owner(spec, at or [], k)[0]
