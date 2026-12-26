@@ -156,8 +156,8 @@ extension Layer {
     /// The second that was drawn last (tests look at it).
     private(set) var shown: Double?
 
-    /// How fast the time goes, 0: it stands.
-    var rate: Double = 0 { didSet { if (rate > 0) != (oldValue > 0) { run() } } }
+    /// How fast the time goes, 0: it stands, less than 0: backwards.
+    var rate: Double = 0 { didSet { if (rate != 0) != (oldValue != 0) { run() } } }
     var now: Double = 0
 
     init(_ a: PageAsset, values v: Dict, fps: Double, root: URL, tick t: @escaping (Double) -> Void) {
@@ -210,11 +210,11 @@ extension Layer {
     private func ask(_ js: String, _ with: [String: Any] = [:]) async throws -> Any? { try await web.callAsyncJavaScript(js, arguments: with, contentWorld: .page) }
 
     private func run() {
-        ticker?.cancel(); guard rate > 0 else { return }
+        ticker?.cancel(); guard rate != 0 else { return }
         ticker = Task { [weak self] in
             var last = ContinuousClock.now
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(16)); guard let self, !Task.isCancelled, rate > 0 else { return }
+                try? await Task.sleep(for: .milliseconds(16)); guard let self, !Task.isCancelled, rate != 0 else { return }
                 let n = ContinuousClock.now, dt = last.duration(to: n); last = n
                 now += (Double(dt.components.seconds) + Double(dt.components.attoseconds) * 1e-18) * rate; tick(now)
             }

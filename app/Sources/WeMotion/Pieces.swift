@@ -14,11 +14,17 @@ extension Layer {
     mutating func setDuration(_ v: Double) { d["duration"] = Self.r(max(v, 0.1)); d["full_length"] = nil; setPin("end", nil) }
 
     /// Its beginning is cut off by `by` seconds (less than 0: it begins earlier). What is left stays at its moment.
-    mutating func cutHead(_ by: Double) {
+    /// `whole`: how long its file is, a clip that runs backwards begins there when it does not say where.
+    mutating func cutHead(_ by: Double, whole: Double? = nil) {
         func shift(_ v: JSONValue?) -> JSONValue? { v?.double.map { Self.r($0 - by) } }
         if isSlide || type == "video" || isSound, d["poses"] == nil, d["pose_beats"] == nil {
+            if isBackwards {
+                let file = whole ?? .infinity, was = min(d["to"]?.double ?? file, file)
+                if was.isFinite { let (to, rest) = pace.cut(from: was, by: by); if rest != pace { d["speed"] = rest.json }; d["to"] = to < file - 0.0005 ? Self.r(max(to, (d["from"]?.double ?? 0) + 0.05)) : nil }
+            } else {
             let was = d["from"]?.double ?? 0, p = pace, (from, rest) = isSlide ? (was + by, p) : p.cut(from: was, by: by); if rest != p { d["speed"] = rest.json }
             d["from"] = from > 0.0005 ? Self.r(from) : nil
+            }
         }
         if by > 0, var a = d["in"]?.object, let w = a["delay"]?.double { a["delay"] = Self.r(max(w - by, 0)); d["in"] = .object(a) }
         if var o = d["out"]?.object, let at = shift(o["at"]) { o["at"] = at.double! < 0 ? .number(0) : at; d["out"] = .object(o) }
@@ -88,7 +94,7 @@ extension AppModel {
     func fileLength(_ l: Layer) -> Double? { l.pageFolder != nil ? pageAsset(l)?.duration : l.d["src"]?.string.flatMap { l.isSound ? SoundFile.length(resolveAsset($0)) : l.type == "video" ? VideoFile.info(resolveAsset($0))?.duration : nil } }
     func naturalLength(_ l: Layer) -> Double? {
         guard let s = fileLength(l), s > 0.1 else { return nil }
-        let a = l.d["from"]?.double ?? 0; return l.pace.time(from: a, to: max(min(l.d["to"]?.double ?? s, s), a + 0.1))
+        let a = l.d["from"]?.double ?? 0, b = max(min(l.d["to"]?.double ?? s, s), a + 0.1), p = l.pace; return p.back ? p.time(from: b, to: a) : p.time(from: a, to: b)
     }
 
     /// A new piece at time `t`: a clip as long as it is, anything else some seconds, or until the end when less is left. The active zone stays as it is.
@@ -200,7 +206,7 @@ extension AppModel {
             a = min(max(a, o.isSlide && !o.isInset ? start - o.slideFrom : zero, zero), end - 0.1)
             guard abs(a - start) > 0.0005 else { break }
             let whole = l.d["pin"]?.object?["end"]
-            if !o.isInset { l.cutHead(a - start) }      // an inset comes later, what is in it does not begin later
+            if !o.isInset { l.cutHead(a - start, whole: o.isBackwards ? fileLength(o) : nil) }      // an inset comes later, what is in it does not begin later
             l.setStart(a - zero)
             if !o.isOpen { l.setDuration(end - a); if let whole { l.d["pin"] = .object(["end": whole]) } }
             if a == p, zero == 0 { pin("start", a) }
@@ -267,7 +273,7 @@ struct PieceBlock: View {
             .overlay(alignment: .bottomLeading) { if let s = spans { bands(s, w) } }
             .overlay(alignment: .bottomLeading) { if layer.pin("start") != nil { pinBadge("start") } }
             .overlay(alignment: .bottomTrailing) { if layer.pin("end") != nil && w > 24 { pinBadge("end") } }
-            .overlay { if kind == .slip, origin != nil { Text("from \(clock(layer.d["from"]?.double ?? 0))").font(.system(size: 9)).monospacedDigit().padding(.horizontal, 5).padding(.vertical, 2).background(.regularMaterial, in: Capsule()).fixedSize() } }
+            .overlay { if kind == .slip, origin != nil { Text("from \(clock((layer.isBackwards ? layer.d["to"]?.double ?? model.fileLength(layer) : layer.d["from"]?.double) ?? 0))").font(.system(size: 9)).monospacedDigit().padding(.horizontal, 5).padding(.vertical, 2).background(.regularMaterial, in: Capsule()).fixedSize() } }
             .overlay(RoundedRectangle(cornerRadius: 5).stroke(selected ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: selected ? 2 : 1))
             .clipped()
             .contentShape(Rectangle())
@@ -324,6 +330,7 @@ struct PieceBlock: View {
                         if places > 1 { Image(systemName: "link").font(.system(size: 8)).help("The same slide stands in \(places) places: a change inside is seen in all of them") }
                         if let song { Image(systemName: "music.note").font(.system(size: 8)).help("It has a song of its own: \(song)") }
                         Text(layer.title).font(.caption).fontWeight(.medium).lineLimit(1)
+                        if layer.isBackwards { Image(systemName: "backward.fill").font(.system(size: 8)).foregroundStyle(.secondary).help("It plays backwards") }
                         if layer.type == "video" || layer.isSound, layer.d["speed"] != nil {
                             let p = layer.pace
                             if p.isCurve { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.system(size: 8)).foregroundStyle(.secondary).help("Its speed is a curve") }

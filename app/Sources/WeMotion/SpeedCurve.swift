@@ -2,7 +2,7 @@ import SwiftUI
 import AVFoundation
 
 // The speed curve of the selected clip, large under the timeline. Across: the seconds of the clip's file, so points stay where they are
-// while the piece becomes shorter or longer. Up: the speed, as many times faster as slower, 1 in the middle. Nothing sticks by itself:
+// while the piece becomes shorter or longer; when it runs backwards, from the last to the first, so time always goes to the right. Up: the speed, as many times faster as slower, 1 in the middle. Nothing sticks by itself:
 // ⇧ makes a drag slow and exact, ⌘ lets it stick to the lines and to tenths of a second. What the numbers mean: Speed.swift.
 
 enum SpeedPlot {
@@ -20,7 +20,7 @@ enum SpeedPlot {
     /// A new point on the curve, and its number; nil when there is one already.
     static func adding(_ p: Pace, at x: Double, speed: Double? = nil) -> (Pace, Int)? {
         let x = (x * 1000).rounded() / 1000; guard !p.points.contains(where: { abs($0.at - x) < 0.01 }) else { return nil }
-        let v = ((speed ?? p.speed(at: x)) * 100).rounded() / 100, q = Pace(points: p.points + [.init(at: x, speed: v.clamped(Pace.least, Pace.most))])
+        let v = ((speed ?? p.speed(at: x)) * 100).rounded() / 100, added = Pace(points: p.points + [.init(at: x, speed: v.clamped(Pace.least, Pace.most))]); var q = added; q.back = p.back
         return (q, q.points.firstIndex { $0.at == x }!)
     }
 }
@@ -62,7 +62,7 @@ struct SpeedCurvePanel: View {
             VStack(spacing: 8) {
                 head(i, l)
                 VStack(spacing: 0) {
-                    if inside { ClipRuler(length: model.fileLength(l) ?? 0.1, side: SpeedCanvas.side) }
+                    if inside { ClipRuler(length: model.fileLength(l) ?? 0.1, side: SpeedCanvas.side, back: l.isBackwards) }
                     SpeedCanvas(index: i, layer: l, whole: wholeClip || inside).frame(height: inside ? 240 : 190)
                 }
             }
@@ -133,6 +133,7 @@ struct SpeedCurvePanel: View {
                 Button("This Softness for All Points") { var q = p; for k in q.points.indices { q.points[k].soft = soft }; model.setSpeed(l.id, q) }
             }
             Divider()
+            BackwardsToggle(ids: [l.id], on: l.isBackwards)
             HoldLengthToggle(id: l.id, on: l.holdsLength)
             if !inside { Toggle("Show the Whole Clip", isOn: $wholeClip) }
             Button("No Curve, One Speed") { model.speedPoint = nil; model.setSpeed(l.id, Pace(even: 1)) }.disabled(!p.isCurve)
@@ -177,16 +178,16 @@ struct SpeedCanvas: View {
         let shown = model.shownPart(index, in: model.scene), r = held?.view ?? view(shown), p = layer.pace
         GeometryReader { geo in
             let w = max(geo.size.width - Self.side, 10), h = max(geo.size.height - Self.film, 10), long = r.upperBound - r.lowerBound
-            let x = { (s: Double) in CGFloat((s - r.lowerBound) / long) * w }
+            let x = { (s: Double) in CGFloat((p.back ? r.upperBound - s : s - r.lowerBound) / long) * w }
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 0) { ForEach(strip.indices, id: \.self) { i in Image(nsImage: strip[i]).resizable().aspectRatio(contentMode: .fill).frame(width: w / CGFloat(strip.count), height: Self.film).clipped() } }
                     .frame(width: w, height: Self.film).background(Color.black.opacity(0.3)).offset(y: h)
                 Canvas { c, _ in
                     c.fill(Path(CGRect(x: 0, y: 0, width: w, height: h)), with: .color(.secondary.opacity(0.08)))
                     for v in SpeedPlot.lines { var l = Path(); let y = SpeedPlot.y(v, h); l.move(to: .init(x: 0, y: y)); l.addLine(to: .init(x: w, y: y)); c.stroke(l, with: .color(.secondary.opacity(v == 1 ? 0.7 : 0.25)), lineWidth: v == 1 ? 1 : 0.5) }
-                    var l = Path(); for k in 0...Int(w) { let at = CGPoint(x: CGFloat(k), y: SpeedPlot.y(p.speed(at: r.lowerBound + Double(k) / Double(w) * long), h)); if k == 0 { l.move(to: at) } else { l.addLine(to: at) } }
+                    var l = Path(); for k in 0...Int(w) { let at = CGPoint(x: CGFloat(k), y: SpeedPlot.y(p.speed(at: p.back ? r.upperBound - Double(k) / Double(w) * long : r.lowerBound + Double(k) / Double(w) * long), h)); if k == 0 { l.move(to: at) } else { l.addLine(to: at) } }
                     c.stroke(l, with: .color(.purple), lineWidth: 2)
-                    for e in [x(shown.lowerBound), x(shown.upperBound)].enumerated() {      // what is trimmed off
+                    for e in [x(shown.lowerBound), x(shown.upperBound)].sorted().enumerated() {      // what is trimmed off
                         let cut = e.offset == 0 ? CGRect(x: 0, y: 0, width: max(e.element, 0), height: h + Self.film) : CGRect(x: e.element, y: 0, width: max(w - e.element, 0), height: h + Self.film)
                         c.fill(Path(cut), with: .color(.black.opacity(0.35)))
                     }
@@ -213,17 +214,17 @@ struct SpeedCanvas: View {
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { g in drag(g, w, h, view(shown), p) }.onEnded { _ in held = nil; model.speedOrigin = nil })
-            .task(id: "\(model.clipFile(layer)?.path ?? "")|\(r.lowerBound)|\(r.upperBound)|\(Int(w / 60))|\(held != nil)") { if held == nil { await film(r, max(Int(w / 60), 1)) } }
+            .task(id: "\(model.clipFile(layer)?.path ?? "")|\(r.lowerBound)|\(r.upperBound)|\(Int(w / 60))|\(held != nil)|\(p.back)") { if held == nil { await film(r, max(Int(w / 60), 1), p.back) } }
         }
         .help("Drag a point, double-click to add one, ⇧ for a slow and exact drag, ⌘ to stick to the lines and to tenths of a second. A drag beside the points moves the playhead.")
     }
 
     private func drag(_ g: DragGesture.Value, _ w: CGFloat, _ h: CGFloat, _ now: ClosedRange<Double>, _ p: Pace) {
         let r = held?.view ?? now, long = r.upperBound - r.lowerBound, keys = NSEvent.modifierFlags, id = layer.id
-        func second(_ x: CGFloat) -> Double { r.lowerBound + Double((x / w).clamped(0, 1)) * long }
+        func second(_ x: CGFloat) -> Double { let q = Double((x / w).clamped(0, 1)) * long; return p.back ? r.upperBound - q : r.lowerBound + q }
         if held == nil {
             let at = g.startLocation
-            func far(_ i: Int) -> CGFloat { hypot(CGFloat((p.points[i].at - r.lowerBound) / long) * w - at.x, SpeedPlot.y(p.points[i].speed, h) - at.y) }
+            func far(_ i: Int) -> CGFloat { hypot(CGFloat((p.back ? r.upperBound - p.points[i].at : p.points[i].at - r.lowerBound) / long) * w - at.x, SpeedPlot.y(p.points[i].speed, h) - at.y) }
             var n = p.points.indices.min { far($0) < far($1) }.flatMap { far($0) <= 14 ? $0 : nil }, p = p
             if n == nil, NSApp.currentEvent?.clickCount == 2, at.y <= h, let (q, k) = SpeedPlot.adding(p, at: second(at.x)) { p = q; n = k; model.setSpeed(id, q, keep: q.points[k].at) }
             held = Held(point: n, pace: p, view: r); model.speedPoint = n
@@ -235,7 +236,7 @@ struct SpeedCanvas: View {
         guard let n = k.point else { model.show(second: second(g.location.x), of: id); return }
         guard abs(k.way.width) + abs(k.way.height) > 1.5 || p != k.pace else { return }      // a click is not a drag
         let was = k.pace.points[n]
-        var at = was.at + Double(k.way.width / w) * long, v = was.speed * pow(SpeedPlot.high / SpeedPlot.low, -Double(k.way.height / h))
+        var at = was.at + Double(k.way.width / w) * (p.back ? -long : long), v = was.speed * pow(SpeedPlot.high / SpeedPlot.low, -Double(k.way.height / h))
         if abs(k.way.height) < 0.5 { v = was.speed }
         if keys.contains(.command) {
             if let line = SpeedPlot.lines.min(by: { abs(SpeedPlot.y($0, h) - SpeedPlot.y(v, h)) < abs(SpeedPlot.y($1, h) - SpeedPlot.y(v, h)) }), abs(SpeedPlot.y(line, h) - SpeedPlot.y(v, h)) < 10 { v = line }
@@ -245,11 +246,11 @@ struct SpeedCanvas: View {
         if q != p { model.setSpeed(id, q, keep: q.points[n].at) }
     }
 
-    private func film(_ r: ClosedRange<Double>, _ n: Int) async {
+    private func film(_ r: ClosedRange<Double>, _ n: Int, _ back: Bool) async {
         guard let f = model.clipFile(layer) else { strip = []; return }
         let g = AVAssetImageGenerator(asset: AVURLAsset(url: f)); g.appliesPreferredTrackTransform = true; g.maximumSize = CGSize(width: 160, height: 160)
         var out: [NSImage] = []
-        for k in 0..<n {
+        for k in back ? Array((0..<n).reversed()) : Array(0..<n) {
             let t = r.lowerBound + (Double(k) + 0.5) / Double(n) * (r.upperBound - r.lowerBound)
             guard let im = try? await g.image(at: CMTime(seconds: t, preferredTimescale: 600)).image else { continue }
             if Task.isCancelled { return }

@@ -47,7 +47,7 @@ LAYER = {"type": TEXT, "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "
          "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "visit": TEXT, "in_relay": one("still", "spread", "place")}
 PACE = ("a number, or a curve: {points: [[second of the clip, speed, softness 0..1, seconds it stands there], ...]}", lambda v: _n(v) or isinstance(v, dict) and set(v) == {"points"} and isinstance(v["points"], list) and len(v["points"]) > 0
         and all(isinstance(p, list) and len(p) in (2, 3, 4) and all(map(_n, p)) and p[1] > 0 and (len(p) < 4 or p[3] >= 0) for p in v["points"]))
-HEARD = {"src": TEXT, "from": NUM, "to": NUM, "speed": NUM, "hold_length": YES, "full_length": NUM, "sound": YES, "volume": NUM, "fade_in": NUM, "fade_out": NUM}
+HEARD = {"src": TEXT, "from": NUM, "to": NUM, "speed": NUM, "backwards": YES, "hold_length": YES, "full_length": NUM, "sound": YES, "volume": NUM, "fade_in": NUM, "fade_out": NUM}
 FILE = {"transition": DICT, "src": TEXT, "width": NUM, "scale": NUM, "place": DICT, "points": DICT, "edge": EDGE}
 KINDS = {
     "text": {"transition": DICT, "text": TEXT, "font": TEXT, "size": NUM, "color": COLOR, "gradient": COLORS, "stroke": DICT, "shadow": DICT, "tracking": NUM, "line_height": NUM,

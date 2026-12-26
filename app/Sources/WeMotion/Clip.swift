@@ -47,24 +47,27 @@ extension AppModel {
     func toggleClip() {
         guard clipPlayer != nil || clipPage != nil, let (_, l) = openedClip else { return }
         if clipPlaying { clipRest?.cancel(); clipRest = nil; clipRate(0); clipPlaying = false; return }
-        if clipTime >= (fileLength(l) ?? 0) - 0.05 { clipTime = 0 }
-        clipPlayer?.isMuted = l.isMuted || !l.pace.isSteady; clipPlaying = true; clipRate(max(l.pace.speed(at: clipTime), Pace.least))
+        let long = fileLength(l) ?? 0
+        if l.isBackwards { if clipTime <= 0.05 { clipTime = max(long - 0.02, 0) } } else if clipTime >= long - 0.05 { clipTime = 0 }
+        clipPlayer?.isMuted = l.isMuted || !l.pace.isSteady; clipPlaying = true; clipRate(rate(l, clipTime))
     }
-    /// How fast the film or the page runs, 0: it stands.
-    private func clipRate(_ v: Double) { clipPage?.rate = v; if let p = clipPlayer, abs(Double(p.rate) - v) > 0.01 * v || v == 0 { p.rate = Float(v) } }
+    private func rate(_ l: Layer, _ x: Double) -> Double { max(l.pace.speed(at: x), Pace.least) * (l.isBackwards ? -1 : 1) }
+    /// How fast the film or the page runs, 0: it stands, less than 0: backwards.
+    private func clipRate(_ v: Double) { clipPage?.rate = v; if let p = clipPlayer, abs(Double(p.rate) - v) > 0.01 * abs(v) || v == 0 { p.rate = Float(v) } }
     private func clipTick(_ t: Double) {
         guard clipPlaying, clipRest == nil, let (_, l) = openedClip else { return }
-        if let s = l.pace.points.first(where: { $0.hold > 0 && $0.at > clipTime + 0.0005 && $0.at <= t }), t - clipTime < 1 {      // it stands here for a while
+        let way = l.isBackwards ? -1.0 : 1, was = clipTime
+        if let s = l.pace.points.first(where: { $0.hold > 0 && way * ($0.at - was) > 0.0005 && way * ($0.at - t) <= 0 }), abs(t - was) < 1 {      // it stands here for a while
             clipRate(0); clipTime = s.at
             clipRest = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(s.hold)); guard !Task.isCancelled, let self else { return }
-                clipRest = nil; if clipPlaying { clipRate(max(l.pace.speed(at: s.at), Pace.least)) }
+                clipRest = nil; if clipPlaying { clipRate(rate(l, s.at)) }
             }
             return
         }
         clipFromPlayer = true; clipTime = t; clipFromPlayer = false; clipPage?.show(t)
-        if t >= (fileLength(l) ?? 0) - 0.04 { clipRate(0); clipPlaying = false; return }
-        clipRate(max(l.pace.speed(at: t), Pace.least))
+        if way < 0 ? t <= 0.02 : t >= (fileLength(l) ?? 0) - 0.04 { clipRate(0); clipPlaying = false; return }
+        clipRate(rate(l, t))
     }
 
     /// The part of the clip that a ready curve is laid over: all of it when the clip is open, else what the piece shows.
@@ -78,7 +81,7 @@ extension AppModel {
     /// How long the clip of a piece runs once, nil: it cannot be read, or poses say what is seen.
     func onceThrough(_ l: Layer) -> Double? {
         guard l.type == "video" || l.isSound, l.d["poses"] == nil, l.d["pose_beats"] == nil, l.d["figures"] == nil else { return nil }
-        let r = clipRun(l); return r.b.isFinite ? l.pace.time(from: r.a, to: r.b) : nil
+        let r = clipRun(l), p = l.pace; return r.b.isFinite ? p.time(from: r.first(p), to: r.last(p)) : nil
     }
 
     /// A clip that comes to be shorter than its piece keeps its last picture, unless it was told what to do. One that began again before goes on doing so.
@@ -140,6 +143,7 @@ struct ClipView: View {
                     .help("Plays the whole clip with its speed (⌘P)")
                 Text(String(format: "%.2f / %.2f s", model.clipTime, file)).monospacedDigit().help("Seconds of the clip's own file")
                 Text(String(format: "%.2f×", layer.pace.speed(at: model.clipTime))).monospacedDigit().foregroundStyle(.purple)
+                if layer.isBackwards { Label("Backwards", systemImage: "backward.fill").foregroundStyle(.purple).help("It runs from its end to its beginning, so its last second is on the left") }
                 Spacer()
                 Text("Seen on the timeline: \(String(format: "%.2f – %.2f s", r.lowerBound, r.upperBound))").foregroundStyle(.secondary)
                 Button("Done") { model.closeClip() }.help("Back to the timeline (⌘↑)")
@@ -163,10 +167,10 @@ struct ClipPicture: NSViewRepresentable {
     func updateNSView(_ v: Screen, context: Context) { if v.film.player !== player { v.film.player = player } }
 }
 
-/// The seconds of the file over the curve. Drag it to move the playhead.
+/// The seconds of the file over the curve, of a clip that runs backwards from the last to the first. Drag it to move the playhead.
 struct ClipRuler: View {
     @EnvironmentObject var model: AppModel
-    let length: Double, side: CGFloat
+    let length: Double, side: CGFloat, back: Bool
 
     var body: some View {
         GeometryReader { geo in
@@ -174,14 +178,14 @@ struct ClipRuler: View {
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.secondary.opacity(0.12)).frame(width: w)
                 ForEach(0...Int(length / step), id: \.self) { n in
-                    let x = CGFloat(Double(n) * step * pps)
+                    let x = CGFloat((back ? length - Double(n) * step : Double(n) * step) * pps)
                     Rectangle().fill(Color.secondary.opacity(0.5)).frame(width: 1, height: 6).offset(x: x, y: 12)
                     Text(clock(Double(n) * step)).font(.system(size: 9)).monospacedDigit().foregroundStyle(.secondary).fixedSize().offset(x: x + 2, y: 1)
                 }
-                Rectangle().fill(.red).frame(width: 1.5, height: 18).offset(x: CGFloat(model.clipTime * pps) - 0.75)
+                Rectangle().fill(.red).frame(width: 1.5, height: 18).offset(x: CGFloat((back ? length - model.clipTime : model.clipTime) * pps) - 0.75)
             }
             .frame(width: w, height: 18, alignment: .topLeading).clipped().contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { v in model.clipTime = (Double(v.location.x) / pps).clamped(0, length) })
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in let t = Double(v.location.x) / pps; model.clipTime = (back ? length - t : t).clamped(0, length) })
         }
         .frame(height: 18)
     }

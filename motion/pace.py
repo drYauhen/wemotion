@@ -9,6 +9,7 @@
            # Slow points before and after it make a soft stop: [[1.5, 1], [2, 0.1, 1, 3], [2.5, 1]]
 
 A point belongs to a moment of the clip's file, not of the timeline: trimmed, moved or slipped, the change stays with the same movement.
+A clip that runs backwards (`backwards: true`) goes over the same curve from its end: a picture keeps its speed and its stop.
 Slowed down, frames are repeated. A clip whose speed changes is silent; with one speed and stops it is heard while it runs (motion/sound.py).
 The app counts the same way (app/Sources/WeMotion/Speed.swift): change both together."""
 import math
@@ -40,14 +41,14 @@ def speeds(points, x):
 
 
 class Pace:
-    """How a clip runs from its second a to its second b. `once`: how long that takes."""
-    def __init__(self, points, a, b):
-        n = max(math.ceil((b - a) / STEP), 1); self.x = np.linspace(0, b - a, n + 1)
-        self.t = np.concatenate([[0], np.cumsum(np.diff(self.x) / speeds(points, a + (self.x[:-1] + self.x[1:]) / 2))]); self.stops = []
-        for at, _, _, long in points:       # [(from, to)] of the times it stands
-            if long <= 0 or not a <= at < b: continue
-            t = float(np.interp(at - a, self.x, self.t)); k = int(np.searchsorted(self.t, t, "right")); self.stops.append((t, t + long))
-            self.t = np.concatenate([self.t[:k], [t, t + long], self.t[k:] + long]); self.x = np.concatenate([self.x[:k], [at - a, at - a], self.x[k:]])
+    """How a clip runs from its second a to its second b, or `back` from b to a. `once`: how long that takes."""
+    def __init__(self, points, a, b, back=False):
+        n = max(math.ceil((b - a) / STEP), 1); self.x = np.linspace(0, b - a, n + 1); mid = (self.x[:-1] + self.x[1:]) / 2
+        self.t = np.concatenate([[0], np.cumsum(np.diff(self.x) / speeds(points, b - mid if back else a + mid))]); self.stops = []
+        for at, _, _, long in points[::-1] if back else points:       # [(from, to)] of the times it stands
+            if long <= 0 or not (a < at <= b if back else a <= at < b): continue
+            x = b - at if back else at - a; t = float(np.interp(x, self.x, self.t)); k = int(np.searchsorted(self.t, t, "right")); self.stops.append((t, t + long))
+            self.t = np.concatenate([self.t[:k], [t, t + long], self.t[k:] + long]); self.x = np.concatenate([self.x[:k], [x, x], self.x[k:]])
         self.once = float(self.t[-1])
 
     def at(self, t):

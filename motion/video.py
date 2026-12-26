@@ -8,6 +8,7 @@
       from: 3.5                      # seconds into the clip where it starts
       to: 8                          # and ends (default: the clip's end)
       speed: 1                       # 0.5 = half speed; or a curve that can also stop: {points: [[1.2, 1], [2, 3.5]]}, see motion/pace.py
+      backwards: true                # the same part from its end to its beginning: the first picture is the one at `to`, the last one at `from`
       end: loop                      # loop | bounce (there and back) | hold (the last frame stays) | hide
       outline: {mask: auto}          # cuts the moving figure out of every frame; `edge` goes around it (motion/edges)
 
@@ -166,7 +167,7 @@ def keep(mb):
 
 
 class VideoSource:
-    pace = None             # how it runs when its speed is a curve
+    pace, back = None, False            # how it runs when its speed is a curve; from its end to its beginning
 
     def __init__(self, path, spec, warn=None):
         self.clip = Clip(path, spec.get("width") or probe(path)["width"]); info = self.clip.info
@@ -180,7 +181,8 @@ class VideoSource:
         self.b = min(float(spec.get("to") or info["duration"]), info["duration"])
         if self.b <= self.a: self.b = info["duration"]
         way = pace.curve(spec.get("speed"))
-        if way: self.pace = pace.Pace(way, self.a, self.b); self.speed = (self.b - self.a) / self.pace.once      # on the average
+        self.back = spec.get("backwards") is True
+        if way: self.pace = pace.Pace(way, self.a, self.b, self.back); self.speed = (self.b - self.a) / self.pace.once      # on the average
         else: self.speed = max(float(spec.get("speed", 1.0)), 0.0)
         self.end = spec.get("end", "loop") if spec.get("end", "loop") in ENDS else "loop"
         o = spec.get("outline") if isinstance(spec.get("outline"), dict) else {}; self.edge, self.outline = spec.get("edge"), (o.get("mask", "auto") if o else None, o.get("points") or [])
@@ -191,6 +193,7 @@ class VideoSource:
         if self.clip.alpha: self.whole = False       # the edge goes around what is seen of it
         self.pad = edges.margin(self.edge, self.whole)
         self.sizes = self._sizes() if self.outline[0] == "auto" and edges.known(self.edge) and self.edge.get("grow") else None
+        if self.sizes and self.back: self.sizes = [self.sizes[0], [v / self.sizes[1][-1] for v in self.sizes[1]]]      # 1 = in the first one that is shown
         if self.sizes: self.pad = math.ceil(self.pad * max(self.sizes[1]))
         self.fine = min(info["width"] / w, 1.0 if self.cut else 99.0)      # how many pixels of its own it has for every px here; a cut-out one is made at its size
         self.size = (self.w + 2 * self.pad, self.h + 2 * self.pad)
@@ -210,7 +213,7 @@ class VideoSource:
             if self.end == "hold": i = n - 1
             elif self.end == "bounce" and n > 1: i %= 2 * n - 2; i = i if i < n else 2 * n - 2 - i
             else: i %= n
-        return int(round(self.a * fps)) + i
+        return int(round(self.a * fps)) + (n - 1 - i if self.back else i)
 
     def _played(self, t, n):
         """How many frames have gone by at layer time t; n = how many there are from its beginning to its end."""
@@ -218,7 +221,9 @@ class VideoSource:
         if not self.pace: return int(t * self.speed * fps + 1e-4)
         lap, t = divmod(max(t, 0.0) + 1e-9, self.pace.once); lap = int(lap); back = self.end == "bounce" and lap % 2 == 1
         if lap and self.end in ("hold", "hide"): return n
-        k = min(int(float(self.pace.at(self.pace.once - t if back else t)) * fps + 1e-4), n - 1)
+        now = self.pace.once - t if back else t; k = min(int(float(self.pace.at(now)) * fps + 1e-4), n - 1)
+        if self.back:      # it stands on the same picture as when it runs forwards
+            for x, y in self.pace.stops: k = min(max(n - 1 - int((self.b - float(self.pace.at(x))) * fps + 1e-4) + int(round(self.a * fps)), 0), n - 1) if x <= now < y else k
         return lap * (n - 1) + (n - 1 - k if back else k) if self.end == "bounce" and n > 1 else lap * n + k
 
     def picture(self, i):

@@ -14,13 +14,13 @@ Everything else that sounds is simply added to that, a song silences none of it:
 
     - type: sound                    # a noise, a voice, music that is only there to be heard
       src: assets/door.wav           # any file with sound in it, a clip too
-      from: 0.4                      # seconds into the file, `to` and `speed` as for a clip
+      from: 0.4                      # seconds into the file, `to`, `speed` and `backwards` as for a clip
       end: loop                      # begins again as long as the layer lasts; without it, it is over when the file is
       volume: 0.8                    # 1 = as it is; of a song: `music: {volume: 0.8}`
       fade_in: 0.5                   # s, and `fade_out`
       sound: false                   # muted, the settings stay
 
-A clip (type: video) has the same `volume`, `fade_in` and `fade_out`, and is heard only with `sound: true`; it sounds as it is seen: cut, sped up, looped.
+A clip (type: video) has the same `volume`, `fade_in` and `fade_out`, and is heard only with `sound: true`; it sounds as it is seen: cut, sped up, looped, backwards.
 While its speed changes (motion/pace.py) it is silent; one that only stops and goes on is silent while it stands.
 `tracks: [{n: 1, sound: false}]` of the project or of a slide mutes a track of the timeline: all layers in it with `track: 1`.
 `sound: false` on a slide silences all that is in it, its song too. `clip_sound: false` of the project or of a slide silences the clips in it, at any depth.
@@ -28,7 +28,7 @@ The sound of a slide goes with the slide: what stands still is silent, and with 
 import json, os, subprocess, tempfile
 from functools import lru_cache
 import numpy as np
-from . import cache, pace
+from . import cache, pace, video
 
 STEP = 0.005    # s, the grid of the volumes; between its points they are linear, so a hard cut does not click
 RATE = 48000
@@ -70,26 +70,29 @@ def _rise(layer, ts):
 
 
 def _own(layer, scene, ts):
-    """(file, its time, how fast it runs, how loud) of a sound or a clip at the moments ts, or None when it says nothing."""
+    """(file, its time, how fast it runs, less than 0: backwards, how loud) of a sound or a clip at the moments ts, or None when it says nothing."""
     s = layer.spec; clip = s["type"] == "video"
     if s["type"] not in ("video", "sound") or not _on(layer) or clip and s.get("sound") is not True or not s.get("src"): return None
     way = pace.curve(s.get("speed")); even = pace.steady(way) if way else _num(s.get("speed"), 1.0)
     if even is None: return None
     path = scene.file(s["src"]); whole = probe(path); speed, loud = even, max(_num(s.get("volume"), 1.0), 0.0)
     if not whole or speed <= 0 or loud <= 0: return None
-    a = max(_num(s.get("from"), 0.0), 0.0); b = min(max(_num(s.get("to"), whole), 0.0), whole); run = pace.Pace(way, a, b) if way and b > a else None; once = run.once if run else (b - a) / speed       # s, how long it is heard when it does not begin again
+    a = max(_num(s.get("from"), 0.0), 0.0); b = min(max(_num(s.get("to"), whole), 0.0), whole); back = s.get("backwards") is True
+    if back and clip: b = min(b, video.probe(path)["duration"])      # it begins with the last picture
+    if b <= a: b = whole
+    run = pace.Pace(way, a, b, back) if way and b > a else None; once = run.once if run else (b - a) / speed       # s, how long it is heard when it does not begin again
     if once <= 0.01: return None
     t = ts - layer.start; end = (scene.duration if layer.end is None else layer.end) - layer.start; until = max([end + layer.tail] + [h.start + h.rise - layer.start for h in layer.heirs])
     if s.get("end", "loop" if clip else None) == "loop": lap = np.floor((t if not layer.heirs else np.minimum(t, end - 1e-6)) / once + 1e-9)
     else: lap, end, until = 0.0, min(end, once), min(until, once)
-    now = t - lap * once; at = a + (run.at(now) if run else now * speed); g = _rise(layer, ts) * (t >= -1e-6) * (t < until - 1e-6) * (at < whole)
+    now = t - lap * once; gone = run.at(now) if run else now * speed; at = b - gone if back else a + gone; g = _rise(layer, ts) * (t >= -1e-6) * (t < until - 1e-6) * (at < whole + 1e-6) * (at > -1e-6)
     for x, y in run.stops if run else (): g = g * ((now < x - 1e-6) | (now >= y - 1e-6))
     for h in layer.heirs: g = g * (1 - _rise(h, ts))
     if layer.stands is not None: g = g * (ts < layer.stands - 1e-6)      # it lies over the end of the active zone
     g = np.sqrt(g) * loud
     for f, d in ((_num(s.get("fade_in"), 0.0), t), (_num(s.get("fade_out"), 0.0), end - t)):
         if f > 0: g = g * np.clip(d / f, 0, 1)
-    return (path, at, speed, g) if g.max() > 1e-6 else None
+    return (path, at, -speed if back else speed, g) if g.max() > 1e-6 else None
 
 
 def heard(scene, ts, clips=True):
@@ -154,11 +157,13 @@ def mix(tracks, ts, seconds, more=()):
 
 
 def _add(out, grid, path, at, speed, g):
-    """One sound. It may stop, go on and begin again: every stretch in which its time runs on is laid in by itself, from one piece read once."""
-    on = np.flatnonzero(g > 1e-9); a = at[on].min(); x = _decode(path, a, (at[on].max() - a) / speed + 2 * STEP, speed)
+    """One sound. It may stop, go on and begin again: every stretch in which its time runs on is laid in by itself, from one piece read once.
+    What runs backwards is read forwards and turned around."""
+    on = np.flatnonzero(g > 1e-9); back = speed < 0; k = abs(speed); a = max(at[on].min() - (2 * STEP * k if back else 0), 0.0); long = (at[on].max() - a) / k; x = _decode(path, a, long + (0 if back else 2 * STEP), k)
+    if back: n = round(long * RATE); x = np.concatenate([x[:n], np.zeros((max(n - len(x), 0), 2), np.float32)])[::-1]; top = a + long * k
     for run in np.split(on, np.flatnonzero((np.diff(on) > 1) | (np.abs(np.diff(at[on]) - speed * STEP) > 1e-6)) + 1):
         i0, i1 = run[0], min(run[-1] + 1, len(g) - 1); s0, s1 = round(i0 * STEP * RATE), min(round(i1 * STEP * RATE), len(out))
-        piece = x[(k := max(round((at[i0] - a) / speed * RATE), 0)):k + s1 - s0]; s = np.arange(s0, s0 + len(piece))
+        j = max(round((top - at[i0] if back else at[i0] - a) / k * RATE), 0); piece = x[j:j + s1 - s0]; s = np.arange(s0, s0 + len(piece))
         out[s0:s0 + len(piece)] += piece * np.interp(s, grid, g).astype(np.float32)[:, None]
 
 
