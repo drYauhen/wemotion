@@ -118,7 +118,7 @@ extension AppModel {
             }
             guard projectDir == was, trail.map(\.id) == open, var m, let i = scene.layers.firstIndex(where: { $0.id == id }) else { return }
             var s = scene; let l = s.layers.remove(at: i)
-            m["offset"] = Self.ms(scene.span(i).lowerBound - (l.d["from"]?.double ?? 0)); m["volume"] = l.d["volume"]
+            m["offset"] = Self.ms(scene.span(i).lowerBound - (l.d["from"]?.double ?? 0)); for k in Self.loudness { m[k] = l.d[k] }
             if let old = s.song.flatMap({ soundOf($0) }) { s.layers.append(old) }
             s.props["music"] = .object(m); scene = s; selected = []
         } catch { alert("Couldn't make it the song", error.localizedDescription) }
@@ -130,6 +130,7 @@ extension AppModel {
         var s = scene; s.props["music"] = nil; s.layers.append(l); scene = s; selection = l.id
     }
 
+    private static let loudness = ["volume", "fade_in", "fade_out"]
     private func soundOf(_ m: Dict) -> Layer? {
         guard let a = m["audio"]?.string else { return nil }
         let at = m["offset"]?.double ?? 0, start = max(at, 0), from = max(-at, 0), dur = scene.duration
@@ -137,7 +138,7 @@ extension AppModel {
         var l = Layer(d: ["type": .string("sound"), "name": .string(SongFile.name(m)), "src": .string(a), AddOn.off: .object(["music": .object(m)])])
         if start > 0 { l.setStart(start) }
         if from > 0 { l.d["from"] = Self.ms(from) }
-        l.d["volume"] = m["volume"]
+        for k in Self.loudness { l.d[k] = m[k] }
         l.setDuration(min(SoundFile.length(resolveAsset(a)).map { max($0 - from, 0.1) } ?? .infinity, dur - start))
         return l
     }
@@ -174,13 +175,27 @@ struct SoundMenu: View {
 
 // MARK: - Inspector
 
-/// How loud, and how it begins and ends; the same for a sound and a clip.
+/// How loud, and how it begins and ends; the same for a sound, a clip and a song.
 struct LoudnessRows: View {
     @Binding var d: Dict
+    var begins = "It begins from silence and is at its volume after so long", ends = "It gets silent during its last seconds"
     var body: some View {
         SliderField(label: "Volume", value: $d.num("volume", 1), range: 0...2, help: "1 = as it is in the file")
-        NumField(label: "Fade in, s", value: $d.num("fade_in", 0)).help("It begins from silence and is at its volume after so long")
-        NumField(label: "Fade out, s", value: $d.num("fade_out", 0)).help("It gets silent during its last seconds")
+        NumField(label: "Fade in, s", value: $d.num("fade_in", 0)).help(begins)
+        NumField(label: "Fade out, s", value: $d.num("fade_out", 0)).help(ends)
+    }
+}
+
+/// The dark corners of a sound that swells and dies away.
+struct FadeCorners: Shape {
+    let rise, fall: CGFloat
+    init(d: Dict, pps: Double) { rise = CGFloat((d["fade_in"]?.double ?? 0) * pps); fall = CGFloat((d["fade_out"]?.double ?? 0) * pps) }
+    func path(in r: CGRect) -> Path {
+        let a = min(max(rise, 0), r.width), b = min(max(fall, 0), r.width)
+        return Path { p in
+            if a > 0 { p.move(to: r.origin); p.addLine(to: CGPoint(x: r.minX + a, y: r.minY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY)); p.closeSubpath() }
+            if b > 0 { p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX - b, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY)); p.closeSubpath() }
+        }
     }
 }
 

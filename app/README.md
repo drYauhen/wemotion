@@ -79,6 +79,7 @@ Everything is a piece on a track, a picture, a clip, words, a shape, a slide, an
   (right-click) makes it a piece of its own. The speaker of a track is for all pieces on it, *Clips* beside the timeline for all clips at once. New videos come without sound; Settings (⌘,) changes that. *Correct late sound* there plays the sound of Video mode some milliseconds earlier, for Bluetooth headphones, with a number for each output (`SoundShift.swift`); renders stay as they are. You hear it all in Video mode, a change
   of the sound alone is there in a second, without a new picture (`Sounds.swift`).
 - **A song** is attached, not always there: right-click a sound → *Make It the Song*, or *Attach a Song…*. Only then are there the lanes of the song, its beats, sections, words and zones. *Make It a Plain Sound* in its settings turns it back.
+  Its settings have *Fade in* and *Fade out*, too, seconds: it gets silent up to the end of the active zone, or of its slide, and the dark corners in the lane *Song* show it.
 - **An empty track**: the + beside Time, for pictures and clips or for sounds. It comes over the selected one, with nothing selected under the titles, and stays until you remove it (the cross on it);
   a track that came by itself goes with its last piece. Right-click the name of a track → *Add Track Above*.
 - **A track remembers** that it is muted or locked, also for what comes on it later; nothing comes on a locked one (`tracks` in the file, `Tracks.swift`).

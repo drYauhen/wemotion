@@ -147,6 +147,10 @@ struct MarkLanes: View {
                         .help("\(s.name): \(clock(s.start))–\(clock(s.end)). Click to go there.")
                     }
                 }
+                if let m = model.musicBlock, SceneDoc.fades(m), let r = model.songHeard {
+                    FadeCorners(d: m, pps: Double(width) / duration).fill(Color.black.opacity(0.45)).frame(width: max(x(r.upperBound) - x(r.lowerBound), 0), height: Self.laneHeight)
+                        .offset(x: x(r.lowerBound)).allowsHitTesting(false)
+                }
                 if model.songSections.isEmpty {
                     Text(emptySong).font(.system(size: 9)).foregroundStyle(.tertiary).offset(x: 4, y: 3)
                 }

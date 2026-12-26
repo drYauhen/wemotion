@@ -165,7 +165,11 @@ see [Sounds](#sounds). A project can reference a song; it is never copied into t
       audio: /path/to/Song [Audio, Processed, Release].wav
       offset: 0
       volume: 0.8                  # 1 = as it is
+      fade_in: 1                   # s, 0 by default
+      fade_out: 3
 
+The song fades out where the video ends, the end of the active zone, or where its file is over before that. Move the end and the fade goes with it.
+The song of a slide fades where that slide begins and ends in its place. Words, beats and sections stay as they are.
 With song data the project also has beats, word timings and sections, and the `lyrics` layer can use them:
 
     music:
@@ -202,6 +206,7 @@ slide, the pins inside it on the slide's own song. Code: `motion/sound.py`; chec
       fade_in: 1
       fade_out: 2
 
+A fade lies at the edge of the piece, wherever it is trimmed to, and at the end of the active zone when the piece goes on after it.
 A sound is a layer that is not drawn. Sounds are added to each other and to the song, none silences another. **Clips** keep their sound: `sound: true`
 on a `video` layer lets it be heard, cut, sped up and repeated with the picture, with the same `volume`, `fade_in` and `fade_out`. Without `sound: true` a clip is silent.
 `sound: false` mutes a sound, or a slide with everything in it, its song too. `clip_sound: false` on the project or a slide mutes all clips in it at

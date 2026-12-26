@@ -71,7 +71,7 @@ HOW = {"scroll": one("auto", "jump", "follow", "steady", "off", "plates", True, 
 KINDS["lyrics"] = {"look": ("the name of a look or its changes", lambda v: isinstance(v, (str, dict))), "palette": DICT, "font": NAME, "hero_font": NAME, "hero": NAME, "cast": LIST,
                    "sections": DICT, "lines": DICT, "words": DICT, "title": DICT, "stair_words": LIST, "hold": NUM, "wings": TEXT, "divider": TEXT, "space": NUM,
                    "scroll_size": NUM, "scroll_y": NUM}
-MUSIC = {"audio": TEXT, "song": TEXT, "beats": TEXT, "offset": NUM, "volume": NUM, "source": DICT}
+MUSIC = {"audio": TEXT, "song": TEXT, "beats": TEXT, "offset": NUM, "volume": NUM, "fade_in": NUM, "fade_out": NUM, "source": DICT}
 ANIM = {"preset": TEXT, "style": TEXT, "duration": NUM, "easing": TEXT, "params": DICT, "delay": NUM, "stagger": NUM, "order": one("forward", "reverse", "center", "random")}
 BLOCKS = {     # small blocks: key of the layer -> its keys
     "stroke": {"width": NUM, "color": COLOR}, "shadow": {"offset": XY, "blur": NUM, "opacity": NUM, "color": COLOR},

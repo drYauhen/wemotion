@@ -105,4 +105,26 @@ final class SoundsTests: XCTestCase {
         m.scene.layers[0].d["from"] = .number(1); XCTAssertFalse(same()); m.scene.layers[0].d["from"] = nil; XCTAssertTrue(same())
         m.scene.props["duration"] = .number(12); XCTAssertFalse(same())
     }
+
+    func testTheSongFades() async throws {
+        let a = try wav("g", 30), song: Dict = ["audio": .string(a.path), "offset": .number(-2), "song": .string("s.json"), "fade_in": .number(1), "fade_out": .number(2)]
+        let m = model([], ["music": .object(song)]), was = m.videoKey
+        XCTAssertEqual(m.songHeard, 0...10); XCTAssertNil(m.playedJSON["music"]?.object?["_lies"])
+        m.setSong(song.merging(["fade_out": .number(3)]) { $1 }, on: nil); XCTAssertNotEqual(was, m.videoKey); XCTAssertEqual(AppModel.seen(was), AppModel.seen(m.videoKey))      // the picture stays
+        m.setZone(6); XCTAssertEqual(m.songHeard, 0...6)
+        m.unmakeSong(); XCTAssertEqual(m.scene.layers[0].d["fade_in"], .number(1)); XCTAssertEqual(m.scene.layers[0].d["fade_out"], .number(3))
+        m.scene.layers[0].d["fade_in"] = nil; await m.makeSong(m.scene.layers[0].id)
+        XCTAssertNil(m.scene.song?["fade_in"]); XCTAssertEqual(m.scene.song?["fade_out"], .number(3)); XCTAssertEqual(m.scene.song?["song"], .string("s.json"))
+    }
+
+    func testTheFadesOfTheSongInAnOpenSlide() throws {
+        let a = try wav("h", 30), song: Dict = ["audio": .string(a.path), "fade_out": .number(2)]
+        var s = Layer.slide("S", duration: 4); s.setStart(3); s.d["from"] = .number(1); let around = model([s], ["music": .object(song)])
+        around.openSlide(id(around, "S")); XCTAssertEqual(around.songHeard, -2...8)
+        XCTAssertEqual(around.playedJSON["music"]?.object?["_lies"], .array([.number(-2), .number(8)]))
+        s.d["music"] = .object(song); let own = model([s]); own.openSlide(id(own, "S")); XCTAssertEqual(own.songHeard, 1...5)
+        own.closeSlides(to: 0); XCTAssertNil(own.scene.ownSong(one(own, "S"))?["_lies"])
+        own.selected = [id(own, "S")]; own.time = 5; own.split(); let l = own.scene.layers.map { own.scene.ownSong($0)! }
+        XCTAssertEqual(l.count, 2); XCTAssertNil(l[0]["fade_out"]); XCTAssertEqual(l[1]["fade_out"], .number(2))      // no hole at the cut
+    }
 }

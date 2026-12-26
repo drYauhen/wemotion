@@ -367,12 +367,7 @@ struct PieceBlock: View {
 
     /// How the sound swells and dies away: what is over the line is not heard.
     private func fades(_ w: CGFloat) -> some View {
-        let a = min(CGFloat((layer.d["fade_in"]?.double ?? 0) * pps), w), b = min(CGFloat((layer.d["fade_out"]?.double ?? 0) * pps), w)
-        return Path { p in
-            if a > 0 { p.move(to: .zero); p.addLine(to: CGPoint(x: a, y: 0)); p.addLine(to: CGPoint(x: 0, y: height)); p.closeSubpath() }
-            if b > 0 { p.move(to: CGPoint(x: w, y: 0)); p.addLine(to: CGPoint(x: w - b, y: 0)); p.addLine(to: CGPoint(x: w, y: height)); p.closeSubpath() }
-        }
-        .fill(Color.black.opacity(0.25)).allowsHitTesting(false)
+        FadeCorners(d: layer.d, pps: pps).fill(Color.black.opacity(0.25)).frame(width: w, height: height).allowsHitTesting(false)
     }
 
     /// How it comes, idles and goes, as a thin line at the bottom.

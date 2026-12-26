@@ -118,6 +118,8 @@ extension AppModel {
         var d = openBehavior.isEmpty ? json(to: scene.zoneEnd) : activeJSON
         let there = scene.pieces, aside = Set(there.filter { $1.lowerBound >= scene.zoneEnd - 0.0005 }.keys)
         if !aside.isEmpty, let ls = d["layers"]?.array { d["layers"] = .array(ls.enumerated().filter { !aside.contains($0.offset) }.map(\.element)) }
+        // an open slide plays longer than it is seen outside, the fades of the song stay where they are heard there
+        if !trail.isEmpty, var m = d["music"]?.object, SceneDoc.fades(m), let p = songPiece { m["_lies"] = .array([.number(p.lowerBound), .number(p.upperBound)]); d["music"] = .object(m) }
         return d
     }
     /// Where playing from `t` ends: at the end of the zone, and what is after it plays to its last thing.

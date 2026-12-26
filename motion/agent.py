@@ -242,7 +242,7 @@ def _line(i, l, spec):
         if l.get("active_until") is not None: out.append(f"active zone until {_num(l['active_until'])} s of its own time")
         if l.get("use") is not None: out.append(f"linked copy of “{l['use']}”")
     elif l.get("start") or "duration" in l: out.append(f"start {_num(l.get('start', 0))}" + (f", {_num(l['duration'])} s" if "duration" in l else ", until its visit is over" if l.get("visit") else ", to the end"))
-    if l.get("type") == "video" and l.get("sound") or l.get("type") == "sound" and l.get("sound", True): out.append("heard" + (f" at volume {_num(l['volume'])}" if "volume" in l else ""))
+    if l.get("type") == "video" and l.get("sound") or l.get("type") == "sound" and l.get("sound", True): out.append("heard" + (f" at volume {_num(l['volume'])}" if "volume" in l else "") + "".join(f", {k.replace('_', ' ')} {_num(l[k])} s" for k in ("fade_in", "fade_out") if l.get(k)))
     elif l.get("sound") is False: out.append("muted")
     if l.get("backwards") is True: out.append("backwards")
     if l.get("line") is not None: said = script.find(spec.get("script"), l["line"]) or {}; out.append(f"{said.get('who') or 'says'}: “{said.get('say', '')}”")

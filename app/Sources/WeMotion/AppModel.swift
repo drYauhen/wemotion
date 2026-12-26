@@ -398,7 +398,7 @@ final class AppModel: ObservableObject {
     static func seen(_ key: Dict) -> Dict {
         func clean(_ d: Dict) -> Dict {
             var d = d; for k in ["sound", "volume", "fade_in", "fade_out", "clip_sound", "tracks"] { d[k] = nil }
-            if var m = d["music"]?.object { m["volume"] = nil; d["music"] = .object(m) }
+            if var m = d["music"]?.object { for k in ["volume", "fade_in", "fade_out", "_lies"] { m[k] = nil }; d["music"] = .object(m) }
             if let ls = d["layers"]?.array { d["layers"] = .array(ls.filter { $0.object?["type"] != .string("sound") }.map { $0.object.map { .object(clean($0)) } ?? $0 }) }
             if let made = d["shared"]?.object { d["shared"] = .object(made.mapValues { $0.object.map { .object(clean($0)) } ?? $0 }) }
             return d

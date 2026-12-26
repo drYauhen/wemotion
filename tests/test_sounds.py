@@ -62,6 +62,41 @@ def test_fades():
     x = sounds(project([RED, noise(seconds=2, start=1, fade_out=1)], duration=8)); assert 0.15 < level(x, 880, 2.45, 2.55) < 0.35      # it goes with the end of the file
 
 
+def loud(sc, hz, *times): x = sounds(sc); return [round(level(x, hz, t - 0.05, t + 0.05), 2) for t in times]
+def near(a, b): assert np.allclose(a, b, atol=0.03), a
+
+
+def test_the_song_fades_and_stays_the_song():
+    m = {**A, "offset": -10, "fade_in": 2, "fade_out": 2}; sc = project([RED], music=m, duration=8)
+    full = loud(project([RED], music={**A, "offset": -10}, duration=8), 440, 4)[0]
+    near(loud(sc, 440, 0.5, 1, 4, 7, 7.5), [full * k for k in (0.25, 0.5, 1, 0.5, 0.25)])
+    assert sc.clock.beat(3) == project([RED], music={**A, "offset": -10}, duration=8).clock.beat(3) and len(sc.spec["_song"]["sections"]) == 2
+    args, tmp = sound.source(sc, 6, 8); x = pcm(args); os.remove(tmp); near([level(x, 440, 0.95, 1.05)], [full / 2])      # a part is as loud as it is in the whole
+    near(loud(project([RED], music={**m, "offset": -24}, duration=8), 440, 5, 5.5, 7), [full / 2, full / 4, 0])           # the file is over at 6
+    near(loud(project([RED], music={**m, "offset": 2}, duration=8), 440, 1, 3), [0, full / 2])                             # it begins at 2
+
+
+def test_the_song_of_a_slide_fades_with_its_slide():
+    m = {**A, "fade_in": 1, "fade_out": 2}; full = loud(project([RED], music=A, duration=8), 440, 4)[0]
+    for more in ({}, {"from": 3}): near(loud(project([slide(1, 5, music=m, **more)], duration=8), 440, 0.5, 1.5, 3, 5, 6.5), [0, full / 2, full, full / 2, 0])
+    near(loud(project([slide(4, 9, music=m)], duration=8), 440, 5.5, 7), [full, full / 2])                                # it goes on after the end of the video
+    page = {"route": [{"active": "One", "at": 1, "stay": 2}, {"active": "Two", "stay": 2}, {"active": "One", "stay": 3}]}
+    near(loud(project([slide(0, 8, music=m, name="One"), slide(0, 8, name="Two")], living_frame=page, duration=8), 440, 1.5, 2.8, 4, 5.3, 7), [full / 2, full, 0, full, full / 2])      # it stops and goes on
+
+
+def test_the_editor_plays_more_than_the_piece():
+    m = {**A, "fade_out": 2, "_lies": [2, 6]}; full = loud(project([RED], music=A, duration=8), 440, 4)[0]
+    near(loud(project([RED], music=m, duration=8), 440, 1, 3, 5, 7), [full, full, full / 2, full])
+
+
+def test_fades_after_a_trim_and_at_the_end_of_the_zone():
+    near(loud(project([RED, noise(seconds=20, start=5, fade_out=2)], duration=8), 880, 5.5, 7), [0.5, 0.25])
+    near(loud(project([slide(0, 8, [RED, noise(seconds=20, duration=20, fade_out=2)], active_until=8)], duration=8), 880, 4, 7), [0.5, 0.25])
+    near(loud(project([slide(0, 4, [RED, noise(seconds=20, duration=20, fade_out=2)])], duration=8), 880, 3), [0.5])      # only its place is shorter: cut in two, it goes on in the next one
+    near(loud(project([RED, noise(seconds=20, start=1, duration=4, backwards=True, fade_in=2, fade_out=2)], duration=8), 880, 2, 3, 4), [0.25, 0.5, 0.25])
+    near(loud(project([video(sound=True, backwards=True, duration=6, fade_in=1, fade_out=2)], duration=8), 1320, 0.5, 3.5, 5), [0.25, 0.5, 0.25])
+
+
 def test_a_clip_is_silent_until_it_is_told():
     assert heard(sounds(project([video()], duration=6)), 1320, 1) == [0]
     assert heard(sounds(project([video(sound=True)], duration=6)), 1320, 1, 5) == [0.5, 0.5]              # it begins again, as it is seen

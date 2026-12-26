@@ -33,6 +33,7 @@ the program: tell Eugene, do not work around it in secret.
 3. **Song**: words and timings come from the WeSuno app (its MCP). `motion.music.import_song(project_dir, word_timing)` writes them into the
    project, finds the beats and returns the `music:` block. Without WeSuno, `audio` alone gives only the sound.
    A project needs no song. Background music, a noise or steps are `{type: sound, src: ...}` layers; a clip is silent until it has `sound: true` (`README.md`, "Sounds").
+   An excerpt that would end abruptly: `fade_out: 3` in `music`, or on a sound or a clip (`fade_in` too, seconds). Do not put the song in as a plain sound for that, it would lose its words and beats.
 4. **Write the scene.** Rough first: what is there and when (`start`, `duration`), slides where things belong together, then motion, effects last.
 5. **Check it** after every edit, until it says OK:
 

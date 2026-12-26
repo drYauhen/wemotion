@@ -23,6 +23,7 @@ struct SongFile: Identifiable, Equatable {
 extension SceneDoc {
     /// The song of this very slide.
     var song: Dict? { props["music"]?.object.flatMap { $0.isEmpty ? nil : $0 } }
+    static func fades(_ m: Dict) -> Bool { (m["fade_in"]?.double ?? 0) > 0 || (m["fade_out"]?.double ?? 0) > 0 }
     /// The song a slide inside has of its own.
     func ownSong(_ l: Layer) -> Dict? { l.isSlide ? content(l).d["music"]?.object.flatMap { $0.isEmpty ? nil : $0 } : nil }
 }
@@ -45,6 +46,19 @@ extension AppModel {
     var songOrigin: Double { singer?.origin ?? 0 }
     /// Is there a song around the open slide, whatever it has itself.
     var hearsAround: Bool { upwards.dropFirst().contains { $0.doc.song != nil } }
+    /// What is heard of that song, on the open timeline: the slide it belongs to as it is trimmed in its place, or the project up to the end of its active zone.
+    var songPiece: ClosedRange<Double>? {
+        guard let s = singer else { return nil }
+        let cut = s.depth == 0 ? 0 : trail[s.depth - 1].doc.layers.first { $0.id == trail[s.depth - 1].id }?.slideFrom ?? 0
+        let end = s.depth == trail.count ? zoneEnd : s.doc.zoneEnd, a = max(cut, 0)
+        return a - s.origin...max(min(s.doc.duration, end), a) - s.origin
+    }
+    /// Where the song begins and ends to be heard, on the open timeline: there its fades lie. The file can be over before the slide is.
+    var songHeard: ClosedRange<Double>? {
+        guard let m = musicBlock, let p = songPiece else { return nil }
+        let at = (m["offset"]?.double ?? 0) - songOrigin, over = m["audio"]?.string.flatMap { SoundFile.length(resolveAsset($0)) }.map { at + $0 } ?? .infinity, a = max(p.lowerBound, at)
+        return a...max(min(p.upperBound, over), a)
+    }
     /// Whose song it is, nil when the open slide has it itself.
     var songOwner: String? {
         guard let s = singer, s.depth < trail.count else { return nil }
@@ -151,7 +165,12 @@ struct SongFields: View {
             NumField(label: isProject ? "Project begins at, s of the song" : "Slide begins at, s of the song", value: Binding(
                 get: { from(m) }, set: { begin(m, at: $0) }))
                 .help("Which moment of the song is heard at time 0")
-            SliderField(label: "Volume", value: Binding(get: { m["volume"]?.double ?? 1 }, set: { var m = m; m["volume"] = $0 == 1 ? nil : .number(($0 * 100).rounded() / 100); model.setSong(m, on: layer?.id) }), range: 0...2, help: "1 = as it is in the file")
+            LoudnessRows(d: Binding(get: { m }, set: { n in
+                var n = n; if let v = n["volume"]?.double { n["volume"] = v == 1 ? nil : .number((v * 100).rounded() / 100) }
+                for k in ["fade_in", "fade_out"] where n[k]?.double ?? 0 <= 0 { n[k] = nil }
+                model.setSong(n, on: layer?.id)
+            }), begins: "It begins from silence and is at its volume after so long",
+                         ends: "It gets silent during its last seconds, up to the end of " + (isProject ? "the video. Move the end of the active zone and it goes with it" : "the slide"))
             let secs = model.sections(of: m)
             if !secs.isEmpty {
                 Menu("Begin at a Section") {

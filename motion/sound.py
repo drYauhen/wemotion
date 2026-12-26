@@ -17,8 +17,11 @@ Everything else that sounds is simply added to that, a song silences none of it:
       from: 0.4                      # seconds into the file, `to`, `speed` and `backwards` as for a clip
       end: loop                      # begins again as long as the layer lasts; without it, it is over when the file is
       volume: 0.8                    # 1 = as it is; of a song: `music: {volume: 0.8}`
-      fade_in: 0.5                   # s, and `fade_out`
+      fade_in: 0.5                   # s, and `fade_out`; of a song, too: `music: {fade_in: 1, fade_out: 3}`
       sound: false                   # muted, the settings stay
+
+A fade lies at the edge of what is heard: a sound that is trimmed, or goes on after the end of the active zone, fades there. A song has no piece of
+its own, its piece is the slide it belongs to: it fades where that slide begins and ends in its place, or the project, or where the file is over.
 
 A clip (type: video) has the same `volume`, `fade_in` and `fade_out`, and is heard only with `sound: true`; it sounds as it is seen: cut, sped up, looped, backwards.
 While its speed changes (motion/pace.py) it is silent; one that only stops and goes on is silent while it stands.
@@ -64,6 +67,36 @@ def _on(layer): return layer.spec.get("off") is not True and not layer.spec.get(
 def _num(v, default): return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
 
 
+def _fades(s, ts, a, b):
+    """How loud a sound or a song with these settings is between its silent ends a and b, 0..1."""
+    g = np.ones(len(ts))
+    for f, d in ((_num(s.get("fade_in"), 0.0), ts - a), (_num(s.get("fade_out"), 0.0), b - ts)):
+        if f > 0: g = g * np.clip(d / f, 0, 1)
+    return g
+
+
+def _zone(scene):
+    """Where the active zone ends. A slide without one goes on as long as its place shows it."""
+    until = scene.spec.get("active_until")
+    return float(until) if isinstance(until, (int, float)) else float("inf") if "_inside" in scene.spec else scene.duration
+
+
+def _piece(layer, sp, scene):
+    """(from, to) of what is seen of a slide in its place, in its own time: there its song begins and ends."""
+    long = min(layer.end, _zone(scene)) - layer.start
+    if not sp.times: a = sp.first + sp.ahead; return a, a + long
+    runs = [(own + max(sp.zero - a, 0.0), own + min(b, sp.zero + long) - a) for a, b, own in sp.times.runs() if a < sp.zero + long and b > sp.zero]
+    return (min(a for a, _ in runs), max(b for _, b in runs)) if runs else (0.0, 0.0)
+
+
+def _song_fades(scene, ts, piece):
+    """The same for the song of a scene. `_lies` (from the editor): where its piece is when more than that is played; the rest is heard as it is."""
+    m = scene.spec["music"]; path, at = scene.audio
+    if not any(_num(m.get(k), 0.0) > 0 for k in ("fade_in", "fade_out")): return 1.0
+    lies = m.get("_lies"); a, b = lies or piece or (0.0, _zone(scene)); g = _fades(m, ts, max(a, at), min(b, at + (probe(path) or float("inf"))))
+    return np.where((ts < a - 1e-6) | (ts > b + 1e-6), 1.0, g) if lies else g
+
+
 def _rise(layer, ts):
     """How far the slide has taken over from the one before it, 0..1."""
     return np.clip((ts - layer.start) / layer.rise, 0, 1) if layer.rise > 0 else (ts >= layer.start - 1e-6).astype(float)
@@ -89,27 +122,25 @@ def _own(layer, scene, ts):
     for x, y in run.stops if run else (): g = g * ((now < x - 1e-6) | (now >= y - 1e-6))
     for h in layer.heirs: g = g * (1 - _rise(h, ts))
     if layer.stands is not None: g = g * (ts < layer.stands - 1e-6)      # it lies over the end of the active zone
-    g = np.sqrt(g) * loud
-    for f, d in ((_num(s.get("fade_in"), 0.0), t), (_num(s.get("fade_out"), 0.0), end - t)):
-        if f > 0: g = g * np.clip(d / f, 0, 1)
+    g = np.sqrt(g) * loud * _fades(s, t, 0.0, min(end, _zone(scene) - layer.start))
     return (path, at, -speed if back else speed, g) if g.max() > 1e-6 else None
 
 
-def heard(scene, ts, clips=True):
+def heard(scene, ts, clips=True, piece=None):
     """([(file, its time, power)] of the songs, cover, [(file, its time, speed, how loud)] of all the rest) at the moments ts of the scene.
-    `cover`: how much of the song around it is silenced. `clips`: whether the clips are heard at all."""
+    `cover`: how much of the song around it is silenced. `clips`: whether the clips are heard at all. `piece`: what is seen of the slide this is, see _piece."""
     clips = clips and scene.spec.get("clip_sound") is not False
     layers = _loud(scene); more = [x for l in layers if not l.is_slide and (clips or l.spec["type"] != "video") and (x := _own(l, scene, ts))]
     left, out, covers = np.ones(len(ts)), [], {}
     order = sorted((i for i, l in enumerate(layers) if l.is_slide and _on(l)), key=lambda i: (layers[i].start, i), reverse=True)
     for l in (layers[i] for i in order):
-        sp = _inside(l)
+        sp = _inside(l); own_piece = _piece(l, sp, scene)
         if sp.times:     # a panel with a clock that stands still at times (motion/route.py): its song is heard while it plays
             tracks, cover, own_more, now = [], np.zeros(len(ts)), [], ts - l.start + sp.zero
             for a, b, own in sp.times.runs():
                 on = (now >= a - 1e-6) & (now < b - 1e-6)
-                if on.any(): some, c, rest = heard(sp.scene, own + np.maximum(now - a, 0.0), clips); tracks += [(path, at, w * on) for path, at, w in some]; cover += c * on; own_more += [(*x, g * on) for *x, g in rest]
-        else: tracks, cover, own_more = heard(sp.scene, sp.first + np.maximum(ts - l.start + sp.ahead, 0.0), clips)
+                if on.any(): some, c, rest = heard(sp.scene, own + np.maximum(now - a, 0.0), clips, own_piece); tracks += [(path, at, w * on) for path, at, w in some]; cover += c * on; own_more += [(*x, g * on) for *x, g in rest]
+        else: tracks, cover, own_more = heard(sp.scene, sp.first + np.maximum(ts - l.start + sp.ahead, 0.0), clips, own_piece)
         covers[id(l)] = cover
         until = max([l.end] + [h.start + h.rise for h in l.heirs])
         p = _rise(l, ts) * (ts < until - 1e-6)
@@ -124,7 +155,7 @@ def heard(scene, ts, clips=True):
         out += [(path, at, w * p * left) for path, at, w in tracks]
         left = left * (1 - p * cover)
     if not scene.spec.get("music"): return out, 1 - left, more
-    if scene.audio: out.append((scene.audio[0], ts - scene.audio[1], left * max(_num(scene.spec["music"].get("volume"), 1.0), 0.0) ** 2))
+    if scene.audio: out.append((scene.audio[0], ts - scene.audio[1], left * (max(_num(scene.spec["music"].get("volume"), 1.0), 0.0) * _song_fades(scene, ts, piece)) ** 2))
     return out, np.ones(len(ts)), more
 
 
