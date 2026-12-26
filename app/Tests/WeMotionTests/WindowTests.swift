@@ -125,6 +125,21 @@ final class WindowTests: XCTestCase {
         try await open("Speed Curve Demo"); let m = model!; m.openSpeed(m.scene.layers[0].id); try await pause(1); m.speedPoint = 1; try await pause(1); try shot("speed-small")
     }
 
+    /// Needs "Sound Demo": Animate is heard, the playhead stands where the sound is, also after a jump, an edit, in a range and with late headphones.
+    func testLiveSound() async throws {
+        try await open("Sound Demo"); let m = model!, l = m.liveSound; l.volume = 0; m.joinsCommand = false; m.shiftsSound = false; m.previewPercent = 25; m.mode = .animate; m.time = 2
+        let clicked = Date(); m.togglePlay(); try await until { l.now != nil }; print("LIVE wait", Date().timeIntervalSince(clicked))
+        func together(_ s: String, by: Double = 0) { XCTAssertEqual(l.now ?? -9, m.time + by, accuracy: 0.08, s) }
+        let a = Date(), t = m.time; try await pause(3); together("plays"); XCTAssertEqual(m.time - t, Date().timeIntervalSince(a), accuracy: 0.15)
+        m.time = 10; try await pause(0.5); together("jump"); XCTAssertEqual(m.time, 10.5, accuracy: 0.2)
+        let was = l.player, i = m.scene.layers.firstIndex { $0.isSound }!; m.scene.layers[i].mute(true); try await until { l.player !== was }; try await pause(0.3); together("edit"); try shot("live-sound")
+        m.previewRange = 4...5; try await pause(2.5); together("range"); XCTAssertTrue((3.9...5.1).contains(m.time)); m.previewRange = nil
+        m.output = SoundOutput(id: "x", name: "X"); m.shiftsSound = true; m.soundShifts["x"] = 200; m.output = SoundOutput(id: "x", name: "X"); m.time = 6; try await pause(0.5); together("late", by: m.soundAhead)
+        m.shiftsSound = false; m.time = m.scene.zoneEnd - 0.4; try await pause(1.2); XCTAssertLessThan(m.time, 1.5); together("begins again")
+        m.togglePlay(); XCTAssertNil(l.now); let stood = m.time; try await pause(0.3); XCTAssertEqual(m.time, stood)
+        m.togglePlay(); try await until { l.now != nil }; m.mode = .video; XCTAssertNil(l.now)
+    }
+
     /// Needs "Sound Demo": empty tracks, a muted and a locked one, and the outline of files that are held over the tracks.
     func testTracks() async throws {
         try await open("Sound Demo"); let m = model!; m.joinsCommand = false; let start = m.project

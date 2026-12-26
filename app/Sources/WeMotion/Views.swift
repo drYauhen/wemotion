@@ -148,7 +148,7 @@ struct EditorView: View {
             }
         }
         .onChange(of: model.project) { _, _ in
-            if model.mode == .video { model.followSound() } else { model.schedulePreview() }
+            if model.mode == .video { model.followSound() } else { model.schedulePreview(); model.readySoundSoon() }
             model.refreshSlideThumbs()
             model.sceneChanged()
         }
@@ -338,8 +338,8 @@ struct PreviewCanvas: View {
         .overlay(alignment: .topTrailing) {
             VStack(alignment: .trailing, spacing: 0) {
             PagesMaking(pages: model.pages)
-            if model.drawing && !model.playing && model.waiting == nil {
-                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Drawing…").font(.callout) }
+            if (model.soundWaits || model.drawing && !model.playing) && model.waiting == nil {
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text(model.soundWaits ? "Mixing the sound…" : "Drawing…").font(.callout) }
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(.regularMaterial, in: Capsule()).padding(8).allowsHitTesting(false)
             }
@@ -356,7 +356,7 @@ private struct PreviewHint: View {
     var body: some View {
         if looking.look.zoom == nil {
             Text(edit ? "Edit: everything at rest. Click to select a layer or region, drag to move, corner handle to resize. Drop images here."
-                      : "Animate: live engine preview — may skip frames. Video gives smooth playback.")
+                      : "Animate: live engine preview with sound — may skip frames. Video gives smooth playback.")
                 .font(.caption).foregroundStyle(.secondary).padding(8).allowsHitTesting(false)
         }
     }

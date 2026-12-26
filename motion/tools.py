@@ -298,6 +298,9 @@ def serve():
                     img.save(req["path"])
                 resp = {"ok": True, "path": req["path"], "size": img.size, "frames": scene.frames, "warnings": scene.warnings,
                         "layout": boxes, "inside_moments": None if m is None else sorted(m), "inside_roles": roles, "duration": scene.duration, "slides": scene.slide_times()}
+            elif cmd == "sound":     # what is heard in all of the scene, for the editor; nothing is drawn
+                from . import sound
+                resp = {"ok": True, "heard": sound.wav(Scene(req["scene"], req.get("base")), req["path"])}
             elif cmd == "agent":     # the part of the MCP server that needs the files (motion/agent.py)
                 from . import agent
                 helper = helper or agent.Work(); resp = {"ok": True, "result": getattr(helper, req["do"])(**req["args"])}

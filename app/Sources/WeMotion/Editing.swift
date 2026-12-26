@@ -48,7 +48,8 @@ extension AppModel {
     func modeChanged() {
         playing = false; leaveClip()
         switch mode {
-        case .edit, .animate: schedulePreview()
+        case .edit: schedulePreview()
+        case .animate: schedulePreview(); readySoundSoon()
         case .video: ensureVideo()
         }
     }

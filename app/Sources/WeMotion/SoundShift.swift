@@ -81,7 +81,7 @@ struct SoundShiftSection: View {
                     Text("For “\(o.name)”, which plays the sound now. Every output keeps its own number. Less than 0 plays the sound later.").font(.caption).foregroundStyle(.secondary)
                 } else { Text("No sound output found.").font(.caption).foregroundStyle(.secondary) }
             }
-            Text("For Bluetooth headphones that are late. Only what you hear in Video mode: tracks and renders stay as they are. Switched off, it does nothing and keeps the numbers.").font(.caption).foregroundStyle(.secondary)
+            Text("For Bluetooth headphones that are late. Only what you hear in the app: tracks and renders stay as they are. Switched off, it does nothing and keeps the numbers.").font(.caption).foregroundStyle(.secondary)
         }
     }
 }

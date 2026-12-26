@@ -43,7 +43,7 @@ final class AppModel: ObservableObject {
     /// Files of clips by path: is there sound in them (Sounds.swift).
     @Published var heardFiles: [String: Bool] = [:]
     var askedFiles: Set<String> = []
-    var soundTask: Task<Void, Never>?       // see followSound
+    var soundTask: Task<Void, Never>?       // see followSound and readySoundSoon
     /// Preview ranges of projects closed in this session, so each project gets its own back.
     var savedRanges: [URL: ClosedRange<Double>] = [:]
     /// Size of the Video mode preview, percent of the canvas. The final render is always full size.
@@ -174,7 +174,10 @@ final class AppModel: ObservableObject {
     @Published var showBackground = false
     /// The eye of the Zones lane: their frames on the canvas. Lines go to the zones either way.
     @Published var showZones = UserDefaults.standard.object(forKey: "showZones") as? Bool ?? true { didSet { UserDefaults.standard.set(showZones, forKey: "showZones") } }
-    @Published var playing = false
+    @Published var playing = false { didSet { if !playing { liveSound.stop() } } }
+    /// What is heard in Animate mode (LiveSound.swift), and whether Play waits for it.
+    let liveSound = LiveSound()
+    @Published var soundWaits = false
 
     // engine and preset catalog
     @Published var catalog = Catalog()
@@ -733,18 +736,7 @@ final class AppModel: ObservableObject {
         playing.toggle()
         playTask?.cancel()
         guard playing else { schedulePreview(); return }
-        playTask = Task {
-            var last = Date()
-            while !Task.isCancelled && playing {
-                try? await Task.sleep(nanoseconds: 1_000_000_000 / 30)
-                let now = Date(); let dt = now.timeIntervalSince(last); last = now
-                var t = time + dt
-                if let r = previewRange {
-                    if t > r.upperBound || t < r.lowerBound - 0.05 { t = r.lowerBound }
-                } else if t > playEnd(from: time) { t = 0 }
-                time = t
-            }
-        }
+        playTask = Task { await playLive() }
     }
 
     // MARK: render

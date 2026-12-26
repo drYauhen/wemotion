@@ -156,6 +156,14 @@ def test_only_the_sound_of_a_preview_is_new():
     assert len(streams(new_sound(one, new, os.path.join(out, "c.mp4")))) == 1
 
 
+def test_the_whole_as_a_file():
+    """What the editor plays in Animate mode is what the preview video has, from second 0 on."""
+    p = os.path.join(tempfile.mkdtemp(), "all.wav"); file = lambda sc: pcm(["-i", p]) if sound.wav(sc, p) else None
+    for sc in (project([RED], music=A, duration=8), project([RED, noise(start=3, volume=0.5), video(start=5, sound=True, backwards=True)], music={**A, "offset": 1, "fade_out": 2} if isinstance(A, dict) else A, duration=8)):
+        x, y = file(sc), sounds(sc); n = min(len(x), len(y)); assert abs(len(x) - 8 * 8000) < 80 and np.abs(x[:n] - y[:n]).max() < 0.02
+    assert file(project([RED], duration=3)) is None and file(project([RED, noise(sound=False)], duration=3)) is None
+
+
 def test_everywhere_a_layer_can_lie():
     """It has no picture: nothing that places or moves the others may stumble over it."""
     for k in ({}, {"panels": {}}, {"carousel": {"time": 1}}, {"relay": {}}):

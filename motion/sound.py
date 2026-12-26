@@ -28,7 +28,7 @@ While its speed changes (motion/pace.py) it is silent; one that only stops and g
 `tracks: [{n: 1, sound: false}]` of the project or of a slide mutes a track of the timeline: all layers in it with `track: 1`.
 `sound: false` on a slide silences all that is in it, its song too. `clip_sound: false` of the project or of a slide silences the clips in it, at any depth.
 The sound of a slide goes with the slide: what stands still is silent, and with a transition the sounds cross over like the pictures."""
-import json, os, subprocess, tempfile
+import json, os, subprocess, tempfile, wave
 from functools import lru_cache
 import numpy as np
 from . import cache, pace, video
@@ -159,10 +159,23 @@ def heard(scene, ts, clips=True, piece=None):
     return out, np.ones(len(ts)), more
 
 
+def _all(scene, t0, t1):
+    """(the moments, the songs, the rest) of [t0, t1), without what is silent there."""
+    ts = t0 + np.arange(int(np.ceil((t1 - t0) / STEP)) + 1) * STEP; songs, _, more = heard(scene, ts)
+    return ts, [(p, at, w) for p, at, w in songs if w.max() > 1e-6], [x for x in more if x[3].max() > 1e-6]
+
+
+def wav(scene, path):
+    """Writes all that is heard in the scene, False when it is silent. Second 0 of the file is second 0 of the scene."""
+    ts, tracks, more = _all(scene, 0.0, scene.duration)
+    if not tracks and not more: return False
+    with wave.open(path, "wb") as f: f.setnchannels(2); f.setsampwidth(2); f.setframerate(RATE); f.writeframes((np.clip(mix(tracks, ts, scene.duration, more), -1, 1) * 32767).astype("<i2").tobytes())
+    return True
+
+
 def source(scene, t0, t1):
     """(ffmpeg input arguments, temporary file to remove) for the sound of [t0, t1), or (None, None) when it is silent."""
-    ts = t0 + np.arange(int(np.ceil((t1 - t0) / STEP)) + 1) * STEP
-    songs, _, more = heard(scene, ts); tracks = [(p, at, w) for p, at, w in songs if w.max() > 1e-6]; more = [x for x in more if x[3].max() > 1e-6]
+    ts, tracks, more = _all(scene, t0, t1)
     if not tracks and not more: return None, None
     if len(tracks) == 1 and not more and abs(tracks[0][2] - 1).max() < 1e-9:   # one song all the way: the file itself
         path, at, _ = tracks[0]; d = float(at[0])
