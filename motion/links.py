@@ -4,7 +4,8 @@
 when the app opens or saves the project. When a file is not at its path any more, opening the project looks for it:
   1. by the Google Drive ID, which survives rename and move (Drive keeps it on the Mac as a file attribute, no internet needed)
   2. by size + content, in the project, the library and on Google Drive
-and writes the new path into the scene. A PNG is compared by its picture data alone: text written into the file may change.
+and writes the new path into the scene. A PNG, MP4 or MOV is also compared by its picture and sound
+data alone: notes written into the file may change.
 
 The files that lie outside the project are also listed in ~/Library/Application Support/WeSang/Links: PinShell warns before one is renamed,
 moved or deleted.
@@ -73,15 +74,50 @@ def png_picture(path, header_only=False):
     return header, h.hexdigest()[:32]
 
 
+def mp4_picture(path, header_only=False):
+    """The same for MP4 and MOV: (size, hash) of the picture and sound data alone, whatever notes are written beside it. As quick as quick_hash."""
+    sizes, h, end = [], hashlib.sha256(), os.path.getsize(path)
+    with open(path, "rb") as f:
+        at = 0
+        while at + 8 <= end:
+            f.seek(at)
+            head = f.read(16)
+            n, kind, skip = int.from_bytes(head[:4], "big"), head[4:8], 8
+            if n == 1:
+                n, skip = int.from_bytes(head[8:16], "big"), 16
+            elif n == 0:                                   # up to the end of the file
+                n = end - at
+            if n < skip or at + n > end or (at == 0 and kind not in (b"ftyp", b"wide", b"mdat", b"moov", b"free", b"skip")):
+                return "", ""                              # not such a file, or a damaged one
+            if kind == b"mdat":
+                size = n - skip
+                sizes.append(str(size))
+                if not header_only:
+                    f.seek(at + skip)
+                    h.update(f.read(min(size, HEAD)))
+                    if size > HEAD + TAIL:
+                        f.seek(at + n - TAIL)
+                        h.update(f.read(TAIL))
+            at += n
+    return " ".join(sizes), h.hexdigest()[:32] if sizes and not header_only else ""
+
+
+PICTURE = {".png": png_picture, ".mp4": mp4_picture, ".mov": mp4_picture, ".m4v": mp4_picture, ".m4a": mp4_picture}
+
+
+def picture(path, header_only=False):
+    """(header, hash) without the texts in the file; ("", "") for a kind of file that has none of its own."""
+    read = PICTURE.get(os.path.splitext(path)[1].lower())
+    return read(path, header_only) if read else ("", "")
+
+
 def identity(path, old=None):
     """What we remember about a file; hashed again only when its size or date changed."""
     st = os.stat(path)
-    if old and old.get("size") == st.st_size and old.get("mtime") == st.st_mtime and old.get("hash"):
+    if old and old.get("size") == st.st_size and old.get("mtime") == st.st_mtime and old.get("hash") and "picture" in old:
         rec = dict(old)
     else:
-        rec = {"size": st.st_size, "mtime": st.st_mtime, "hash": quick_hash(path)}
-        if path.lower().endswith(".png"):
-            rec["png"] = list(png_picture(path))
+        rec = {"size": st.st_size, "mtime": st.st_mtime, "hash": quick_hash(path), "picture": list(picture(path))}
     rec["abs"], rec["drive"] = path, drive_id(path)
     return rec
 
@@ -90,9 +126,8 @@ def same_content(path, rec):
     try:
         if os.path.getsize(path) == rec["size"] and quick_hash(path) == rec["hash"]:
             return True
-        png = rec.get("png")
-        if png and png[1] and path.lower().endswith(".png") and png_picture(path, True)[0] == png[0]:
-            return png_picture(path)[1] == png[1]
+        header, content = rec.get("picture") or ("", "")
+        return bool(content) and picture(path, True)[0] == header and picture(path)[1] == content
     except OSError:
         pass
     return False
@@ -166,7 +201,7 @@ def find(wanted, roots, by_name=False):
     known = {raw: r for raw, r in left.items() if r}
     ids = {r["drive"] for r in known.values() if r["drive"]}
     sizes = {r["size"] for r in known.values()}
-    headers = {r["png"][0] for r in known.values() if r.get("png")}
+    headers = {r["picture"][0] for r in known.values() if r.get("picture") and r["picture"][1]}
     names = {_plain(os.path.basename(raw)) for raw in left}
     by_id, by_size, by_head, same_name = {}, {}, {}, {}
     for p in media_files(roots):
@@ -178,9 +213,9 @@ def find(wanted, roots, by_name=False):
             by_id.setdefault(i, []).append(p)
         if st.st_size in sizes:
             by_size.setdefault(st.st_size, []).append(p)
-        if headers and p.lower().endswith(".png") and not getattr(st, "st_flags", 0) & getattr(stat, "SF_DATALESS", 0x40000000):
+        if headers and os.path.splitext(p)[1].lower() in PICTURE and not getattr(st, "st_flags", 0) & getattr(stat, "SF_DATALESS", 0x40000000):
             try:                                   # (a file that is only in the cloud is not downloaded for this)
-                h = png_picture(p, True)[0]
+                h = picture(p, True)[0]
             except OSError:
                 h = ""
             if h in headers:
@@ -198,7 +233,7 @@ def find(wanted, roots, by_name=False):
             if same:
                 hits, how = same, "Drive ID"
             if not [p for p in hits if not _in(p, "_Trash", ".Trash")]:
-                more = by_size.get(rec["size"], []) + (by_head.get(rec["png"][0], []) if rec.get("png") else [])
+                more = by_size.get(rec["size"], []) + (by_head.get(rec["picture"][0], []) if rec.get("picture") else [])
                 same = [p for p in dict.fromkeys(more) if same_content(p, rec)]
                 if same:
                     hits, how = hits + same, "content"

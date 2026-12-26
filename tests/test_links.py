@@ -53,5 +53,21 @@ def test_list_for_pinshell():
     spec = load(path); del spec["music"]; links.saved(spec, path); assert [x["files"] for x in (json.load(open(os.path.join(SHARED, f))) for f in os.listdir(SHARED)) if x["project"] == d] == [[]]   # replaced, not grown
 
 
+def test_a_note_in_a_clip():
+    """A clip that was renamed and got a note is still the same clip; the same note in another clip does not make it that one."""
+    import subprocess
+    from motion import notes
+    links.drive_roots = lambda: []
+    root = tempfile.mkdtemp(); d, path, _ = _project(root); A = os.path.join(d, "assets")
+    clip = lambda to, look: subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"{look}=s=160x90:d=1", "-c:v", "libx264", os.path.join(A, to)], check=True)
+    clip("one.mp4", "testsrc"); clip("two.mp4", "testsrc2")
+    spec = {"width": 100, "height": 100, "fps": 24, "duration": 1, "layers": [{"type": "video", "src": "assets/one.mp4"}]}; save_yaml(spec, path); links.saved(spec, path)
+    note = json.dumps({"wesang": 1, "note": "0–4 с: морфинг"}, ensure_ascii=False)
+    for old, new in (("one", "renamed"), ("two", "other")):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", os.path.join(A, old + ".mp4"), "-c", "copy", "-metadata", "comment=" + note, os.path.join(A, new + ".mp4")], check=True); os.remove(os.path.join(A, old + ".mp4"))
+    s = load(path); assert links.opened(s, path) == ["Found by content: one.mp4 -> assets/renamed.mp4"] and s["layers"][0]["src"] == "assets/renamed.mp4"
+    assert notes.read(os.path.join(A, "renamed.mp4")) == "note: 0–4 с: морфинг" and notes.read(os.path.join(A, "a.png")) == ""
+
+
 if __name__ == "__main__":
-    for f in (test_rename_move_text_and_trash, test_another_file_is_not_taken, test_list_for_pinshell): f(); print("ok", f.__name__)
+    for f in (test_a_note_in_a_clip, test_rename_move_text_and_trash, test_another_file_is_not_taken, test_list_for_pinshell): f(); print("ok", f.__name__)

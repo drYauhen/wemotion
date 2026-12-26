@@ -24,7 +24,8 @@ Layers are `text`, `image`, `video`, `svg`, `shape`, `lyrics`, `flight`, `zone`,
 the program: tell Eugene, do not work around it in secret.
 
 ## From a folder of assets to a video
-1. **Look at the assets** and ask what is missing: song, format (16:9, 9:16), mood. Look into clips too: `ffmpeg -i clip.mp4 -vf fps=2,scale=320:-1,tile=6x2 sheet.png`.
+1. **Look at the assets** and ask what is missing: song, format (16:9, 9:16), mood. Read what was noted about each when it was made: which seconds are spoiled, what to hide
+   (PinShell, `add_files` and `read_scene` show it; `.venv/bin/python -m motion --notes clip.mp4`). "Important, leave it alone" = whole and calm, no graphics on it; "the face is off" = small, fast, in pieces. Look into clips too: `ffmpeg -i clip.mp4 -vf fps=2,scale=320:-1,tile=6x2 sheet.png`.
 2. **Make a project folder** in the library, `~/Documents/WeMotion Projects/<Name>/`: `scene.yaml` and `assets/` with **copies** of the pictures.
    Clips and songs may stay where they are, with a full path. Never work in somebody's finished project, copy it first.
    A project made to try something out or to test the program goes into the workspace Tests: `.venv/bin/python -m motion --put "<Name>" Tests`.

@@ -12,7 +12,7 @@ from collections import Counter
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if not __package__: sys.path[0] = ROOT      # started as a file: `motion` is found, and its modules do not hide others
 from motion import check, looks, reviews, script, workspaces    # noqa: E402
-from motion.scene import load               # noqa: E402
+from motion.scene import load, resolve      # noqa: E402
 
 SOCKET = os.environ.get("WEMOTION_SOCKET") or os.path.expanduser("~/Library/Application Support/WeMotion/agent.sock")
 APP = os.path.join(ROOT, "app/build/WeMotion.app")
@@ -350,7 +350,12 @@ class Work:
         for f in paths:
             if os.path.isdir(f) and not os.path.isfile(os.path.join(f, "asset.json")): raise Say(f"{f} is a folder. Only a web page comes as one, with its asset.json (motion/page.py)")
             if not os.path.exists(f): raise Say(f"There is no file {f}")
-        os.makedirs(os.path.join(folder, "assets"), exist_ok=True); return "\n".join(f"page: {{folder: {self._copy_page(f, folder)}}}" if os.path.isdir(f) else f"src: {self._copy(f, folder)}" for f in paths)
+        os.makedirs(os.path.join(folder, "assets"), exist_ok=True); return "\n".join(f"page: {{folder: {self._copy_page(f, folder)}}}" if os.path.isdir(f) else f"src: {self._copy(f, folder)}" + self.noted(f) for f in paths)
+
+    def noted(self, path):
+        """What the file says about itself, for the one who edits with it."""
+        from motion import notes
+        said = notes.read(path); return "\nabout it, from when it was made (seconds of the file):\n  " + said.replace("\n", "\n  ") if said else ""
 
     @staticmethod
     def _copy_page(f, d):
@@ -503,6 +508,7 @@ class Agent:
         more = ""
         if d is spec or d.get("type") == "slide": more = f"\nlayers:\n{outline(spec, d, 1)}"
         if d.get("use") is not None: d = {**{k: v for k, v in holder(d, spec).items() if k != "layers"}, **d}; more += "\n(a linked copy: a change in its content changes every copy)"
+        if d.get("type") in ("image", "video") and d.get("src"): more += self.work("noted", path=resolve(d["src"], {"_base": folder}))
         return text({k: v for k, v in d.items() if k not in ("layers", "shared")}) + more
 
     def edit_scene(self, summary, operations, check_only=False):
@@ -603,7 +609,7 @@ TOOLS = [
     _t("show", "Takes the person to a place in the app: opens a slide, sets the playhead, selects a layer in it. Changes nothing in the project.", {"slide": AT, "time": NUM_, "layer": {"type": ["string", "integer"]}}, (), False),
     _t("undo", "Takes back your last change. The person's own changes are never taken back.", read=False),
     _t("check", "What is wrong in the scene: misspelled settings, unknown names, missing files and fonts.", {"project": WHICH}),
-    _t("add_files", "Copies pictures, clips, sounds or SVG files into the open project and gives the `src` for a layer. Large clips can also be used with their full path, without a copy. The folder of a web page (with its asset.json, `guide` “Web pages”) gives the `page` for a layer of type video.",
+    _t("add_files", "Copies pictures, clips, sounds or SVG files into the open project and gives the `src` for a layer. Large clips can also be used with their full path, without a copy. When a file carries a note from when it was made (spoiled seconds, what to hide), it is shown: go by it. The folder of a web page (with its asset.json, `guide` “Web pages”) gives the `page` for a layer of type video.",
        {"files": {"type": "array", "items": STR, "description": "Full paths"}}, ["files"], False),
     _t("add_song", "Brings a song into the open project and finds its beats, for lyrics and moves on the beat. Music that is only heard is a layer of the type sound instead. `word_timing_file`: the JSON answer of WeSuno's get_word_timing saved as a file (words and sound); `audio`: only a sound file. Gives the `music` block to set.",
        {"word_timing_file": STR, "audio": STR, "name": {**STR, "description": "Folder name for a second song"}}, (), False),

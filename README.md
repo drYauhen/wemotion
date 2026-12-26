@@ -756,6 +756,12 @@ not touch each other. An `edge` goes around every pose. Code: `motion/figures.py
 follows the layer's in / out: `out: {preset: shatter, at: 1}` bursts it, `in: {preset: paper_fall, stagger: 0.09,
 params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, stagger: 0.4}` puts a torn photo back by hand.
 
+## Notes inside the files
+A picture or a clip can say about itself what was seen when it was made: `0-4 s: morphing, don't use. 4-8 s: good. The face is off: only small and fast`.
+PinShell writes it into a video (its comment field), an agent into a PNG (the `wesang` text). `add_files` and `read_scene` of a layer show it to the
+agent, `--notes clip.mp4` in the command line. WeMotion only reads it; a clip copied into a project keeps the note it had then. Code: `motion/notes.py`.
+`motion/links.py` knows a PNG, MP4 or MOV by its picture and sound alone, so a renamed file is found again whatever was noted in it.
+
 ## Video layers
     - type: video
       src: /path/to/Short.mp4     # referenced, not copied; its sound: see Sounds
