@@ -81,6 +81,17 @@ def test_the_clip_most_like_it_until_then():
     finally: p.stdin.close(); p.wait()
 
 
+def test_an_agent_sees_the_right_clip():
+    from motion import agent
+    to = os.path.join(D, "assets", "seen"); write(CSS, to); page.MAKES = False
+    try:
+        w = agent.Work(); s = {"width": 320, "height": 180, "fps": 20, "duration": 1, "layers": [layer("assets/seen")]}
+        w.look(s, D, [0.5]); a = w.built[1]; assert not a.warnings and page.clip(to, {}, 20)[1] and not page.MAKES
+        w.look(s, D, [0.5]); assert w.built[1] is a
+        write(CSS.replace("200px", "100px"), to); w.look(s, D, [0.5]); assert w.built[1] is not a
+    finally: page.MAKES = True
+
+
 def test_check():
     def found(l): return [x["message"] if "message" in x else str(x) for x in check.check({"width": 320, "height": 180, "duration": 1, "layers": [l]}, D) if x["level"] == "error"]
     assert not found(layer(wide=50)) and "no control" in found(layer(wid=50))[0] and "from 10 to 100" in found(layer(wide=500))[0] and found(layer("assets/none"))

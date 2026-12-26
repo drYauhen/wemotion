@@ -300,9 +300,13 @@ class Work:
     def look(self, spec, folder, times=None, start=None, end=None, count=None, slide=None, here=None):
         """`here`: what is open in the app, for the moment under the playhead."""
         from PIL import Image, ImageDraw, ImageFont
+        from motion import page
         from motion.scene import Scene
-        key = (folder, json.dumps(spec, sort_keys=True))
-        if not self.built or self.built[0] != key: self.built = (key, Scene(json.loads(key[1]), folder))
+        makes, page.MAKES = page.MAKES, True       # an agent waits for the clips of its pages: it judges what it sees
+        try:
+            key = (folder, json.dumps(spec, sort_keys=True), page.shown(spec, {"_base": folder, "fps": spec.get("fps")}))
+            if not self.built or self.built[0] != key: self.built = (key, Scene(json.loads(key[1]), folder))
+        finally: page.MAKES = makes
         sc = self.built[1]; length = sc.duration; outside = lambda t: t
         if slide:      # the slide's own time, as a time of the project
             outside, l = self._outside(sc, find(spec, slide)[2])
