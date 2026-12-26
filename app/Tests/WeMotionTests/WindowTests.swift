@@ -127,7 +127,7 @@ final class WindowTests: XCTestCase {
 
     /// Needs "Sound Demo": Animate is heard, the playhead stands where the sound is, also after a jump, an edit, in a range and with late headphones.
     func testLiveSound() async throws {
-        try await open("Sound Demo"); let m = model!, l = m.liveSound; l.volume = 0; m.joinsCommand = false; m.shiftsSound = false; m.previewPercent = 25; m.mode = .animate; m.time = 2
+        try await open("Sound Demo"); let m = model!, l = m.liveSound; l.volume = 0; m.joinsCommand = false; m.shiftsSound = false; m.quiet = false; m.previewPercent = 25; m.mode = .animate; m.time = 2
         let clicked = Date(); m.togglePlay(); try await until { l.now != nil }; print("LIVE wait", Date().timeIntervalSince(clicked))
         func together(_ s: String, by: Double = 0) { XCTAssertEqual(l.now ?? -9, m.time + by, accuracy: 0.08, s) }
         let a = Date(), t = m.time; try await pause(3); together("plays"); XCTAssertEqual(m.time - t, Date().timeIntervalSince(a), accuracy: 0.15)
@@ -136,8 +136,11 @@ final class WindowTests: XCTestCase {
         m.previewRange = 4...5; try await pause(2.5); together("range"); XCTAssertTrue((3.9...5.1).contains(m.time)); m.previewRange = nil
         m.output = SoundOutput(id: "x", name: "X"); m.shiftsSound = true; m.soundShifts["x"] = 200; m.output = SoundOutput(id: "x", name: "X"); m.time = 6; try await pause(0.5); together("late", by: m.soundAhead)
         m.shiftsSound = false; m.time = m.scene.zoneEnd - 0.4; try await pause(1.2); XCTAssertLessThan(m.time, 1.5); together("begins again")
+        let before = m.project; m.quiet = true; XCTAssertNil(l.now); let q = m.time; try await pause(1); XCTAssertNil(l.now); XCTAssertEqual(m.time - q, 1, accuracy: 0.2); XCTAssertFalse(m.soundWaits); try shot("live-sound-quiet"); XCTAssertEqual(m.project, before)
+        m.scene.layers[i].mute(false); try await pause(1); XCTAssertNil(l.now); m.quiet = false; try await until { l.now != nil }; try await pause(0.3); together("heard again")
         m.togglePlay(); XCTAssertNil(l.now); let stood = m.time; try await pause(0.3); XCTAssertEqual(m.time, stood)
         m.togglePlay(); try await until { l.now != nil }; m.mode = .video; XCTAssertNil(l.now)
+        m.quiet = true; try await until(60) { m.videoPlayer != nil }; XCTAssertTrue(m.videoPlayer!.isMuted); m.quiet = false; XCTAssertFalse(m.videoPlayer!.isMuted)
     }
 
     /// Needs "Sound Demo": empty tracks, a muted and a locked one, and the outline of files that are held over the tracks.

@@ -178,6 +178,8 @@ final class AppModel: ObservableObject {
     /// What is heard in Animate mode (LiveSound.swift), and whether Play waits for it.
     let liveSound = LiveSound()
     @Published var soundWaits = false
+    /// Nothing is heard while it plays here, in any mode. The project and its videos know nothing of it.
+    @Published var quiet = UserDefaults.standard.bool(forKey: "quiet") { didSet { UserDefaults.standard.set(quiet, forKey: "quiet"); if quiet != oldValue { hush() } } }
 
     // engine and preset catalog
     @Published var catalog = Catalog()
@@ -270,7 +272,7 @@ final class AppModel: ObservableObject {
         libraryDir = UserDefaults.standard.string(forKey: "libraryDir").map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/WeMotion Projects")
         EnginePaths.looksDir = libraryDir.appendingPathComponent("Looks").path
-        watchOutput()
+        watchOutput(); liveSound.quiet = quiet
         pages.watch(self)
         Task { await boot() }
     }

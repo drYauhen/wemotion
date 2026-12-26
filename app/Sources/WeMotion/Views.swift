@@ -421,6 +421,11 @@ struct TimelineBar: View {
             }
             .buttonStyle(.borderless)
             .help("Zoom the timeline. On a trackpad: pinch to zoom, two fingers sideways to move.")
+            Button { model.quiet.toggle() } label: {
+                Image(systemName: model.quiet ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 20).foregroundStyle(model.quiet ? Color.orange : .primary)
+            }
+            .buttonStyle(.borderless)
+            .help(model.quiet ? "Sound is off while you work. Click to hear it. The finished video has its sound either way." : "Play without sound while you work. Nothing changes in the project, the finished video keeps its sound.")
             ClipsButton()
             Toggle("Background", isOn: $model.showBackground).toggleStyle(.checkbox)
                 .help("Show the preview on preview_bg instead of the transparency checkerboard")

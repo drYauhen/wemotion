@@ -10,6 +10,7 @@ final class LiveSound {
     private(set) var key: Dict?, player: AVAudioPlayer?
     private var file: URL?
     var volume: Float = 1, mixing: Task<Void, Never>?
+    var quiet = false { didSet { if quiet { stop() } } }
 
     func isMade(from k: Dict) -> Bool { key == k }
     /// `f` is nil when nothing is heard.
@@ -22,7 +23,7 @@ final class LiveSound {
 
     /// Plays from the second `t` of the sound on. Before its beginning and after its end there is nothing to play.
     func play(from t: Double) {
-        guard let p = player else { return }
+        guard !quiet, let p = player else { return }
         guard t >= 0, t < p.duration - 0.01 else { return p.pause() }
         p.currentTime = t; p.play()
     }
@@ -50,15 +51,22 @@ extension AppModel {
             try liveSound.take(r["heard"] as? Bool == true ? f : nil, from: k)
         } catch { if playing { news = "No sound: " + error.localizedDescription } }
     }
+    /// The speaker beside the time was switched. When it is on again, the sound may have to be mixed first.
+    func hush() {
+        videoPlayer?.isMuted = quiet; hushClip()
+        if quiet { liveSound.quiet = true; return }
+        guard mode == .animate, clipOpen == nil else { liveSound.quiet = false; return }
+        Task { soundWaits = playing; await readySound(); soundWaits = false; liveSound.quiet = quiet }
+    }
     /// After an edit, so that Play need not wait.
     func readySoundSoon() {
-        soundTask?.cancel()
+        soundTask?.cancel(); guard !quiet else { return }
         soundTask = Task { try? await Task.sleep(nanoseconds: 500_000_000); if !Task.isCancelled, mode == .animate, clipOpen == nil { await readySound() } }
     }
 
     /// Plays what is open from the playhead on, until `playing` is switched off.
     func playLive() async {
-        soundWaits = true; await readySound(); soundWaits = false
+        if !quiet { soundWaits = true; await readySound(); soundWaits = false }
         guard !Task.isCancelled, playing else { return }
         var last = Date(), shown: Double?, from: AVAudioPlayer?, aside = playsAside
         while !Task.isCancelled && playing {

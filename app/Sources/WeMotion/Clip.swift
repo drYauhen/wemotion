@@ -49,8 +49,9 @@ extension AppModel {
         if clipPlaying { clipRest?.cancel(); clipRest = nil; clipRate(0); clipPlaying = false; return }
         let long = fileLength(l) ?? 0
         if l.isBackwards { if clipTime <= 0.05 { clipTime = max(long - 0.02, 0) } } else if clipTime >= long - 0.05 { clipTime = 0 }
-        clipPlayer?.isMuted = l.isMuted || !l.pace.isSteady; clipPlaying = true; clipRate(rate(l, clipTime))
+        hushClip(); clipPlaying = true; clipRate(rate(l, clipTime))
     }
+    func hushClip() { if let (_, l) = openedClip { clipPlayer?.isMuted = quiet || l.isMuted || !l.pace.isSteady } }
     private func rate(_ l: Layer, _ x: Double) -> Double { max(l.pace.speed(at: x), Pace.least) * (l.isBackwards ? -1 : 1) }
     /// How fast the film or the page runs, 0: it stands, less than 0: backwards.
     private func clipRate(_ v: Double) { clipPage?.rate = v; if let p = clipPlayer, abs(Double(p.rate) - v) > 0.01 * abs(v) || v == 0 { p.rate = Float(v) } }

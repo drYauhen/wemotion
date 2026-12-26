@@ -431,7 +431,7 @@ struct LoopingPlayer: NSViewRepresentable {
     private func play(_ item: AVPlayerItem, _ v: AVPlayerView, _ c: Coordinator, _ playing: Bool) {
         c.shifting = nil
         let p = AVPlayer(playerItem: item)
-        p.actionAtItemEnd = .pause
+        p.actionAtItemEnd = .pause; p.isMuted = model.quiet
         c.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime,
                                                                object: item, queue: .main) { [weak p] _ in
             p?.seek(to: .zero); p?.play()
