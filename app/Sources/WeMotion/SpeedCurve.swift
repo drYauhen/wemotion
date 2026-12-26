@@ -213,7 +213,7 @@ struct SpeedCanvas: View {
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { g in drag(g, w, h, view(shown), p) }.onEnded { _ in held = nil; model.speedOrigin = nil })
-            .task(id: "\(layer.d["src"]?.string ?? "")|\(r.lowerBound)|\(r.upperBound)|\(Int(w / 60))|\(held != nil)") { if held == nil { await film(r, max(Int(w / 60), 1)) } }
+            .task(id: "\(model.clipFile(layer)?.path ?? "")|\(r.lowerBound)|\(r.upperBound)|\(Int(w / 60))|\(held != nil)") { if held == nil { await film(r, max(Int(w / 60), 1)) } }
         }
         .help("Drag a point, double-click to add one, ⇧ for a slow and exact drag, ⌘ to stick to the lines and to tenths of a second. A drag beside the points moves the playhead.")
     }
@@ -246,8 +246,8 @@ struct SpeedCanvas: View {
     }
 
     private func film(_ r: ClosedRange<Double>, _ n: Int) async {
-        guard let src = layer.d["src"]?.string else { return }
-        let g = AVAssetImageGenerator(asset: AVURLAsset(url: model.resolveAsset(src))); g.appliesPreferredTrackTransform = true; g.maximumSize = CGSize(width: 160, height: 160)
+        guard let f = model.clipFile(layer) else { strip = []; return }
+        let g = AVAssetImageGenerator(asset: AVURLAsset(url: f)); g.appliesPreferredTrackTransform = true; g.maximumSize = CGSize(width: 160, height: 160)
         var out: [NSImage] = []
         for k in 0..<n {
             let t = r.lowerBound + (Double(k) + 0.5) / Double(n) * (r.upperBound - r.lowerBound)

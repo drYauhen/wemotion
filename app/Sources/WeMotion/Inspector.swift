@@ -90,7 +90,7 @@ struct LayerInspector: View {
         switch type {
         case "text": TextSection(d: $d); if d["bubble"] == nil { FillSection(d: $d) }
         case "image": ImageSection(d: $d)
-        case "video": VideoSection(d: $d); ClipSoundSection(d: $d)
+        case "video": if d["page"] != nil { PageSection(d: $d, pages: model.pages) }; VideoSection(d: $d); ClipSoundSection(d: $d)
         case "sound": SoundSection(d: $d)
         case "svg": SvgSection(d: $d)
         case "shape": ShapeSection(d: $d); FillSection(d: $d)

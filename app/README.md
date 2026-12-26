@@ -63,6 +63,9 @@ Everything is a piece on a track, a picture, a clip, words, a shape, a slide, an
 - **Inside a clip**: a double click on a clip (or ⌘↩, *Open the Whole Clip*) shows its whole file in its own seconds, as a slide is opened. What the piece shows is bright, the rest is dark, and the speed curve lies over
   all of it, also over what is trimmed off, so an edge that is pulled out later has its speed already. *Curves* are laid over the whole file there. ⌘P plays it with its speed. Out again: *Done*, ⌘↑ or the path. In the project the clip stays
   one layer; after a split each part has a curve of its own (`Clip.swift`).
+- **A web page** (*Add Web Page…*, or drop its folder; `README.md`, "Web pages") is a clip that an agent has written. Opened it is the page itself, alive, with its own sliders in the inspector: a change is seen at once.
+  *Done*, and the clip is made anew by itself; until it is there the one most like it is shown, with “Making …” over the picture. A file of the page that is changed outside is noticed too. The project keeps only the folder
+  and the values, so undo needs no rendering. `Page.swift`: `PageClips` looks twice a second for clips that are missing, `LivePage` is the page in the window.
 - **A piece longer than its clip** keeps the last picture, that part is hatched. *At the end* in the inspector can let it start again, play back and forth or disappear. A clip that began again before goes on doing so.
 - **Close a gap**: right-click the empty place on a track → *Close This Gap*, or a piece → *Close the Gap Before It* (⌥⌘B). What comes after it on this track moves up, as far as the first locked or pinned piece; the other tracks stay.
 - **Transition from the One Before**: right-click a piece that begins where another one on its track ends. It replaces the way in of the one and the way out of the other.

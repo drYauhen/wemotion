@@ -331,6 +331,22 @@ final class WindowTests: XCTestCase {
         m.closeClip(); m.setSpeed(c, Pace(even: 6)); try await pause(1.5); try shot("clip-tail"); XCTAssertEqual(m.layers([c])[0].d["end"], .string("hold"))
     }
 
+    /// Needs "Live Page Demo": a web page that is open, with its sliders; closed, its clip is made anew by itself.
+    func testInsideAPage() async throws {
+        try await open("Live Page Demo"); let m = model!; m.mode = .animate; m.time = 2.5; let c = try XCTUnwrap(m.scene.layers.first { $0.pageFolder != nil }).id
+        m.selected = [c]; try await pause(1); try shot("page-outside")
+        m.openThing(c); let page = try XCTUnwrap(m.clipPage); try await until { page.shown == 2.5 }; try await pause(0.5)
+        func picture(_ n: String) async throws { try NSBitmapImageRep(data: try await page.web.takeSnapshot(configuration: nil).tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/\(n).png")) }
+        try shot("page-inside"); try await picture("page-live"); print("PAGE", page.web.frame, page.web.pageZoom)
+        let i = m.scene.layers.firstIndex { $0.id == c }!; m.scene.layers[i].d["page"] = .object(["folder": .string(m.scene.layers[i].pageFolder!), "values": .object(["word": .string("JAM"), "color": .string("#D01848"), "thick": .number(0.9)])])
+        try await pause(1.5); try await picture("page-live-changed"); try shot("page-inside-changed"); XCTAssertNil(page.trouble)
+        m.clipTime = 0; try await until { page.shown == 0 }; var n = 0, last = 0.0; m.togglePlay(); let end = Date().addingTimeInterval(2)
+        while Date() < end { if let s = page.shown, s != last { n += 1; last = s }; try await Task.sleep(for: .milliseconds(3)) }
+        print("PAGE pictures in 2 s:", n, "second", m.clipTime); XCTAssertEqual(m.clipTime, 2, accuracy: 0.3)
+        m.clipTime = 2.5; m.closeClip(); try await until { m.pages.making != nil }; try await pause(0.3); try shot("page-making"); try await until(60) { m.pages.making == nil && m.clipFile(m.layers([c])[0]) != nil }
+        try await pause(2); try shot("page-made"); XCTAssertNil(m.previewError)
+    }
+
     /// Pictures and clips let go on the timeline, the list and the canvas, dragged from Finder and from an app that promises files.
     /// Needs "Timeline Demo".
     func testFilesDroppedInTheWindow() async throws {

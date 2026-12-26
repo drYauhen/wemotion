@@ -64,7 +64,7 @@ def title(l):
     t = l.get("type")
     if t == "text" and l.get("line") is not None: return l.get("name") or f"Line {l['line']}"
     if t == "text": return " ".join((l.get("text") or "").split("\n")).strip() or "Text"
-    if t in ("image", "video", "svg", "sound"): return l.get("name") or (not l.get("src") and (l.get("place") or {}).get("name")) or os.path.basename(l.get("src") or t)
+    if t in ("image", "video", "svg", "sound"): return l.get("name") or (not l.get("src") and (l.get("place") or {}).get("name")) or os.path.basename(l.get("src") or (l.get("page") or {}).get("folder") or t)
     if t == "shape": return "Ellipse" if l.get("shape") == "ellipse" else "Rectangle"
     if t == "flight": return "Flight"
     return l.get("name") or str(t).capitalize()
@@ -286,7 +286,7 @@ class Work:
     def mouths(self, spec, folder, at):
         from motion import faces
         l = find(spec, at)[0]
-        if l.get("type") not in ("image", "video") or not l.get("src"): raise Say(f"“{title(l)}” is not a picture or a clip")
+        if l.get("type") not in ("image", "video") or not (l.get("src") or l.get("page")): raise Say(f"“{title(l)}” is not a picture or a clip")
         got = faces.mouths(l, folder)
         if not got: return "No mouth was found: the faces are small, turned away or drawn. `look` at the picture and set a point by eye: [x, y], parts of the picture from its top left"
         return ("Mouths from left to right. `look` whose each one is, give them better names if you like, and set them as `points` of the layer (keep points that are there):\n" + json.dumps(got))
@@ -344,8 +344,16 @@ class Work:
     def add_files(self, files, folder):
         paths = [os.path.abspath(os.path.expanduser(f)) for f in files]
         for f in paths:
-            if not os.path.isfile(f): raise Say(f"There is no file {f}")
-        os.makedirs(os.path.join(folder, "assets"), exist_ok=True); return "\n".join(f"src: {self._copy(f, folder)}" for f in paths)
+            if os.path.isdir(f) and not os.path.isfile(os.path.join(f, "asset.json")): raise Say(f"{f} is a folder. Only a web page comes as one, with its asset.json (motion/page.py)")
+            if not os.path.exists(f): raise Say(f"There is no file {f}")
+        os.makedirs(os.path.join(folder, "assets"), exist_ok=True); return "\n".join(f"page: {{folder: {self._copy_page(f, folder)}}}" if os.path.isdir(f) else f"src: {self._copy(f, folder)}" for f in paths)
+
+    @staticmethod
+    def _copy_page(f, d):
+        if os.path.realpath(f).startswith(os.path.realpath(d) + os.sep): return os.path.relpath(os.path.realpath(f), os.path.realpath(d))
+        name = os.path.basename(f.rstrip("/")); n = 1
+        while os.path.exists(to := os.path.join(d, "assets", name + (f" {n}" if n > 1 else ""))): n += 1
+        shutil.copytree(f, to, ignore=shutil.ignore_patterns("clips", ".*")); return os.path.relpath(to, d)
 
     @staticmethod
     def _copy(f, d):
@@ -591,7 +599,7 @@ TOOLS = [
     _t("show", "Takes the person to a place in the app: opens a slide, sets the playhead, selects a layer in it. Changes nothing in the project.", {"slide": AT, "time": NUM_, "layer": {"type": ["string", "integer"]}}, (), False),
     _t("undo", "Takes back your last change. The person's own changes are never taken back.", read=False),
     _t("check", "What is wrong in the scene: misspelled settings, unknown names, missing files and fonts.", {"project": WHICH}),
-    _t("add_files", "Copies pictures, clips, sounds or SVG files into the open project and gives the `src` for a layer. Large clips can also be used with their full path, without a copy.",
+    _t("add_files", "Copies pictures, clips, sounds or SVG files into the open project and gives the `src` for a layer. Large clips can also be used with their full path, without a copy. The folder of a web page (with its asset.json, `guide` “Web pages”) gives the `page` for a layer of type video.",
        {"files": {"type": "array", "items": STR, "description": "Full paths"}}, ["files"], False),
     _t("add_song", "Brings a song into the open project and finds its beats, for lyrics and moves on the beat. Music that is only heard is a layer of the type sound instead. `word_timing_file`: the JSON answer of WeSuno's get_word_timing saved as a file (words and sound); `audio`: only a sound file. Gives the `music` block to set.",
        {"word_timing_file": STR, "audio": STR, "name": {**STR, "description": "Folder name for a second song"}}, (), False),

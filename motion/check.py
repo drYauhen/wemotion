@@ -54,7 +54,7 @@ KINDS = {
              "align": one("center", "left", "right"), "split": one("chars", "words", "lines", "none"), "place": DICT, "line": ANY, "bubble": DICT},
     "image": {**FILE, "crop": BOX, "outline": DICT, "pieces": DICT, "guides": DICT, "regions": LIST, "figures": LIST, "poses": NUM, "pose_beats": DICT,
               "end": one("loop", "bounce", "hold", "hide")},
-    "video": {**FILE, **HEARD, "speed": PACE, "crop": BOX, "outline": DICT, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT},
+    "video": {**FILE, **HEARD, "speed": PACE, "crop": BOX, "outline": DICT, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT, "page": DICT},
     "svg": {**FILE, "animate": LIST},
     "shape": {"transition": DICT, "shape": one("rect", "ellipse"), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": EDGE},
     "slide": {**CONTENT, "sound": YES, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
@@ -145,6 +145,17 @@ class Reader:
             elif _n(d) and v is not None and not (k in points and isinstance(v, str)): self.error(where, f"`{k}` should be a number, it is {v!r}")
             elif isinstance(d, str) and d.startswith("#") and v is not None and not all(map(_is_color, v if p.get("list") and isinstance(v, list) else [v])):
                 self.error(where, f"`{k}` should be a color like \"#FFAA00\", it is {v!r}")
+
+    def page(self, o, at):
+        from . import page
+        self.keys(o, {"folder": TEXT, "values": DICT}, at); from .scene import resolve
+        if not o.get("folder"): self.error(at, "needs `folder`, where the page and its asset.json are"); return
+        try: a = page.asset(resolve(o["folder"], {"_base": self.base}))
+        except ValueError as e: self.error(at, str(e)); return
+        there = {c["id"]: c for c in a["controls"]}
+        for k, v in (o.get("values") or {}).items():
+            if k not in there: self.error(at, f"the page has no control `{k}`{nearest(k, there)}")
+            elif page.values({"controls": [there[k]]}, {k: v})[k] != v: self.error(at, f"`{k}` should be a {there[k]['kind']}" + (f" from {there[k]['min']:g} to {there[k]['max']:g}" if there[k]["kind"] == "number" else f", one of {', '.join(there[k]['options'])}" if there[k]["kind"] == "choice" else ""))
 
     def file(self, path, where):
         if isinstance(path, str) and not os.path.exists(resolve(path, {"_base": self.base})): self.error(where, f"file not found: {path}")
@@ -338,9 +349,10 @@ class Reader:
             self.error(at, f"`{k}` is not a setting of a layer of type {kind}, only of: {', '.join(others)}" if others else f"unknown setting `{k}`{nearest(k, known)}")
         self.keys({k: v for k, v in l.items() if k in known}, known, at)
         waiting = isinstance(l.get("place"), dict)        # an empty place of a template
-        for k in {"text": () if l.get("line") is not None else ("text",), "image": ("src",), "video": ("src",), "svg": ("src",), "sound": ("src",), "zone": ("box",)}.get(kind, ()):
+        for k in {"text": () if l.get("line") is not None else ("text",), "image": ("src",), "video": () if isinstance(l.get("page"), dict) else ("src",), "svg": ("src",), "sound": ("src",), "zone": ("box",)}.get(kind, ()):
             if not l.get(k) and not waiting: self.error(at, f"needs `{k}`")
-        if kind in ("image", "video", "svg", "sound"): self.file(l.get("src"), at)
+        if kind == "video" and isinstance(l.get("page"), dict): self.page(l["page"], [*at, "page"])
+        elif kind in ("image", "video", "svg", "sound"): self.file(l.get("src"), at)
         if kind == "video" and l.get("sound") is True and PACE[1](l.get("speed")) and isinstance(l.get("speed"), dict) and pace.steady(pace.curve(l["speed"])) is None: self.note(at, "a clip whose speed changes is silent")
         if kind == "sound": self.silent(l, at)
         if kind == "text" and (l.get("font") or isinstance(l.get("text"), str) and not isinstance(l.get("bubble"), dict)): self.font(l.get("font", "Inter-ExtraBold"), at)

@@ -47,10 +47,9 @@ def _within(p, part): return part is None or (part[0] <= p[0] <= part[0] + part[
 
 def mouths(layer, base=None):
     """{name: place} for the `points` of a layer; {} when no face is found."""
-    from . import figures
-    from .scene import resolve
+    from . import figures, page
     from .video import VideoSource, part
-    p = resolve(layer["src"], {"_base": base}); crop = part(layer.get("crop"))
+    p = page.file(layer, {"_base": base})[0]; crop = part(layer.get("crop"))
     if layer["type"] == "video": return _along(VideoSource(p, {k: v for k, v in layer.items() if k in ("from", "to")}), crop, layer)
     im = Image.open(p).convert("RGBA"); wins = figures.windows(layer.get("figures"))
     if not wins: return {_name(i): _at(f["mouth"]) for i, f in enumerate(x for x in _main(_see([im])[0]) if _within(x["mouth"], crop))}

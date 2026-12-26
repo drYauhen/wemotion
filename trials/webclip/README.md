@@ -1,5 +1,5 @@
 # Trial: a web page as a clip (2026-12-25)
-An agent writes a page, it becomes a clip with transparency. Not part of the program; nothing in `motion/` or `app/` knows about it.
+An agent writes a page, it becomes a clip with transparency. It is in the program now: `README.md`, "Web pages"; what is here is only the trial.
 
 An asset is a folder: a page with everything it needs, and `asset.json`: `size`, `duration`, `transparent`, `controls` (`id`, `name`, `kind`: number, color, text, check; `value`, `min`, `max`).
 The page may offer `window.clip = {prepare(values, info), show(t)}`. `show` draws exactly the second `t`. A page of CSS animations needs neither.

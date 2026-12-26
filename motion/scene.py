@@ -522,15 +522,18 @@ class Layer:
 
     def build_video(self, s, scene):
         from .video import VideoSource
-        p = resolve(s["src"], scene)
+        named = os.path.basename(s.get("src") or (s.get("page") or {}).get("folder") or "")
         try:
+            from . import page
+            p, notes = page.file(s, scene)
+            for n in notes: self._warn(scene, f"Page {named}: {n}")
             if not os.path.exists(p): raise ValueError("file not found")
             if "_clip_end" in scene and "end" not in s and not self.pose_time: s = {**s, "end": scene["_clip_end"]}
             src = VideoSource(p, s, lambda m: self._warn(scene, m))
             sprite = LiveSprite(src, self._pv(src.size), self._pos(s, scene, src.size))
         except (OSError, ValueError, RuntimeError) as e:
-            self._warn(scene, f"Video {os.path.basename(s['src'])}: {e}")
-            img = _placeholder(f"video: {os.path.basename(s['src'])}")
+            self._warn(scene, f"Video {named}: {e}")
+            img = _placeholder(f"video: {named}")
             self._set_frame(s, scene, img.size)
             return [Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)]
         self._set_frame(s, scene, (src.w, src.h)); self.fine = src.fine

@@ -68,6 +68,7 @@ struct WeMotionApp: App {
                 Button("Add Speech Bubble") { model.addBubble() }.keyboardShortcut("b", modifiers: [.command, .shift])
                 Button("Add Image…") { model.chooseImages() }.keyboardShortcut("i", modifiers: [.command, .shift])
                 Button("Add Video…") { model.chooseVideos() }
+                Button("Add Web Page…") { model.choosePage() }
                 Button("Add Sound…") { model.chooseSounds() }
                 Button("Attach a Song…") { model.chooseSongFile(for: nil) }.disabled(model.screen != .editor || model.lockedAround != nil)
                 Button("Add SVG…") { model.chooseSvg() }

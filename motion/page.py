@@ -1,0 +1,153 @@
+"""A web page as a clip: an agent writes a page, it is taken picture by picture and stands in the project as an ordinary transparent clip.
+
+    - type: video
+      page:
+        folder: assets/honey            # the page with all it needs, nothing comes from the internet
+        values: {word: SLIME, thick: 0.9}   # its controls where they are not as the page says; the clip is made anew when they change
+      width: 1920                           # and all the rest of a video layer, only no `src`
+
+The clip lies in `clips/` of the folder and can be thrown away at any time: a project knows only the page and the values.
+
+`asset.json` in the folder is all that WeMotion knows of the page:
+
+    {"name": "Honey", "page": "index.html", "size": [1920, 1080], "duration": 5, "transparent": true,
+     "controls": [{"id": "word", "name": "Word", "kind": "text", "value": "HONEY"},
+                  {"id": "color", "name": "Color", "kind": "color", "value": "#FF9A00"},
+                  {"id": "thick", "name": "Thickness", "kind": "number", "value": 0.5, "min": 0, "max": 1},
+                  {"id": "small", "name": "Show the line", "kind": "check", "value": true},
+                  {"id": "mood", "name": "Mood", "kind": "choice", "value": "calm", "options": ["calm", "wild"]}]}
+
+Inside everything is free. The time is ours (motion/web/driver.js): CSS and SVG animations stand where they are asked to, `performance.now`, `Date`, timers,
+`requestAnimationFrame` and `Math.random` are the same on every run. A page that draws by itself gives `window.clip = {prepare(values, info), show(t)}`, both may
+be async: `prepare` when the values are new, `show` draws exactly second t. A page of CSS alone needs no script: every control is there as a CSS variable
+`--id`, and an element with `data-control="id"` has its text.
+
+The pictures are taken by the web view of macOS (motion/web/page.swift, built when it is needed first). What it can not do: 3D transforms of CSS come out flat
+and `backdrop-filter` is left out, so 3D is made with WebGL. It says so when a page has them."""
+import fcntl, functools, hashlib, json, os, re, shutil, subprocess, time
+from . import cache, masks
+
+HERE = os.path.join(os.path.dirname(__file__), "web")
+KEEP = 8                # clips of one page that stay: the last used ones
+KINDS = {"number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool), "text": lambda v: isinstance(v, str),
+         "color": lambda v: isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v) is not None, "check": lambda v: isinstance(v, bool), "choice": lambda v: isinstance(v, str)}
+MAKES = True            # a clip that is not there is made at once; the engine of the app leaves that to the app
+
+
+def asset(folder):
+    """What `asset.json` says; ValueError with the first thing that is wrong in it."""
+    try:
+        with open(os.path.join(folder, "asset.json"), encoding="utf-8") as f: a = json.load(f)
+    except OSError: raise ValueError(f"no asset.json in {os.path.basename(folder)}")
+    except ValueError as e: raise ValueError(f"asset.json of {os.path.basename(folder)}: {e}")
+    num = KINDS["number"]
+    if not isinstance(a, dict): raise ValueError("asset.json should be a block of settings")
+    if not (isinstance(a.get("size"), list) and len(a["size"]) == 2 and all(num(v) and 2 <= v <= 4096 for v in a["size"])): raise ValueError("asset.json: `size` should be [width, height]")
+    if not num(a.get("duration")) or not 0 < a["duration"] <= 600: raise ValueError("asset.json: `duration` should be seconds")
+    a.setdefault("page", "index.html"); page = os.path.realpath(os.path.join(folder, str(a["page"])))
+    if not page.startswith(os.path.realpath(folder) + os.sep) or not os.path.isfile(page): raise ValueError(f"the page {a['page']} is not in the folder")
+    seen = set()
+    for c in a.setdefault("controls", []):
+        if not isinstance(c, dict) or not isinstance(c.get("id"), str) or not re.fullmatch(r"[A-Za-z][\w-]*", c["id"]) or c["id"] in seen: raise ValueError("asset.json: every control needs an `id` of its own, a plain word")
+        seen.add(c["id"]); at = f"asset.json: the control `{c['id']}`"
+        if c.get("kind") not in KINDS: raise ValueError(f"{at}: `kind` should be one of {', '.join(KINDS)}")
+        if c["kind"] == "number" and not (num(c.get("min")) and num(c.get("max")) and c["min"] < c["max"]): raise ValueError(f"{at} needs `min` and `max`")
+        if c["kind"] == "choice" and not (isinstance(c.get("options"), list) and c.get("value") in c["options"]): raise ValueError(f"{at} needs `options` with its `value` among them")
+        if not KINDS[c["kind"]](c.get("value")): raise ValueError(f"{at}: `value` should be a {c['kind']}")
+    return a
+
+
+def values(a, given):
+    """The values of all controls. What does not fit is as the page says."""
+    out = {}
+    for c in a["controls"]:
+        v = (given or {}).get(c["id"], c["value"])
+        if not KINDS[c["kind"]](v) or c["kind"] == "choice" and v not in c["options"]: v = c["value"]
+        out[c["id"]] = float(min(max(v, c["min"]), c["max"])) if c["kind"] == "number" else v
+    return out
+
+
+def _files(folder):
+    for d, ds, fs in os.walk(folder):
+        ds[:] = sorted(x for x in ds if not x.startswith(".") and not (x == "clips" and d == folder))
+        yield from (os.path.join(d, f) for f in sorted(fs) if not f.startswith("."))
+
+
+@functools.lru_cache(256)
+def _hash(path, stamp):
+    with open(path, "rb") as f: return hashlib.file_digest(f, "sha1").hexdigest()
+
+
+def key(folder, a, vals, fps):
+    """The name of the clip: the same page with the same values has the same one, also in a copy of the project."""
+    h = hashlib.sha1(json.dumps([1, vals, fps, a["size"], a["duration"], bool(a.get("transparent"))], sort_keys=True).encode())
+    for f in _files(folder): h.update(f"{os.path.relpath(f, folder)}|{_hash(f, cache.stamp(f))}\n".encode())
+    for f in ("page.swift", "driver.js"): h.update(_hash(p := os.path.join(HERE, f), cache.stamp(p)).encode())
+    return h.hexdigest()[:16]
+
+
+def clip(folder, given=None, fps=30, make=None):
+    """(path of the clip, is it there, what is to be known about it). Makes it when it is not there and `make`."""
+    a = asset(folder); fps = float(a.get("fps") or fps); vals = values(a, given); d = os.path.join(folder, "clips"); k = key(folder, a, vals, fps); p = os.path.join(d, k + ".mov")
+    if not os.path.exists(p) and (MAKES if make is None else make):
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(cache.folder("tmp"), f"page-{k}.lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not os.path.exists(p): _make(folder, a, vals, fps, p)
+    there, notes = os.path.exists(p), []
+    if there:
+        os.utime(p, ns=(time.time_ns(), os.stat(p).st_mtime_ns))        # when it was used last; the other time says which version of a file it is (cache.stamp)
+        notes = _about(p).get("notes", [])
+    return p, there, notes
+
+
+def _about(p):
+    """{values, notes} of a clip, kept next to it."""
+    try:
+        with open(p + ".json", encoding="utf-8") as f: return json.load(f)
+    except (OSError, ValueError): return {}
+
+
+def _clips(d):
+    """The clips in a folder, the last used one first."""
+    return sorted((os.path.join(d, f) for f in (os.listdir(d) if os.path.isdir(d) else ()) if f.endswith(".mov") and ".part." not in f), key=lambda p: os.stat(p).st_atime_ns, reverse=True)
+
+
+def _make(folder, a, vals, fps, p):
+    tool, half = masks.tool(os.path.join(HERE, "page.swift")), p[:-4] + f".{os.getpid()}.part.mov"
+    job = {"folder": os.path.abspath(folder), "page": a["page"], "size": [int(v) for v in a["size"]], "duration": a["duration"], "transparent": bool(a.get("transparent")), "fps": fps, "values": vals,
+           "driver": os.path.join(HERE, "driver.js"), "ffmpeg": shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg", "out": half}
+    try:
+        r = subprocess.run([tool], input=json.dumps(job), capture_output=True, text=True, timeout=120 + a["duration"] * fps * 2)
+        if r.returncode: raise RuntimeError("the page could not be taken: " + (r.stderr.strip()[-400:] or "no reason given"))
+        with open(p + ".json", "w", encoding="utf-8") as f: json.dump({"values": vals, "notes": json.loads(r.stdout.strip().splitlines()[-1])["notes"]}, f, ensure_ascii=False)
+        os.replace(half, p); os.utime(p, ns=(time.time_ns(), os.stat(p).st_mtime_ns))
+    except subprocess.TimeoutExpired: raise RuntimeError("the page took too long")
+    finally:
+        if os.path.exists(half): os.remove(half)
+    for f in _clips(os.path.dirname(p))[KEEP:]:
+        for x in (f, f + ".json"):
+            if os.path.exists(x): os.remove(x)
+
+
+def file(layer, scene):
+    """(the file that a layer of type video shows, notes). The right clip of a page, or until that is made the one that is most like it."""
+    from .scene import resolve
+    o = layer.get("page")
+    if not o: return resolve(layer["src"], scene), []
+    folder = resolve(o.get("folder") or "", scene)
+    p, there, notes = clip(folder, o.get("values"), scene.get("fps") or 30)
+    if there: return p, notes
+    want = values(asset(folder), o.get("values")); near = sorted(_clips(os.path.dirname(p)), key=lambda p: sum(_about(p).get("values", {}).get(k) != v for k, v in want.items()))
+    if near: return near[0], []
+    raise ValueError("the clip of the page is not made yet")
+
+
+def shown(o, scene):
+    """The files that the pages in a scene are shown with now: a scene that was built with others is an old one."""
+    if isinstance(o, list): return [x for v in o for x in shown(v, scene)]
+    if not isinstance(o, dict): return []
+    if o.get("type") == "video" and isinstance(o.get("page"), dict):
+        try: return [file(o, scene)[0]]
+        except (ValueError, OSError, RuntimeError) as e: return [str(e)]
+    return [x for v in o.values() if isinstance(v, (dict, list)) for x in shown(v, scene)]

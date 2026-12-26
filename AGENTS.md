@@ -134,6 +134,7 @@ from the start of the layer itself. An `out` without `at` ends with the layer.
 | slides, pins to song sections, transitions, panels, carousel, relay, collage | `README.md`, "Slides" |
 | cutting figures out, edges, poses on the beat, poses from one picture | `README.md`, "Shapes and edges" |
 | video layers, several figures in one clip | `README.md`, "Video layers" |
+| something no layer can do (liquid letters, WebGL, generated drawing): a web page of your own as a clip, with sliders for Eugene | `README.md`, "Web pages" |
 | comics: the script, speech bubbles, a page with a camera | `README.md`, "Comics" |
 | effects and their moments, points on a figure | `README.md`, "Effects", and the files in `motion/effects/` |
 | **design moves**: ideas that worked, when to use them, what they are made of | `WeVault/Tools/WeMotion/Design Moves/WeMotion Design Moves.md`. Read the table, open only the moves that fit |

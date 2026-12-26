@@ -249,6 +249,7 @@ struct LayerList: View {
                     Button("Speech Bubble") { model.addBubble() }
                     Button("Image…") { model.chooseImages() }
                     Button("Video…") { model.chooseVideos() }
+                    Button("Web Page…") { model.choosePage() }
                     Button("Sound…") { model.chooseSounds() }
                     Button("SVG…") { model.chooseSvg() }
                     Button("Shape") { model.addShape() }
@@ -335,10 +336,13 @@ struct PreviewCanvas: View {
         }
         .overlay(alignment: .top) { if let n = model.lockNews { LockBanner(name: n) } else if let n = model.news { NewsBanner(text: n) } }
         .overlay(alignment: .topTrailing) {
+            VStack(alignment: .trailing, spacing: 0) {
+            PagesMaking(pages: model.pages)
             if model.drawing && !model.playing && model.waiting == nil {
                 HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Drawing…").font(.callout) }
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(.regularMaterial, in: Capsule()).padding(8).allowsHitTesting(false)
+            }
             }
         }
         .overlay(alignment: .bottomLeading) { PreviewHint(looking: model.looking, edit: model.mode == .edit) }

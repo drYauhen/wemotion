@@ -797,6 +797,35 @@ their feet on one line (`figures` in `motion/video.py`).
 Frames and masks are unpacked by ffmpeg, only where needed, into `~/Library/Caches/WeMotion` (or `$WEMOTION_CACHE`;
 the oldest clips go above 8 GB). The figure finder needs macOS 14 and the Swift compiler (Xcode or its command line tools).
 
+## Web pages
+What layers cannot do (liquid letters, WebGL, generated drawing) an agent can write as a small web page. On the timeline it is an ordinary transparent clip: a layer of type `video` with `page` instead of `src`.
+
+    - {type: video, name: Honey, page: {folder: assets/honey, values: {word: JAM, thick: 0.9}}, width: 1920, start: 0, duration: 5}
+
+Everything else is as for a clip: trimming, speed, edges, effects. The clip is made when it is needed and kept in `clips/` of the folder (the last 8, they can be deleted); another value or a
+changed file of the page makes a new one, nobody renders by hand. In the app the opened clip is the live page and its controls are in the inspector (`app/README.md`).
+
+**The folder** holds the page and all it needs: fonts, pictures, libraries. Nothing is loaded from the internet. `asset.json` is all that WeMotion knows of it:
+
+    {"name": "Honey", "page": "index.html", "size": [1920, 1080], "duration": 5, "transparent": true,
+     "controls": [{"id": "word", "name": "Word", "kind": "text", "value": "HONEY"},
+                  {"id": "color", "name": "Color", "kind": "color", "value": "#FF9A00"},
+                  {"id": "thick", "name": "Thickness", "kind": "number", "value": 0.5, "min": 0, "max": 1},
+                  {"id": "small", "name": "Small line", "kind": "check", "value": true},
+                  {"id": "mood", "name": "Mood", "kind": "choice", "value": "calm", "options": ["calm", "wild"]}]}
+
+`fps` can be there too, else it is that of the project. Choose the controls that this page asks for, a few that change much; every page has others.
+
+**The page** is free inside. The time is not: WeMotion says which second is shown, forward, back or with a jump.
+- CSS and SVG animations need no script. Every control is a CSS variable (`var(--thick)`, `var(--color)`; a check is 0 or 1), and an element with `data-control="word"` gets the text.
+- A page that draws itself gives `window.clip = {prepare(values, info), show(t)}`, both may be async. `prepare` comes at the beginning and with new values (`info`: size, duration, fps),
+  `show` draws second `t`. Compute the picture from `t` alone, do not add up steps: then it can jump, and moving in the live page is quick.
+- A script that lives by `requestAnimationFrame` or timers works too, on a clock of ours; to go back it has to begin again. `Math.random` gives the same numbers every time.
+- 3D is made with WebGL: 3D transforms of CSS come out flat and `backdrop-filter` is missing in the clip. It says so when a page has them. No GSAP, its license does not fit.
+- For transparency leave the background of the page empty and set `transparent`.
+
+Errors in the page come as warnings, `--check` checks `asset.json` and the values, `--still` shows the page in the scene. `motion/page.py`, `motion/web/`, `tests/test_page.py`; how it was found out: `trials/webclip/README.md`.
+
 ## SVG layers
 The animation lives in the scene, not in the SVG: elements are picked by `#id`, `.class` or tag and driven by
 behaviours (`bounce`, `spin`, `swing`, `pulse`, `float`, `blink`) or keyframe tracks. The layer's own in/idle/out

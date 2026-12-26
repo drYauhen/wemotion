@@ -130,24 +130,25 @@ def _dump_yaml(spec, path):
 def _outline(layer, base):
     from . import masks
     from .scene import resolve
-    p = resolve(layer["src"], {"_base": base})
     if layer.get("type") == "video":
+        from . import page
+        p = page.file(layer, {"_base": base})[0]
         from .video import VideoSource, _tidy
         src = VideoSource(p, {k: v for k, v in layer.items() if k not in ("outline", "edge")})
         m = masks.usable(_tidy(src.mask(src.index(0.0))))
-    else: m = masks.subject_mask(p)
+    else: m = masks.subject_mask(resolve(layer["src"], {"_base": base}))
     if m is None: raise ValueError("no clear figure found in this picture")
     return masks.outline(m)
 
 
 def _poses(req):
     """{times, paths, from, to, fps}. req: layer, scene, base, dir, times?, count? (default: so that the clip keeps its tempo)."""
-    from . import poses
+    from . import page, poses
     from .music import load_music
     from .scene import resolve
     from .video import VideoSource
     layer = req["layer"]; warns = []
-    src = VideoSource(resolve(layer["src"], {"_base": req.get("base")}), layer, warns.append)
+    src = VideoSource(page.file(layer, {"_base": req.get("base"), "fps": (req.get("scene") or {}).get("fps")})[0], layer, warns.append)
     times = req.get("times")
     if times is None:
         o = layer.get("pose_beats") or {}
@@ -181,10 +182,10 @@ def _points(req):
 
 def _clip_part(req):
     """The whole frame of a clip at `t`, to draw a frame on: {path, from, to, fps}; with `find` also the figures in it."""
-    from .scene import resolve
+    from . import page
     from .video import VideoSource, figures, on_gray
     l = {k: v for k, v in req["layer"].items() if k not in ("crop", "outline", "edge", "width")}
-    src = VideoSource(resolve(l["src"], {"_base": req.get("base")}), {**l, "width": 960})
+    src = VideoSource(page.file(l, {"_base": req.get("base")})[0], {**l, "width": 960})
     out = {"from": src.a, "to": src.b, "fps": src.clip.info["fps"]}
     if req.get("path"): on_gray(src.still(max(src.a, min(float(req.get("t", src.a)), src.b - 0.5 / out["fps"])))).save(req["path"]); out["path"] = req["path"]
     if req.get("find"): out["figures"] = figures(src)
@@ -264,8 +265,8 @@ def serve():
     {"id": 1, "cmd": "still", "scene": {...}, "t": 1.2, "path": "/tmp/f.png", "base": "/project", "bg": "#223344"}
     {"id": 2, "cmd": "catalog"}"""
     from .scene import Scene
-    from . import cache, graphics, video
-    cache.prune(); video.keep(1024)   # a changed setting builds the scene again: its clips are ready then
+    from . import cache, graphics, page, video
+    page.MAKES = False; cache.prune(); video.keep(1024)   # a changed setting builds the scene again: its clips are ready then
     scenes = OrderedDict()   # the last two: going into a slide and back does not build the project again
     out = sys.stdout; helper = None
     for line in sys.stdin:
@@ -277,7 +278,7 @@ def serve():
             cmd = req.get("cmd")
             if req.get("looks_dir"): os.environ["WEMOTION_LOOKS"] = req["looks_dir"]
             if cmd == "still":
-                key = json.dumps([req["scene"], req.get("base"), frames.stamp()], sort_keys=True)
+                key = json.dumps([req["scene"], req.get("base"), frames.stamp(), page.shown(req["scene"], {"_base": req.get("base"), "fps": req["scene"].get("fps")})], sort_keys=True)
                 if key not in scenes: scenes[key] = Scene(req["scene"], req.get("base"))
                 scenes.move_to_end(key); scene = scenes[key]
                 while len(scenes) > 2: scenes.popitem(last=False)
@@ -317,6 +318,9 @@ def serve():
                 resp = {"ok": True, **_clip_part(req)}
             elif cmd == "fit_slide":
                 resp = {"ok": True, **fit_slide(req["layer"], req["scene"], req.get("base"))}
+            elif cmd == "page_clip":     # the clip of a web page, made when it is not there (motion/page.py)
+                p, _, notes = page.clip(req["folder"], req.get("values"), req.get("fps", 30), make=True)
+                resp = {"ok": True, "file": os.path.relpath(p, req["folder"]), "notes": notes}
             elif cmd == "video_info":
                 from . import video
                 resp = {"ok": True, **video.probe(req["path"])}

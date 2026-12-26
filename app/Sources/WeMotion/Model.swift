@@ -53,7 +53,7 @@ struct Layer: Identifiable, Equatable {
         case "image", "svg", "video", "sound":
             if let n = d["name"]?.string, !n.isEmpty { return n }
             if d["src"] == nil, let n = d["place"]?.object?["name"]?.string, !n.isEmpty { return n }
-            return URL(fileURLWithPath: d["src"]?.string ?? type).lastPathComponent
+            return URL(fileURLWithPath: d["src"]?.string ?? pageFolder ?? type).lastPathComponent
         case "shape":
             return d["shape"]?.string == "ellipse" ? "Ellipse" : "Rectangle"
         case "lyrics": return "Lyrics"

@@ -271,7 +271,7 @@ extension AppModel {
         let stem = u.deletingPathExtension().lastPathComponent, ext = u.pathExtension
         var dest = assets.appendingPathComponent(u.lastPathComponent)
         var n = 2
-        while fm.fileExists(atPath: dest.path) { dest = assets.appendingPathComponent("\(stem)-\(n).\(ext)"); n += 1 }
+        while fm.fileExists(atPath: dest.path) { dest = assets.appendingPathComponent("\(stem)-\(n)" + (ext.isEmpty ? "" : ".\(ext)")); n += 1 }
         try fm.copyItem(at: u, to: dest)
         return "assets/" + dest.lastPathComponent
     }
@@ -297,6 +297,12 @@ extension AppModel {
             func take(_ d: Dict) throws -> Dict {   // the slides inside too
                 var d = d
                 if let ls = d["layers"]?.array { d["layers"] = .array(try ls.map { .object(try take($0.object ?? [:])) }) }
+                if let p = Layer(d: d).pageFolder {
+                    let from = p.hasPrefix("/") ? URL(fileURLWithPath: p) : file.deletingLastPathComponent().appendingPathComponent(p), dest = assets.appendingPathComponent(from.lastPathComponent)
+                    guard fm.fileExists(atPath: from.path) else { return d }
+                    if !fm.fileExists(atPath: dest.path) { try fm.copyItem(at: from, to: dest) }
+                    var o = d["page"]?.object ?? [:]; o["folder"] = .string("assets/" + dest.lastPathComponent); d["page"] = .object(o); return d
+                }
                 guard let src = d["src"]?.string else { return d }
                 let candidates = src.hasPrefix("/") ? [URL(fileURLWithPath: src)]
                     : [file.deletingLastPathComponent().appendingPathComponent(src), root.appendingPathComponent(src)]

@@ -11,8 +11,8 @@ enum ImageDrop {
         UTType(filenameExtension: u.pathExtension)?.conforms(to: .image) == true || VideoFile.isVideo(u)
     }
 
-    /// What can lie on the timeline: these, and sounds.
-    static func takes(_ u: URL) -> Bool { isImage(u) || SoundFile.isSound(u) }
+    /// What can lie on the timeline: these, sounds, and folders of web pages.
+    static func takes(_ u: URL) -> Bool { isImage(u) || SoundFile.isSound(u) || PageAsset.isPage(u) }
 
     /// Loads the providers and calls `done` on the main actor with the image files, in drop order.
     static func load(_ providers: [NSItemProvider], _ done: @escaping @MainActor ([URL]) -> Void) {

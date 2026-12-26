@@ -87,7 +87,7 @@ struct VideoSection: View {
 
     var body: some View {
         Section("Video") {
-            HStack {
+            if d["page"] == nil { HStack {
                 Text(d["src"]?.string ?? "—").lineLimit(2).truncationMode(.middle).font(.caption)
                 Spacer()
                 Button("Replace…") {
@@ -97,7 +97,7 @@ struct VideoSection: View {
                         else { var n = d; n["src"] = .string(u.path); for k in ["from", "to", "crop", "full_length"] { n[k] = nil }; if Pace(n["speed"]).isCurve { n["speed"] = nil }; d = n }
                     }
                 }
-            }
+            } }
             NumField(label: d["crop"] == nil ? "Width, px" : "Whole clip width, px", value: $d.num("width", 500))
             NumField(label: "From, s", value: $d.num("from", 0)).help("Where in the clip it starts")
             LabeledContent("To, s") {
@@ -112,7 +112,7 @@ struct VideoSection: View {
                 Text("start again").tag("loop"); Text("play back and forth").tag("bounce")
                 Text("hold the last frame").tag("hold"); Text("disappear").tag("hide")
             }
-            Text("The file is not copied into the project.").font(.caption).foregroundStyle(.secondary)
+            if d["page"] == nil { Text("The file is not copied into the project.").font(.caption).foregroundStyle(.secondary) }
         }
     }
 }

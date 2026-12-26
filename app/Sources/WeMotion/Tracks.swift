@@ -45,6 +45,7 @@ extension AppModel {
         var a: Double?, b: Double?
         for u in files {
             if SoundFile.isSound(u) { b = (b ?? 0) + (SoundFile.length(u) ?? 3) }
+            else if PageAsset.isPage(u) { a = (a ?? 0) + 3 }
             else if ImageDrop.isImage(u) { a = (a ?? 0) + (VideoFile.isVideo(u) ? VideoFile.info(u)?.duration ?? 3 : 3) }
         }
         return (a, b)

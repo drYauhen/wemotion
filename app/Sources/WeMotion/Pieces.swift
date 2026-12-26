@@ -85,7 +85,7 @@ extension AppModel {
     private var allTheTime: Bool { insideCollage || scene.behavior == "relay" }
 
     /// The length of the file a piece shows or plays.
-    func fileLength(_ l: Layer) -> Double? { l.d["src"]?.string.flatMap { l.isSound ? SoundFile.length(resolveAsset($0)) : l.type == "video" ? VideoFile.info(resolveAsset($0))?.duration : nil } }
+    func fileLength(_ l: Layer) -> Double? { l.pageFolder != nil ? pageAsset(l)?.duration : l.d["src"]?.string.flatMap { l.isSound ? SoundFile.length(resolveAsset($0)) : l.type == "video" ? VideoFile.info(resolveAsset($0))?.duration : nil } }
     func naturalLength(_ l: Layer) -> Double? {
         guard let s = fileLength(l), s > 0.1 else { return nil }
         let a = l.d["from"]?.double ?? 0; return l.pace.time(from: a, to: max(min(l.d["to"]?.double ?? s, s), a + 0.1))

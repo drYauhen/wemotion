@@ -104,6 +104,8 @@ final class AppModel: ObservableObject {
     @Published var clipOpen: Layer.ID?
     @Published var clipTime: Double = 0 { didSet { if !clipFromPlayer, clipOpen != nil { seekClip() } } }
     @Published var clipPlaying = false
+    var clipPage: LivePage?        // a web page instead of a film (Page.swift)
+    let pages = PageClips()
     var clipPlayer: AVPlayer?, clipWatch: Any?, clipFromPlayer = false, clipRest: Task<Void, Never>?
     var speedOrigin: (id: Layer.ID, scene: SceneDoc)?
     /// Steps to undo and redo (Undo.swift). They belong to the open project and are gone when it is closed.
@@ -266,6 +268,7 @@ final class AppModel: ObservableObject {
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/WeMotion Projects")
         EnginePaths.looksDir = libraryDir.appendingPathComponent("Looks").path
         watchOutput()
+        pages.watch(self)
         Task { await boot() }
     }
 
@@ -440,12 +443,12 @@ final class AppModel: ObservableObject {
         p.directoryURL = root
         guard p.runModal() == .OK, let u = p.url else { return }
         root = u; defaults.set(u.path, forKey: "engineRoot")
-        for e in [server, helper, agentEngine] { e.stop(); e.root = u }
+        for e in [server, helper, agentEngine, pages.engine] { e.stop(); e.root = u }
         Task { await loadCatalog(); schedulePreview() }
     }
 
     func restartEngine() {
-        server.restart(); helper.restart(); agentEngine.restart()
+        server.restart(); helper.restart(); agentEngine.restart(); pages.engine.restart()
         Task { await loadCatalog(); schedulePreview() }
     }
 

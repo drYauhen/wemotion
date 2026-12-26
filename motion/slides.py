@@ -188,7 +188,7 @@ def used(spec):
 def is_empty_place(layer):
     """A place of a template (`place: {name, size}`) that nothing was put into yet."""
     if not isinstance(layer.get("place"), dict): return False
-    return not layer.get("layers") if layer["type"] == "slide" else layer["type"] in ("image", "video", "svg") and not layer.get("src")
+    return not layer.get("layers") if layer["type"] == "slide" else layer["type"] in ("image", "video", "svg") and not layer.get("src") and not layer.get("page")
 
 
 def inner(layer, scene):

@@ -1,0 +1,321 @@
+import SwiftUI
+import WebKit
+
+// A web page as a clip (motion/page.py). On the timeline it is an ordinary clip that the engine makes from the page; opened (Clip.swift) it is the page
+// itself, alive, with the sliders it asks for in the inspector. Nobody has to render: when a value or a file of the page has changed and the page is not
+// open any more, its clip is made anew by itself. The project keeps only the folder and the values.
+
+/// `asset.json` of a page: what WeMotion knows of it.
+struct PageAsset: Equatable {
+    struct Control: Equatable, Identifiable { let id, name, kind: String; let value: JSONValue; let min, max: Double; let options: [String] }
+    let folder: URL, name, page: String, size: CGSize, duration: Double, transparent: Bool, controls: [Control]
+
+    static func isPage(_ u: URL) -> Bool { FileManager.default.fileExists(atPath: u.appendingPathComponent("asset.json").path) }
+
+    @MainActor private static var known: [String: (at: Date?, asset: PageAsset?)] = [:]
+    /// Read once for every version of the file.
+    @MainActor static func of(_ folder: URL) -> PageAsset? {
+        let f = folder.appendingPathComponent("asset.json"), at = (try? FileManager.default.attributesOfItem(atPath: f.path))?[.modificationDate] as? Date
+        if let k = known[f.path], k.at == at { return k.asset }
+        let a = at == nil ? nil : read(folder, f); known[f.path] = (at, a); return a
+    }
+    private static func read(_ folder: URL, _ f: URL) -> PageAsset? {
+        guard let data = try? Data(contentsOf: f), let o = try? JSONSerialization.jsonObject(with: data), let d = JSONValue(any: o).object,
+              let s = d["size"]?.array?.compactMap(\.double), s.count == 2, s[0] > 0, s[1] > 0, let long = d["duration"]?.double, long > 0 else { return nil }
+        let cs = (d["controls"]?.array ?? []).compactMap { c -> Control? in
+            guard let c = c.object, let id = c["id"]?.string, let kind = c["kind"]?.string, let v = c["value"] else { return nil }
+            return Control(id: id, name: c["name"]?.string ?? id, kind: kind, value: v, min: c["min"]?.double ?? 0, max: Swift.max(c["max"]?.double ?? 1, (c["min"]?.double ?? 0) + 0.0001), options: (c["options"]?.array ?? []).compactMap(\.string))
+        }
+        return PageAsset(folder: folder, name: d["name"]?.string?.nonEmpty ?? folder.lastPathComponent, page: d["page"]?.string ?? "index.html", size: CGSize(width: s[0], height: s[1]), duration: long, transparent: d["transparent"] == .bool(true), controls: cs)
+    }
+
+    /// The values of all controls: those of the layer, else as the page says.
+    func values(_ given: Dict) -> Dict { Dictionary(controls.map { ($0.id, given[$0.id] ?? $0.value) }) { a, _ in a } }
+
+    /// Changes when a file of the page does.
+    static func stamp(_ folder: URL) -> String {
+        var out = ""
+        guard let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.contentModificationDateKey, .isDirectoryKey], options: .skipsHiddenFiles) else { return out }
+        for case let u as URL in e {
+            if e.level == 1, u.lastPathComponent == "clips" { e.skipDescendants(); continue }
+            let v = try? u.resourceValues(forKeys: [.contentModificationDateKey, .isDirectoryKey]); if v?.isDirectory == true { continue }
+            out += "\(u.lastPathComponent)|\(v?.contentModificationDate?.timeIntervalSince1970 ?? 0)\n"
+        }
+        return out
+    }
+}
+
+/// One clip that the project needs: a page with values.
+struct PageWish: Hashable {
+    let folder: URL, values: Dict, fps: Double
+    var stamp = ""
+    static func == (a: Self, b: Self) -> Bool { a.folder == b.folder && a.fps == b.fps && a.stamp == b.stamp && a.values == b.values }
+    func hash(into h: inout Hasher) { h.combine(folder); h.combine(stamp); h.combine(values.count) }
+}
+
+/// The clips of the pages in the open project: which are there, which is being made, what went wrong.
+@MainActor final class PageClips: ObservableObject {
+    @Published private(set) var making: String?
+    @Published private(set) var made: [PageWish: (file: URL, notes: [String])] = [:]
+    @Published private(set) var failed: [PageWish: String] = [:]
+    private var seen: Set<PageWish> = [], loop: Task<Void, Never>?
+    private(set) var stamps: [URL: String] = [:]
+    lazy var engine = EngineServer(root: EnginePaths.defaultRoot)
+
+    func watch(_ m: AppModel) {
+        guard loop == nil else { return }
+        engine.root = m.root
+        loop = Task { [weak self, weak m] in
+            while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(400)); guard let self, let m else { return }; await look(m) }
+        }
+    }
+
+    /// Makes what is missing, one after another. A value that still changes is waited for, and so is a page that is open.
+    func look(_ m: AppModel) async {
+        guard m.docOpen else { return }
+        let open = m.openedClip.flatMap { m.wish($0.l) }
+        var all = m.pageWishes; stamps = [:]
+        for f in Set(all.map(\.folder)) { stamps[f] = PageAsset.stamp(f) }
+        all = Set(all.map { var w = $0; w.stamp = stamps[$0.folder] ?? ""; return w })
+        if let open { m.clipPage?.files(are: stamps[open.folder] ?? "") }
+        let missing = all.filter { w in made[w] == nil && failed[w] == nil && !(open.map { $0.folder == w.folder && $0.values == w.values } ?? false) }, still = missing.filter(seen.contains)
+        seen = missing
+        guard let w = still.first else { return }
+        making = PageAsset.of(w.folder)?.name ?? w.folder.lastPathComponent; defer { making = nil }
+        do {
+            let r = try await engine.call(["cmd": "page_clip", "folder": w.folder.path, "values": JSONValue.object(w.values).any, "fps": w.fps])
+            made[w] = (w.folder.appendingPathComponent(r["file"] as? String ?? ""), r["notes"] as? [String] ?? [])
+            m.pageIsMade()
+        } catch { failed[w] = error.localizedDescription }
+    }
+
+    func state(_ w: PageWish) -> (file: URL, notes: [String])? { var w = w; w.stamp = stamps[w.folder] ?? ""; return made[w] }
+    func trouble(_ w: PageWish) -> String? { var w = w; w.stamp = stamps[w.folder] ?? ""; return failed[w] }
+}
+
+extension AppModel {
+    func pageAsset(_ l: Layer) -> PageAsset? { l.pageFolder.flatMap { PageAsset.of(resolveAsset($0)) } }
+
+    func wish(_ l: Layer) -> PageWish? {
+        pageAsset(l).map { PageWish(folder: $0.folder, values: $0.values(l.d["page"]?.object?["values"]?.object ?? [:]), fps: project.props["fps"]?.double ?? 30) }
+    }
+    /// Every page in the project, in slides of any depth.
+    var pageWishes: Set<PageWish> {
+        var out: Set<PageWish> = []
+        func walk(_ v: JSONValue) {
+            if let d = v.object {
+                if d["page"]?.object != nil, d["type"]?.string == "video" { if let w = wish(Layer(d: d)) { out.insert(w) } }
+                else { for x in d.values { walk(x) } }
+            } else if let a = v.array { for x in a { walk(x) } }
+        }
+        walk(.object(project.json)); return out
+    }
+
+    /// The file that a clip plays: its own one, or the one made from its page.
+    func clipFile(_ l: Layer) -> URL? {
+        if l.pageFolder != nil { return wish(l).flatMap { pages.state($0)?.file } }
+        return l.d["src"]?.string.map(resolveAsset)
+    }
+
+    /// A clip has been made anew: all that shows it is drawn again.
+    func pageIsMade() {
+        slideThumbKeys = [:]; schedulePreview(); refreshSlideThumbs()
+        videoScene = nil; if mode == .video { ensureVideo() }
+    }
+
+    func choosePage() {
+        let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = true
+        p.message = "Choose the folder of a web page, with its asset.json"
+        guard p.runModal() == .OK else { return }
+        let good = p.urls.filter(PageAsset.isPage)
+        if good.isEmpty { alert("No page there", "The folder of a web page has an `asset.json` in it. An agent can write such a page: README.md, “Web pages”.") } else { addImages(good) }
+    }
+
+    /// The layer for a page. Its folder is copied into the project.
+    func pageLayer(_ u: URL, canvas w: Double, _ h: Double) -> Layer {
+        let a = PageAsset.of(u), s = a?.size ?? CGSize(width: w, height: h), k = min(1, w / s.width, h / s.height)
+        let src = projectDir != nil ? ((try? copyAsset(u)) ?? u.path) : relativePath(u)
+        return Layer(d: ["type": .string("video"), "name": .string(a?.name ?? u.lastPathComponent), "page": .object(["folder": .string(src)]), "width": .number((s.width * k).rounded()),
+                         "position": .array([.number((w / 2).rounded()), .number((h / 2).rounded())])])
+    }
+}
+
+extension Layer {
+    var pageFolder: String? { type == "video" ? d["page"]?.object?["folder"]?.string?.nonEmpty : nil }
+}
+
+// MARK: - The page itself
+
+/// The page while it is open: it shows the second it is told, and lets the time run like a player does.
+@MainActor final class LivePage: NSObject, ObservableObject, WKNavigationDelegate {
+    let asset: PageAsset, web: WKWebView
+    @Published private(set) var trouble: String?
+    private let info: Dict
+    private var values: Dict, stamp: String?, wants: Double? = 0, fresh = true, loaded = false, busy = false
+    private var ticker: Task<Void, Never>?, tick: (Double) -> Void
+    /// The second that was drawn last (tests look at it).
+    private(set) var shown: Double?
+
+    /// How fast the time goes, 0: it stands.
+    var rate: Double = 0 { didSet { if (rate > 0) != (oldValue > 0) { run() } } }
+    var now: Double = 0
+
+    init(_ a: PageAsset, values v: Dict, fps: Double, root: URL, tick t: @escaping (Double) -> Void) {
+        asset = a; values = v; tick = t
+        info = ["size": .array([.number(a.size.width), .number(a.size.height)]), "duration": .number(a.duration), "fps": .number(fps)]
+        let c = WKWebViewConfiguration(); c.websiteDataStore = .nonPersistent(); c.setURLSchemeHandler(PageFiles(a.folder), forURLScheme: "webclip"); c.mediaTypesRequiringUserActionForPlayback = []
+        if let driver = try? String(contentsOf: root.appendingPathComponent("motion/web/driver.js"), encoding: .utf8) { c.userContentController.addUserScript(WKUserScript(source: driver, injectionTime: .atDocumentStart, forMainFrameOnly: false)) }
+        web = WKWebView(frame: .zero, configuration: c); super.init()
+        if a.transparent { web.setValue(false, forKey: "drawsBackground"); web.underPageBackgroundColor = .clear }
+        web.navigationDelegate = self
+        Task {      // nothing comes from the internet, as in the clip
+            if let block = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "webclip-local", encodedContentRuleList: #"[{"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}}]"#) { c.userContentController.add(block) }
+            load()
+        }
+    }
+
+    private func load() {
+        loaded = false; fresh = true; wants = wants ?? shown ?? now
+        let p = asset.page.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? asset.page
+        web.load(URLRequest(url: URL(string: "webclip://asset/\(p)")!, cachePolicy: .reloadIgnoringLocalCacheData))
+    }
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) { loaded = true; draw() }
+    func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { trouble = e.localizedDescription }
+
+    func show(_ t: Double) { now = t; wants = t; draw() }
+    func give(_ v: Dict) { guard v != values else { return }; values = v; fresh = true; wants = wants ?? now; draw() }
+    /// A file was changed, by an agent for example: the page begins anew where it stands.
+    func files(are s: String) { defer { stamp = s }; if let stamp, stamp != s { trouble = nil; load() } }
+    func close() { rate = 0; ticker?.cancel(); web.stopLoading(); web.navigationDelegate = nil }
+
+    /// One second after another; what comes while the page draws waits, and only the last one counts.
+    private func draw() {
+        guard loaded, !busy, wants != nil else { return }
+        busy = true
+        Task {
+            while loaded, let t = wants {
+                wants = nil
+                do {
+                    if fresh {
+                        if shown != nil, try await ask("return __webclip.own()") as? Bool == true { shown = nil; wants = t; load(); break }      // it begins from its first second with the new values
+                        fresh = false; _ = try await ask("return await __webclip.start(values, info)", ["values": JSONValue.object(values).any, "info": JSONValue.object(info).any])
+                    }
+                    if try await ask("return await __webclip.seek(t)", ["t": t]) as? String == "again" { shown = nil; wants = t; load(); break }
+                    shown = t; if trouble != nil { trouble = nil }
+                } catch { trouble = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription }
+            }
+            busy = false; if loaded, wants != nil { draw() }
+        }
+    }
+    private func ask(_ js: String, _ with: [String: Any] = [:]) async throws -> Any? { try await web.callAsyncJavaScript(js, arguments: with, contentWorld: .page) }
+
+    private func run() {
+        ticker?.cancel(); guard rate > 0 else { return }
+        ticker = Task { [weak self] in
+            var last = ContinuousClock.now
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(16)); guard let self, !Task.isCancelled, rate > 0 else { return }
+                let n = ContinuousClock.now, dt = last.duration(to: n); last = n
+                now += (Double(dt.components.seconds) + Double(dt.components.attoseconds) * 1e-18) * rate; tick(now)
+            }
+        }
+    }
+}
+
+/// The page sees only its own folder; the same as in motion/web/page.swift.
+final class PageFiles: NSObject, WKURLSchemeHandler {
+    let folder: URL
+    init(_ f: URL) { folder = f.resolvingSymlinksInPath() }
+    func webView(_ w: WKWebView, start task: WKURLSchemeTask) {
+        let url = task.request.url!, f = folder.appendingPathComponent(url.path).standardizedFileURL
+        guard f.path.hasPrefix(folder.path + "/"), let d = try? Data(contentsOf: f) else { task.didFailWithError(URLError(.fileDoesNotExist)); return }
+        let type = ["html": "text/html", "js": "text/javascript", "mjs": "text/javascript", "css": "text/css", "ttf": "font/ttf", "png": "image/png", "svg": "image/svg+xml", "mp4": "video/mp4"][f.pathExtension] ?? "application/octet-stream"
+        var head = ["Content-Type": type, "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*"], body = d, code = 200
+        if let r = task.request.value(forHTTPHeaderField: "Range"), let m = r.firstMatch(of: #/bytes=(\d+)-(\d*)/#), let a = Int(m.1), a < d.count {
+            let e = max(min(Int(m.2) ?? d.count - 1, d.count - 1), a); body = d.subdata(in: a..<(e + 1)); code = 206; head["Content-Range"] = "bytes \(a)-\(e)/\(d.count)"
+        }
+        head["Content-Length"] = String(body.count)
+        task.didReceive(HTTPURLResponse(url: url, statusCode: code, httpVersion: "HTTP/1.1", headerFields: head)!); task.didReceive(body); task.didFinish()
+    }
+    func webView(_ w: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
+/// The page in the window, as wide as there is room. The page itself always has the size it is made for.
+struct PagePicture: NSViewRepresentable {
+    let page: LivePage
+    final class Screen: NSView {
+        let page: LivePage
+        init(_ p: LivePage) { page = p; super.init(frame: .zero); addSubview(p.web) }
+        required init?(coder: NSCoder) { nil }
+        override func hitTest(_ p: NSPoint) -> NSView? { nil }
+        override func layout() {
+            super.layout(); guard bounds.width > 1 else { return }
+            page.web.frame = bounds; page.web.pageZoom = bounds.width / (page.asset.size.width + 0.5)      // the half keeps the width from being rounded down
+        }
+    }
+    func makeNSView(context: Context) -> Screen { Screen(page) }
+    func updateNSView(_ v: Screen, context: Context) {}
+}
+
+struct LivePageView: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var page: LivePage
+    var body: some View {
+        Stage(looking: model.looking, canvas: page.asset.size, margin: 0) { _, _ in
+            ZStack { Color(hex: model.project.props["preview_bg"]?.string ?? "#2B2F3A"); PagePicture(page: page).id(ObjectIdentifier(page)) }
+        }
+        .overlay(alignment: .top) {
+            if let t = page.trouble { Label(t, systemImage: "exclamationmark.triangle.fill").font(.callout).padding(10).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8)).padding(10).textSelection(.enabled) }
+        }
+    }
+}
+
+// MARK: - Its sliders
+
+struct PageSection: View {
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var pages: PageClips
+
+    var body: some View {
+        let l = Layer(d: d), a = model.pageAsset(l), w = model.wish(l)
+        Section(a?.name ?? "Web Page") {
+            if let a {
+                ForEach(a.controls) { c in control(c) }
+                HStack {
+                    if model.clipOpen == nil || model.clipOpen != model.selection { Button("Open the Page") { if let id = model.selection { model.openClip(id) } }.help("The page itself, alive, while you move its sliders (or double-click the clip)") }
+                    Spacer()
+                    if given.isEmpty == false { Button("Reset") { set([:]) }.help("All values as the page says") }
+                }
+                if let t = w.flatMap(pages.trouble) { Text(t).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
+                ForEach(w.flatMap(pages.state)?.notes ?? [], id: \.self) { Text($0).font(.caption).foregroundStyle(.orange) }
+            } else { Text("There is no page in \(l.pageFolder ?? "this folder"), or its asset.json cannot be read.").font(.caption).foregroundStyle(.red) }
+        }
+    }
+
+    private var given: Dict { d["page"]?.object?["values"]?.object ?? [:] }
+    private func set(_ v: Dict) { $d.obj("page").wrappedValue["values"] = v.isEmpty ? nil : .object(v) }
+    private func put(_ c: PageAsset.Control, _ v: JSONValue) { var g = given; g[c.id] = v == c.value ? nil : v; set(g) }
+
+    @ViewBuilder private func control(_ c: PageAsset.Control) -> some View {
+        let v = given[c.id] ?? c.value
+        switch c.kind {
+        case "number": SliderField(label: c.name, value: Binding(get: { (given[c.id] ?? c.value).double ?? c.min }, set: { put(c, .number(($0 * 1000).rounded() / 1000)) }), range: c.min...c.max)
+        case "color": ColorPicker(c.name, selection: Binding(get: { Color(hex: (given[c.id] ?? c.value).string ?? "#FFFFFF") }, set: { put(c, .string($0.hex)) }), supportsOpacity: false)
+        case "check": Toggle(c.name, isOn: Binding(get: { v == .bool(true) }, set: { put(c, .bool($0)) }))
+        case "choice": Picker(c.name, selection: Binding(get: { v.string ?? "" }, set: { put(c, .string($0)) })) { ForEach(c.options, id: \.self) { Text($0).tag($0) } }
+        default: TextField(c.name, text: Binding(get: { (given[c.id] ?? c.value).string ?? "" }, set: { put(c, .string($0)) }))
+        }
+    }
+}
+
+/// Said over the picture while the clip of a page is made.
+struct PagesMaking: View {
+    @ObservedObject var pages: PageClips
+    var body: some View {
+        if let n = pages.making {
+            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Making “\(n)” anew…").font(.callout) }
+                .padding(.horizontal, 10).padding(.vertical, 6).background(.regularMaterial, in: Capsule()).padding(8).allowsHitTesting(false)
+        }
+    }
+}

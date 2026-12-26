@@ -13,12 +13,15 @@ extension AppModel {
     func canOpenClip(_ l: Layer) -> Bool { l.type == "video" && fileLength(l) != nil }
 
     func openClip(_ id: Layer.ID) {
-        guard let i = scene.layers.firstIndex(where: { $0.id == id }), canOpenClip(scene.layers[i]), clipOpen != id, let src = scene.layers[i].d["src"]?.string else { return }
+        guard let i = scene.layers.firstIndex(where: { $0.id == id }), canOpenClip(scene.layers[i]), clipOpen != id else { return }; let l = scene.layers[i]
         leaveClip(); playing = false; if mode == .video { mode = .animate }
         let at = secondNow(i) ?? clipRun(scene.layers[i]).a
         selected = [id]; speedPoint = nil
-        let p = AVPlayer(url: resolveAsset(src)); p.actionAtItemEnd = .pause; clipPlayer = p
+        if let a = pageAsset(l) { clipPage = LivePage(a, values: a.values(l.d["page"]?.object?["values"]?.object ?? [:]), fps: project.props["fps"]?.double ?? 30, root: root) { [weak self] in self?.clipTick($0) } }
+        else if let f = clipFile(l) {
+        let p = AVPlayer(url: f); p.actionAtItemEnd = .pause; clipPlayer = p
         clipWatch = p.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] t in MainActor.assumeIsolated { self?.clipTick(t.seconds) } }
+        }
         looking.fit(); clipOpen = id; clipTime = at
     }
 
@@ -29,36 +32,39 @@ extension AppModel {
         if r.contains(at) { show(second: at, of: l.id) }
     }
     func leaveClip() {
-        guard clipOpen != nil || clipPlayer != nil else { return }
+        guard clipOpen != nil || clipPlayer != nil || clipPage != nil else { return }
         looking.fit()
         if let w = clipWatch { clipPlayer?.removeTimeObserver(w) }
-        clipRest?.cancel(); clipRest = nil; clipPlayer?.pause(); clipPlayer = nil; clipWatch = nil; clipOpen = nil; clipPlaying = false; speedPoint = nil
+        clipRest?.cancel(); clipRest = nil; clipPlayer?.pause(); clipPlayer = nil; clipPage?.close(); clipPage = nil; clipWatch = nil; clipOpen = nil; clipPlaying = false; speedPoint = nil
     }
 
     func seekClip() {
+        clipPage?.show(clipTime)
         clipPlayer?.seek(to: CMTime(seconds: clipTime, preferredTimescale: 6000), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     /// Plays the whole file, as fast as the piece plays it there.
     func toggleClip() {
-        guard let p = clipPlayer, let (_, l) = openedClip else { return }
-        if clipPlaying { clipRest?.cancel(); clipRest = nil; p.pause(); clipPlaying = false; return }
+        guard clipPlayer != nil || clipPage != nil, let (_, l) = openedClip else { return }
+        if clipPlaying { clipRest?.cancel(); clipRest = nil; clipRate(0); clipPlaying = false; return }
         if clipTime >= (fileLength(l) ?? 0) - 0.05 { clipTime = 0 }
-        p.isMuted = l.isMuted || !l.pace.isSteady; clipPlaying = true; p.rate = Float(max(l.pace.speed(at: clipTime), Pace.least))
+        clipPlayer?.isMuted = l.isMuted || !l.pace.isSteady; clipPlaying = true; clipRate(max(l.pace.speed(at: clipTime), Pace.least))
     }
+    /// How fast the film or the page runs, 0: it stands.
+    private func clipRate(_ v: Double) { clipPage?.rate = v; if let p = clipPlayer, abs(Double(p.rate) - v) > 0.01 * v || v == 0 { p.rate = Float(v) } }
     private func clipTick(_ t: Double) {
-        guard clipPlaying, clipRest == nil, let p = clipPlayer, let (_, l) = openedClip else { return }
+        guard clipPlaying, clipRest == nil, let (_, l) = openedClip else { return }
         if let s = l.pace.points.first(where: { $0.hold > 0 && $0.at > clipTime + 0.0005 && $0.at <= t }), t - clipTime < 1 {      // it stands here for a while
-            p.pause(); clipTime = s.at
+            clipRate(0); clipTime = s.at
             clipRest = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(s.hold)); guard !Task.isCancelled, let self else { return }
-                clipRest = nil; if clipPlaying { p.rate = Float(max(l.pace.speed(at: s.at), Pace.least)) }
+                clipRest = nil; if clipPlaying { clipRate(max(l.pace.speed(at: s.at), Pace.least)) }
             }
             return
         }
-        clipFromPlayer = true; clipTime = t; clipFromPlayer = false
-        if t >= (fileLength(l) ?? 0) - 0.04 { p.pause(); clipPlaying = false; return }
-        let v = Float(max(l.pace.speed(at: t), Pace.least)); if abs(p.rate - v) > 0.01 * v { p.rate = v }
+        clipFromPlayer = true; clipTime = t; clipFromPlayer = false; clipPage?.show(t)
+        if t >= (fileLength(l) ?? 0) - 0.04 { clipRate(0); clipPlaying = false; return }
+        clipRate(max(l.pace.speed(at: t), Pace.least))
     }
 
     /// The part of the clip that a ready curve is laid over: all of it when the clip is open, else what the piece shows.
@@ -121,7 +127,9 @@ struct ClipView: View {
         VStack(spacing: 0) {
             ZStack {
                 Color.black
-                if let p = model.clipPlayer {
+                if let p = model.clipPage {
+                    LivePageView(page: p).onChange(of: layer.d["page"]) { _, _ in p.give(p.asset.values(layer.d["page"]?.object?["values"]?.object ?? [:])) }
+                } else if let p = model.clipPlayer {
                     Stage(looking: model.looking, canvas: size == .zero ? CGSize(width: model.scene.width, height: model.scene.height) : size, margin: 0) { _, _ in ClipPicture(player: p) }
                         .onReceive(p.publisher(for: \.currentItem?.presentationSize)) { size = $0 ?? .zero }
                 }

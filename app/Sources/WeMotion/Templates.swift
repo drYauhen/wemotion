@@ -199,7 +199,7 @@ extension AppModel {
 
     /// How large a picture or a clip is shown, in scene pixels.
     func shownSize(_ l: Layer) -> [Double]? {
-        guard let src = l.d["src"]?.string, let px = fileSize(resolveAsset(src)), px.width > 0 else { return nil }
+        guard let px = pageAsset(l)?.size ?? l.d["src"]?.string.flatMap({ fileSize(resolveAsset($0)) }), px.width > 0 else { return nil }
         let w = l.d["width"]?.double ?? Double(px.width) * (l.d["scale"]?.double ?? 1), h = w * Double(px.height / px.width)
         let part = ClipPart.rect(l.d["crop"]) ?? ClipPart.rect(FigureSheet.windows(l.d).first) ?? CGRect(x: 0, y: 0, width: 1, height: 1)
         return [w * Double(part.width), h * Double(part.height)]
@@ -226,6 +226,11 @@ extension AppModel {
             var taken: [String: String] = [:]   // file -> its name in the template
             var failed: Error?
             s.everyLayer { d in
+                if let p = Layer(d: d).pageFolder {      // the page goes with it
+                    let u = self.resolveAsset(p), to = assets.appendingPathComponent(u.lastPathComponent); var d = d
+                    do { if !self.fm.fileExists(atPath: to.path) { try self.fm.copyItem(at: u, to: to) } } catch { failed = error }
+                    var o = d["page"]?.object ?? [:]; o["folder"] = .string("assets/" + to.lastPathComponent); d["page"] = .object(o); return d
+                }
                 guard let src = d["src"]?.string, !src.isEmpty, ["image", "svg", "video"].contains(d["type"]?.string ?? "") else { return d }
                 let u = self.resolveAsset(src), p = u.path
                 if src.hasPrefix("/"), VideoFile.isVideo(u) { return d }   // clips outside the project are big: used where they are
@@ -267,6 +272,11 @@ extension AppModel {
             let r = try await server.call(["cmd": "load", "path": t.sceneURL.path])
             var doc = SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:]), failed: Error?
             doc.everyLayer { d in
+                if let p = Layer(d: d).pageFolder, !p.hasPrefix("/") {
+                    var d = d, o = d["page"]?.object ?? [:]
+                    do { o["folder"] = .string(try self.bring(t.url.appendingPathComponent(p))); d["page"] = .object(o) } catch { failed = error }
+                    return d
+                }
                 guard let src = d["src"]?.string, !src.hasPrefix("/"), ["image", "svg", "video"].contains(d["type"]?.string ?? "") else { return d }
                 var d = d
                 do { d["src"] = .string(try self.bring(t.url.appendingPathComponent(src))) } catch { failed = error }
