@@ -54,6 +54,14 @@ final class WindowTests: XCTestCase {
         model.toggleClip(); try await pause(1); XCTAssertGreaterThan(model.clipTime, 4); model.toggleClip(); model.closeClip()
     }
 
+    /// A copy of “Song Fade Demo”: the fades in the settings of the song and in its lane, and the preview video keeps its picture when only a fade is new.
+    func testSongFades() async throws {
+        guard model.projects.contains(where: { $0.name == "Song Fade Demo" }) else { throw XCTSkip("no such project") }
+        try await open("Song Fade Demo"); model.selected = []; try await pause(1); try shot("song-fade"); XCTAssertEqual(model.songHeard, 0...model.scene.duration)
+        let was = AppModel.seen(model.videoKey); model.setSong(model.scene.song!.merging(["fade_out": .number(6)]) { $1 }, on: nil); try await pause(1); try shot("song-fade-longer")
+        XCTAssertEqual(was, AppModel.seen(model.videoKey)); model.setZone(12); try await pause(1); try shot("song-fade-zone"); XCTAssertEqual(model.songHeard, 0...12)
+    }
+
     func testEveryProjectOpensUnchanged() async throws {
         for p in model.projects {
             let before = try String(contentsOf: p.sceneURL, encoding: .utf8)
