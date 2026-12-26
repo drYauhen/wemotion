@@ -282,15 +282,12 @@ struct PreviewCanvas: View {
     @State private var pressed = false
 
     var body: some View {
-        GeometryReader { geo in
-            let sw = model.scene.width, sh = model.scene.height
-            let k = min((geo.size.width - 40) / sw, (geo.size.height - 40) / sh)
-            let w = max(sw * k, 10), h = max(sh * k, 10)
+        Stage(looking: model.looking, canvas: CGSize(width: model.scene.width, height: model.scene.height)) { k, seen in
             ZStack {
                 if model.showBackground {
                     Color(hex: model.scene.props["preview_bg"]?.string ?? "#2B2F3A")
                 } else {
-                    Checkerboard()
+                    Checkerboard().frame(width: seen.width, height: seen.height).position(x: seen.midX, y: seen.midY)      // enlarged, all of it would be a huge picture
                 }
                 if let img = model.previewImage {
                     Image(nsImage: img).resizable().interpolation(.high)
@@ -302,7 +299,6 @@ struct PreviewCanvas: View {
                 }
                 ZoneOverlay(k: k)
             }
-            .frame(width: w, height: h)
             .coordinateSpace(name: "canvas")
             .clipped()
             .overlay(Rectangle().stroke(dropping ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: dropping ? 3 : 1))
@@ -327,7 +323,6 @@ struct PreviewCanvas: View {
                     .onEnded { _ in pressed = false; model.endDrag() },
                 including: model.mode == .edit ? .all : .subviews
             )
-            .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
         .background(Color(nsColor: .underPageBackgroundColor))
         .imageDrop(isTargeted: $dropping) { model.dropImages($0) }
@@ -346,11 +341,19 @@ struct PreviewCanvas: View {
                     .background(.regularMaterial, in: Capsule()).padding(8).allowsHitTesting(false)
             }
         }
-        .overlay(alignment: .bottomLeading) {
-            Text(model.mode == .edit
-                 ? "Edit: everything at rest. Click to select a layer or region, drag to move, corner handle to resize. Drop images here."
-                 : "Animate: live engine preview — may skip frames. Video gives smooth playback.")
-                .font(.caption).foregroundStyle(.secondary).padding(8)
+        .overlay(alignment: .bottomLeading) { PreviewHint(looking: model.looking, edit: model.mode == .edit) }
+    }
+}
+
+/// Gone while the picture is enlarged: it would lie over it.
+private struct PreviewHint: View {
+    @ObservedObject var looking: Looking
+    let edit: Bool
+    var body: some View {
+        if looking.look.zoom == nil {
+            Text(edit ? "Edit: everything at rest. Click to select a layer or region, drag to move, corner handle to resize. Drop images here."
+                      : "Animate: live engine preview — may skip frames. Video gives smooth playback.")
+                .font(.caption).foregroundStyle(.secondary).padding(8).allowsHitTesting(false)
         }
     }
 }

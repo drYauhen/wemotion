@@ -19,7 +19,7 @@ extension AppModel {
         selected = [id]; speedPoint = nil
         let p = AVPlayer(url: resolveAsset(src)); p.actionAtItemEnd = .pause; clipPlayer = p
         clipWatch = p.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] t in MainActor.assumeIsolated { self?.clipTick(t.seconds) } }
-        clipOpen = id; clipTime = at
+        looking.fit(); clipOpen = id; clipTime = at
     }
 
     /// Back to the timeline around it; the playhead stands on the same picture when it is seen there.
@@ -30,6 +30,7 @@ extension AppModel {
     }
     func leaveClip() {
         guard clipOpen != nil || clipPlayer != nil else { return }
+        looking.fit()
         if let w = clipWatch { clipPlayer?.removeTimeObserver(w) }
         clipRest?.cancel(); clipRest = nil; clipPlayer?.pause(); clipPlayer = nil; clipWatch = nil; clipOpen = nil; clipPlaying = false; speedPoint = nil
     }
@@ -113,11 +114,18 @@ struct Hatch: View {
 struct ClipView: View {
     @EnvironmentObject var model: AppModel
     let index: Int, layer: Layer
+    @State private var size = CGSize.zero
 
     var body: some View {
         let file = model.fileLength(layer) ?? 0, r = model.shownPart(index, in: model.scene)
         VStack(spacing: 0) {
-            ZStack { Color.black; if let p = model.clipPlayer { ClipPicture(player: p) } }
+            ZStack {
+                Color.black
+                if let p = model.clipPlayer {
+                    Stage(looking: model.looking, canvas: size == .zero ? CGSize(width: model.scene.width, height: model.scene.height) : size, margin: 0) { _, _ in ClipPicture(player: p) }
+                        .onReceive(p.publisher(for: \.currentItem?.presentationSize)) { size = $0 ?? .zero }
+                }
+            }
             Divider()
             HStack(spacing: 12) {
                 Button { model.toggleClip() } label: { Image(systemName: model.clipPlaying ? "pause.fill" : "play.fill").frame(width: 16) }

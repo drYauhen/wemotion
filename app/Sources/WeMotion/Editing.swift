@@ -306,7 +306,10 @@ struct VideoPane: View {
         ZStack {
             Color.black
             if let u = model.videoURL {
-                LoopingPlayer(url: u, model: model, ahead: model.soundAhead)
+                Stage(looking: model.looking, canvas: CGSize(width: model.scene.width, height: model.scene.height), margin: 0) { _, _ in
+                    LoopingPlayer(url: u, model: model, ahead: model.soundAhead, bare: model.looking.look.zoom != nil)
+                        .allowsHitTesting(model.looking.look.zoom == nil)
+                }
             }
             if model.videoRendering {
                 VStack(spacing: 8) {
@@ -367,6 +370,7 @@ struct LoopingPlayer: NSViewRepresentable {
     let url: URL
     let model: AppModel
     var ahead = 0.0             // the sound before its picture, seconds (SoundShift.swift)
+    var bare = false            // enlarged: its own controls would lie somewhere outside, the ones of the timeline stay
 
     final class Coordinator {
         var url: URL?
@@ -405,7 +409,8 @@ struct LoopingPlayer: NSViewRepresentable {
     }
 
     func updateNSView(_ v: AVPlayerView, context: Context) {
-        let c = context.coordinator
+        let c = context.coordinator, style: AVPlayerViewControlsStyle = bare ? .none : .floating
+        if v.controlsStyle != style { v.controlsStyle = style }
         if c.url != url { load(v, context) } else if c.ahead != ahead { load(v, context, playing: c.wantsPlay) }
     }
 
