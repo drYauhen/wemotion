@@ -154,6 +154,22 @@ def test_no_flash_of_a_gap_in_a_clip():
     assert not video.VideoSource(path("flat.mp4"), {"width": 300, "poses": 5, "outline": {"mask": "auto"}}).moving
 
 
+def test_a_smooth_cut():
+    """From chopped to one flowing line: fewer corners, the same place, and nothing of the figure is cut off, thin things neither."""
+    import cv2
+    m = Image.new("L", (400, 400)); d = ImageDraw.Draw(m); d.ellipse((90, 70, 310, 290), fill=255); d.polygon([(180, 280), (220, 280), (330, 385), (318, 390)], fill=255); d.line((100, 150, 20, 60), fill=255, width=9)
+    fig = np.asarray(m) > 127; im = Image.new("RGBA", m.size, RED)
+    def got(rim, **p): made = edges.make({"kind": "scissors", "params": {"rim": rim, "snip": 16, **p}}, m); return np.asarray(made.put(im)).astype(int), made.pad
+    def corners(a):
+        c = max(cv2.findContours((a[..., 3] > 127).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=len)[:, 0].astype(float); k = 7; u, v = np.roll(c, -k, 0) - c, c - np.roll(c, k, 0)
+        turn = np.abs(np.arctan2(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0], (u * v).sum(1))); return np.percentile(turn, 97)
+    for rim in (10, 45):
+        (a, p), (h, _), (b, _) = got(rim), got(rim, smooth=0.5), got(rim, smooth=1); assert (got(rim, smooth=0)[0] == a).all()
+        assert corners(b) < corners(a) * 0.9, (rim, corners(a), corners(b))
+        for x in (h, b): assert (x[p:-p, p:-p, 3][fig] == 255).all() and abs((x[..., 3] > 127).sum() / (a[..., 3] > 127).sum() - 1) < 0.12, rim
+    o = edges.easy({"kind": "scissors", "params": {"rim": 10, "snip": 60}}); assert o["params"]["snip"] == 6 and edges.easy({"kind": "line"}) == {"kind": "line"}
+
+
 def test_a_cut_that_is_held():
     """The paper stays while the figure moves in it, all of the figure lies on it, a wide rim holds longer; a jump and a fast figure make a new one."""
     from motion import held, video

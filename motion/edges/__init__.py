@@ -137,6 +137,11 @@ def rim(o):
     k = setting(o); return next((k(n) for n in ("rim", "width") if n in EDGES[o["kind"]].params), 12)
 
 
+def easy(o):
+    """The edge `o` for a cut that is held: snips so long that they would go through the figure are made shorter."""
+    k = setting(o); return {**o, "params": {**(o.get("params") or {}), "snip": min(k("snip"), k("rim") * 0.6)}} if {"snip", "rim"} <= set(EDGES[o["kind"]].params) else o
+
+
 def moving_in(made, o, figure):
     """The picture of one moment for an edge that stays while the figure (L, as large as the picture) moves inside it: around the figure the bare paper is seen."""
     f = ImageOps.expand(figure, made.pad); paper_ = "rim" in EDGES[o["kind"]].params      # what is torn or cut lets all of the figure be seen that lies on the paper

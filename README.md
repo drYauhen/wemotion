@@ -678,10 +678,10 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
 
 | kind | settings | |
 |---|---|---|
-| `scissors` | rim, snip, gaps, least, radius, paper | straight snips, white paper left around |
+| `scissors` | rim, snip, smooth, gaps, least, radius, paper | straight snips, white paper left around; `smooth: 1` = the scissors go round in one soft flowing line, `0` = chopped |
 | `torn` | rim, rough, size, solid, gaps, least, radius, paper | ripped by hand; `size: 0.25` = seen from far away, `solid: 0.5` = the picture is seen through the white rim |
 | `worn` | wear, reach, size, corners, radius, paper | an old print: a straight outline, the ink rubbed off in patches and specks, more in the corners |
-| `mixed` | rim, snip, rough, side, part, gaps, least, radius, paper | cut, one side torn |
+| `mixed` | rim, snip, smooth, rough, side, part, gaps, least, radius, paper | cut, one side torn |
 | `line` | width, radius, color | inside a full picture or a slide, outside around a figure, like on a sticker |
 | `film` | width, color | perforations along the long sides; around a figure the strip follows its outline |
 | `flowers` | size, count, radius, color, second, middle, leaf | small flowers all along the outline |
@@ -801,7 +801,7 @@ the masks of the whole part between `from` and `to` are made at once.
 **A cut that is held.** `edge: {kind: scissors, params: {rim: 40}, hold: true}`: the paper stays as it is while the figure moves inside it, and is cut anew only when the figure would leave
 it, like cutout animation shot by hand. The clip is known as a whole, so every cut is made around all that the figure does while it lasts and nothing is cut off. The `rim` says how much room
 there is: `rim: 8` stays close and changes often, `rim: 25` lies easy, `rim: 60` is a deliberately rough outline that does not go round the fingers, closes the gaps it fills and can stay for seconds.
-White paper is seen where the figure is not. However fast it dances, one cut stays 0.125 s; `hold: 0.5` = at least half a second. Goes with every edge and with `grow`; around the main figure of a clip
+White paper is seen where the figure is not. With a wide rim `smooth: 1` (scissors) gives a calm flowing line, another mood than the chopped one. However fast it dances, one cut stays 0.125 s; `hold: 0.5` = at least half a second. Goes with every edge and with `grow`; around the main figure of a clip
 (`outline: {mask: auto}`). In the editor: Edge → When the figure moves. How the cuts are chosen: `motion/held.py`.
 
 **Several figures in one clip.** `crop` puts a frame around one of them: the cutout and the search for poses look only inside,

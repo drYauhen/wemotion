@@ -286,7 +286,7 @@ class VideoSource:
         if s not in self._cuts:
             small, a = self._small(); g = self.grown(s[0]); part = small[s[0] - a:s[1] - a]
             if not len(part): import numpy as np; part = [np.asarray(self._shape(i)) > 127]
-            m = Image.fromarray(held.around(part, (self.w, self.h), edges.rim(self.edge) * g)); made = self._cuts[s] = edges.grown(self.edge, m, g, self.pad) if self.sizes else edges.make(self.edge, m)
+            m = Image.fromarray(held.around(part, (self.w, self.h), edges.rim(self.edge) * g)); o = edges.easy(self.edge); made = self._cuts[s] = edges.grown(o, m, g, self.pad) if self.sizes else edges.make(o, m)
             while len(self._cuts) > 4: self._cuts.popitem(last=False)
             return made
         return self._cuts[s]

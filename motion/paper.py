@@ -108,13 +108,24 @@ def spread(img, pad):
     return Image.fromarray(cv2.copyMakeBorder(np.asarray(img), pad, pad, pad, pad, cv2.BORDER_REPLICATE)) if pad else img
 
 
-def scissors(m, rim, snip, least=None):
+def scissors(m, rim, snip, least=None, smooth=0.0):
     """(paper, photo): distances to their outlines, cut with straight snips. The two are cut separately, so the rim varies like by hand.
-    least: gaps inside the figure from this width on are cut out too, px; None: they are left, as when somebody cuts only around it."""
+    least: gaps inside the figure from this width on are cut out too, px; None: they are left, as when somebody cuts only around it.
+    smooth: 0..1, from straight snips to one flowing line; the paper then never comes nearer to the figure than a third of the rim."""
     ins = sdf(snips(m, snip)); on = lambda d: ((d > -rim) * 255).astype(np.uint8); sheet = sdf(snips(on(ins), snip * 0.55))
     if least is not None:
         reach = rim * 2 + 40; ins = np.minimum(ins, gaps(m, least, _snipped(snip), reach)); sheet = np.minimum(sheet, gaps(on(ins), 0, _snipped(snip * 0.55), reach))
+    if smooth > 0:
+        by = smooth * (12 + rim * 0.4); sheet = np.maximum(_flowing(sheet, by), sdf(np.minimum(snips(m, 0.5), m)) + rim * 0.35); ins = _flowing(ins, by * 0.5)
+        return sheet, np.minimum(sheet - rim * 0.35, ins + rim * 0.15) if rim else sheet
     return sheet, np.minimum(sheet - rim * 0.95, ins + rim * 0.15) if rim else sheet
+
+
+def _flowing(d, by):
+    """The outline of a distance field with its corners drawn out into curves, about `by` px round. Straight parts stay where they are."""
+    import cv2
+    k = max(1, min(int(by / 3), 6)); h, w = d.shape; s = cv2.resize(d.astype(np.float32), (max(w // k, 1), max(h // k, 1)), interpolation=cv2.INTER_AREA) if k > 1 else d.astype(np.float32)
+    return cv2.resize(cv2.GaussianBlur(s, (0, 0), by / k, borderType=cv2.BORDER_REPLICATE), (w, h), interpolation=cv2.INTER_CUBIC)
 
 
 def torn(m, rim, rough, seed, size=1.0, least=None):
