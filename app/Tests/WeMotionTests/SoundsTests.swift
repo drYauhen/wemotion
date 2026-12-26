@@ -42,7 +42,7 @@ final class SoundsTests: XCTestCase {
         let m = model(duration: 4), a = try wav("a", 6), b = try wav("b", 1); m.time = 0
         m.drop([a, b], at: 1, track: nil)
         XCTAssertEqual(m.scene.layers.map(\.type), ["sound", "sound"]); XCTAssertEqual(m.scene.layers.map(\.title), ["a", "b"]); XCTAssertEqual(one(m, "a").d["src"], .string(a.path))
-        XCTAssertEqual(m.scene.span(0), 1...7); XCTAssertEqual(m.scene.span(1), 7...8); XCTAssertEqual(m.scene.duration, 8)            // the project grows with them
+        XCTAssertEqual(m.scene.span(0), 1...7); XCTAssertEqual(m.scene.span(1), 7...8); XCTAssertEqual(m.scene.duration, 4)            // the active zone stays as it is
         m.addShape(); XCTAssertEqual(m.scene.layers.map(\.type), ["shape", "sound", "sound"])                                            // pictures lie before the sounds
         m.scene.props["panels"] = .object([:]); m.drop([b], at: 0, track: nil); XCTAssertEqual(m.scene.layers.filter(\.isSound).count, 3)  // no panel for a sound
         XCTAssertFalse(m.scene.layers.contains(where: \.isSlide))

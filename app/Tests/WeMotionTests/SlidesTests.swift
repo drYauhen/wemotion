@@ -124,7 +124,7 @@ final class SlidesTests: XCTestCase {
     func testTrimmingMovesNothingElse() {
         let m = model([row("A", 5), row("B", 3)], duration: nil)
         XCTAssertNil(m.scene.layers[1].d["gap"]); XCTAssertEqual(m.scene.starts, [0: 0, 1: 5])      // written with its own start
-        let o = m.scene
+        m.scene.layers[0].d["active_until"] = .number(9); let o = m.scene      // there is more in it than is seen
         m.dragPiece(o.layers[0].id, .trimEnd, by: 2, from: o, snap: 0)
         XCTAssertEqual(m.scene.starts[1], 5); XCTAssertEqual(m.scene.rows, [0: 0, 1: 1])
         m.dragPiece(o.layers[0].id, .trimEnd, by: -2, from: o, snap: 0)

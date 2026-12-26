@@ -19,7 +19,8 @@ extension Layer {
 extension SceneDoc {
     /// Where every layer is seen in this slide's own time, as far as its own settings say.
     func isOn(_ i: Int, at t: Double, _ visible: ClosedRange<Double>?) -> Bool {
-        let l = layers[i], t = min(t, duration - 0.001)
+        let l = layers[i], after = t > duration + 0.0005, t = after ? t : min(t, duration - 0.001)      // what is over at the end is still there at the end
+        if after, l.isOpen, !l.isZone { return true }
         if l.isZone { let s = l.zoneSpan(duration); return s.start <= t && t < s.end }
         let p = span(i); if t < p.lowerBound - 0.0005 || t >= p.upperBound { return false }
         return visible?.contains(t) ?? true
@@ -100,7 +101,7 @@ extension AppModel {
     func beginning(_ id: Layer.ID) -> Double? {
         guard let i = scene.layers.firstIndex(where: { $0.id == id }) else { return nil }
         let l = scene.layers[i]
-        return (l.isZone ? l.zoneSpan(scene.duration).start : scene.span(i).lowerBound).clamped(0, scene.duration)
+        return (l.isZone ? l.zoneSpan(scene.duration).start : scene.span(i).lowerBound).clamped(0, timelineLength)
     }
     func jump(to id: Layer.ID) { if let t = beginning(id) { playing = false; time = t } }
 }

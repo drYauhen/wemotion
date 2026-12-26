@@ -284,10 +284,26 @@ final class WindowTests: XCTestCase {
         try await open("Timeline Demo"); model.mode = .animate; model.time = 4.5; try await pause(3); try shot("pieces")
         let m = model!, clip = try XCTUnwrap(m.scene.layers.first { $0.title == "Dance middle" }).id, o = m.scene
         m.selected = [clip]; m.dragPiece(clip, .trimStart, by: 1, from: o, snap: 0); try await pause(1.5); try shot("pieces-trimmed")
-        m.dragPiece(clip, .move, by: 5.5, track: 3, from: o, snap: 0); m.growAfterDrag(); m.time = 9; try await pause(1.5); try shot("pieces-moved")
+        m.dragPiece(clip, .move, by: 5.5, track: 3, from: o, snap: 0); m.time = 9; try await pause(1.5); try shot("pieces-moved")
         m.dragPiece(clip, .move, by: 0, track: 0, from: o, snap: 0); try await pause(1); try shot("pieces-under")
         m.scene = o; m.selected = []; m.time = 9; m.addText(); try await pause(1.5); try shot("pieces-new")
         XCTAssertTrue(m.warnings.isEmpty)
+    }
+
+    /// Needs "Trimmed Slide Demo": the end of the active zone, room after it, in the project and in a slide.
+    func testTheActiveZone() async throws {
+        try await open("Trimmed Slide Demo"); let m = model!, was = m.marksExpanded; defer { m.marksExpanded = was }; m.mode = .animate; m.marksExpanded = true
+        var l = m.scene.layers[0]; l.id = UUID(); l.d["name"] = .string("Kept aside"); l.setStart(9.5); l.setDuration(3)
+        let slide = try XCTUnwrap(m.scene.layers.first(where: \.isSlide)).id
+        m.scene.layers.insert(l, at: 1); m.time = 3; try await pause(3); try shot("zone-project"); XCTAssertEqual(m.project.duration, 9)
+        // while the flag is held only the picture of the timeline changes (gestures get no mouse in a test, the drag itself is tried in the app)
+        m.heldZone = 7; try await pause(0.5); try shot("zone-dragged"); XCTAssertEqual(m.project.duration, 9); m.heldZone = nil
+        m.setZone(7); XCTAssertEqual(m.project.duration, 7); m.undo(); XCTAssertEqual(m.project.duration, 9)
+        m.marksExpanded = false; m.time = 11; try await pause(2); try shot("zone-aside"); m.marksExpanded = true
+        m.timelineZoom = 3; m.scrollTimeline(to: 8); try await pause(1); try shot("zone-zoomed")
+        m.openSlide(slide); m.mode = .animate; m.setZone(7.7); m.time = 4; try await pause(3); try shot("zone-slide"); XCTAssertTrue(m.scene.duration <= 7.7)
+        m.time = 8; try await pause(2); try shot("zone-slide-aside"); XCTAssertNil(m.previewError)
+        m.time = 4; m.mode = .video; try await until(60) { !m.videoRendering && m.videoURL != nil }; try await pause(1); try shot("zone-slide-video"); XCTAssertNil(m.previewError)
     }
 
     /// Needs "Timeline Demo": everything in a slide, trimmed at both ends, seen from inside.
@@ -295,8 +311,8 @@ final class WindowTests: XCTestCase {
         try await open("Timeline Demo"); let m = model!; m.mode = .animate; m.selected = Set(m.scene.layers.filter { !$0.isZone && !$0.isOpen }.map(\.id)); m.makeSlide()
         let s = try XCTUnwrap(m.selection), long = m.scene.span(m.selectedIndex!); m.dragPiece(s, .trimStart, by: 2, from: m.scene, snap: 0); m.dragPiece(s, .trimEnd, by: -3, from: m.scene, snap: 0)
         try await pause(1.5); try shot("trimmed-outside"); m.openSlide(s); m.mode = .animate; try await pause(3); try shot("trimmed-inside")
-        XCTAssertEqual(m.activeDuration, long.upperBound - long.lowerBound, accuracy: 0.01)
-        m.time = m.activeDuration - 1; try await pause(2); try shot("trimmed-inside-dark"); XCTAssertNil(m.previewError)
+        XCTAssertEqual(m.contentEnd, long.upperBound - long.lowerBound, accuracy: 0.01)
+        m.time = m.contentEnd - 1; try await pause(2); try shot("trimmed-inside-dark"); XCTAssertNil(m.previewError)
         m.mode = .video; try await until(90) { !m.videoRendering && m.videoURL != nil }; try await pause(1.5); try shot("trimmed-inside-video"); XCTAssertNil(m.previewError)
     }
 

@@ -386,8 +386,8 @@ struct TimelineBar: View {
                 .labelsHidden().fixedSize()
                 .help("Size of the picture while you edit and play. Smaller is faster. When nothing moves, the frame is drawn at full size. The final render is always full size.")
             }
-            Slider(value: $model.time, in: 0...max(model.activeDuration, 0.01))
-            Text("\(fmt(model.time)) / \(fmt(model.activeDuration)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
+            Slider(value: $model.time, in: 0...max(model.timelineLength, 0.01))
+            Text("\(fmt(model.time)) / \(fmt(model.zoneEnd)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
             if !model.trail.isEmpty {
                 Text("project \(clock(model.timelineOrigin + model.time))")
                     .font(.callout).monospacedDigit().foregroundStyle(.secondary)

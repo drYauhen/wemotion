@@ -132,6 +132,7 @@ class Layer:
         self.end = self.start + float(long) if isinstance(long, (int, float)) else None   # None = it stays until the scene is over
         self._until = scene.get("duration", 1e9)                        # when that is
         self.tail, self.next = 0.0, []   # a slide plays on under the transitions of the next ones (Scene._hand_over)
+        self.stands = None               # it lies over the end of the active zone of its slide: from this moment on it stands still (slides.aside)
         self.stopped = False             # under those transitions it stands still at its last moment
         self.after_whom = []             # the layers it takes over from with its transition
         self.rise, self.heirs = 0.0, []  # its sound takes over for so long, from the slides that have it as an heir (motion/sound.py)
@@ -767,7 +768,7 @@ class Scene:
         self.fps = spec.get("fps", 30)
         layers = effects.unfold_all(spec, lambda m: Layer._warn(spec, m))
         layers, warns = slides.settle(layers, spec)
-        spec["_warnings"] += warns; spec["layers"] = layers
+        spec["_warnings"] += warns; until = spec.get("active_until"); spec["layers"] = layers = slides.aside(layers, until)
         self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)
         layers = relay.strip(arrange.panels(layers, spec, lambda m: Layer._warn(spec, m)), spec)
         self.order = arrange.order(layers) if arrange.laid(spec) is not None else list(range(len(layers)))
@@ -776,6 +777,7 @@ class Scene:
             l = layers[i] = {**{k: v for k, v in layers[i].items() if k not in ("in", "out", "transition", "strip")}, "_row": True}
             if self.carousel.begin == "seen": l["_lead"] = max(0.0, l["start"] - self.carousel.seen_from(j))
         self.layers = self._build(layers, spec)
+        for l in self.layers if isinstance(until, (int, float)) else (): l.stands = until if l.end is not None and l.end > until + 1e-3 else None
         self._hand_over()
         if self.carousel: self._line_up([self.layers[i] for i in row])
         self.relay = relay.Relay(spec["relay"], self) if isinstance(spec.get("relay"), dict) else None
@@ -979,6 +981,7 @@ class Scene:
         shape, without effects and shadow; part: only the `light` or only the `figures` of a layer in a relay;
         now: the time for its effects when the layer itself stands still at t."""
         if layer.stopped and not rest: t = min(t, layer.end - 1e-3)
+        if layer.stands is not None and not rest: t = min(t, layer.stands - 1e-3)
         if now is None: now = t
         from .graphics import place
         if stage: layer.units[0].sprite.shade = stage[1]

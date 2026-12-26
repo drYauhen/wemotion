@@ -150,12 +150,10 @@ extension AppModel {
         return r.a...max(long >= one - 0.0005 ? r.b : l.pace.reach(from: r.a, after: long), r.a + 0.01)
     }
 
-    /// The latest end the piece may have: the next one on its track, or the end of the video when that is fixed.
+    /// The latest end the piece may have: the next one on its track.
     private func room(_ i: Int, in s: SceneDoc) -> Double {
         let sp = s.pieces, rows = s.rows, me = sp[i]!
-        let next = sp.filter { $0.key != i && rows[$0.key] == rows[i] && $0.value.lowerBound > me.lowerBound + 0.0005 }.map(\.value.lowerBound).min() ?? .infinity
-        let open = trail.isEmpty && (s.props["duration"]?.double == nil || grows)
-        return min(next, open ? .infinity : max(s.duration, me.upperBound))
+        return sp.filter { $0.key != i && rows[$0.key] == rows[i] && $0.value.lowerBound > me.lowerBound + 0.0005 }.map(\.value.lowerBound).min() ?? .infinity
     }
 
     /// A clip or a sound gets another speed. While the mouse is held everything is counted from how it was when it was pressed.
@@ -171,7 +169,7 @@ extension AppModel {
             let want = clipRun(old).length(old.d["full_length"]?.double ?? span.upperBound - span.lowerBound, old.pace, new), fits = room(i, in: base) - span.lowerBound
             l.setDuration(min(want, fits)); if want > fits + 0.0005 { l.d["full_length"] = .number((want * 1000).rounded() / 1000) }
         } else { l.d["full_length"] = nil }
-        s.layers[i] = l; put(grown(s), from: base, tracks: [:])
+        s.layers[i] = l; put(s, from: base, tracks: [:])
         if let keep { show(second: keep, of: id) }
     }
 

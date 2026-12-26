@@ -45,6 +45,11 @@ done for the first time, did not work. A note is about the project, a slide, or 
 Everything is a piece on a track, a picture, a clip, words, a shape, a slide, and any kinds can lie on one track one after another (`Pieces.swift`, `Rows.swift`).
 - **Drag** a piece to move it, also up or down to another track; a higher track is in front of a lower one. Dropped on a track that is taken at that time, it gets a new one beside it.
   **Drag an edge** to trim. The left edge of a clip cuts off its beginning, the rest stays at its moment. Edges stick to the playhead, markers, sections and other pieces.
+- **The active zone** is what can get into the video. The green flag in the Marks lane is its end, with a line down the timeline; it cannot be removed. Only you move it: drag it, type it (*Active zone* in the inspector),
+  or double-click it to put it at the end of the last piece. In a new project the first things you put in, or its song, set it once. What lies after it is hatched: kept aside, to be looked at and moved, but never in the video.
+  The timeline is always a bit longer than the last thing on it (15 %, at least 2 s), so there is room to put something on a track that is full. With the mark lanes closed the end is a green triangle on the ruler.
+  **In a slide** three things can be told apart: bright is seen outside, dark is trimmed off in this place and can be pulled out again, hatched lies after the zone and never gets out. Outside, the edge of a slide stops at the end of its zone;
+  a wider zone does not make it longer, only lets it be pulled further, a narrower one makes it shorter. Linked copies share the zone (`Whole.swift`, `active_until` in the file).
 - Nothing else moves: a gap stays a gap. A piece that runs into another one steps to a free track. Tracks are remembered as `track` in the file, which the engine does not read.
 - **Split** (⌘B, the scissors beside Time, or right-click) cuts the selected pieces at the playhead. The picture stays as it was: the first part keeps the way in, the second the way out (`Cuts.swift`).
   Not for clips with poses, or panels and screens of a behavior.
@@ -73,7 +78,7 @@ Everything is a piece on a track, a picture, a clip, words, a shape, a slide, an
 - **A track remembers** that it is muted or locked, also for what comes on it later; nothing comes on a locked one (`tracks` in the file, `Tracks.swift`).
 - **Files dropped on the timeline** land exactly where you let go, several in a row. When the whole row does not fit in there, it gets a new track right over that one, at the same moment. Nothing that is there moves. An outline shows
   it while you drag. Pictures and clips go on the track under the pointer, sounds that come with them on the first sound track. Over the highest and under the lowest track: a new one. On the canvas: at the playhead, in Edit one on top of the other, in Animate in a row.
-- The inspector has the same as numbers (Time): starts at, ends after its duration, on a mark, or with the project.
+- The inspector has the same as numbers (Time): starts at, ends after its duration, on a mark, or with the active zone.
 - Lyrics can only be trimmed, the song says when words come. Panels and screens of a behavior move in time, their order stays. Zones have a lane of their own.
 - The thin line at the bottom of a piece shows how it comes (blue), idles (green) and goes (orange). A selected picture that is cut into slices has a row for each region under the tracks.
 

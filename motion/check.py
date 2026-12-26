@@ -38,7 +38,7 @@ NAME = ("a name or a list of names", lambda v: isinstance(v, (str, list)))
 def one(*names): return "one of: " + ", ".join(map(str, names)), lambda v: v in names
 
 # ---------- the fixed keys of a scene ----------
-CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "living_frame": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "layers": LIST, "clip_sound": YES, "tracks": LIST,
+CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "living_frame": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "layers": LIST, "clip_sound": YES, "tracks": LIST, "active_until": NUM,
            "inside_off": DICT, "switched_off": DICT, "name": TEXT}
 SCENE = {**CONTENT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "shared": DICT, "script": DICT}
 SHARED = {**CONTENT, "size": XY}
@@ -387,7 +387,9 @@ class Reader:
         a = l["start"] if _n(l.get("start")) else 0.0; long = l["duration"] if _n(l.get("duration")) else 3.0 if l["type"] == "slide" else None; o = l.get("out")
         if long is not None and long <= 0: self.error(at, f"`duration` should be more than 0, it is {long:g}"); return
         if "gap" not in l and not l.get("pin") and l.get("visit") is None and _n(holder.get("duration")) and a >= holder["duration"] + (holder.get("from") or 0.0 if holder.get("type") == "slide" else 0.0) > 0:
-            self.note(at, f"is never seen: it starts at {a:g} s, and what it lies in is over by then")
+            zone = holder.get("active_until") if holder.get("type") == "slide" else holder["duration"]
+            if _n(zone) and a >= zone: self.note(at, f"is kept aside, not in the video: it starts at {a:g} s, after the end of the active zone ({zone:g} s). That is fine when it was put there on purpose, else give it an earlier `start` or a later `{'active_until' if holder.get('type') == 'slide' else 'duration'}`")
+            else: self.note(at, f"is never seen: it starts at {a:g} s, and what it lies in is over by then")
         if long is not None and isinstance(o, dict) and _n(o.get("at")) and o["at"] >= long and not (l.get("pin") or {}).get("end"):
             self.note([*at, "out"], f"begins {o['at']:g} s after the start, but it is over after {long:g} s. Without `at` it leaves just before its end")
 

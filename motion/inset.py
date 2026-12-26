@@ -29,7 +29,7 @@ SCHEMA["inset"] = {"shape": P("circle", doc="box, circle, cloud, burst or a figu
                    "clip_end": P("hold", doc="what a clip in it does when it is over", choices=["hold", "loop", "bounce"])}
 TAIL = ("color", "line", "line_color", "reach")      # settings that the small clouds share with a bubble
 SIZE = (320, 320)
-CONTENT = ("use", "layers", "markers", "size", "styles", "panels", "living_frame", "carousel", "relay", "inside_effects", "music", "inside_off")
+CONTENT = ("use", "layers", "markers", "size", "styles", "panels", "living_frame", "carousel", "relay", "inside_effects", "music", "inside_off", "active_until")
 
 
 def is_inset(layer): return isinstance(layer.get("inset"), dict)

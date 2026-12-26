@@ -62,7 +62,7 @@ extension AppModel {
             let lb = layout[i], l = scene.layers[i]
             if l.isLocked || l.isGone { continue }
             // everything is on the canvas only in its own time; what lasts to the end is there at the end, too
-            if let p = there[i], time < p.lowerBound - 0.0005 || time >= p.upperBound && p.upperBound < scene.duration - 0.0005 { continue }
+            if let p = there[i], time < p.lowerBound - 0.0005 || time >= p.upperBound && (p.upperBound < scene.duration - 0.0005 || time > scene.duration + 0.0005 && !l.isOpen) { continue }
             guard lb.box.contains(p) else { continue }
             if lb.sliced, let r = lb.units.firstIndex(where: { $0.contains(p) }) { return (scene.layers[i].id, r) }
             if !lb.sliced { return (scene.layers[i].id, nil) }
@@ -490,7 +490,7 @@ struct TimelineStrip: View {
         VStack(spacing: 0) {
             GeometryReader { geo in
                 let view = max(geo.size.width - labelWidth - 12, 10)
-                let dur = max(model.activeDuration, 0.01)
+                let dur = max(model.timelineLength, 0.01)
                 let w = view * CGFloat(model.timelineZoom)                 // the whole duration; `view` of it is on screen
                 let shift = CGFloat(model.timelineScroll / dur) * w
                 VStack(spacing: 0) {
@@ -501,6 +501,9 @@ struct TimelineStrip: View {
                     MarkLanes(width: w, duration: dur, labelWidth: labelWidth, view: view, shift: shift)
                         .padding(.top, 1)
                         .overlay(alignment: .topLeading) { cutOff(w, view, shift, dur) }
+                        .overlay(alignment: .bottomLeading) {      // in the lane of the marks, the lowest, and not in the shade itself
+                            ZoneFlag(width: w, duration: dur).frame(width: w, height: MarkLanes.laneHeight, alignment: .topLeading).modifier(FlagWindow(width: view, shift: shift)).offset(x: labelWidth)
+                        }
                         .overlay(alignment: .topLeading) { playhead(w, view, shift, dur) }
                         .overlay(alignment: .topLeading) { range(w, view, shift, dur) }
                     Divider()
@@ -543,7 +546,10 @@ struct TimelineStrip: View {
                + (laneOfZones > 0 ? laneOfZones + 1 : 0) + (model.timelineZoom > 1.001 ? TimelineScroller.height : 0))
         .background(Color(nsColor: .controlBackgroundColor))
         .onChange(of: model.time) { _, _ in model.followPlayhead() }
-        .onChange(of: model.activeDuration) { _, _ in model.scrollTimeline(to: model.timelineScroll) }
+        .onChange(of: model.timelineLength) { was, now in      // zoomed in, a second stays as wide as it was
+            if model.timelineZoom > 1.001, was > 0 { model.timelineZoom = (model.timelineZoom * now / was).clamped(1, AppModel.maxZoom) }
+            model.scrollTimeline(to: model.timelineScroll)
+        }
     }
 
     private func playhead(_ w: CGFloat, _ view: CGFloat, _ shift: CGFloat, _ dur: Double) -> some View {
@@ -554,12 +560,10 @@ struct TimelineStrip: View {
             .allowsHitTesting(false)
     }
 
-    /// What is trimmed off the open slide outside is dark.
+    /// What is not seen outside, and what lies after the active zone.
     @ViewBuilder private func cutOff(_ w: CGFloat, _ view: CGFloat, _ shift: CGFloat, _ dur: Double) -> some View {
-        if model.isTrimmed {
-            TrimShade(seen: model.seenPart, width: w, duration: dur)
-                .modifier(TimeWindow(width: view, shift: shift)).offset(x: labelWidth).allowsHitTesting(false)
-        }
+        TrimShade(seen: model.seenPart, zone: model.zoneEnd, width: w, duration: dur)
+            .modifier(TimeWindow(width: view, shift: shift)).offset(x: labelWidth).allowsHitTesting(false)
     }
 
     @ViewBuilder private func range(_ w: CGFloat, _ view: CGFloat, _ shift: CGFloat, _ dur: Double) -> some View {
@@ -723,7 +727,7 @@ struct TimelineScroller: View {
     }
 
     var body: some View {
-        let dur = max(model.activeDuration, 0.01), t = Self.thumb(view, zoom: model.timelineZoom, scroll: model.timelineScroll, duration: dur), part = dur / model.timelineZoom
+        let dur = max(model.timelineLength, 0.01), t = Self.thumb(view, zoom: model.timelineZoom, scroll: model.timelineScroll, duration: dur), part = dur / model.timelineZoom
         ZStack(alignment: .leading) {
             Capsule().fill(Color.secondary.opacity(0.12)).frame(width: view, height: 7)
             Capsule().fill(Color.secondary.opacity(from == nil ? 0.5 : 0.75)).frame(width: t.w, height: 7).offset(x: t.x)

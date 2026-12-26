@@ -102,6 +102,7 @@ extension AppModel {
             a = min(a, max(last, from < last ? 0 : min(from, whole)))
             if to != nil { l.d["to"] = .number(((a + used) * 1000).rounded() / 1000) }
         }
+        else if !scene.isTimed(l) { a = min(a, max(scene.zoneEnd(of: l) - long, 0)) }      // nor a slide past its active zone
         l.d["from"] = a > 0.0005 ? .number((a * 1000).rounded() / 1000) : nil
     }
 

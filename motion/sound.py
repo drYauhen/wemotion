@@ -85,6 +85,7 @@ def _own(layer, scene, ts):
     now = t - lap * once; at = a + (run.at(now) if run else now * speed); g = _rise(layer, ts) * (t >= -1e-6) * (t < until - 1e-6) * (at < whole)
     for x, y in run.stops if run else (): g = g * ((now < x - 1e-6) | (now >= y - 1e-6))
     for h in layer.heirs: g = g * (1 - _rise(h, ts))
+    if layer.stands is not None: g = g * (ts < layer.stands - 1e-6)      # it lies over the end of the active zone
     g = np.sqrt(g) * loud
     for f, d in ((_num(s.get("fade_in"), 0.0), t), (_num(s.get("fade_out"), 0.0), end - t)):
         if f > 0: g = g * np.clip(d / f, 0, 1)
@@ -109,6 +110,7 @@ def heard(scene, ts, clips=True):
         covers[id(l)] = cover
         until = max([l.end] + [h.start + h.rise for h in l.heirs])
         p = _rise(l, ts) * (ts < until - 1e-6)
+        if l.stands is not None: p = p * (ts < l.stands - 1e-6)
         if own_more:
             q = p
             for h in l.heirs: q = q * (1 - _rise(h, ts))

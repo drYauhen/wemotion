@@ -230,6 +230,7 @@ def _line(i, l, spec):
     out += [w for k, w in (("off", "turned off"), ("hidden", "hidden in the editor, still in the video"), ("locked", "locked, only the person unlocks it")) if l.get(k)]
     if l.get("type") == "slide":
         out.append((f"gap {_num(l['gap'])}" if "gap" in l else f"start {_num(l.get('start', 0))}") + (", until its visit is over" if "duration" not in l and l.get("visit") and l.get("inset") else f", {_num(l.get('duration', 3))} s") + (f", from {_num(l['from'])}" if l.get("from") else ""))
+        if l.get("active_until") is not None: out.append(f"active zone until {_num(l['active_until'])} s of its own time")
         if l.get("use") is not None: out.append(f"linked copy of “{l['use']}”")
     elif l.get("start") or "duration" in l: out.append(f"start {_num(l.get('start', 0))}" + (f", {_num(l['duration'])} s" if "duration" in l else ", until its visit is over" if l.get("visit") else ", to the end"))
     if l.get("type") == "video" and l.get("sound") or l.get("type") == "sound" and l.get("sound", True): out.append("heard" + (f" at volume {_num(l['volume'])}" if "volume" in l else ""))
@@ -577,6 +578,7 @@ TOOLS = [
        "add {at, layer, index}: a new layer into the slide `at` ([] = the project); index 0 = lowest, left out = on top\n"
        "move {at, index, to}: another place in the list, or into the slide `to`\n"
        "When a layer is there: `start` and `duration` (none = to the end), on every kind. Several in a row need no slides, only their times. Nothing else moves when one is moved.\n"
+       "The active zone, what can get into the video, ends at `duration` of the project and at `active_until` of a slide (its own seconds). Only the person moves it; what lies later is kept aside on purpose, leave it.\n"
        "It is checked first: with a new error nothing is changed. Keep one idea per call.",
        {"summary": {**STR, "description": "One short sentence for the person: what changes and why, in their language"},
         "operations": {"type": "array", "items": {"type": "object", "properties": {"op": {"enum": ["set", "remove", "add", "move"]}, "at": AT, "key": STR, "value": {"type": ["string", "number", "boolean", "object", "array", "null"]}, "layer": {"type": "object"}, "index": INT, "to": AT}, "required": ["op"]}},

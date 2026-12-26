@@ -60,7 +60,6 @@ final class PiecesTests: XCTestCase {
         m.dragPiece(a, .trimStart, by: 3, from: o, snap: 0); XCTAssertEqual(span(m, "A"), [3, 20]); XCTAssertTrue(m.scene.layers[0].isOpen)
         m.dragPiece(a, .trimEnd, by: -5, from: o, snap: 0); XCTAssertEqual(m.scene.layers[0].d["duration"], .number(15))
         m.dragPiece(a, .move, by: 4, from: o, snap: 0); XCTAssertEqual(span(m, "A"), [4, 24]); XCTAssertEqual(m.scene.duration, 20)
-        m.growAfterDrag(); XCTAssertEqual(m.scene.duration, 24)
         m.scene = o; m.dragPiece(o.layers[1].id, .move, by: 4, from: o, snap: 0); XCTAssertEqual(m.scene, o)      // words come when they are sung
         m.dragPiece(o.layers[1].id, .trimStart, by: 4, from: o, snap: 0); XCTAssertEqual(m.scene.layers[1].d["start"], .number(4))
     }
@@ -89,8 +88,8 @@ final class PiecesTests: XCTestCase {
     func testNewThingsStandAtThePlayhead() {
         let m = model([]); m.time = 6; m.addText(); XCTAssertEqual(m.scene.span(0), 6...11); m.undo()
         m.time = 17; m.addShape(); XCTAssertEqual(m.scene.span(0), 17...20); XCTAssertTrue(m.scene.layers[0].isOpen)
-        m.time = 20; m.addText(); XCTAssertEqual(m.scene.span(1), 20...25); XCTAssertEqual(m.scene.duration, 25); m.undo(); XCTAssertEqual(m.scene.duration, 20)
-        m.setSong(["audio": .string("x.wav")], on: nil); m.time = 20; m.addText(); XCTAssertEqual(m.scene.duration, 20); XCTAssertEqual(m.scene.span(1), 15...20)
+        m.time = 20; m.addText(); XCTAssertEqual(m.scene.span(1), 20...25); XCTAssertEqual(m.scene.duration, 20); m.undo(); XCTAssertEqual(m.scene.duration, 20)
+        m.setSong(["audio": .string("x.wav")], on: nil); m.time = 20; m.addText(); XCTAssertEqual(m.scene.duration, 20); XCTAssertEqual(m.scene.span(1), 20...25)      // after the end of the active zone
         m.selected = [m.scene.layers[1].id]; m.scene.layers[1].setStart(2); m.scene.layers[1].setDuration(3); m.duplicateSelected()
         XCTAssertEqual(m.scene.span(2), 5...8)
     }

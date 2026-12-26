@@ -30,7 +30,7 @@ enum MarkLayer: String, CaseIterable, Identifiable {
         switch self {
         case .song: return "Sections of the song (verse, chorus…), from the lyrics. Read-only."
         case .wesuno: return "Animation anchors set in WeSuno. Read-only: change them in WeSuno."
-        case .app: return "Your marks in this project. Drag to move, right-click to rename or delete."
+        case .app: return "Your marks in this project, and the end of the active zone. Drag to move, right-click to rename or delete."
         }
     }
 }
@@ -60,7 +60,7 @@ extension SongSection {
 extension AppModel {
     func moveMarker(_ id: Marker.ID, to t: Double) {
         guard scene.markers.indices.contains(id) else { return }
-        scene.markers[id].t = t.clamped(0, activeDuration)
+        scene.markers[id].t = t.clamped(0, timelineLength)
     }
 }
 
@@ -214,6 +214,7 @@ struct MarkTicks: View {
                     if t >= 0 && t <= duration { tick(t, MarkLayer.song.color, "\(s.name) · \(clock(s.start))") }
                 }
             }
+            tick(model.zoneEnd, ZoneFlag.color, "The active zone ends here · \(clock(model.zoneEnd)). Open the mark lanes to move it")
             if !model.hiddenMarkLayers.contains(.app) {
                 ForEach(model.scene.markers) { m in tick(m.t, MarkLayer.app.color, "\(m.name) · \(clock(m.t))") }
             }

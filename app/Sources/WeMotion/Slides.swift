@@ -36,7 +36,7 @@ extension AppModel {
         let atRoot = time + timelineOrigin
         let o = trail[depth]
         show(o.doc, trail: Array(trail.prefix(depth)))
-        time = (atRoot - timelineOrigin).clamped(0, activeDuration)
+        time = (atRoot - timelineOrigin).clamped(0, timelineLength)
         selected = [o.id]
         waiting = "Opening “\(pathNames.last ?? sceneName)”"
         if mode == .edit { mode = .animate }
@@ -65,14 +65,13 @@ extension AppModel {
         }
         if scene.behavior == "relay" { scene.addToRelay(new); selected = [new[0].id]; if mode == .edit { mode = .animate }; return }
         let anchor = selectedIndex.flatMap { scene.layers[$0].isSlide ? $0 : nil }
-        var new = new, s = scene, first = anchor.map { (scene.starts[$0] ?? 0) + scene.length(scene.layers[$0]) } ?? time
-        if anchor == nil, grows, scene.duration - first < 0.3 { first = scene.duration }
+        var new = new, s = scene; let first = anchor.map { (scene.starts[$0] ?? 0) + scene.length(scene.layers[$0]) } ?? time
         var a = first
         for i in new.indices { new[i].setStart(a); a += new[i].slideDuration }
         s.layers.insert(contentsOf: new, at: anchor.map { $0 + 1 } ?? s.topOfSlides)
-        scene = grown(s)
-        selected = [new[0].id]
-        if !(first..<a).contains(time) { time = first.clamped(0, activeDuration) }
+        scene = s
+        selected = [new[0].id]; tellAside(a)
+        if !(first..<a).contains(time) { time = first.clamped(0, timelineLength) }
         if mode == .edit { mode = .animate }
     }
 
@@ -127,7 +126,7 @@ extension AppModel {
         let top = picked.last { scene.layers[$0].isPicture } ?? min(scene.topOfSlides, last)     // zones go in with the rest, the slide lies among the layers
         let all = scene.pieces, dur = scene.duration
         let spans = picked.map { i -> ClosedRange<Double> in if let p = all[i] { return p }; let z = scene.layers[i].zoneSpan(dur); return z.start...z.end }
-        let a = max(spans.map(\.lowerBound).min()!, 0), b = max(min(spans.map(\.upperBound).max()!, max(dur, a + 0.1)), a + 0.1)
+        let a = max(spans.map(\.lowerBound).min()!, 0), b = max(spans.map(\.upperBound).max()!, a + 0.1)
         var inside: [Layer] = []
         for (n, i) in picked.enumerated() {
             var l = scene.layers[i]
@@ -173,6 +172,7 @@ extension AppModel {
             if zero > 0.0005 || out[k].isSlide { out[k].setStart(zero + p.lowerBound) }
             if open ? !whole && out[k].d["out"]?.object?["at"] == nil : p.upperBound > end + 0.0005 { out[k].setDuration(end - p.lowerBound) }
             out[k].d["pin"] = pin
+            if p.lowerBound >= inner.duration - 0.0005, !open { out[k].setDuration(p.upperBound - p.lowerBound); out[k].set(.off, true) }      // it was not seen: kept, but turned off
         }
         scene.rearrange { $0.replaceSubrange(i...i, with: out) }
         selected = Set(out.map(\.id))
@@ -400,15 +400,15 @@ extension AppModel {
     func rangeBetweenMarkers(at t: Double) {
         let marks = scene.markers.map(\.t).sorted()
         let a = marks.last(where: { $0 <= t + 0.001 }) ?? 0
-        let b = marks.first(where: { $0 > t + 0.001 }) ?? activeDuration
+        let b = marks.first(where: { $0 > t + 0.001 }) ?? (t < scene.zoneEnd ? scene.zoneEnd : contentEnd)
         setRange(a, b)
     }
 
-    func setRangeStart(_ t: Double) { setRange(t, previewRange?.upperBound ?? activeDuration) }
+    func setRangeStart(_ t: Double) { setRange(t, previewRange?.upperBound ?? (t < scene.zoneEnd - 0.1 ? scene.zoneEnd : contentEnd)) }
     func setRangeEnd(_ t: Double) { setRange(previewRange?.lowerBound ?? 0, t) }
 
     func setRange(_ a: Double, _ b: Double) {
-        let lo = min(a, b).clamped(0, activeDuration), hi = max(a, b).clamped(0, activeDuration)
+        let lo = min(a, b).clamped(0, contentEnd), hi = max(a, b).clamped(0, contentEnd)
         guard hi - lo >= 0.1 else { return }
         previewRange = lo...hi
         if !(previewRange?.contains(time) ?? true) { time = lo }
@@ -448,7 +448,7 @@ extension AppModel {
 
     /// Zooms the timeline and keeps the time `at` where it is on screen (default: the playhead).
     func zoomTimeline(_ z: Double, at: Double? = nil) {
-        let z = z.clamped(1, Self.maxZoom), dur = max(activeDuration, 0.01)
+        let z = z.clamped(1, Self.maxZoom), dur = max(timelineLength, 0.01)
         let old = dur / timelineZoom
         let pin = at ?? ((timelineScroll...(timelineScroll + old)).contains(time) ? time : timelineScroll + old / 2)
         let k = (pin - timelineScroll) / old
@@ -457,13 +457,13 @@ extension AppModel {
     }
 
     func scrollTimeline(to t: Double) {
-        let dur = max(activeDuration, 0.01)
+        let dur = max(timelineLength, 0.01)
         timelineScroll = t.clamped(0, max(dur - dur / timelineZoom, 0))
     }
 
     /// Turns the page when the playhead runs out of the visible part.
     func followPlayhead() {
-        let view = activeDuration / timelineZoom
+        let view = timelineLength / timelineZoom
         if timelineZoom > 1, time > timelineScroll + view || time < timelineScroll { scrollTimeline(to: time - view * 0.1) }
     }
 }
@@ -491,7 +491,7 @@ struct TimelineWheel: NSViewRepresentable {
         }
 
         @MainActor private func handle(_ e: NSEvent, _ p: NSPoint, _ model: AppModel) -> NSEvent? {
-            let w = max(Double(bounds.width - label - 12), 10), view = model.activeDuration / model.timelineZoom
+            let w = max(Double(bounds.width - label - 12), 10), view = model.timelineLength / model.timelineZoom
             let at = model.timelineScroll + (Double(p.x - label) / w).clamped(0, 1) * view
             if e.type == .magnify { model.zoomTimeline(model.timelineZoom * (1 + e.magnification), at: at); return nil }
             if e.modifierFlags.contains(.command) { model.zoomTimeline(model.timelineZoom * exp(e.scrollingDeltaY * 0.01), at: at); return nil }

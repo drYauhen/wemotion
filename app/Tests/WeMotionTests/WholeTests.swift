@@ -24,17 +24,17 @@ final class WholeTests: XCTestCase {
 
     func testAllOfItIsThere() {
         let m = trimmed(), before = m.project
-        XCTAssertFalse(m.isTrimmed); XCTAssertEqual(m.activeDuration, 60)
+        XCTAssertEqual(m.contentEnd, 60); XCTAssertEqual(m.timelineLength, 69)
         m.openSlide(id(m, "S"))
-        XCTAssertTrue(m.isTrimmed); XCTAssertEqual(m.seenPart, 5...22); XCTAssertEqual(m.activeDuration, 30)
-        m.zoomTimeline(3); m.scrollTimeline(to: 99); XCTAssertEqual(m.timelineScroll, 20, accuracy: 0.001)
+        XCTAssertEqual(m.seenPart, 5...22); XCTAssertEqual(m.zoneEnd, 30); XCTAssertEqual(m.timelineLength, 34.5)
+        m.zoomTimeline(3); m.scrollTimeline(to: 99); XCTAssertEqual(m.timelineScroll, 23, accuracy: 0.001)
         m.closeSlides(to: 0); XCTAssertEqual(m.project, before)
     }
     func testChangesInTheDarkLeaveTheSlideAsLongAsItIs() {
         let m = trimmed(); m.openSlide(id(m, "S")); let o = m.scene
-        m.heldLength = m.activeDuration; m.dragPiece(id(m, "C"), .move, by: 10, from: o, snap: 0)
-        XCTAssertEqual(m.activeDuration, 30)      // not while it is dragged
-        m.heldLength = nil; XCTAssertEqual(m.activeDuration, 40); XCTAssertEqual(m.seenPart, 5...22)
+        m.heldLength = m.timelineLength; m.dragPiece(id(m, "C"), .move, by: 10, from: o, snap: 0)
+        XCTAssertEqual(m.timelineLength, 34.5)      // not while it is dragged
+        m.heldLength = nil; XCTAssertEqual(m.timelineLength, 46); XCTAssertEqual(m.zoneEnd, 30); XCTAssertEqual(m.seenPart, 5...22)
         let new = m.standing(thing("D", 0, nil, ["start": .null]), at: 25); XCTAssertEqual(new.d["start"], .number(25)); XCTAssertEqual(new.d["duration"], .number(5))
         m.closeSlides(to: 0); XCTAssertEqual(m.scene.span(0), 10...27); XCTAssertEqual(m.scene.layers[0].slideFrom, 5)
     }
@@ -46,6 +46,6 @@ final class WholeTests: XCTestCase {
     }
     func testNothingIsDarkInAWholeSlide() {
         let m = AppModel(); var s = SceneDoc.blank(); s.props["duration"] = .number(20); s.layers = [.slide("S", duration: 6, layers: [thing("A", 0, 6), thing("B", 0, nil)])]
-        m.loadDoc(s); m.openSlide(id(m, "S")); XCTAssertFalse(m.isTrimmed); XCTAssertEqual(m.activeDuration, 6); XCTAssertEqual(m.wholeJSON, m.activeJSON)
+        m.loadDoc(s); m.openSlide(id(m, "S")); XCTAssertEqual(m.seenPart, 0...6); XCTAssertEqual(m.zoneEnd, 6); XCTAssertEqual(m.timelineLength, 8); XCTAssertEqual(m.wholeJSON, m.activeJSON)
     }
 }

@@ -82,7 +82,9 @@ final class AppModel: ObservableObject {
             if let name = refused(oldValue, scene) { syncing = true; scene = oldValue; syncing = false; lockNews = name; return }      // Locks.swift
             let before = EditState(project: project, trail: trail, scene: oldValue, selected: selected, time: time)
             // pieces follow the marks they are pinned to and keep their tracks
-            let s = settled(scene).keepingRows(of: rowsOrigin ?? oldValue, wanted: rowsWanted).takingOver(), held = holdingLast(s, since: oldValue)
+            let zones = zoned(settled(scene), since: oldValue).keepingZones(of: oldValue)
+            if let l = zones.stopped { let s = "“\(l.title)” stops at the end of its active zone. Open it to make the zone longer"; if news != s { news = s } }
+            let s = zones.doc.keepingRows(of: rowsOrigin ?? oldValue, wanted: rowsWanted).takingOver(), held = holdingLast(s, since: oldValue)
             if held != scene { syncing = true; scene = held; syncing = false }
             commit()
             record(before)
@@ -137,6 +139,7 @@ final class AppModel: ObservableObject {
     @Published var fileURL: URL?
 
     // preview
+    @Published var heldZone: Double?        // where the end of the active zone is dragged to
     @Published var heldLength: Double?      // how long the timeline stays while a piece is dragged on it (Whole.swift)
     @Published var time: Double = 0 {
         didSet {
@@ -153,7 +156,7 @@ final class AppModel: ObservableObject {
     func videoTick(_ t: Double, playing isPlaying: Bool) {
         timeFromVideo = true
         let t = t + videoOffset
-        if abs(t - time) > 0.0005 { time = min(max(t, 0), activeDuration) }
+        if abs(t - time) > 0.0005 { time = min(max(t, 0), timelineLength) }
         timeFromVideo = false
         if playing != isPlaying { playing = isPlaying }
     }
@@ -298,7 +301,7 @@ final class AppModel: ObservableObject {
         trail = t; scene = settled(s)
         syncing = false
         selected = []
-        timelineZoom = 1; timelineScroll = 0; heldLength = nil; leaveClip()
+        timelineZoom = 1; timelineScroll = 0; heldLength = nil; heldZone = nil; leaveClip()
     }
 
     /// Another version of what is open, with the same slides around it (Agent.swift).
@@ -312,7 +315,9 @@ final class AppModel: ObservableObject {
     private func commit() {
         var s = scene
         for i in trail.indices.reversed() {
+            let was = trail[i].doc.layers.first { $0.id == trail[i].id }, zone = was.map { trail[i].doc.zoneEnd(of: $0) } ?? 0
             trail[i].doc.put(s, into: trail[i].id)
+            if let name = was?.use, s.zoneEnd < zone - 0.0005 { trail[i].doc.shorten(copiesOf: name, to: s.zoneEnd) }
             s = trail[i].doc
         }
         if project != s { project = s }
@@ -334,11 +339,11 @@ final class AppModel: ObservableObject {
             syncing = true
             trail = s.trail; scene = s.scene
             syncing = false
-            time = min(time, activeDuration)
+            time = min(time, timelineLength)
         } else {
             if mode == .video { mode = .animate }
             show(s.scene, trail: s.trail)
-            time = s.time.clamped(0, activeDuration)
+            time = s.time.clamped(0, timelineLength)
         }
         project = s.project
         selected = s.selected.intersection(scene.layers.map(\.id))
@@ -381,7 +386,7 @@ final class AppModel: ObservableObject {
             if let made = d["shared"]?.object { d["shared"] = .object(made.mapValues { $0.object.map { .object(clean($0)) } ?? $0 }) }
             return d
         }
-        return clean(openBehavior.isEmpty ? wholeJSON : activeJSON)
+        return clean(playedJSON)
     }
     /// The part of it that is seen. When only the rest has changed, the picture of the preview video can stay.
     static func seen(_ key: Dict) -> Dict {
@@ -445,7 +450,7 @@ final class AppModel: ObservableObject {
 
     func newScene() {
         guard confirmDiscard() else { return }
-        time = 0; loadDoc(.blank())
+        time = 0; loadDoc(.new())
         schedulePreview()
     }
 
@@ -463,7 +468,7 @@ final class AppModel: ObservableObject {
         do {
             let r = try await server.call(["cmd": "load", "path": url.path])
             loadDoc(SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:]), file: url)
-            time = min(time, activeDuration)
+            time = min(time, timelineLength)
             screen = .editor
             waiting = "Opening “\(sceneName)”"
             schedulePreview()
@@ -585,7 +590,7 @@ final class AppModel: ObservableObject {
     func addImages(_ urls: [URL]) -> Bool {
         let new = urls.filter(ImageDrop.takes).map { standing(mediaLayer($0, canvas: scene.width, scene.height), at: time) }   // image, svg, video or sound layers
         guard let last = new.last else { return false }
-        var s = scene; s.layers += new; scene = grown(s); selection = last.id
+        var s = scene; s.layers += new; scene = s; selection = last.id
         return true
     }
 
@@ -598,7 +603,7 @@ final class AppModel: ObservableObject {
     /// A new layer on top, from the playhead on.
     func add(_ l: Layer) {
         let l = standing(l, at: time); var s = scene
-        s.layers.append(l); scene = grown(s); selection = l.id
+        s.layers.append(l); scene = s; selection = l.id; tellAside(scene.span(scene.layers.count - 1).upperBound)
     }
 
     func deleteSelected() {
@@ -614,7 +619,7 @@ final class AppModel: ObservableObject {
         var l = scene.layers[i]; l.id = UUID(); l.set(.locked, false)
         let span = scene.span(i); l.d["track"] = nil
         // the copy stands right after it; what is there until the end gets it on top
-        if !l.isZone, !l.isOpen, l.d["visit"] == nil, !scene.isPlaced(l) || scene.behavior == "carousel", scene.behavior != "relay", grows || span.upperBound < activeDuration - 0.1 { l.setStart(span.upperBound) }
+        if !l.isZone, !l.isOpen, l.d["visit"] == nil, !scene.isPlaced(l) || scene.behavior == "carousel", scene.behavior != "relay" { l.setStart(span.upperBound) }
         l.d["pin"] = nil
         if l.isSlide {
             l = scene.content(l); l.d["use"] = nil   // with content of its own; see linkedCopy
@@ -625,7 +630,8 @@ final class AppModel: ObservableObject {
             if s.end + 0.1 < scene.duration { l.setZoneSpan(s.end, min(s.end + s.end - s.start, scene.duration), scene.duration) }
         }
         else { l.d["name"] = nil }   // lines around a figure find it by its name
-        var s = scene; s.layers.insert(l, at: i + 1); scene = grown(s); selection = l.id
+        var s = scene; s.layers.insert(l, at: i + 1); scene = s; selection = l.id
+        if !l.isZone, let i = selectedIndex { tellAside(scene.span(i).upperBound) }
     }
 
     /// Dragging the selected layer in the preview (offset in scene pixels).
@@ -729,7 +735,7 @@ final class AppModel: ObservableObject {
                 var t = time + dt
                 if let r = previewRange {
                     if t > r.upperBound || t < r.lowerBound - 0.05 { t = r.lowerBound }
-                } else if t > activeDuration { t = 0 }
+                } else if t > playEnd(from: time) { t = 0 }
                 time = t
             }
         }

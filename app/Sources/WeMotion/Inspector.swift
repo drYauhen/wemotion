@@ -38,12 +38,13 @@ struct SceneInspector: View {
             NumField(label: "Width", value: p.num("width", 1920))
             NumField(label: "Height", value: p.num("height", 1080))
             NumField(label: "FPS", value: p.num("fps", 30))
-            NumField(label: model.trail.isEmpty ? "Duration, s" : "Slide duration, s",
-                     value: Binding(get: { model.scene.duration - model.cutBefore }, set: { model.scene.props["duration"] = .number($0 + model.cutBefore) }))
-            if model.trail.isEmpty, model.scene.layers.contains(where: { !$0.isZone && !$0.isOpen }) {
-                Toggle("Ends with its last piece", isOn: Binding(
-                    get: { model.scene.props["duration"] == nil },
-                    set: { model.scene.props["duration"] = $0 ? nil : .number(model.scene.duration) }))
+            NumField(label: "Active zone, s", value: Binding(get: { model.scene.zoneEnd }, set: { model.setZone($0) }))
+                .help(model.trail.isEmpty ? "How long the video is. Only you change it, here or with its flag in the Marks lane; what lies later on the timeline is kept, but it is not in the video"
+                      : "Nothing after it is ever seen outside this slide. Only you change it, here or with its flag in the Marks lane")
+            if model.scene.lastEnd > 0, abs(model.scene.lastEnd - model.scene.zoneEnd) > 0.0005 { Button("End It with the Last Piece") { model.zoneToLastPiece() } }
+            if !model.trail.isEmpty {
+                NumField(label: "Seen outside, s", value: Binding(get: { model.scene.duration - model.cutBefore }, set: { model.scene.props["duration"] = .number(min($0 + model.cutBefore, model.scene.zoneEnd)) }))
+                    .help("How long this slide is there in its place, never longer than its active zone")
             }
             ColorPicker("Preview background", selection: p.color("preview_bg", "#2B2F3A"), supportsOpacity: false)
         }

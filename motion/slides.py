@@ -17,6 +17,7 @@
       inside_effects: [{effect: flash}]               # effects for everything in it but the base (motion/lights.py)
       inset: {of: Office, shape: circle}              # a window over the page (motion/inset.py)
       strip: {gap: 40, speed: 150}                    # repeated in an endless running row, see StripSprite
+      active_until: 8        # its own second at which its active zone ends: what lies later is kept aside and never seen outside, see `aside`
       music: {audio: ..., offset: -30}                # a song of its own (motion/music.py), else the one heard around it
       layers: [...]
 
@@ -44,7 +45,7 @@ from . import edges, music
 from .graphics import MovingSprite, detail, mix, place, scale_matrix, sharper, zoom
 from .window import fine
 
-CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off", "clip_sound", "tracks")   # part of a slide's content, like its layers
+CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off", "clip_sound", "tracks", "active_until")   # part of a slide's content, like its layers
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "script", "_base")   # a slide has them from the one around it
 
 
@@ -127,6 +128,13 @@ def settle(layers, scene):
         if not slide: out.append({**l, "start": a, **({} if dur is None else {"duration": dur})}); continue
         out.append({**{k: v for k, v in l.items() if k != "gap"}, "start": a, "duration": dur, **({"_open": True} if "inset" in l and "duration" not in l else {})}); t = a + dur
     return out, warns
+
+
+def aside(layers, until):
+    """Nothing after the end of the active zone (`active_until`) gets out of a slide, also not under the transition of the next one: what begins
+    there is as good as turned off. What goes on past it stands still from then on (Layer.stands)."""
+    if not isinstance(until, (int, float)): return layers
+    return [{**l, "off": True} if l.get("visit") is None and l.get("type") != "lyrics" and float(l.get("start", 0.0)) >= until - 1e-3 else l for l in layers]
 
 
 def length(layers):

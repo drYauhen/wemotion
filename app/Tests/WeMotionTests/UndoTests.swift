@@ -49,7 +49,7 @@ final class UndoTests: XCTestCase {
         m.mouseDown = { false }; m.history.close()
         for n in ["H", "He", "Hel"] { m.scene.layers[0].d["name"] = .string(n) }
         XCTAssertEqual(m.history.done.count, 3)
-        m.scene.layers[0].d["duration"] = .number(5); XCTAssertEqual(m.history.done.count, 4)   // another field
+        m.scene.layers[0].d["duration"] = .number(2); XCTAssertEqual(m.history.done.count, 4)   // another field
         m.add(slide("B")); m.add(slide("C")); XCTAssertEqual(m.history.done.count, 6)           // fast, but two things
         for _ in 0..<6 { m.undo() }
         XCTAssertEqual(m.project, start)

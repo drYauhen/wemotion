@@ -99,7 +99,7 @@ def test_a_clip_that_is_over_does_not_begin_again():
 def test_check():
     said = lambda *l, **m: [x["text"] for x in check(scene(*l, **m), build=False)]
     assert not said(shape(RED, start=1, duration=2, track=1, pin={"start": {"marker": "A"}}), duration=4, markers=[{"t": 2, "name": "A"}])
-    assert "never seen" in said(shape(RED, start=5), duration=4)[0] and "more than 0" in said(shape(RED, duration=0), duration=4)[0]
+    assert "kept aside" in said(shape(RED, start=5), duration=4)[0] and "more than 0" in said(shape(RED, duration=0), duration=4)[0]
     assert "it is over after 2 s" in said(shape(RED, start=1, duration=2, out={"preset": "fade", "at": 2.5}), duration=4)[0]
 
     tr = {"preset": "fade"}; assert not said(shape(RED, duration=2), shape(BLUE, start=2, transition=tr), duration=4) and "does nothing" in said(shape(RED, duration=1), shape(BLUE, start=2, transition=tr), duration=4)[0]

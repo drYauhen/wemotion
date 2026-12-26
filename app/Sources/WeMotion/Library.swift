@@ -165,7 +165,7 @@ extension AppModel {
 
     /// Brings back the preview range this project had when it was closed, if it still fits the timeline in front.
     private func restoreRange(of dir: URL) {
-        guard let r = savedRanges[dir], r.upperBound <= activeDuration + 0.001 else { return }
+        guard let r = savedRanges[dir], r.upperBound <= timelineLength + 0.001 else { return }
         previewRange = r
     }
 
@@ -243,7 +243,7 @@ extension AppModel {
             do {
                 try fm.createDirectory(at: dir.appendingPathComponent("assets"), withIntermediateDirectories: true)
                 if let workspace { move(dir.lastPathComponent, to: workspace) }
-                loadDoc(.blank(width: width, height: height), dir: dir, file: dir.appendingPathComponent("scene.yaml"))
+                loadDoc(.new(width: width, height: height), dir: dir, file: dir.appendingPathComponent("scene.yaml"))
                 time = 0; lastOutputs = []; renderMessage = nil
                 screen = .editor
                 switch kind {

@@ -339,6 +339,9 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
 - **Two clocks.** Animations inside a slide run on its own time, from 0. The song (beats, sections, words) is heard at the
   slide's real place on the timeline, at any depth.
 - Without `duration` the project ends with its last layer that has an end.
+- **The active zone** is what can get into the video: until `duration` of the project, and in a slide until `active_until`, in its own seconds (without it: all there is in the slide).
+  What lies later is kept aside. It is never drawn or heard outside, however long the slide is there, also not under the transition of the next one; what lies over the end of the zone stands still from there on.
+  Trimming is another thing: `from` and `duration` of a slide say which part of its zone is seen in this place, and a transition may show a little more of it. Linked copies share the zone.
 - Fps and the size of the finished video belong to the project alone. `music` and `styles` can lie on any slide, the nearest above
   counts (see Music). `styles` are named animations; any in/idle/out can use one with `{style: name}` plus overrides.
 - **Pins.** Instead of numbers the start and / or end of a slide, or of any other layer, can stand on marks and move with them:

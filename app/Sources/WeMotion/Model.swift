@@ -143,9 +143,10 @@ struct SceneDoc: Equatable {
     }
 
     static func blank(width: Double = 1920, height: Double = 1080) -> SceneDoc {
-        SceneDoc(json: ["width": .number(width), "height": .number(height), "fps": .number(30),
-                        "duration": .number(4), "preview_bg": .string("#2B2F3A")])
+        SceneDoc(json: ["width": .number(width), "height": .number(height), "fps": .number(30), "duration": .number(4), "preview_bg": .string("#2B2F3A")])
     }
+    /// A new project: how long it is, is said by the first things that are put in it (AppModel.zoned).
+    static func new(width: Double = 1920, height: Double = 1080) -> SceneDoc { var s = blank(width: width, height: height); s.props["duration"] = nil; return s }
 
     // MARK: slides inside
 
@@ -163,7 +164,9 @@ struct SceneDoc: Equatable {
         for k in Self.shared { o[k] = props[k] }
         if size.count == 2 { o["width"] = .number(size[0]); o["height"] = .number(size[1]) }
         o["duration"] = .number(l.slideFrom + l.slideDuration)
-        return SceneDoc(json: o)
+        var s = SceneDoc(json: o)
+        if s.props["active_until"] == nil { s.props["active_until"] = .number(s.wholeEnd) }
+        return s
     }
 
     /// Writes an opened slide back into its layer.
@@ -176,6 +179,8 @@ struct SceneDoc: Equatable {
         if layers[i].d["duration"] != nil || abs(d - layers[i].slideDuration) > 0.0005 { layers[i].d["duration"] = .number(d) }      // an inset can go with its visit
         var c = s.props.filter { Self.contentKeys.contains($0.key) }
         c["layers"] = .array(s.layers.map { .object($0.d) })
+        // the end of the zone is written only when it is not where everything in the slide ends anyway
+        if content(layers[i]).d["active_until"] == nil, abs(s.zoneEnd - s.wholeEnd) <= 0.0005 { c["active_until"] = nil }
         c["size"] = sized ? .array([.number(s.width), .number(s.height)]) : nil
         setContent(c, of: i)
     }

@@ -6,7 +6,7 @@ import SwiftUI
 
 extension SceneDoc {
     /// What the places of a shared slide have in common.
-    static let contentKeys = ["layers", "markers", "size", "panels", "living_frame", "carousel", "relay", "inside_effects", "clip_sound", "tracks", "music", "styles", AddOn.insideOff]
+    static let contentKeys = ["layers", "markers", "size", "panels", "living_frame", "carousel", "relay", "inside_effects", "clip_sound", "tracks", "active_until", "music", "styles", AddOn.insideOff]
 
     var sharedSlides: Dict {
         get { props["shared"]?.object ?? [:] }
@@ -77,7 +77,7 @@ extension AppModel {
         l.d["track"] = nil
         if l.d["visit"] == nil { l.setStart((s.starts[i] ?? 0) + l.slideDuration) }
         s.layers.insert(l, at: i + 1)
-        scene = grown(s); selected = [l.id]
+        scene = s; selected = [l.id]
     }
 
     /// The place gets content of its own; the other places stay linked.
