@@ -4,10 +4,11 @@
     score:                                               # of a slide, or of the project
       lines:
         - {when: always, who: all, do: outfit Go Go}
-        - {when: beat 1 of 4, who: all, part: feet, do: bounce}
+        - {when: beat 1 of 4, who: all, part: foot, do: bounce}
         - {when: beats 2-4 of 4, who: one by one, do: bounce, height: 60}
         - {when: every bar, who: back and forth, part: main, do: rainbow}
         - {when: on cue Boom, who: all, do: bounce}
+        - {when: every 2 bars, who: 1st, part: eye-left, do: blink}       # part names: motion/figure.py. `eye` = both
       keep: {Coco: [main]}                               # nothing of the score touches this
     cues: {Boom: {start: {visit: Girls}, end: {section: Chorus, edge: end}}}     # on the slide, by whoever puts it somewhere
 
@@ -145,6 +146,7 @@ class Score:
         self.figures = [l for l in scene.layers if getattr(l, "figure", None)]
         # whoever has a place of their own on the stage takes part as a whole, a photograph too; only drawn figures have parts
         self.all = [l for l in scene.layers if l.units and not l.spec.get("tone") and (l in self.figures or l.spec["type"] in ("image", "video") and (l.spec.get("cutout") or l.spec.get("edge") or l.spec.get("outline")))]
+        for l in self.figures: l.figure.keep = tuple(self.keep.get(l.spec.get("name")) or ())
         for l in self.figures: l.figure.dress = lambda lt, l=l: self.dress(l, lt + l.start)
         for l in self.all: l.spec = {**l.spec, "effects": [*(l.spec.get("effects") or []), *self.effects(l)]} if self.lines else l.spec
 
@@ -188,8 +190,6 @@ class Score:
         ps = [self._spot(l) for l in ls]; cx, cy = (sum(p[k] for p in ps) / len(ps) for k in (0, 1)); a = sorted(range(len(ps)), key=lambda i: (math.atan2(ps[i][1] - cy, ps[i][0] - cx) + math.pi - 1e-3) % (2 * math.pi))
         return [a.index(i) for i in range(len(ps))]
 
-    def kept(self, l, part): return part in (self.keep.get(l.spec.get("name")) or ())
-
     # ---------- what ----------
     def effects(self, l):
         """The lines that ask for an effect on the whole figure, as entries of its stack."""
@@ -204,7 +204,7 @@ class Score:
     def _run(self, t): return max((a for a, _ in self.scene.place.runs if a <= t + 1e-6), default=0.0) - 1e-4
 
     def dress(self, l, t):
-        """(palette, [(part, what it wears)], [(part, move, settings, beats since)], beat) of a figure at t of this slide."""
+        """(palette, [(part, what it wears, whether a line says so)], [(part, move, settings, beats since)], beat) of a figure at t of this slide."""
         T = t + self.scene.place.by; at = self.present(t); i = at.index(l) if l in at else 0; n = max(len(at), 1); name, wear, moves = l.spec.get("outfit"), [], []
         numbered = sorted((p for p in l.figure.names if re.fullmatch(r"part-\d+", p)), key=lambda p: int(p[5:]))
         for x in self.lines:
@@ -213,15 +213,15 @@ class Score:
                 for s, turn in x.ticks(max(T - 1.5, self._run(T)), T):
                     if not x.takes(turn, i, n, at): continue
                     part = x.part if not x.who.startswith("parts") else numbered[x.chosen(turn, len(numbered))] if numbered else None
-                    if part and not self.kept(l, part): moves.append((part, x.value, x.more, self.beats.at(T) - self.beats.at(s)))
+                    if part: moves.append((part, x.value, x.more, self.beats.at(T) - self.beats.at(s)))
                 continue
             got = x.now(T)
             if not got or not x.takes(got[0], i, n, at): continue
             if x.kind == "outfit": name = x.value; continue
             part = x.part if not x.who.startswith("parts") else numbered[x.chosen(got[0], len(numbered))] if numbered else None
-            if part and not self.kept(l, part): v = x.value; wear.append((part, v[(i + got[0][0]) % len(v)] if isinstance(v, list) else v))
+            if part: v = x.value; wear.append((part, v[(i + got[0][0]) % len(v)] if isinstance(v, list) else v, True))
         o = self.outfits.get(name) or {}
-        return (figure.palette(o, self.scene.tone(t) or 0.0), [*(o.get("wear") or {}).items(), *wear], moves, round(self.beats.at(T), 4)) if o or wear or moves else None
+        return (figure.palette(o, self.scene.tone(t) or 0.0), [*((p, v, False) for p, v in (o.get("wear") or {}).items()), *wear], moves, round(self.beats.at(T), 4)) if o or wear or moves else None
 
 
 def tone(scene, t):

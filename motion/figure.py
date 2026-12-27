@@ -1,11 +1,16 @@
 """A drawn figure with named parts: several poses in one SVG file, and fills, colours and moves that find a part by its name.
 
-The file: parts are classes, so a name can repeat and a path can have two, a general and an exact one: class="main clothes c2".
-    main, feet, ...            general names that every figure should have, a cat and an abstract shape too
-    clothes, shoes, legs ...   exact ones
-    c1, c2, c3                 which colour of the palette the path gets when a part takes the plain colours of its outfit
+The file. A part is named by its id or by a class: one word for what it is, always singular, then what tells it from the others.
+    leg, leg-left              `leg` in a score takes every leg there is, `leg-left` one; a pair drawn as one shape is only `leg`
+    leg-front-left             more words for more legs: a cat's `leg-left` is both left ones, its `leg-front` both front ones
+    left, right                those of the figure, not of who looks at it
+    coco-leg-left              in a group with the id `coco` the id of a part begins with it; the name is what comes after
+    main, foot, head           general names. A figure that has none of its own takes GENERAL: `main` finds clothes, `foot` finds shoes
+    c1, c2, c3                 classes: which colour of the palette the path gets when a part takes the plain colours of its outfit
     part-1, part-2 ...         numbered parts, for `parts one by one` in a score (motion/score.py)
-    <g class="pose">           one pose; all but the first have display="none", so any viewer shows the first one
+    pose-1, coco-pose-1        a group with one pose (or class="pose"); all but the first have display="none", so any viewer shows the
+                               first one. Ids are unique in a file, so a part of it is `coco-pose-1-leg-left`, the name stays `leg-left`
+A part inside a part (an eye in the head) moves with it and can also be asked for itself.
 
 An outfit, in `outfits:` of the project: a palette for a light and for a dark background, and what the parts wear.
     Go Go:
@@ -19,6 +24,8 @@ from .graphics import rgba
 from .svg import SvgSource, SvgDoc, _local, _fmt, renderer
 
 ROLES = ("main", "second", "accent")
+GENERAL = {"main": ("clothes", "body"), "foot": ("shoe", "paw")}
+WORDS = {"main", "foot", "head", "clothes", "body", "shoe", "paw", "leg", "arm", "hand", "eye", "brow", "ear", "nose", "mouth", "hair", "tail", "skin", "part"}     # one of these makes a drawing a figure; it can have other parts too
 RAINBOW = ["#ff4b4b", "#ff9f2e", "#ffe14d", "#3fd07a", "#3aa0ff", "#a35cff"]
 
 
@@ -84,8 +91,43 @@ def _up(u, long): return math.sin(math.pi * u / long) if 0 <= u < long else 0.0
 def _bounce(o, u): return {"y": -o["height"] * _up(u, o["long"])}
 @move("swell", "gets larger for a moment", by=0.14, long=0.8)
 def _swell(o, u): s = 1 + o["by"] * _up(u, o["long"]); return {"sx": s, "sy": s}
+@move("blink", "closes and opens again, for eyes: one of a pair winks", long=0.5)
+def _blink(o, u): return {"sy": 1 - 0.92 * _up(u, o["long"])}
 @move("swing", "swings to one side and back", angle=12, long=0.9)
 def _swing(o, u): return {"rotate": o["angle"] * math.sin(2 * math.pi * u / o["long"]) if 0 <= u < o["long"] else 0.0}
+
+
+# ---------- names ----------
+
+def _is_pose(el): return "pose" in el.get("class", "").split() or bool(re.search(r"(^|-)pose-\d+$", _plain(el.get("id", ""))))
+def _plain(id): return re.sub(r"[_\s]+", "-", id.strip().lower()).strip("-")      # editors write spaces and copies as `Shoe_left_1_`
+
+
+def named(root):
+    """{element: its names} of a drawing."""
+    out = {}
+    def walk(el, owner):
+        own = _plain(el.get("id", "")); name = own[len(owner) + 1:] if owner and own.startswith(owner + "-") else own; name = re.sub(r"^pose-\d+-?", "", name)
+        names = {c for c in el.get("class", "").split() if c != "pose"}
+        whole = not owner and own and _local(el.tag) == "g" and own.split("-")[0] not in WORDS and not _is_pose(el)      # the group of the whole figure, no part of it
+        if name and not whole and not _is_pose(el) and _local(el.tag) in SHAPES: names.add(name)
+        if names: out[el] = names
+        for c in el: walk(c, own if whole else owner)
+    if isinstance(root.tag, str): walk(root, "")
+    return out
+
+SHAPES = ("g", "path", "rect", "circle", "ellipse", "polygon", "polyline", "line", "text", "use", "image")
+
+
+def fits(asked, name):
+    """Whether a part with this name is meant: the same first word, and every other word that was asked for."""
+    a, n = str(asked).split("-"), name.split("-"); return a[0] == n[0] and set(a[1:]) <= set(n[1:])
+
+
+def meant(asked, names):
+    """What was asked for, in the words of a figure with these names: a general name may stand for another one. None: there is no such part."""
+    word, *rest = str(asked).split("-")
+    return next((x for w in (word, *GENERAL.get(word, ())) if any(fits(x := "-".join([w, *rest]), n) for n in names)), None)
 
 
 # ---------- the figure ----------
@@ -93,13 +135,13 @@ def _swing(o, u): return {"rotate": o["angle"] * math.sin(2 * math.pi * u / o["l
 @functools.lru_cache(maxsize=64)
 def split(text):
     """The poses of a file as SVG texts of their own; a file without poses is one."""
-    root = ET.fromstring(text); n = sum("pose" in el.get("class", "").split() for el in root.iter())
+    root = ET.fromstring(text); n = sum(map(_is_pose, root.iter()))
     out = []
     for k in range(n):
         r = ET.fromstring(text); i = 0
         for parent in list(r.iter()):
             for el in list(parent):
-                if "pose" not in el.get("class", "").split(): continue
+                if not _is_pose(el): continue
                 if i == k: el.attrib.pop("display", None)
                 else: parent.remove(el)
                 i += 1
@@ -109,8 +151,8 @@ def split(text):
 
 @functools.lru_cache(maxsize=128)
 def parts(text):
-    """The names of the parts in a file."""
-    return frozenset(c for el in ET.fromstring(text).iter() for c in el.get("class", "").split()) - {"pose"}
+    """The names of the parts in a file; none when it is a drawing without parts of a figure."""
+    all_ = frozenset().union(*named(ET.fromstring(text)).values()); return all_ if any(n.split("-")[0] in WORDS for n in all_) else frozenset()
 
 
 class Figure:
@@ -119,18 +161,33 @@ class Figure:
     def __init__(self, text, width=None, scale=1.0, animate=None):
         self.names = parts(text); self.poses = [SvgSource(p, width, scale, animate) for p in split(text)]; self.size = self.poses[0].size
         self.pose, self.dress, self._last = (lambda t: 0), None, None
+        self.keep = ()                   # parts that the score leaves alone, also when it asks for more than them: `leg` without `leg-left`
+        self._names = {id(p): {p.doc.by_el[el]: n for el, n in named(p.doc.root).items() if el in p.doc.by_el} for p in self.poses}
 
     def frame(self, t):
         look = self.dress(t) if self.dress else None; k = self.pose(t) % len(self.poses); key = (k, round(t, 4), repr(look))
         if self._last is None or self._last[0] != key: self._last = key, self._draw(self.poses[k], t, look)
         return self._last[1]
 
+    def _find(self, src, asked, keep=()):
+        """The nodes of a part, the outermost ones; those of `keep` stay out."""
+        names = self._names[id(src)]; want = meant(asked, {x for n in names.values() for x in n})
+        if want is None: return []
+        at = src.doc.by_el; not_ = {n for n, ns in names.items() for k in keep if any(fits(meant(k, self.names) or k, x) for x in ns)}; out = []
+        def walk(el, inside):
+            n = at.get(el)
+            if n in not_: return
+            inside = inside or any(fits(want, x) for x in names.get(n, ()))
+            if inside and not (not_ and any(at.get(e) in not_ for e in el.iter())): out.append(n); return
+            for c in el: walk(c, inside)
+        walk(src.doc.root, False); return out
+
     def _draw(self, src, t, look):
         if not look: return src.frame(t)
         colors, wear, moves, beat = look; doc = src.doc; root = ET.fromstring(src.svg_at(t)); els = {e.get("data-wm"): e for e in root.iter()}; defs = {}
-        for part, v in wear:                      # the later one lies over the earlier one
+        for part, v, score in wear:               # the later one lies over the earlier one; score: from a line, not from the outfit
             got = worn(v)
-            for n in doc.select("." + part) if got else ():
+            for n in self._find(src, part, self.keep if score else ()) if got else ():
                 for e in els[n.uid].iter():
                     if _local(e.tag) in ("g", "defs"): continue
                     base = doc.nodes[int(e.get("data-wm"))].base; own = base.get("fill", "#000000")
@@ -141,13 +198,13 @@ class Figure:
         todo = {}
         for part, name, o, u in moves:
             fn, _, usual = MOVES[name]
-            for n in doc.select("." + part): todo.setdefault(n.uid, (n, []))[1].append(fn({**usual, **o}, u))
+            for n in self._find(src, part, self.keep): todo.setdefault(n.uid, (n, []))[1].append(fn({**usual, **o}, u))
         doc.measure([n for n, _ in todo.values()])
         for uid, (n, ds) in todo.items():
-            x, y, r = (sum(d.get(k, 0.0) for d in ds) for k in ("x", "y", "rotate")); s = math.prod(d.get("sx", 1.0) for d in ds)
-            if (x, y, r, s) == (0, 0, 0, 1): continue
+            x, y, r = (sum(d.get(k, 0.0) for d in ds) for k in ("x", "y", "rotate")); sx, sy = (math.prod(d.get(k, 1.0) for d in ds) for k in ("sx", "sy"))
+            if (x, y, r, sx, sy) == (0, 0, 0, 1, 1): continue
             cx, cy = n.origin("center"); e = els[uid]
-            e.set("transform", f"translate({_fmt(cx + x)} {_fmt(cy + y)}) rotate({_fmt(float(r))}) scale({_fmt(s)}) translate({_fmt(-cx)} {_fmt(-cy)}) " + e.get("transform", ""))
+            e.set("transform", f"translate({_fmt(cx + x)} {_fmt(cy + y)}) rotate({_fmt(float(r))}) scale({_fmt(sx)} {_fmt(sy)}) translate({_fmt(-cx)} {_fmt(-cy)}) " + e.get("transform", ""))
         text = ET.tostring(root, encoding="unicode")
         if defs:
             made = "".join(f'<pattern id="{i}" patternUnits="userSpaceOnUse" width="{_fmt(float(w))}" height="{_fmt(float(h))}" patternTransform="rotate({a}) translate({_fmt(float(x % w))} {_fmt(float(y % h))})">{body}</pattern>' for i, (w, h, a, x, y, body) in defs.values())

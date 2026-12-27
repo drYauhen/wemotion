@@ -494,13 +494,21 @@ class Reader:
             for k in given if usual is not None else ():
                 if k not in usual and not (kind == "effect" and k in ENTRY): self.error(w, f"unknown setting `{k}`{nearest(k, usual)}")
             if l.get("part") and known:
-                if l["part"] not in known: self.error(w, f"no figure here has a part `{l['part']}`{nearest(l['part'], sorted(known))}")
-                elif miss := [n for n, ps in names.items() if l["part"] not in ps]: self.note(w, f"`{l['part']}` does nothing on {', '.join(miss)}, there is no such part")
+                if not figure.meant(l["part"], known): self.error(w, self.no_part("no figure here", l["part"], known))
+                elif miss := [n for n, ps in names.items() if not figure.meant(l["part"], ps)]: self.note(w, f"`{l['part']}` does nothing on {', '.join(miss)}, there is no such part")
         asked |= {m.get("cue") for l in d.get("layers") or [] if isinstance(l, dict) and isinstance(l.get("pin"), dict) for m in l["pin"].values() if isinstance(m, dict)}
         for c in set(d.get("cues") or {}) - asked: self.note([*where, "cues"], f"nothing in the score waits for `{c}`")
         for n, ps in (o.get("keep") or {}).items():
             if self.named(n, names, [*where, "score", "keep"], "figure"):
-                for p in ps or []: self.named(p, sorted(names[n]), [*where, "score", "keep", n], "part")
+                for p in ps or []:
+                    if not figure.meant(p, names[n]): self.error([*where, "score", "keep", n], self.no_part(n, p, names[n]))
+
+    @staticmethod
+    def no_part(who, part, names):
+        """Why there is no such part: a pair that is one shape, a plural, or a slip of the pen."""
+        whole = str(part).split("-")[0]
+        if figure.meant(whole, names): return f"{who} has a part `{part}`, only " + ", ".join(f"`{n}`" for n in sorted(names) if figure.fits(figure.meant(whole, names), n))
+        return f"{who} has a part `{part}`" + (f", did you mean `{whole[:-1]}`? Names are singular, and one word takes all of them" if figure.meant(whole[:-1], names) else nearest(part, sorted(names)))
 
     def svg(self, tracks, at, text=None):
         from . import svg
