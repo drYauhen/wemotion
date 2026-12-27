@@ -170,7 +170,7 @@ extension AddOn {
               rows: { AnyView(InsetFields(id: $0.layer?.id, d: $0.place)) }),
 
         // how it looks
-        AddOn(id: "edge", group: .look, title: "Edge", help: "Torn paper, scissors, a line, film, flowers", keys: ["edge"], fits: { $0.isPlaced && $0.type != "text" },
+        AddOn(id: "edge", group: .look, title: "Edge", help: "Torn paper, scissors, a line, film, flowers, any figures", keys: ["edge"], fits: { $0.isPlaced && $0.type != "text" },
               start: put("edge", .object(["kind": .string("torn")])), rows: { AnyView(LayerEdgeFields(d: $0.place)) }),
         AddOn(id: "ground_shadow", group: .look, title: "Shadow", help: "On what lies below it", keys: ["ground_shadow"], fits: \.isPlaced,
               usual: ShadowFields.usual, none: .bool(false), start: put("ground_shadow", .object([:])), rows: { AnyView(ShadowFields(d: $0.place)) }),

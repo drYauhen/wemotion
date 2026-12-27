@@ -6,12 +6,13 @@ import UniformTypeIdentifiers
 
 struct ShapeInfo: Identifiable, Equatable {
     var name: String, path: String, own: Bool
+    var takesColor = true         // else it is a drawing with colors of its own
     var outlines: [[Double]]      // each x, y, x, y, … from 0 to 1
     var id: String { name }
 
     static func parse(_ v: Any?) -> [ShapeInfo] {
         (JSONValue(any: v).array ?? []).compactMap(\.object).map { o in
-            ShapeInfo(name: o["name"]?.string ?? "?", path: o["path"]?.string ?? "", own: o["own"] == .bool(true),
+            ShapeInfo(name: o["name"]?.string ?? "?", path: o["path"]?.string ?? "", own: o["own"] == .bool(true), takesColor: o["color"] != .bool(false),
                       outlines: (o["outlines"]?.array ?? []).map { ($0.array ?? []).compactMap(\.double) })
         }
     }
@@ -64,6 +65,15 @@ final class ShapeCatalog: ObservableObject {
         } catch { model.alert("Couldn't add the figure", error.localizedDescription); load(model, force: true); return [] }
     }
 
+    /// Asks for files and copies them into the library.
+    func pick(_ model: AppModel, _ then: @escaping ([String]) -> Void) {
+        let p = NSOpenPanel(); p.allowedContentTypes = [.svg, .png]; p.allowsMultipleSelection = true
+        p.message = "Figures for the library: SVG or PNG with a transparent background, or dark on white"
+        guard p.runModal() == .OK else { return }
+        let urls = p.urls
+        Task { let names = await add(urls, model); if !names.isEmpty { then(names) } }
+    }
+
     func remove(_ s: ShapeInfo, _ model: AppModel) {
         guard s.own else { return }
         do { try FileManager.default.trashItem(at: URL(fileURLWithPath: s.path), resultingItemURL: nil); load(model, force: true) }
@@ -98,10 +108,13 @@ struct ShapesParams: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Figures"); Spacer()
-                Button("Add…", action: pick).help("Your own SVG or PNG: what is not transparent becomes the figure")
+                Button("Add…") { catalog.pick(model) { ShapeChoice.add(&params, $0) } }.help("Your own SVG or PNG: what is not transparent becomes the figure")
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 34), spacing: 4)], spacing: 4) {
-                ForEach(catalog.shapes) { s in tile(s) }
+                ForEach(catalog.shapes) { s in
+                    FigureTile(shape: s, on: chosen.contains(s.name)) { ShapeChoice.toggle(&params, s.name) }
+                        .contextMenu { Button("Only This One") { params["figures"] = .array([.string(s.name)]) }; OwnFigureButtons(shape: s) }
+                }
             }
             ForEach(chosen.filter { n in !catalog.shapes.isEmpty && !catalog.shapes.contains { $0.name == n } }, id: \.self) { n in
                 HStack {
@@ -132,30 +145,32 @@ struct ShapesParams: View {
         num("Paper rim, px", "rim")
         if (params["rim"]?.double ?? 0) > 0 { ColorPicker("Paper", selection: $params.color("paper", "#F4EFE4")) }
     }
+}
 
-    private func tile(_ s: ShapeInfo) -> some View {
-        let on = chosen.contains(s.name)
-        return Button { ShapeChoice.toggle(&params, s.name) } label: {
-            FigureOutline(outlines: s.outlines).fill(on ? Color.white : Color.primary.opacity(0.75), style: FillStyle(eoFill: true))
+/// A figure of the library to click on.
+struct FigureTile: View {
+    let shape: ShapeInfo, on: Bool, act: () -> Void
+
+    var body: some View {
+        Button(action: act) {
+            FigureOutline(outlines: shape.outlines).fill(on ? Color.white : Color.primary.opacity(0.75), style: FillStyle(eoFill: true))
                 .padding(5).frame(width: 34, height: 34)
                 .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color.accentColor : Color.primary.opacity(0.07)))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(s.name).accessibilityLabel(s.name).accessibilityAddTraits(on ? .isSelected : [])
-        .contextMenu {
-            Button("Only This One") { params["figures"] = .array([.string(s.name)]) }
-            if s.own {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.path)]) }
-                Button("Move to Trash", role: .destructive) { catalog.remove(s, model) }
-            }
-        }
+        .buttonStyle(.plain).help(shape.name).accessibilityLabel(shape.name).accessibilityAddTraits(on ? .isSelected : [])
     }
+}
 
-    private func pick() {
-        let p = NSOpenPanel(); p.allowedContentTypes = [.svg, .png]; p.allowsMultipleSelection = true
-        p.message = "Figures for the library: SVG or PNG with a transparent background, or dark on white"
-        guard p.runModal() == .OK else { return }
-        let urls = p.urls
-        Task { let names = await catalog.add(urls, model); if !names.isEmpty { ShapeChoice.add(&params, names) } }
+/// In the menu of a figure that the user has put into the library.
+struct OwnFigureButtons: View {
+    let shape: ShapeInfo
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        if shape.own {
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: shape.path)]) }
+            Button("Move to Trash", role: .destructive) { ShapeCatalog.shared.remove(shape, model) }
+        }
     }
 }

@@ -134,6 +134,8 @@ struct EdgeFields: View {
     @ViewBuilder private func field(_ p: EffectInfo.Param, _ params: Binding<Dict>, _ def: JSONValue) -> some View {
         if !p.choices.isEmpty {
             Picker(p.label, selection: params.str(p.key, def.string ?? p.choices[0])) { ForEach(p.choices, id: \.self) { Text($0).tag($0) } }.help(p.help)
+        } else if p.key == "fill" {
+            FillingFields(label: p.label, usual: def.string ?? "blossom", text: params.str(p.key, def.string ?? "blossom"))
         } else if let c = def.string {
             ColorPicker(p.label, selection: params.color(p.key, c), supportsOpacity: false).help(p.help)
         } else {

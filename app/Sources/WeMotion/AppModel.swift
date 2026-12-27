@@ -592,6 +592,20 @@ final class AppModel: ObservableObject {
                       "in": .object(["preset": .string("wipe"), "duration": .number(0.6)])]))
     }
 
+    /// Figures along an outline with nothing in it: over a clip they are a frame, a few of them are thrown over the screen, and they can grow into the next slide.
+    func addEmptyFrame(allOver: Bool = false) {
+        let w = scene.width, h = scene.height, side = (min(w, h) * 0.75).rounded()
+        add(Layer(d: ["type": .string("shape"), "shape": .string(allOver ? "rect" : "ellipse"), "empty": .bool(true), "size": .array([.number(allOver ? w : side), .number(allOver ? h : side)]), "position": center,
+                      "edge": .object(["kind": .string("scatter"), "params": .object(["fill": .string("blossom"), "size": .number((min(w, h) * 0.15).rounded()), "appear": .number(1)]
+                          .merging(allOver ? ["where": .string("all over"), "count": .number(12)] : [:]) { $1 })])]))
+    }
+
+    /// A place no scattered figure lies on.
+    func addKeepClear() {
+        let side = min(scene.width, scene.height)
+        add(Layer(d: ["type": .string("shape"), "shape": .string("ellipse"), "clear": .bool(true), "size": .array([.number((side * 0.36).rounded()), .number((side * 0.46).rounded())]), "position": center]))
+    }
+
     func chooseImages() {
         let p = NSOpenPanel()
         p.allowedContentTypes = [.image]; p.allowsMultipleSelection = true

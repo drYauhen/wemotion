@@ -57,7 +57,7 @@ KINDS = {
               "end": one("loop", "bounce", "hold", "hide")},
     "video": {**FILE, **HEARD, "speed": PACE, "crop": BOX, "outline": DICT, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT, "page": DICT},
     "svg": {**FILE, "animate": LIST},
-    "shape": {"transition": DICT, "shape": one("rect", "ellipse"), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": EDGE},
+    "shape": {"transition": DICT, "shape": TEXT, "empty": YES, "clear": YES, "line": ("a list of [x, y], parts of the size", lambda v: isinstance(v, list) and len(v) > 1 and all(map(_nums(2), v))), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": EDGE},
     "slide": {**CONTENT, "sound": YES, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
               "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT, "shape": TEXT},
     "sound": {**HEARD, "end": one("loop", "hide")},
@@ -432,6 +432,7 @@ class Reader:
                 if k in o: self.note(where, f"`{k}` needs `clock: own`, now it has the time of the panel it shows")
 
     def slide(self, l, at, styles, sets, shared, markers):
+        if l["type"] == "shape" and isinstance(l.get("shape"), str): self.named(l["shape"], ["rect", "ellipse", *form.FORMS, *shapes.files()], at, "shape")
         if l["type"] == "slide" and isinstance(l.get("shape"), str): self.named(l["shape"], [*form.FORMS, *shapes.files()], at, "shape")
         if l.get("inset") is not None and self.keys(l["inset"], dict.fromkeys(l["inset"], ANY) if isinstance(l["inset"], dict) else {}, [*at, "inset"]): self.inset(l["inset"], l, [*at, "inset"])
         if l.get("use") is not None: self.named(l["use"], shared, at, "shared slide")

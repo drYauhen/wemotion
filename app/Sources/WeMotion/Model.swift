@@ -55,7 +55,8 @@ struct Layer: Identifiable, Equatable {
             if d["src"] == nil, let n = d["place"]?.object?["name"]?.string, !n.isEmpty { return n }
             return URL(fileURLWithPath: d["src"]?.string ?? pageFolder ?? type).lastPathComponent
         case "shape":
-            return d["shape"]?.string == "ellipse" ? "Ellipse" : "Rectangle"
+            if let n = d["name"]?.string?.nonEmpty { return n }
+            let form = d["shape"]?.string ?? "rect"; return d["clear"] == .bool(true) ? "Keep Clear" : d["empty"] == .bool(true) ? "Empty Frame" : form == "rect" ? "Rectangle" : form.capitalized
         case "lyrics": return "Lyrics"
         case "slide": return d["name"]?.string ?? "Slide"
         case "zone": return d["name"]?.string?.nonEmpty ?? "Zone"
@@ -70,7 +71,7 @@ struct Layer: Identifiable, Equatable {
         case "image": return d["outline"] != nil || d["edge"] != nil ? "scissors" : "photo"
         case "video": return "film"
         case "svg": return "scribble.variable"
-        case "shape": return d["shape"]?.string == "ellipse" ? "circle" : "rectangle"
+        case "shape": return d["clear"] == .bool(true) ? "nosign" : d["empty"] == .bool(true) ? "circle.dashed" : d["shape"]?.string == "ellipse" ? "circle" : "rectangle"
         case "lyrics": return "music.note.list"
         case "slide": return "rectangle.stack"
         case "zone": return "character.textbox"

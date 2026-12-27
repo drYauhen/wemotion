@@ -135,6 +135,8 @@ class Layer:
         self.stands = None               # it lies over the end of the active zone of its slide: from this moment on it stands still (slides.aside)
         self.stopped = False             # under those transitions it stands still at its last moment
         self.after_whom = []             # the layers it takes over from with its transition
+        self.covered = None              # from then on they hide it; it is only followed to know where its figures are
+        self.beside = []                 # other layers that end there too: figures that grow over the screen cover them first (motion/filler.py)
         self.rise, self.heirs = 0.0, []  # its sound takes over for so long, from the slides that have it as an heir (motion/sound.py)
         st = scene.get("styles") or {}
         self.anim_in = apply_style(spec.get("in"), st)
@@ -160,7 +162,7 @@ class Layer:
         empty = spec["type"] != "slide" and slides.is_empty_place(spec)   # a place of a template that waits for a file
         loose = not empty and filler.lives(spec)      # the figures of its edge are drawn over it one by one, they move
         self.units = getattr(self, "build_" + ("place" if empty else spec["type"]))({k: v for k, v in spec.items() if k != "edge"} if loose else spec, scene)
-        self.figures = filler.Around(spec, self.units[0].sprite) if loose and len(self.units) == 1 else None
+        self.figures = filler.Around(spec, self.units[0].sprite, getattr(self, "mask", None), filler.kept_clear(spec, scene)) if loose and len(self.units) == 1 else None
         for n in filler.missing((spec["edge"].get("params") or {}).get("fill")) if edges.known(spec.get("edge")) and spec["edge"]["kind"] == "scatter" else (): self._warn(scene, f"No figure “{n}” in the library, a circle stands in for it")
         n = len(self.units); order = list(range(n))
         mode = (self.anim_in or {}).get("order", "forward")
@@ -647,13 +649,15 @@ class Layer:
         return []
 
     def build_shape(self, s, scene):
-        w, h = s.get("size", [400, 40]); r = s.get("radius", 0)
-        mask = Image.new("L", (w, h)); d = ImageDraw.Draw(mask)
-        if s.get("shape", "rect") == "ellipse": d.ellipse((0, 0, w - 1, h - 1), fill=255)
-        else: d.rounded_rectangle((0, 0, w - 1, h - 1), r, fill=255)
+        kind = s.get("shape", "rect"); mask = form.of_shape(s); w, h = mask.size
+        if s.get("clear"): return [Unit(Sprite(Image.new("RGBA", (w, h)), self._pv((w, h)), self._pos(s, scene, (w, h))), 0)]      # not seen, scattered figures stay out of it (motion/filler.py)
         fill = gradient((w, h), s["gradient"]) if "gradient" in s else Image.new("RGBA", (w, h), rgba(s.get("color", "#FFFFFF")))
-        fill.putalpha(mask)
-        if edges.known(s.get("edge")): self._set_frame(s, scene, fill.size); fill = edges.cut(fill, None, s["edge"])[0]
+        fill.putalpha(mask); self.mask = mask
+        if kind not in ("rect", "ellipse") and not form.known(kind): self._warn(scene, f"No figure “{kind}” in the library, a rectangle stands in for it")
+        if s.get("empty"):      # only its edge is seen
+            fill = Image.new("RGBA", (w, h))
+            if edges.known(s.get("edge")): fill = edges.make(s["edge"], mask, mask.getextrema()[0] == 255).put(fill)
+        elif edges.known(s.get("edge")): self._set_frame(s, scene, fill.size); fill = edges.cut(fill, None, s["edge"])[0]
         return [Unit(Sprite(fill, self._pv(fill.size), self._pos(s, scene, fill.size)), 0)]
 
     def _pv(self, size): return _pivot(self.pivot, size)
@@ -896,8 +900,14 @@ class Scene:
             if a.is_slide: sp.play_on(a.tail)
             elif hasattr(getattr(sp, "source", None), "over"): sp.source.over = a.end - a.start      # a clip that is over keeps its last frame, it does not begin again
         for b in self.layers:      # the figures of a frame go over to the transition that lets them grow
-            if (b.spec.get("transition") or {}).get("preset") == "overgrow" and not b.spec.get("off"):
-                for a in b.after_whom: filler.hand_over(a, b.start)
+            if (b.spec.get("transition") or {}).get("preset") != "overgrow" or b.spec.get("off") or not (b.is_slide or b.after_whom): continue
+            d = transitions.length(b.spec["transition"]) * filler.moments(b.spec["transition"].get("params") or {})[0]
+            for a in self.layers:      # all that ends here stays until the screen is covered, an empty frame over the clip too
+                if a is b or a in b.after_whom or a.spec["type"] in ("lyrics", "zone", "flight", "sound") or a.spec.get("off") or a.spec.get("visit") is not None or a.end is None or a.start >= b.start or abs(a.end - b.start) > 0.05: continue
+                b.beside.append(a); a.covered = b.start + d; a.tail = max(a.tail, b.start + transitions.length(b.spec["transition"]) - a.end); sp = a.units[0].sprite if a.units else None
+                if a.is_slide: sp.play_on(a.tail)
+                elif hasattr(getattr(sp, "source", None), "over"): sp.source.over = a.end - a.start
+            for a in b.after_whom + b.beside: filler.hand_over(a, b.start)
 
     def file(self, src): return resolve(src, self.spec)
 
@@ -960,6 +970,7 @@ class Scene:
                 continue
             if not self.on_screen(layer, t, rest) or near and layer.spec.get("_box") and self.camera.misses(layer, near): continue
             if not rest and layer.spec.get("_box") and layer.units[0].sprite.gone: continue
+            if layer.covered is not None and not rest and t >= layer.covered - 1e-6: alone(layer); continue
             if arrange.laid(self.spec) is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
             if not rest: arrange.clear(canvas, layer, root)
             fx = None if rest or not layer.is_slide and not layer.after_whom else self._taking_over(layer, t, canvas.size, scale)

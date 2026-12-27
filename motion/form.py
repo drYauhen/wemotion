@@ -3,7 +3,7 @@ library. The edge goes around it (motion/edges), whatever it is."""
 import json
 from functools import lru_cache
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 from . import edges, lines, paper, shapes
 from .graphics import rgba
 
@@ -29,6 +29,21 @@ def _drawn(cs, size, at, q):
     """The curves `q` times larger, with their left top at `at`."""
     import cv2
     big = np.zeros((size[1] * q, size[0] * q), np.uint8); cv2.fillPoly(big, [np.round((c + at) * q - 0.5).astype(np.int32) for c in cs], 255); return big
+
+
+def drawn(shape, size, seed=1):
+    """The figure that fills `size` as a mask (L)."""
+    return Image.fromarray(_drawn(outlines(shape, size, seed), size, (0, 0), 4)).resize(size, Image.BOX)
+
+
+def of_shape(s):
+    """The form of a `shape` layer as a mask (L)."""
+    w, h = (max(1, round(v)) for v in s.get("size", [400, 40])); kind = s.get("shape", "rect")
+    if kind not in ("rect", "box", "ellipse") and known(kind): return drawn(kind, (w, h), s.get("seed", 1))
+    mask = Image.new("L", (w, h)); d = ImageDraw.Draw(mask)
+    if kind == "ellipse": d.ellipse((0, 0, w - 1, h - 1), fill=255)
+    else: d.rounded_rectangle((0, 0, w - 1, h - 1), s.get("radius", 0), fill=255)
+    return mask
 
 
 def _depth(shape, leans, seed, size, box, pad=0):

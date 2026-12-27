@@ -10,6 +10,9 @@ whole screen (the transition `overgrow`).
 its part of all. Several are parted by commas. Without colors a silhouette gets colors of ours and a drawing keeps its own; what is
 `currentColor` in an SVG takes the color, the rest of the drawing stays.
 
+`where: all over` spreads them over the whole form instead of along its edge. A shape with `clear: true` is not seen and no figure lies on it, over a
+face for example, until they grow over the screen. `line: [[x, y], ...]` of an empty shape is a line that need not be closed.
+
 Every figure has a place of its own for good: a part of the way along the outline, not a pixel. So nothing jumps when the frame gets
 another size, and the transition takes over the very figures that lie around the thing before it, wherever they are at that moment.
 A picture, a clip, an SVG, a shape or a slide has its figures drawn one by one over it (`Around`), they turn and may leave the frame.
@@ -55,22 +58,11 @@ def parse(text):
 def missing(text): there = shapes.files(); return [n for n, _, _ in parse(text) if n not in there]
 
 
-@lru_cache(64)
-def _kind(path, stamp):
-    """How a figure takes a color: "part" of it does, "all" of it (a dark silhouette), or a flat one when it is told to ("asked"), or "none"."""
-    if path.lower().endswith(".svg"):
-        with open(path, encoding="utf-8") as f:
-            if "currentColor" in f.read(): return "part"
-    im = shapes.picture(path, 96); a = np.asarray(im); px = a[a[..., 3] > 200][:, :3].astype(int)
-    if a[..., 3].min() > 250: return "all"
-    return "none" if not len(px) or np.ptp(px, axis=0).max() > 14 else "all" if px.max() < 40 else "asked"
-
-
 @lru_cache(96)
 def _pixels(path, stamp, color, side, halo):
     """(premultiplied RGBA, x, y, r): the figure `side` px large with its shadow; its middle and its radius in it."""
     import cv2
-    how = _kind(path, stamp); img = shapes.picture(path, side, color or "#000000"); x, y, r = (v * img.width for v in shapes.measure(path)); a = np.array(img)
+    how = shapes.paint(path); img = shapes.picture(path, side, color or "#000000"); x, y, r = (v * img.width for v in shapes.measure(path)); a = np.array(img)
     if how == "all" or how == "asked" and color: a[..., 3] = shapes.silhouette(img); a[..., :3] = rgba(color or COLORS[0])[:3]
     n = max(3, math.ceil(r * 0.4)); a = np.pad(a, ((n, n), (n, n), (0, 0))).astype(np.float32); al = a[..., 3:] / 255
     dark = cv2.GaussianBlur(al, (0, 0), max(r * 0.12, 0.6))[..., None] * halo; out = np.concatenate([a[..., :3] * al, 255 * (al + dark * (1 - al))], 2)
@@ -90,7 +82,7 @@ def _dealt(text, n, r):
     for i in sorted(range(len(kinds)), key=lambda i: many[i] - want[i])[:n - sum(many)]: many[i] += 1
     out = []
     for (name, colors, _), m in zip(kinds, many):
-        path = there.get(name) or os.path.join(shapes.BUILTIN, "circle.svg"); how = _kind(path, os.path.getmtime(path))
+        path = there.get(name) or os.path.join(shapes.BUILTIN, "circle.svg"); how = shapes.paint(path)
         cs = list(colors) or (COLORS if how in ("part", "all") else [None]); k = r.randrange(len(cs))
         out += [(path, cs[(k + i) % len(cs)]) for i in range(m)]
     r.shuffle(out); return out
@@ -140,11 +132,47 @@ def outline(mask):
 def box(x, y, w, h): return [np.array([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], float)]
 
 
-def around(curves, k, seed):
-    """The figures along closed curves, each in its place. k(name): a setting of the edge."""
+def kept_clear(spec, scene):
+    """fn(x, y, r) -> is a figure of the radius r at x, y of the layer's picture out of every shape with `clear: true` around it? None without such a shape."""
+    import cv2
+    from . import form
+    span = lambda s: (float(s.get("start", 0)), float(s.get("start", 0)) + float(s.get("duration") or 1e9)); a, b = span(spec); middle = [scene["width"] / 2, scene["height"] / 2]; maps = []
+    for s in scene.get("layers") or []:
+        if s.get("type") != "shape" or not s.get("clear") or s.get("off") or span(s)[0] >= b or span(s)[1] <= a: continue
+        m = np.asarray(form.of_shape(s)); h, w = m.shape; n = 400; far = cv2.distanceTransform((np.pad(m, n) < 128).astype(np.uint8), cv2.DIST_L2, 5); x, y = s.get("position", middle); maps.append((far, x - w / 2 - n, y - h / 2 - n))
+    if not maps: return None
+    def free(x, y, r):
+        for far, x0, y0 in maps:
+            i, j = int(y - y0), int(x - x0)
+            if 0 <= i < far.shape[0] and 0 <= j < far.shape[1] and far[i, j] < min(r * 1.2, 390): return False
+        return True
+    return free
+
+
+def all_over(curves, k, seed, free=None):
+    """The figures spread over all that lies in the curves, none on another as long as there is room, out of what is kept clear."""
+    import cv2
+    if not curves: return []
+    r = rng(seed, "all over"); size = k("size") / 2; turn = math.radians(k("turn")); a = np.concatenate(curves); lo, hi = a.min(0), a.max(0); wide = max(hi - lo); cs = [c.astype(np.float32).reshape(-1, 1, 2) for c in curves]
+    spots = [(lo[0] + r.random() * (hi[0] - lo[0]), lo[1] + r.random() * (hi[1] - lo[1])) for _ in range(2500)]; tried = len(spots)
+    spots = [p for p in spots if any(cv2.pointPolygonTest(c, p, False) >= 0 for c in cs) and (free is None or free(*p, size))]
+    if not spots: return []
+    n = min(max(1, round(k("count") or np.prod(hi - lo) * len(spots) / tried / (size * 2.6) ** 2)), 300, len(spots)); pts = np.array(spots); far = np.full(len(pts), wide, float); out = []; i = 0
+    for path, color in _dealt(k("fill"), n, r):      # the next one goes to the emptiest place, not quite: a perfect order looks laid by hand
+        dice = [r.random() for _ in range(6)]; out.append(Figure(path, color, *pts[i], size * (1 - k("uneven") * 0.75 * dice[2]), (dice[3] * 2 - 1) * turn, dice))
+        far = np.minimum(far, np.hypot(*(pts - pts[i]).T)); good = np.nonzero(far >= far.max() * 0.8)[0]; i = int(good[r.randrange(len(good))])
+    return sorted(out, key=lambda f: f.dice[4])
+
+
+def placed(curves, k, seed, free=None, closed=True):
+    return all_over(curves, k, seed, free) if k("where") == "all over" else around(curves, k, seed, free, closed)
+
+
+def around(curves, k, seed, free=None, closed=True):
+    """The figures along curves, each in its place. k(name): a setting of the edge."""
     if not curves: return []
     r = rng(seed, "scatter"); size = k("size") / 2; loose = k("loose"); turn = math.radians(k("turn")); out = []
-    ends = [np.concatenate([c, c[:1]]) for c in curves]; ways = [np.hypot(*np.diff(c, axis=0).T) for c in ends]; whole = sum(w.sum() for w in ways); first = r.random()
+    ends = [np.concatenate([c, c[:1]]) if closed else c for c in curves]; ways = [np.hypot(*np.diff(c, axis=0).T) for c in ends]; whole = sum(w.sum() for w in ways); first = r.random()
     n = max(1, round(k("count") or min(whole / (size * 1.3), 300)))
     for i, (path, color) in enumerate(_dealt(k("fill"), n, r)):
         dice = [r.random() for _ in range(6)]; way = (first + i + (dice[0] - 0.5) * min(0.5 + loose * 0.4, 1.0)) / n % 1.0 * whole
@@ -152,10 +180,10 @@ def around(curves, k, seed):
             if way <= w.sum() or c is ends[-1]: break
             way -= w.sum()
         go = np.concatenate([[0], np.cumsum(w)]); j = min(int(np.searchsorted(go, way, "right")) - 1, len(w) - 1); q = (way - go[j]) / max(w[j], 1e-6)
-        x, y = c[j] + (c[j + 1] - c[j]) * min(q, 1.0); a, b = c[(j + 2) % len(w)] - c[j - 1] if len(w) > 8 else c[j + 1] - c[j]; far = math.hypot(a, b) or 1.0
+        x, y = c[j] + (c[j + 1] - c[j]) * min(q, 1.0); a, b = c[(j + 2) % len(w)] - c[j - 1] if len(w) > 8 and closed else c[j + 1] - c[j]; far = math.hypot(a, b) or 1.0
         off = (dice[1] * 2 - 1) * loose * size * 2
         out.append(Figure(path, color, x + b / far * off, y - a / far * off, size * (1 - k("uneven") * 0.75 * dice[2]), (dice[3] * 2 - 1) * turn, dice))
-    return sorted(out, key=lambda f: f.dice[4])
+    return sorted([f for f in out if free is None or free(f.x, f.y, f.size)], key=lambda f: f.dice[4])
 
 
 def lives(spec):
@@ -168,13 +196,18 @@ def lives(spec):
 
 class Around:
     """The figures around one layer."""
-    def __init__(self, spec, sprite):
+    def __init__(self, spec, sprite, mask=None, free=None):
         from . import edges
         self.k = edges.setting(spec["edge"]); self.until = None; w, h = sprite.pixels()[1]; o = spec.get("outline") or {}; grow = float(spec.get("scale", 1.0)) if spec["type"] == "slide" else 1.0
-        if o.get("mask") == "points" and len(o.get("points") or []) >= 3: curves = [np.array(o["points"], float) * (w, h)]
+        line = spec.get("line") if spec["type"] == "shape" else None      # a line that need not be closed
+        if line: curves = [np.array(line, float) * (w, h)]
+        elif o.get("mask") == "points" and len(o.get("points") or []) >= 3: curves = [np.array(o["points"], float) * (w, h)]
         elif spec["type"] in ("slide", "video"): curves = box(0, 0, w, h)
-        else: a = np.asarray(sprite.img.getchannel("A")); curves = box(0, 0, w, h) if a.min() > 250 else outline(a)
-        k = self.k; self.all = around(curves, lambda n: k(n) * grow if n == "size" else k(n), int(spec["edge"].get("seed", 1)))
+        else:
+            a = np.asarray(mask or sprite.img.getchannel("A"))      # mask: the form of a shape, which may be empty
+            curves = box(0, 0, w, h) if a.min() > 250 else outline(a)
+        k = self.k; left, top = sprite.pos[0] - sprite.pivot[0], sprite.pos[1] - sprite.pivot[1]; out = free and (lambda x, y, r: free(x + left, y + top, r))
+        self.all = placed(curves, lambda n: k(n) * grow if n == "size" else k(n), int(spec["edge"].get("seed", 1)), out, not line)
 
     def angle(self, f, t):
         """How far round it is after t seconds: all the way when they may lie any way round, else it rocks and stays upright."""
@@ -256,7 +289,7 @@ def _plan(b, k, W, H):
     """[(Figure, x, y, size, angle, x1, y1, size1, angle1)] of the transition of layer b, and its shadow between them. A frame may move, so this is made for every picture."""
     v = lambda n: k.get(n, OVERGROW[n].default); start = []; halo = float(v("halo")); turn = math.radians(float(v("turn"))); r = rng(v("seed"), "overgrow")
     if not k.get("fill"):
-        for a in b.after_whom:
+        for a in b.after_whom + b.beside:
             for x, m, s in _own(a, b.start - a.start):
                 start += x.figures.now(s, m); halo = x.figures.k("halo"); turn = math.radians(x.figures.k("turn"))
     own = not start

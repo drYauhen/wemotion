@@ -74,7 +74,7 @@ def title(l):
     if t == "text" and l.get("line") is not None: return l.get("name") or f"Line {l['line']}"
     if t == "text": return " ".join((l.get("text") or "").split("\n")).strip() or "Text"
     if t in ("image", "video", "svg", "sound"): return l.get("name") or (not l.get("src") and (l.get("place") or {}).get("name")) or os.path.basename(l.get("src") or (l.get("page") or {}).get("folder") or t)
-    if t == "shape": return "Ellipse" if l.get("shape") == "ellipse" else "Rectangle"
+    if t == "shape": return "Keep Clear" if l.get("clear") else "Empty Frame" if l.get("empty") else {"rect": "Rectangle"}.get(n := l.get("shape", "rect"), n.capitalize())
     if t == "flight": return "Flight"
     return l.get("name") or str(t).capitalize()
 

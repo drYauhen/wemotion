@@ -93,7 +93,7 @@ struct LayerInspector: View {
         case "video": if d["page"] != nil { PageSection(d: $d, pages: model.pages) }; VideoSection(d: $d); ClipSoundSection(d: $d)
         case "sound": SoundSection(d: $d)
         case "svg": SvgSection(d: $d)
-        case "shape": ShapeSection(d: $d); FillSection(d: $d)
+        case "shape": ShapeSection(d: $d); FillSection(canBeEmpty: true, d: $d)
         case "lyrics": LyricsSection(d: $d)
         case "slide": SlideSection(d: $d)
         case "flight": FlightSection(d: $d)
@@ -298,36 +298,49 @@ struct FlightSection: View {
 
 struct ShapeSection: View {
     @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var library = ShapeCatalog.shared
 
     var body: some View {
         Section("Shape") {
             Picker("Form", selection: $d.str("shape", "rect")) {
-                Text("rectangle").tag("rect"); Text("ellipse").tag("ellipse")
+                Text("rectangle").tag("rect"); Text("ellipse").tag("ellipse"); Text("cloud").tag("cloud"); Text("burst").tag("burst")
+                let form = d["shape"]?.string ?? "rect", more = Set(library.shapes.map(\.name) + [form]).subtracting(["rect", "ellipse", "cloud", "burst", "circle"]).sorted()
+                Divider(); ForEach(more, id: \.self) { Text($0).tag($0) }
+                if form == "circle" { Text("circle").tag("circle") }
             }
+            .help("Below the line are the figures of your library")
+            .onAppear { library.load(model) }
             NumField(label: "Width", value: $d.item("size", 0, [400, 40]))
             NumField(label: "Height", value: $d.item("size", 1, [400, 40]))
-            NumField(label: "Corner radius", value: $d.num("radius", 0))
+            if (d["shape"]?.string ?? "rect") == "rect" { NumField(label: "Corner radius", value: $d.num("radius", 0)) }
         }
     }
 }
 
 struct FillSection: View {
+    var canBeEmpty = false      // a shape can be nothing but its edge
     @Binding var d: Dict
 
     var body: some View {
         Section("Fill") {
             Picker("Type", selection: Binding(
-                get: { d["gradient"] != nil },
+                get: { canBeEmpty && d["clear"] == .bool(true) ? 3 : canBeEmpty && d["empty"] == .bool(true) ? 2 : d["gradient"] != nil ? 1 : 0 },
                 set: { g in
-                    if g {
+                    d["empty"] = g == 2 ? .bool(true) : nil
+                    d["clear"] = g == 3 ? .bool(true) : nil
+                    if g > 1 { return }
+                    if g == 1 {
                         let c = d["color"]?.string ?? "#FFFFFF"
                         d["gradient"] = .array([.string(c), .string("#FF8A1F")])
                     } else { d["gradient"] = nil }
                 })) {
-                Text("color").tag(false); Text("gradient").tag(true)
+                Text("color").tag(0); Text("gradient").tag(1); if canBeEmpty { Text("empty").tag(2); Text("keep clear").tag(3) }
             }
             .pickerStyle(.segmented)
-            if d["gradient"] != nil {
+            if canBeEmpty && d["clear"] == .bool(true) { Text("Not seen. Scattered figures stay out of it, over a face for example, until they grow over the screen.").font(.caption).foregroundStyle(.secondary) }
+            else if canBeEmpty && d["empty"] == .bool(true) { Text("Only its edge is seen, whatever lies below shows through.").font(.caption).foregroundStyle(.secondary) }
+            else if d["gradient"] != nil {
                 ColorPicker("Top", selection: $d.gradientColor("gradient", 0), supportsOpacity: false)
                 ColorPicker("Bottom", selection: $d.gradientColor("gradient", 1), supportsOpacity: false)
             } else {
@@ -425,6 +438,7 @@ struct AnimFields: View {
                 }
             }
             if current == "shapes" { ShapesParams(info: info, params: a.obj("params")) }
+            else if current == "overgrow" { OvergrowParams(info: info, params: a.obj("params")) }
             else {
                 ForEach(info.params, id: \.key) { p in
                     ParamField(key: p.key, def: p.value, params: a.obj("params"), choices: info.choices[p.key] ?? [])

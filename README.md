@@ -92,7 +92,7 @@ name. The app side: `app/README.md`, "Agents". Checks: `tests/test_agent.py`.
 ## Layers
 - `text` — `split: chars | words | lines`, `font`, `size`, `color` or `gradient`, `stroke`, `shadow`, `tracking`, `align`
 - `image` — any PNG (for example from an image generator), `width`/`scale`, optional `guides` + `regions` (see below)
-- `shape` — `rect | ellipse`, `size`, `radius`, `color`/`gradient`
+- `shape` — `rect | ellipse`, cloud, burst or a figure of the library, `size`, `radius`, `color`/`gradient`
 - `svg` — an SVG file rendered with resvg, `width`/`scale`, plus `animate`: tracks on elements inside it (see below)
 
 ### Off, hidden, locked
@@ -703,6 +703,10 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
 **Scattered figures** (`motion/filler.py`, demo project Scattered Figures Demo). One frame, any filler: `fill: "blossom #F48FB1 #FFF6EC 70%, circle #F6B93B 30%"` names figures of the
 library of growing figures (own SVG and PNG too), their colors and their part of all. A drawing keeps its colors, what is `currentColor` in an SVG takes the given one. `turn: 180` lets them
 lie any way round, `turn: 0` keeps the top up, between them they lean a little. `spin` turns them all the time (they rock when the top stays up), `appear: 1` lets them pop up one after another.
+**An empty frame** is a shape without a fill: `{type: shape, shape: heart, size: [900, 800], empty: true, edge: {kind: scatter, ...}}`, only its edge is seen. It lies over anything; when it ends
+where the next layer with `overgrow` begins, its figures are the ones that grow, whatever else ends there is covered by them. `move: {scale: ...}` makes them grow as well, always sharp.
+`where: all over` spreads the figures over the whole form instead: an empty `rect` as large as the canvas throws them over the screen. A shape with `clear: true` is not seen and keeps them away, put it on a face;
+only when they grow over the screen they cover it. It stands still. `line: [[0, 0.8], [0.4, 0.2], [1, 0.6]]` of an empty shape, parts of its size, is a line that need not be closed.
 Few and `loose` ones are no frame any more, only figures thrown around. In panels, strips, torn pieces and around a figure cut out of a clip they lie still. The next layer takes them over with
 
     transition: {preset: overgrow, duration: 2.4, params: {end: burst}}      # or vanish: gone at once

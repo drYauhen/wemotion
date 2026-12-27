@@ -89,6 +89,20 @@ def outlines(path): return _measured(path, os.path.getmtime(path))[0]
 def measure(path): return _measured(path, os.path.getmtime(path))[1]
 
 
+@lru_cache(maxsize=256)
+def _paint(path, stamp):
+    """How a figure takes a color: "part" of it does, "all" of it (a dark silhouette), or a flat one when it is told to ("asked"), or "none"."""
+    if path.lower().endswith(".svg"):
+        with open(path, encoding="utf-8") as f:
+            if "currentColor" in f.read(): return "part"
+    im = picture(path, 96); a = np.asarray(im); px = a[a[..., 3] > 200][:, :3].astype(int)
+    if a[..., 3].min() > 250: return "all"
+    return "none" if not len(px) or np.ptp(px, axis=0).max() > 14 else "all" if px.max() < 40 else "asked"
+
+
+def paint(path): return _paint(path, os.path.getmtime(path))
+
+
 def listing():
     """For the app: every figure with its outlines, each a flat list x, y, x, y, ... from 0 to 1."""
     out = []; own = user_dir()
@@ -96,7 +110,7 @@ def listing():
         try: cs = outlines(p)
         except Exception: continue      # not a figure: a broken file in the user's folder
         a = np.concatenate(cs); lo, hi = a.min(0), a.max(0); k = (hi - lo).max(); shift = (1 - (hi - lo) / k) / 2
-        out.append({"name": n, "path": p, "own": bool(own) and os.path.dirname(p) == own,
+        out.append({"name": n, "path": p, "own": bool(own) and os.path.dirname(p) == own, "color": paint(p) != "none",
                     "outlines": [[round(float(v), 4) for v in ((c - lo) / k + shift).ravel()] for c in cs]})
     return out
 

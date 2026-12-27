@@ -70,6 +70,33 @@ def test_without_a_frame():
             assert red(shot(s, 2.0)).all()
 
 
+def test_empty_frame():
+    """Only its figures are seen, on any form, and those of an empty frame over a clip are the ones that grow."""
+    for form in ("rect", "ellipse", "heart", "cloud", "elephant", "star"):
+        o = {**box("#FF0000", (300, 200), shape=form, empty=True, edge=edge(count=24))}; s = scene(o); im = shot(s, 1); assert green(im).sum() > 1500 and not red(im).any(), form
+        for f in s.layers[0].figures.all: assert -20 < f.x < 320 and -20 < f.y < 220, form
+    s = scene(box("#FF0000", (300, 200), shape="heart", empty=True, edge={"kind": "line", "params": {"color": "#00FF00", "width": 6}})); im = shot(s, 1); assert green(im).sum() > 800 and not red(im).any() and im[135, 240, 3] == 0
+    under, frame = slide(0, 2, box("#FF0000")), {**box("#000000", (200, 140), shape="heart", empty=True, edge=edge(count=14)), "start": 0.5, "duration": 1.5}
+    for t in ("slide", "shape"):
+        first = under if t == "slide" else {**box("#FF0000"), "start": 0, "duration": 2}; new = {"start": 2, "duration": 4, "transition": {"preset": "overgrow", "duration": 2, "params": {"flash": 0}}}
+        s = scene(first, slide(2, 4, box("#0000FF"), **{k: v for k, v in new.items() if k == "transition"}) if t == "slide" else {**box("#0000FF"), **new}, frame)
+        a, b = green(shot(s, 1.98)), green(shot(s, 2.0)); assert a.any() and (a != b).mean() < 0.02, t; assert green(shot(s, 2 + 2 * 0.57)).all(), t
+        s = scene(*[l.spec for l in s.layers]); assert green(shot(s, 2 + 2 * 0.57)).all(), f"{t}: also when this is the first picture asked for"
+        assert (shot(s, 4.5)[..., 2] > 250).all(), t
+
+
+def test_all_over_and_kept_clear():
+    """Spread over the screen, but not on the face, and there is a line that is not closed."""
+    face = {"type": "shape", "shape": "ellipse", "clear": True, "size": [140, 160], "position": [360, 100]}; on = lambda im, d=1.0: green(im) & (((np.mgrid[:H, :W][1] - 360) / 70 / d) ** 2 + ((np.mgrid[:H, :W][0] - 100) / 80 / d) ** 2 < 1)
+    for where in ("all over", "along the edge"):
+        o = box("#FF0000", (W, H) if where == "all over" else (300, 200), empty=True, edge=edge(where=where, fill="star #00FF00", count=30, size=36)); a, b = shot(scene(o), 1), shot(scene(o, face), 1)
+        assert on(a).any() and not on(b).any() and green(b).sum() > 2500 and not red(b).any(), where
+        assert on(shot(scene(o, {**face, "off": True}), 1)).any() and on(shot(scene({**o, "duration": 2, "start": 0}, {**face, "start": 3, "duration": 1}), 1)).any(), "another time"
+    im = green(shot(scene(box("#FF0000", empty=True, edge=edge(where="all over", size=36, fill="circle #00FF00"))), 1)); assert all(q.any() for h in np.array_split(im, 2) for q in np.array_split(h, 4, 1)), "nowhere bald"
+    im = green(shot(scene(box("#FF0000", empty=True, line=[[0.1, 0.1], [0.5, 0.9], [0.9, 0.1]], edge=edge(loose=0))), 1)); assert im[:60, :80].any() and im[210:, 200:280].any() and not im[:60, 160:320].any(), "open at the top"
+    assert not scene(box("#FF0000"), face).layers[1].figures and red(shot(scene(box("#FF0000"), face), 1)).all()
+
+
 def test_check():
     ok = {"width": W, "height": H, "duration": 6, "layers": [box("#FF0000", edge=edge()), slide(2, 3, box("#0000FF"), transition={"preset": "overgrow", "params": {"end": "burst"}})]}
     assert not [f for f in check.check(ok, TMP) if f["level"] == "error"]

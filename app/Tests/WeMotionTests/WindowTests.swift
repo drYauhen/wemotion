@@ -525,6 +525,20 @@ final class WindowTests: XCTestCase {
         try await open("Edges Demo"); XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
     }
 
+    /// Needs a copy of "Empty Frame Demo": figures chosen by pictures, an empty frame of any form, the settings of the transition.
+    func testFilling() async throws {
+        guard model.projects.contains(where: { $0.name == "Empty Frame Demo" }) else { throw XCTSkip("no such project") }
+        try await open("Empty Frame Demo"); let m = model!; m.mode = .animate
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(m).frame(width: 1440, height: 1300)); window.setContentSize(NSSize(width: 1440, height: 1300))
+        let i = try XCTUnwrap(m.scene.layers.firstIndex { $0.title == "Heart" }), before = m.previewImage
+        m.selected = [m.scene.layers[i].id]; m.time = 3; try await pause(3); try shot("filling-heart")
+        var e = m.scene.layers[i].d["edge"]!.object!, p = e["params"]!.object!; p["fill"] = .string(Filling.text(Filling.toggle(Filling.parse(p["fill"]!.string!), "rubber duck"))); e["params"] = .object(p)
+        m.scene.layers[i].d["edge"] = .object(e); m.scene.layers[i].d["shape"] = .string("star"); try await pause(3); try shot("filling-changed"); XCTAssertFalse(before === m.previewImage)
+        m.selected = [try XCTUnwrap(m.scene.layers.first { $0.title == "Disco" }).id]; m.time = 5; try await pause(3); try shot("filling-transition")
+        let n = m.scene.layers.count; m.time = 1; m.addEmptyFrame(allOver: true); m.addKeepClear(); try await pause(3); try shot("filling-clear"); m.undo(); m.undo(); m.addEmptyFrame(); try await pause(3); XCTAssertEqual(m.scene.layers.count, n + 1); XCTAssertEqual(m.scene.layers.first { $0.id == m.selection }?.title, "Empty Frame"); try shot("filling-new")
+        XCTAssertTrue(m.warnings.isEmpty); XCTAssertNil(m.previewError)
+    }
+
     /// Needs "Edges Demo": what was added is on the panel, everything else under + Add, and the eye changes the picture.
     func testAddOns() async throws {
         try await open("Edges Demo"); model.mode = .animate; let m = model!
