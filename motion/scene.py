@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, graphics, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bounce, bubble, script, collage, edges, effects, events, filler, form, frames, inset, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
+from . import arrange, around, bounce, bubble, script, collage, edges, effects, events, figure, filler, form, frames, inset, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, score, shapes, zones
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -595,7 +595,11 @@ class Layer:
         try:
             if not os.path.exists(p): raise OSError("file not found")
             with open(p, encoding="utf-8") as f: text = f.read()
-            src = SvgSource(text, width=s.get("width"), scale=s.get("scale", 1.0), animate=s.get("animate"))
+            drawn = figure.parts(text)      # with named parts it can be dressed (motion/score.py)
+            src = (figure.Figure if drawn else SvgSource)(text, width=s.get("width"), scale=s.get("scale", 1.0), animate=s.get("animate"))
+            if drawn:
+                self.figure = src
+                if self.beat_poses: order = [int(k) for k in self.beat_poses.frames] or list(range(len(src.poses))); src.pose = lambda lt: order[self.beat_poses.at(lt + self.start)[0] % len(order)]
         except (OSError, ValueError, SyntaxError) as e:   # ET.ParseError is a SyntaxError
             scene.setdefault("_warnings", []).append(f"SVG {s['src']}: {e}")
             img = _placeholder(f"svg: {os.path.basename(s['src'])}")
@@ -779,7 +783,7 @@ class Scene:
         self.spec = spec; self.w, self.h = spec["width"], spec["height"]
         self.audio = self._audio(spec)
         music.tune(spec); spec["_warnings"] += spec.pop("_heard", [])
-        self.clock = spec.get("_clock")
+        self.clock = spec.get("_clock"); self.place = spec.get("_place") or slides.Place(cues=spec.get("cues"), own=spec)
         self.fps = spec.get("fps", 30)
         layers = effects.unfold_all(spec, lambda m: Layer._warn(spec, m))
         layers, warns = slides.settle(layers, spec)
@@ -809,7 +813,8 @@ class Scene:
             at, w = l.spec.get("_leaves"), l.units[0].sprite.way
             if at is None and w: at = self.camera.route.leaves_it(arrange.numbers(self, w), l.start + float((l.anim_in or {}).get("delay") or 0))
             if at is not None and at < self.duration: l.anim_out = {"preset": "pop", "duration": 0.3, **(l.anim_out or {}), "at": at - l.start}
-        self._found = None
+        self._found = None; spec["_scene"] = self
+        self.score = score.Score(self, lambda m: Layer._warn(spec, m)) if spec.get("score") or spec.get("outfits") else None
         self._share_effects(spec.get("inside_effects"))
         self.warnings = spec["_warnings"]
 
@@ -910,6 +915,8 @@ class Scene:
             for a in b.after_whom + b.beside: filler.hand_over(a, b.start)
 
     def file(self, src): return resolve(src, self.spec)
+
+    def tone(self, t): return score.tone(self, t)
 
     @staticmethod
     def _audio(spec):

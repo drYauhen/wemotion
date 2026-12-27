@@ -116,6 +116,7 @@ class Glow:
 
     def _tick(self, x):
         if self.when == "at": return Moment(x, {"at"}, n=bisect.bisect_left(sorted(self.spec["at"]), x))
+        if "_times" in self.spec: return Moment(x, {"beat"}, n=int(x * 2))
         i, _, strong = self.clock.beat(x + 1e-4)
         if self.spec.get("strong"): i = bisect.bisect_right(self.clock.strong_beats(), x + 1e-4 - self.clock.offset)
         return Moment(x, {"beat"}, n=i // max(1, int(self.spec.get("every", 1))), weight=1.0 if strong else 0.5)

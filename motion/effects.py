@@ -225,6 +225,7 @@ def share(spec, cast, t):
 
 def times(spec, a, b, clock):
     """The times in (a, b] of an entry with `when: beat` or `at`, scene time."""
+    if "_times" in spec: return [x for x in spec["_times"](a, b) if allowed(spec, x, clock)]      # a line of a score says when (motion/score.py)
     if spec.get("when") == "at": return [x for x in sorted(spec.get("at") or []) if a < x <= b and allowed(spec, x, clock)]
     if spec.get("when") != "beat" or not clock or not clock.beats: return []
     # every N-th beat, or every N-th strong beat (bar start) when strong: counted in that list

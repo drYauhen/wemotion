@@ -45,8 +45,8 @@ from . import edges, music, words
 from .graphics import MovingSprite, detail, mix, own_part, part_twin, place, scale_matrix, sharper, with_part, zoom
 from .window import fine
 
-CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off", "clip_sound", "tracks", "active_until")   # part of a slide's content, like its layers
-SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "script", "_base")   # a slide has them from the one around it
+CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off", "clip_sound", "tracks", "active_until", "score")   # part of a slide's content, like its layers
+SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "outfits", "script", "_base")   # a slide has them from the one around it
 
 
 def upgrade(spec):
@@ -96,6 +96,9 @@ def mark_time(mark, scene):
     if "marker" in mark:
         t = next((m.get("t") for m in scene.get("markers") or [] if m.get("name") == mark["marker"]), None)
     elif "word" in mark or "beat" in mark: t = words.time(mark, scene)
+    elif "cue" in mark:      # a moment that whoever put this slide somewhere has bound (motion/score.py)
+        pl = scene.get("_place") or Place(cues=scene.get("cues"), own=scene); c = (pl.cues or {}).get(mark["cue"]) or {}; t = pl.mark(c.get("end" if mark.get("edge") == "end" else "start"))
+        if t is not None: t = pl.mine(t)
     elif "section" in mark:
         same = [s for s in (scene.get("_song") or {}).get("sections") or [] if s.get("name") == mark["section"]]
         n = int(mark.get("n", 1))
@@ -192,6 +195,22 @@ def is_empty_place(layer):
     return not layer.get("layers") if layer["type"] == "slide" else layer["type"] in ("image", "video", "svg") and not layer.get("src") and not layer.get("page")
 
 
+class Place:
+    """Where the time of a slide is in the slide around it: own time + by. runs: [(from, to)] there while it plays, a panel can stand
+    still (motion/route.py). cues: the moments its score waits for, bound by the slide around it (motion/score.py)."""
+    def __init__(self, by=0.0, up=None, runs=((float("-inf"), float("inf")),), cues=None, own=None, mine=None):
+        self.by, self.up, self.runs, self.cues, self.own = by, up, list(runs), cues, own
+        self.mine = mine or (lambda t: t - by)      # a time of the slide around in the slide itself
+
+    def mark(self, m):
+        """When a mark is, in the time around: like a pin, or `{visit: name}` of the page."""
+        around = self.up if self.up is not None else self.own
+        if not isinstance(m, dict): return None
+        if "visit" not in m: return mark_time(m, around)
+        route, _, zero = around.get("_route") or (None, (), 0.0); v = route.visit(m["visit"]) if route else None
+        return None if v is None else (v.end if m.get("edge") == "end" else v.at) - zero + float(m.get("plus", 0))
+
+
 def inner(layer, scene):
     """The scene inside a slide layer, hearing the song from where the slide stands."""
     layer, _ = content(layer, scene)
@@ -200,6 +219,8 @@ def inner(layer, scene):
     if times: by = layer.get("start", 0.0) - at - times.ahead(at)      # its clock can stand still (motion/route.py): the song of its first visit
     sub["_clock"], sub["_song"] = shift_clock(scene.get("_clock"), by), shift_song(scene.get("_song"), by)
     # the scene must reach the slide's end even when its beginning is trimmed off
+    sub["_place"] = Place(by, scene, [(a + layer.get("start", 0.0) - at, b + layer.get("start", 0.0) - at) for a, b, _ in times.runs()] if times else [(layer.get("start", 0.0), float("inf"))], layer.get("cues"),
+                          mine=(lambda t: times.own(t - layer.get("start", 0.0) + at)) if times else None)
     if times and sub["_clock"]: c = copy.copy(scene["_clock"]); c.up, c.by = scene["_clock"], by; sub["_clock"] = c      # one of its own, `lives` moves it
     long = layer.get("duration", 3.0); sub.update(duration=max(layer.get("from", 0.0) + long, times.own(at + long) if times else 0.0), layers=layer.get("layers") or [],
                markers=layer.get("markers") or [], _inside=(*scene.get("_inside", ()), layer.get("use")))
@@ -239,13 +260,14 @@ class SlideSprite(MovingSprite):
 
     def lives(self, times, at):
         """It gets the clock of a panel (route.Times); `at`: when it comes onto the page."""
-        self.times, self.zero = times, at; own = self.scene.clock
+        self.times, self.zero = times, at; own = self.scene.clock; self.placed = self.scene.place.by + times.ahead(at)
         if own and not self.scene.spec.get("music"): self.song = own, own.by + times.ahead(at)
 
     def time(self, t):
         if self.times:
             p = t + self.zero
             if self.song: self.song[0].by = self.song[1] - self.times.ahead(p)
+            self.scene.place.by = self.placed - self.times.ahead(p)
             return min(self.times.own(p), self.scene.duration + self.tail - 1e-6)
         return self.first + min(max(t + self.ahead, 0.0), self.scene.duration + self.tail - self.first - 1e-6)
 

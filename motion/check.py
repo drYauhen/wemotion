@@ -13,7 +13,7 @@ Presets, effects, edges, looks and their settings come from the engine's own lis
 fixed keys of a scene are written down below; `tests/test_check.py` holds them against the scenes there are."""
 import difflib, os
 from . import script as scripts
-from . import arrange, collage, easing, edges, effects, events, flight, form, frames, graphics, inset, looks, pace, presets, route, shapes, slides, transitions
+from . import arrange, collage, easing, edges, effects, events, figure, flight, form, frames, graphics, inset, looks, pace, presets, route, score, shapes, slides, transitions
 from .scene import resolve
 
 # ---------- kinds of values: each is (what it is called, a test) ----------
@@ -39,10 +39,10 @@ def one(*names): return "one of: " + ", ".join(map(str, names)), lambda v: v in 
 
 # ---------- the fixed keys of a scene ----------
 CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "living_frame": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "layers": LIST, "clip_sound": YES, "tracks": LIST, "active_until": NUM,
-           "inside_off": DICT, "switched_off": DICT, "name": TEXT}
-SCENE = {**CONTENT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "shared": DICT, "script": DICT}
+           "inside_off": DICT, "switched_off": DICT, "name": TEXT, "score": DICT, "cues": DICT}
+SCENE = {**CONTENT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "outfits": DICT, "shared": DICT, "script": DICT}
 SHARED = {**CONTENT, "size": XY}
-LAYER = {"type": TEXT, "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
+LAYER = {"type": TEXT, "tone": one("light", "dark"), "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
          "in": DICT, "idle": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
          "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "visit": TEXT, "in_relay": one("still", "spread", "place")}
 HOLD = ("true, or how many seconds one cut stays at least", lambda v: isinstance(v, bool) or _n(v) and v > 0)
@@ -56,7 +56,7 @@ KINDS = {
     "image": {**FILE, "crop": BOX, "outline": DICT, "pieces": DICT, "guides": DICT, "regions": LIST, "figures": LIST, "poses": NUM, "pose_beats": DICT,
               "end": one("loop", "bounce", "hold", "hide")},
     "video": {**FILE, **HEARD, "speed": PACE, "crop": BOX, "outline": DICT, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT, "page": DICT},
-    "svg": {**FILE, "animate": LIST},
+    "svg": {**FILE, "animate": LIST, "outfit": TEXT, "poses": NUM, "pose_beats": DICT},
     "shape": {"transition": DICT, "shape": TEXT, "empty": YES, "clear": YES, "line": ("a list of [x, y], parts of the size", lambda v: isinstance(v, list) and len(v) > 1 and all(map(_nums(2), v))), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": EDGE},
     "slide": {**CONTENT, "sound": YES, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
               "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT, "shape": TEXT},
@@ -83,7 +83,7 @@ BLOCKS = {     # small blocks: key of the layer -> its keys
     "title": {"text": TEXT, "intro": XY, "outro": XY, "step": NUM, "row": DICT, "sticker": TEXT, "sticker_pos": ANY},
 }
 MOVE = {"origin": XY, **dict.fromkeys(("x", "y", "scale", "rot", "opacity"), LIST)}
-PIN = {"section": TEXT, "marker": TEXT, "word": TEXT, "line": TEXT, "beat": NUM, "n": NUM, "plus": NUM, "edge": one("start", "end", "line")}
+PIN = {"cue": TEXT, "section": TEXT, "marker": TEXT, "word": TEXT, "line": TEXT, "beat": NUM, "n": NUM, "plus": NUM, "edge": one("start", "end", "line")}
 CAST = {"role": TEXT, "match": NAME, "ids": LIST, "kind": TEXT, "section": TEXT, "n": ANY, "lines": one("lead", "backing"), "why": TEXT, "plate": TEXT, "pairs": LIST, "from": ANY, "to": ANY}
 WORD = {"role": TEXT, "why": TEXT, "bg": COLOR, "fg": COLOR, "hero": YES, "plate": TEXT}
 SVG = {"target": TEXT, "behavior": TEXT, "params": DICT, "prop": TEXT, "keys": LIST, "loop": ANY, "yoyo": YES, "origin": ANY, "delay": NUM, "stagger": NUM}
@@ -332,6 +332,7 @@ class Reader:
         m = d.get("music")
         if isinstance(m, dict) and self.keys(m, MUSIC, [*where, "music"]):
             for k in ("audio", "song", "beats"): self.file(m.get(k), [*where, "music"])
+        self.score(d, where)
         for n, a in (d.get("styles") or {}).items() if isinstance(d.get("styles"), dict) else ():
             known = isinstance(a, dict) and a.get("preset") in presets.IDLE and a.get("preset") not in presets.ENTER
             self.anim(a, "idle" if known else "out", [*where, f"style {n}"], {})
@@ -382,7 +383,9 @@ class Reader:
                 self.keys({k: v for k, v in b.items() if k in more}, more, w); self.params({k: v for k, v in b.items() if k in schema}, schema, w)
                 if isinstance(b.get("point"), str) and b.get("to") is None: self.error(w, f"`point: {b['point']}` needs `to`, the layer it is on")
         self.time(l, at, holder, markers)
-        if kind == "svg": self.svg(l.get("animate"), at)
+        if kind == "svg":
+            self.svg(l.get("animate"), at, self.drawing(l) if l.get("animate") else None)
+            if l.get("outfit"): self.named(l["outfit"], self.spec.get("outfits") or {}, at, "outfit")
         if kind == "lyrics": self.lyrics(l, at)
         page = isinstance(holder.get("living_frame"), dict)
         if l.get("visit") is not None and not (page and not arrange.is_panel(l)): self.error(at, "`visit` is for a layer that lies over the panels of a living_frame, in the slide of the page itself")
@@ -448,12 +451,64 @@ class Reader:
     @staticmethod
     def markers(d): return [m.get("name") for m in d.get("markers") or [] if isinstance(m, dict)]
 
-    def svg(self, tracks, at):
+    # ---------- figures that dance (motion/figure.py, motion/score.py) ----------
+    def drawing(self, l):
+        """The text of an SVG layer, or None."""
+        p = resolve(l["src"], {"_base": self.base}) if isinstance(l.get("src"), str) else None
+        try:
+            with open(p, encoding="utf-8") as f: return f.read()
+        except (OSError, TypeError, ValueError): return None
+
+    def outfits(self, all_):
+        for n, o in all_.items():
+            w = [f"outfits {n}"]
+            if not self.keys(o, {"light": DICT, "dark": DICT, "wear": DICT}, w): continue
+            for k in ("light", "dark"):
+                if o.get(k): self.keys(o[k], dict.fromkeys(figure.ROLES, COLOR), [*w, k], "colour")
+                else: self.note(w, f"has no `{k}` palette, on a {k} background it keeps the other one")
+            for part, v in (o.get("wear") or {}).items(): self.wears(v, [*w, "wear", str(part)])
+
+    def wears(self, v, w):
+        name = v.get("fill") if isinstance(v, dict) else v
+        if not figure.worn(v): self.error(w, f"unknown fill `{name}`{nearest(name, [*figure.FILLS, *figure.ROLES, 'colors'])}")
+        elif isinstance(v, dict) and name in figure.FILLS: self.params({k: x for k, x in v.items() if k != "fill"}, {k: {"default": d} for k, d in figure.FILLS[name][2].items()}, w)
+
+    def score(self, d, where):
+        o = d.get("score")
+        if o is None or not self.keys(o, {"lines": LIST, "keep": DICT}, [*where, "score"]): return
+        outfits = self.spec.get("outfits") if isinstance(self.spec.get("outfits"), dict) else {}; drawn = [l for l in d.get("layers") or [] if isinstance(l, dict) and l.get("type") == "svg" and not l.get("off")]
+        names = {str(l.get("name")): figure.parts(t) for l in drawn if (t := self.drawing(l))}; known = set().union(*names.values()) if names else set(); asked = set()
+        for i, l in enumerate(o.get("lines") or []):
+            w = [*where, "score", f"line {i + 1}"]
+            if not isinstance(l, dict): self.error(w, "should be {when, who, part, do}"); continue
+            try: t = score.when(l.get("when")); who = score.who(l.get("who")); kind, value, more = score.what(l, outfits)
+            except score.Bad as e: self.error(w, str(e)); continue
+            for c in ([t["cue"]] if t["kind"] == "cue" else []) + ([t["inside"][1]] if t["inside"] and t["inside"][0] == "cue" else []):
+                asked.add(c)
+                if c not in (d.get("cues") or {}): self.note(w, f"waits for the cue `{c}`, and nothing says when it is. Until `cues: {{{c}: {{start: ...}}}}` on this slide does, the line is silent")
+            if kind == "wear" and t["kind"] == "cue" and not l.get("long"): self.note(w, "a fill that begins on a cue stays to the end. `long: 4` = for four beats, or use `during cue`")
+            if kind in ("move", "effect") and t["kind"] == "always": self.error(w, f"`{value}` needs a rhythm, like `beat 1 of 4` or `every bar`")
+            if isinstance(value, list) and len(value) < len(drawn) and who == "each different": self.note(w, f"{len(value)} fills for {len(drawn)} figures, so two of them wear the same")
+            usual = {**figure.MOVES[value][2]} if kind == "move" else (effects.get(value) or {}).get("params") if kind == "effect" else dict(figure.FILLS[value["fill"]][2]) if isinstance(value, dict) and value["fill"] in figure.FILLS else None
+            given = {k: v for k, v in (value.items() if isinstance(value, dict) else more.items()) if k != "fill"}
+            for k in given if usual is not None else ():
+                if k not in usual and not (kind == "effect" and k in ENTRY): self.error(w, f"unknown setting `{k}`{nearest(k, usual)}")
+            if l.get("part") and known:
+                if l["part"] not in known: self.error(w, f"no figure here has a part `{l['part']}`{nearest(l['part'], sorted(known))}")
+                elif miss := [n for n, ps in names.items() if l["part"] not in ps]: self.note(w, f"`{l['part']}` does nothing on {', '.join(miss)}, there is no such part")
+        asked |= {m.get("cue") for l in d.get("layers") or [] if isinstance(l, dict) and isinstance(l.get("pin"), dict) for m in l["pin"].values() if isinstance(m, dict)}
+        for c in set(d.get("cues") or {}) - asked: self.note([*where, "cues"], f"nothing in the score waits for `{c}`")
+        for n, ps in (o.get("keep") or {}).items():
+            if self.named(n, names, [*where, "score", "keep"], "figure"):
+                for p in ps or []: self.named(p, sorted(names[n]), [*where, "score", "keep", n], "part")
+
+    def svg(self, tracks, at, text=None):
         from . import svg
         known = {b["name"]: b for b in svg.catalog()}
         for i, t in enumerate(tracks if isinstance(tracks, list) else []):
             w = [*at, f"animate[{i}]"]
             if not self.keys(t, SVG, w): continue
+            if isinstance(t.get("target"), str) and text and not svg.SvgDoc(text).select(t["target"]): self.error(w, f"nothing in the drawing is `{t['target']}`")
             if not t.get("target"): self.error(w, "needs `target`: \"#id\", \".class\" or a tag")
             if t.get("behavior") is not None: self.named(t["behavior"], known, w, "behavior")
             elif not t.get("prop") or not t.get("keys"): self.error(w, "needs a `behavior`, or `prop` with `keys`")
@@ -483,7 +538,7 @@ class Reader:
             w = [f"effect_sets {n}"]
             if self.keys(o, {"effects": LIST, "relay": DICT, "carousel": DICT}, w):
                 self.effects(o.get("effects"), w, {}); self.behaviour(o.get("relay"), "relay", [*w, "relay"], {}); self.behaviour(o.get("carousel"), "carousel", [*w, "carousel"], MORE_CAROUSEL)
-        self.script(s.get("script"))
+        self.outfits(block("outfits")); self.script(s.get("script"))
         if isinstance(s.get("script"), dict) and scripts.used(s):      # somebody speaks already
             for l in scripts.waiting(s): self.note(["script"], f"nobody says the line `{l.get('id')}` yet: a text layer does it with `line: {l.get('id')}`")
         self.content(s, [], styles, sets, shared, self.markers(s))
