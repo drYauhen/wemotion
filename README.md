@@ -360,7 +360,7 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   jumps to another word. The song is the nearest one above the layer. `--words` after the scene file lists lines, words and their seconds (`--words "Slide"`
   = in the time of that slide). Code: `motion/words.py`; checks: `tests/test_slides.py`.
 - **Transitions.** `transition: {preset: tear, duration: 0.7, easing: inOutCubic, params: {from: left}}` on a slide: how it takes over
-  from the one before. Presets: fade, push, cover, zoom, flash, iris, wipe, tear (torn paper), shapes (growing figures, see Layer animation). It begins at the slide's start; the
+  from the one before. Presets: fade, push, cover, zoom, flash, iris, wipe, tear (torn paper), shapes (growing figures, see Layer animation), overgrow (the figures of the frame before it cover the screen, see Scattered figures). It begins at the slide's start; the
   slide that ends there plays on underneath until it is over, so nothing has to overlap. The new slide must lie above the old
   one in the list. Layers above both (lyrics) are not touched. Add one in `motion/transitions.py`.
   A picture, a clip, words, a shape or an SVG can have one, too: it takes over from the nearest layer below it in the list that ends where it
@@ -685,7 +685,7 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
       in: {preset: paper_fall, params: {from: top_left}}
       ground_shadow: {after: fade}   # keep | fade after the landing; `false` = none
 
-`radius` rounds the corners of a frame before the edge goes around it, also between lines that lean; every edge but `film` has it.
+`radius` rounds the corners of a frame before the edge goes around it, also between lines that lean; every edge but `film` and `scatter` has it.
 
 | kind | settings | |
 |---|---|---|
@@ -696,8 +696,18 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
 | `line` | width, radius, color | inside a full picture or a slide, outside around a figure, like on a sticker |
 | `film` | width, color | perforations along the long sides; around a figure the strip follows its outline |
 | `flowers` | size, count, radius, color, second, middle, leaf | small flowers all along the outline |
+| `scatter` | fill, count, size, uneven, loose, turn, spin, appear, halo | any figures along the outline, see Scattered figures |
 | `comic` | width, style, color, radius, shadow, deep | the ink line of a comic page; `width: 0` = no line, only round corners and the shadow inside |
 | `none` | | no edge at all: for a panel on a page whose panels have one, or for a whole page |
+
+**Scattered figures** (`motion/filler.py`, demo project Scattered Figures Demo). One frame, any filler: `fill: "blossom #F48FB1 #FFF6EC 70%, circle #F6B93B 30%"` names figures of the
+library of growing figures (own SVG and PNG too), their colors and their part of all. A drawing keeps its colors, what is `currentColor` in an SVG takes the given one. `turn: 180` lets them
+lie any way round, `turn: 0` keeps the top up, between them they lean a little. `spin` turns them all the time (they rock when the top stays up), `appear: 1` lets them pop up one after another.
+Few and `loose` ones are no frame any more, only figures thrown around. In panels, strips, torn pieces and around a figure cut out of a clip they lie still. The next layer takes them over with
+
+    transition: {preset: overgrow, duration: 2.4, params: {end: burst}}      # or vanish: gone at once
+
+they grow and turn until the whole screen is covered, the scene changes under them, they burst apart. After a layer without such a frame it throws its own: `fill`, `count`, `size`.
 
 **Gaps inside a figure**, such as between an arm and the body, are cut out too and get the same paper edge. `gaps: closed` cuts only around the figure, the
 picture stays in them, as when somebody cuts roughly. A gap narrower than `least` (16 px) stays closed and one up to twice as wide opens little by little, so nothing flickers in

@@ -1,4 +1,4 @@
-"""The edge of a thing: what it is made of where it ends. Torn paper, scissors, a line, a film strip, flowers.
+"""The edge of a thing: what it is made of where it ends. Torn paper, scissors, a line, a film strip, flowers, scattered figures.
 
     - type: image            # or video, svg, shape, slide; also `panels: {edge: ...}` and `pieces: {edge: ...}`
       src: assets/band.jpg

@@ -56,32 +56,37 @@ def files():
     return out
 
 
-def _silhouette(path, side=640):
+def picture(path, side, color="#000000"):
+    """The figure as it is drawn in its file, its longer side `side` px. color: what `currentColor` in an SVG becomes."""
     if path.lower().endswith(".svg"):
         from . import svg
         with open(path, encoding="utf-8") as f: text = f.read()
         d = svg.SvgDoc(text); w, h = (max(v, 1.0) for v in d.size); k = side / max(w, h)
-        img = svg.renderer().render(text, (max(1, round(w * k)), max(1, round(h * k))))
-    else:
-        img = Image.open(path).convert("RGBA"); img.thumbnail((side, side), Image.LANCZOS)
+        return svg.renderer().render(text.replace("currentColor", color), (max(1, round(w * k)), max(1, round(h * k))))
+    img = Image.open(path).convert("RGBA"); img.thumbnail((side, side), Image.LANCZOS); return img
+
+
+def silhouette(img):
+    """Where the figure is in its picture."""
     a = np.asarray(img.getchannel("A"))
     if a.min() > 250: a = 255 - np.asarray(img.convert("L"))   # nothing is transparent: the figure is what is dark
     return a
 
 
-
 @lru_cache(maxsize=256)
-def _contours(path, stamp):
-    """Outlines around the point deepest inside the figure, of the size where the figure has the area of a circle of radius 1."""
+def _measured(path, stamp):
+    """(outlines around the point deepest inside the figure, of the size where the figure has the area of a circle of radius 1;
+    that point and that radius in the picture, all parts of its width)."""
     import cv2
-    m = cv2.copyMakeBorder((_silhouette(path) > 127).astype(np.uint8), 3, 3, 3, 3, cv2.BORDER_CONSTANT)
+    img = picture(path, 640); m = cv2.copyMakeBorder((silhouette(img) > 127).astype(np.uint8), 3, 3, 3, 3, cv2.BORDER_CONSTANT)
     if m.sum() < 50: raise ValueError(f"{os.path.basename(path)}: no figure in it")
     d = cv2.distanceTransform(m, cv2.DIST_L2, 5); y, x = np.unravel_index(int(d.argmax()), d.shape); r = math.sqrt(m.sum() / math.pi)
-    cs, _ = cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE); big = max(map(cv2.contourArea, cs))
-    return [(cv2.approxPolyDP(c, 0.7, True)[:, 0] - (x, y)) / r for c in cs if cv2.contourArea(c) >= big * 0.002]
+    cs, _ = cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE); big = max(map(cv2.contourArea, cs)); w = img.width
+    return [(cv2.approxPolyDP(c, 0.7, True)[:, 0] - (x, y)) / r for c in cs if cv2.contourArea(c) >= big * 0.002], ((x - 2.5) / w, (y - 2.5) / w, r / w)
 
 
-def outlines(path): return _contours(path, os.path.getmtime(path))
+def outlines(path): return _measured(path, os.path.getmtime(path))[0]
+def measure(path): return _measured(path, os.path.getmtime(path))[1]
 
 
 def listing():

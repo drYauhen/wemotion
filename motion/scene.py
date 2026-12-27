@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, graphics, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bounce, bubble, script, collage, edges, effects, events, form, frames, inset, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
+from . import arrange, around, bounce, bubble, script, collage, edges, effects, events, filler, form, frames, inset, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, shapes, zones
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -154,10 +154,14 @@ class Layer:
         self.pose_time = None if not held else self.beat_poses or poses.Timing(spec, None, self.start)
         self._pics, self._shown = {}, None
         self.whole = None   # sprite of the uncut picture, drawn instead of its pieces while they rest (see _pieces)
+        self.placed = None  # the matrix it was drawn with the last time, see _draw
         self.frame = None   # [x, y, w, h] of the picture at rest, without the room for its edge
         self.fine = None    # how many pixels of its own a picture or a clip has for every px here (motion/window.py)
         empty = spec["type"] != "slide" and slides.is_empty_place(spec)   # a place of a template that waits for a file
-        self.units = getattr(self, "build_" + ("place" if empty else spec["type"]))(spec, scene)
+        loose = not empty and filler.lives(spec)      # the figures of its edge are drawn over it one by one, they move
+        self.units = getattr(self, "build_" + ("place" if empty else spec["type"]))({k: v for k, v in spec.items() if k != "edge"} if loose else spec, scene)
+        self.figures = filler.Around(spec, self.units[0].sprite) if loose and len(self.units) == 1 else None
+        for n in filler.missing((spec["edge"].get("params") or {}).get("fill")) if edges.known(spec.get("edge")) and spec["edge"]["kind"] == "scatter" else (): self._warn(scene, f"No figure “{n}” in the library, a circle stands in for it")
         n = len(self.units); order = list(range(n))
         mode = (self.anim_in or {}).get("order", "forward")
         if mode == "reverse": order = order[::-1]
@@ -177,6 +181,9 @@ class Layer:
     def _know_shapes(a, scene):
         if isinstance(a, dict) and a.get("preset") == "shapes":
             for n in shapes.missing(a.get("params") or {}): Layer._warn(scene, f"No figure “{n}” in the library, a circle stands in for it")
+
+        if isinstance(a, dict) and a.get("preset") == "overgrow":
+            for n in filler.missing((a.get("params") or {}).get("fill")): Layer._warn(scene, f"No figure “{n}” in the library, a circle stands in for it")
 
     # ---------- the poses of a picture or a video ----------
     @property
@@ -888,6 +895,9 @@ class Scene:
             sp = a.units[0].sprite if a.units else None
             if a.is_slide: sp.play_on(a.tail)
             elif hasattr(getattr(sp, "source", None), "over"): sp.source.over = a.end - a.start      # a clip that is over keeps its last frame, it does not begin again
+        for b in self.layers:      # the figures of a frame go over to the transition that lets them grow
+            if (b.spec.get("transition") or {}).get("preset") == "overgrow" and not b.spec.get("off"):
+                for a in b.after_whom: filler.hand_over(a, b.start)
 
     def file(self, src): return resolve(src, self.spec)
 
@@ -960,6 +970,10 @@ class Scene:
                 own = transitions.moved(own, f.get("old") or {})
                 if not b.is_slide: own = transitions.left(own, alone(b), f); before[id(b)] = own.getchannel("A")
             transitions.lay(canvas, own, fx or {}, before.get(id(layer)))
+        for b in self.layers if not rest else ():
+            if (b.spec.get("transition") or {}).get("preset") != "overgrow" or b.spec.get("off") or not (b.is_slide or b.after_whom): continue
+            fx = self._taking_over(b, t, canvas.size, scale)
+            if fx: filler.overgrow(canvas, b, fx["grown"], (self.w, self.h), scale)
         return canvas
 
     def _behind(self, canvas, layer, t, rest, scale, root):
@@ -990,7 +1004,7 @@ class Scene:
         from .graphics import place
         if stage: layer.units[0].sprite.shade = stage[1]
         if layer.is_slide and not bare and (rest or layer.carry is None and (stage is None or stage[0] is None)) and (rest or not self.camera) and self._plain(layer, rest) and (rest or part is None):   # the slide fills the frame as it is: no resampling
-            sp = layer.units[0].sprite
+            sp = layer.units[0].sprite; layer.placed = graphics.IDENTITY
             canvas.alpha_composite(sp.scene.render(sp.time(t - layer.start), rest, scale)); return
         stack = None if bare else [e for e in layer.fx if (fx := effects.get(e.get("effect", "")) or {}).get("resting") or not rest and not fx.get("draw")]   # those over the whole layer
         glows = [] if rest or bare else layer.glows                                                                         # those drawn around its figures
@@ -1082,6 +1096,11 @@ class Scene:
             if melt: mixed = graphics.mix(mixed or Image.new("RGBA", page.size), canvas, st["melt"]) if "melt" in st else Image.alpha_composite(mixed, canvas) if mixed else canvas
         if mixed: page.alpha_composite(mixed)
         canvas = page
+        if (layer.figures or layer.is_slide) and drawn and part != "light" and not bare:
+            u, st, parent, alpha = drawn[-1][:4]; at = graphics.transform(st, u.sprite.pivot, u.sprite.pos)
+            if parent is not None: at = mul(parent, at)
+            layer.placed = mul(scale_matrix(1 / scale), mul((1, 0, -pad[0], 0, 1, -pad[1]), at))      # where it stands now, for those who take its figures over
+            if layer.figures: layer.figures.draw(canvas, t - layer.start, at, alpha * st.get("opacity", 1.0), rest)
         if part != "light":
             for d in drawn:
                 for g, l in d[6]:

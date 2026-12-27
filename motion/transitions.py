@@ -15,11 +15,12 @@ z = pixels per canvas pixel (0.5 in a half-size preview):
   mask:     "L" image, where the new slide is seen
   under:    (color, "L" image) painted between the slides (a shadow, a paper rim); several in a list
   over:     (color, opacity) over both slides
+  grown:    p for the figures that grow over everything in the scene (motion/filler.py), drawn there above all layers
 At p=1 the new slide must be seen exactly as it is."""
 import math
 import numpy as np
 from PIL import Image, ImageDraw, ImageChops, ImageFilter
-from . import easing, shapes
+from . import easing, filler, shapes
 from .graphics import rgba
 from .presets import P, SCHEMA
 from .rand import rng
@@ -193,4 +194,15 @@ def _shapes(p, size, k, z, seed):
     s = shapes.scatter(k, size); rim = float(k.get("rim", 0))
     out = {"mask": s.mask(p, size)}
     if rim > 0 and 0 < p < 1: out["under"] = (k.get("paper", shapes.PARAMS["paper"].default), s.mask(p, size, rim * z))
+    return out
+
+
+@transition("overgrow", easing="linear", duration=2.4, params=filler.OVERGROW)
+def _overgrow(p, size, k, z, seed):
+    """The figures of the frame before it grow until they cover the screen, then burst apart or are gone, and the new slide is there"""
+    covered, gone = filler.moments(k); after = min(max((p - gone) / max(1 - gone, 1e-6), 0.0), 1.0); burst = gone < 1
+    if p < covered: return {"new": {"opacity": 0.0}, "grown": p}
+    out = {"new": {"scale": 1 + 0.07 * (1 - after) ** 3} if burst else {}, "old": {"opacity": 0.0}, "grown": p}
+    light = float(k.get("flash", filler.OVERGROW["flash"].default))
+    if burst and p >= gone and light > 0: out["over"] = ("#FFFFFF", light * max(0.0, 1 - after * 3.5))
     return out
