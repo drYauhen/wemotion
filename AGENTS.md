@@ -145,7 +145,8 @@ from the start of the layer itself. An `out` without `at` ends with the layer.
 | **design moves**: ideas that worked, when to use them, what they are made of | `WeVault/Tools/WeMotion/Design Moves/WeMotion Design Moves.md`. Read the table, open only the moves that fit |
 | what the program can do, in short | `WeVault/Tools/WeMotion/WeMotion Capabilities.md` |
 
-`WeVault` is Eugene's knowledge base: `~/Library/CloudStorage/GoogleDrive-*/My Drive/WeVault`. Its `AGENTS.md` says how to write there.
+`WeVault` is Eugene's knowledge base: `~/Library/CloudStorage/GoogleDrive-*/My Drive/WeVault`. Its `AGENTS.md` says how to write there. Notes of other apps (WeVector, WeSuno) that touch WeMotion
+have the tag `wemotion` and a line that begins with `For [[WeMotion]]`; a note of yours that touches another app gets its tag and such a line.
 
 **Older projects are not a reading list.** Do not open them to "get the style": it costs a lot and copies yesterday. Open one when Eugene asks,
 or when a design move names it as its example. When he asks what worked before, begin with the list of stars and notes, one line a project,
