@@ -54,6 +54,14 @@ final class SlidesTests: XCTestCase {
         return ["song": .string(u.path), "audio": .string("/songs/High [Audio].wav")]
     }
 
+    /// Figures of an open slide wear what the project has for them, and do what the score of the slide says.
+    func testOutfitsOfTheProject() {
+        var a = Layer.slide("A", duration: 5); a.d["score"] = .object(["lines": .array([])])
+        let m = model([a]); m.scene.props["outfits"] = .object(["Go": .object([:])])
+        m.openSlide(m.scene.layers[0].id)
+        XCTAssertEqual(m.activeJSON["outfits"], .object(["Go": .object([:])])); XCTAssertNotNil(m.activeJSON["score"])
+    }
+
     func testNearestSongAbove() {
         let outer = written([("Verse", 0, 10), ("Chorus", 10, 30)]), inner = written([("Intro", 0, 4), ("Hook", 4.5, 9)])
         var deep = Layer.slide("Deep", duration: 2); deep.setPin("start", ["section": .string("Hook"), "n": .number(1)])

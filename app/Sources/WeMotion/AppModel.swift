@@ -378,6 +378,8 @@ final class AppModel: ObservableObject {
         var o = s.json
         let st = styles.merging(s.props["styles"]?.object ?? [:]) { $1 }
         if !st.isEmpty { o["styles"] = .object(st) }
+        let worn = outfits.merging(s.props["outfits"]?.object ?? [:]) { $1 }
+        if !worn.isEmpty { o["outfits"] = .object(worn) }
         if !s.sharedSlides.isEmpty {   // only what is seen here
             let seen = s.uses(in: s.layers.map { .object($0.d) }), some = s.sharedSlides.filter { seen[$0.key] != nil }
             o["shared"] = some.isEmpty ? nil : .object(some)

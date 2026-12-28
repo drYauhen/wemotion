@@ -22,6 +22,7 @@ An outfit, in `outfits:` of the project: a palette for a light and for a dark ba
 What a part wears: the name of a fill, a colour of the palette, "#RRGGBB", `colors` (c1 c2 c3) or {fill: stripes, size: 40, ...}."""
 import functools, math, re
 import xml.etree.ElementTree as ET
+from . import graphics
 from .graphics import rgba
 from .svg import SvgSource, SvgDoc, _local, _fmt, renderer
 
@@ -167,12 +168,13 @@ class Figure:
     def __init__(self, text, width=None, scale=1.0, animate=None):
         self.names = parts(text); self.poses = [SvgSource(p, width, scale, animate) for p in split(text)]; self.size = self.poses[0].size
         self.pose, self.dress, self._last = (lambda t: 0), None, None
+        self.rough = False               # in the preview of the editor it may be drawn smaller than it is (graphics.MovingSprite)
         self.keep = ()                   # parts that the score leaves alone, also when it asks for more than them: `leg` without `leg-left`
         self._names = {id(p): {p.doc.by_el[el]: n for el, n in named(p.doc.root).items() if el in p.doc.by_el} for p in self.poses}
 
     def frame(self, t):
-        look = self.dress(t) if self.dress else None; k = self.pose(t) % len(self.poses); key = (k, round(t, 4), repr(look))
-        if self._last is None or self._last[0] != key: self._last = key, self._draw(self.poses[k], t, look)
+        look = self.dress(t) if self.dress else None; k = self.pose(t) % len(self.poses); part = min(graphics.detail(), 1.0) if self.rough else 1.0; key = (k, round(t, 4), repr(look), part)
+        if self._last is None or self._last[0] != key: self._last = key, self._draw(self.poses[k], t, look, part)
         return self._last[1]
 
     def _find(self, src, asked, keep=()):
@@ -198,13 +200,13 @@ class Figure:
             for c in el: walk(c)
         walk(n.el); return out
 
-    def _draw(self, src, t, look):
+    def _draw(self, src, t, look, part=1.0):
         if not look: return src.frame(t)
         colors, wear, moves, beat = look; doc = src.doc; root = ET.fromstring(src.svg_at(t)); els = {e.get("data-wm"): e for e in root.iter()}; defs = {}
-        for part, v, score in wear:               # the later one lies over the earlier one; score: from a line, not from the outfit
+        for name, v, score in wear:               # the later one lies over the earlier one; score: from a line, not from the outfit
             got = worn(v)
-            for n in self._find(src, part, self.keep if score else ()) if got else ():
-                for e in map(els.get, self._own(src, n, part)):
+            for n in self._find(src, name, self.keep if score else ()) if got else ():
+                for e in map(els.get, self._own(src, n, name)):
                     if _local(e.tag) in ("g", "defs"): continue
                     base = doc.nodes[int(e.get("data-wm"))].base; own = base.get("fill", "#000000")
                     if own == "none": continue
@@ -212,9 +214,9 @@ class Figure:
                     if base.get("stroke") == own: e.set("stroke", paint)      # a hairline of the same colour closes the gaps between the paths
                     e.set("fill", paint)
         todo = {}
-        for part, name, o, u in moves:
+        for asked, name, o, u in moves:
             fn, _, usual = MOVES[name]
-            for n in self._find(src, part, self.keep): todo.setdefault(n.uid, (n, []))[1].append(fn({**usual, **o}, u))
+            for n in self._find(src, asked, self.keep): todo.setdefault(n.uid, (n, []))[1].append(fn({**usual, **o}, u))
         doc.measure([n for n, _ in todo.values() if _pivot(n) is None])
         for uid, (n, ds) in todo.items():
             x, y, r = (sum(d.get(k, 0.0) for d in ds) for k in ("x", "y", "rotate")); sx, sy = (math.prod(d.get(k, 1.0) for d in ds) for k in ("sx", "sy"))
@@ -229,7 +231,7 @@ class Figure:
         if defs:
             made = "".join(f'<pattern id="{i}" patternUnits="userSpaceOnUse" width="{_fmt(float(w))}" height="{_fmt(float(h))}" patternTransform="rotate({a}) translate({_fmt(float(x % w))} {_fmt(float(y % h))})">{body}</pattern>' for i, (w, h, a, x, y, body) in defs.values())
             at = text.index(">", text.index("<svg")) + 1; text = text[:at] + f"<defs>{made}</defs>" + text[at:]
-        return renderer().render(text, src.size, fonts=doc.has_text)
+        return renderer().render(text, [max(1, round(v * part)) for v in src.size], fonts=doc.has_text)
 
     @staticmethod
     def _paint(got, colors, own, classes, beat, defs):
