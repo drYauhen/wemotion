@@ -7,7 +7,13 @@ import WebKit
 
 /// `asset.json` of a page: what WeMotion knows of it.
 struct PageAsset: Equatable {
-    struct Control: Equatable, Identifiable { let id, name, kind: String; let value: JSONValue; let min, max: Double; let options: [String] }
+    struct Control: Equatable, Identifiable {
+        let id, name, kind: String; let value: JSONValue; let min, max: Double; let options: [String]
+        /// It is shown only while other controls have one of these values. What was set stays when it is not shown.
+        var when: [String: [JSONValue]] = [:]
+        /// A project mostly has one value of it: the inspector says what the other clips of this page have, and a new clip begins with it.
+        var shared = false
+    }
     let folder: URL, name, page: String, size: CGSize, duration: Double, transparent: Bool, controls: [Control]
 
     static func isPage(_ u: URL) -> Bool { FileManager.default.fileExists(atPath: u.appendingPathComponent("asset.json").path) }
@@ -24,13 +30,17 @@ struct PageAsset: Equatable {
               let s = d["size"]?.array?.compactMap(\.double), s.count == 2, s[0] > 0, s[1] > 0, let long = d["duration"]?.double, long > 0 else { return nil }
         let cs = (d["controls"]?.array ?? []).compactMap { c -> Control? in
             guard let c = c.object, let id = c["id"]?.string, let kind = c["kind"]?.string, let v = c["value"] else { return nil }
-            return Control(id: id, name: c["name"]?.string ?? id, kind: kind, value: v, min: c["min"]?.double ?? 0, max: Swift.max(c["max"]?.double ?? 1, (c["min"]?.double ?? 0) + 0.0001), options: (c["options"]?.array ?? []).compactMap(\.string))
+            return Control(id: id, name: c["name"]?.string ?? id, kind: kind, value: v, min: c["min"]?.double ?? 0, max: Swift.max(c["max"]?.double ?? 1, (c["min"]?.double ?? 0) + 0.0001), options: (c["options"]?.array ?? []).compactMap(\.string),
+                           when: (c["when"]?.object ?? [:]).mapValues { $0.array ?? [$0] }, shared: c["shared"] == .bool(true))
         }
         return PageAsset(folder: folder, name: d["name"]?.string?.nonEmpty ?? folder.lastPathComponent, page: d["page"]?.string ?? "index.html", size: CGSize(width: s[0], height: s[1]), duration: long, transparent: d["transparent"] == .bool(true), controls: cs)
     }
 
     /// The values of all controls: those of the layer, else as the page says.
     func values(_ given: Dict) -> Dict { Dictionary(controls.map { ($0.id, given[$0.id] ?? $0.value) }) { a, _ in a } }
+
+    /// The controls that mean something with these values.
+    func shown(_ given: Dict) -> [Control] { let v = values(given); return controls.filter { c in c.when.allSatisfy { k, ok in v[k].map(ok.contains) ?? true } } }
 
     /// Changes when a file of the page does.
     static func stamp(_ folder: URL) -> String {
@@ -111,6 +121,22 @@ extension AppModel {
         walk(.object(project.json)); return out
     }
 
+    /// Which values of a shared control the clips of this page have in the project, with their names. `but`: the values of the clip that asks, it is left out once.
+    func sharedValues(_ a: PageAsset, _ c: PageAsset.Control, but me: Layer? = nil) -> [(value: String, names: [String])] {
+        var out: [(value: String, names: [String])] = [], left = me?.d
+        func walk(_ v: JSONValue) {
+            if let d = v.object {
+                if d["page"]?.object != nil, d["type"]?.string == "video" {
+                    if d == left { left = nil; return }
+                    let l = Layer(d: d); guard let b = pageAsset(l), b.name == a.name, let t = b.values(d["page"]?.object?["values"]?.object ?? [:])[c.id]?.string else { return }
+                    let n = d["name"]?.string ?? b.name
+                    if let i = out.firstIndex(where: { $0.value == t }) { if !out[i].names.contains(n) { out[i].names.append(n) } } else { out.append((t, [n])) }
+                } else { for k in d.keys.sorted() { walk(d[k]!) } }
+            } else if let x = v.array { x.forEach(walk) }
+        }
+        walk(.object(project.json)); return out.sorted { $0.names.count > $1.names.count }
+    }
+
     /// The file that a clip plays: its own one, or the one made from its page.
     func clipFile(_ l: Layer) -> URL? {
         if l.pageFolder != nil { return wish(l).flatMap { pages.state($0)?.file } }
@@ -135,7 +161,10 @@ extension AppModel {
     func pageLayer(_ u: URL, canvas w: Double, _ h: Double) -> Layer {
         let a = PageAsset.of(u), s = a?.size ?? CGSize(width: w, height: h), k = min(1, w / s.width, h / s.height)
         let src = projectDir != nil ? ((try? copyAsset(u)) ?? u.path) : relativePath(u)
-        return Layer(d: ["type": .string("video"), "name": .string(a?.name ?? u.lastPathComponent), "page": .object(["folder": .string(src)]), "width": .number((s.width * k).rounded()),
+        var page: Dict = ["folder": .string(src)], same: Dict = [:]
+        if let a { for c in a.controls where c.shared { if let v = sharedValues(a, c).first?.value, JSONValue.string(v) != c.value, c.options.contains(v) { same[c.id] = .string(v) } } }
+        if !same.isEmpty { page["values"] = .object(same) }
+        return Layer(d: ["type": .string("video"), "name": .string(a?.name ?? u.lastPathComponent), "page": .object(page), "width": .number((s.width * k).rounded()),
                          "position": .array([.number((w / 2).rounded()), .number((h / 2).rounded())])])
     }
 }
@@ -281,7 +310,10 @@ struct PageSection: View {
         let l = Layer(d: d), a = model.pageAsset(l), w = model.wish(l)
         Section(a?.name ?? "Web Page") {
             if let a {
-                ForEach(a.controls) { c in control(c) }
+                ForEach(a.shown(given)) { c in
+                    control(c)
+                    if c.shared { others(a, c, l) }
+                }
                 HStack {
                     if model.clipOpen == nil || model.clipOpen != model.selection { Button("Open the Page") { if let id = model.selection { model.openClip(id) } }.help("The page itself, alive, while you move its sliders (or double-click the clip)") }
                     Spacer()
@@ -296,6 +328,17 @@ struct PageSection: View {
     private var given: Dict { d["page"]?.object?["values"]?.object ?? [:] }
     private func set(_ v: Dict) { $d.obj("page").wrappedValue["values"] = v.isEmpty ? nil : .object(v) }
     private func put(_ c: PageAsset.Control, _ v: JSONValue) { var g = given; g[c.id] = v == c.value ? nil : v; set(g) }
+
+    /// What the others in the project have, so that they stay one family.
+    @ViewBuilder private func others(_ a: PageAsset, _ c: PageAsset.Control, _ l: Layer) -> some View {
+        let all = model.sharedValues(a, c, but: l), mine = (given[c.id] ?? c.value).string
+        if !all.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Already in this project:")
+                ForEach(all, id: \.value) { o in Label("\(o.value): \(o.names.joined(separator: ", "))", systemImage: o.value == mine ? "checkmark" : "circle").lineLimit(2) }
+            }.font(.caption).foregroundStyle(all.contains { $0.value == mine } ? Color.secondary : .orange)
+        }
+    }
 
     @ViewBuilder private func control(_ c: PageAsset.Control) -> some View {
         let v = given[c.id] ?? c.value

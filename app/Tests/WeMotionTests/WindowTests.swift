@@ -43,6 +43,16 @@ final class WindowTests: XCTestCase {
         try await pause(4)
     }
 
+    /// A copy of “Girl Kit”: the style on top, under it only its own settings, and which style the others have.
+    func testStylesOfAPage() async throws {
+        guard model.projects.contains(where: { $0.name == "Girl Kit" }) else { throw XCTSkip("no such project") }
+        try await open("Girl Kit"); model.openSlide(model.scene.layers[0].id); let i = model.scene.layers.firstIndex { $0.type == "video" }!, id = model.scene.layers[i].id
+        model.selected = [id]; model.openClip(id); model.clipTime = 3; try await pause(3); try shot("style-first")
+        var v = model.scene.layers[i].d["page"]!.object!["values"]!.object!; v["style"] = .string("thin line"); model.scene.layers[i].d["page"] = .object(["folder": .string("assets/girl"), "values": .object(v)])
+        try await pause(3); try shot("style-other"); let page = model.clipPage!; XCTAssertNil(page.trouble)
+        try NSBitmapImageRep(data: try await page.web.takeSnapshot(configuration: nil).tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/style-page.png")); model.closeClip()
+    }
+
     /// A copy of “Backwards Demo”: the switch, the curve turned around, and a clip that is open plays from its end.
     func testBackwards() async throws {
         guard model.projects.contains(where: { $0.name == "Backwards Demo" }) else { throw XCTSkip("no such project") }

@@ -53,7 +53,14 @@ def asset(folder):
         if c.get("kind") not in KINDS: raise ValueError(f"{at}: `kind` should be one of {', '.join(KINDS)}")
         if c["kind"] == "number" and not (num(c.get("min")) and num(c.get("max")) and c["min"] < c["max"]): raise ValueError(f"{at} needs `min` and `max`")
         if c["kind"] == "choice" and not (isinstance(c.get("options"), list) and c.get("value") in c["options"]): raise ValueError(f"{at} needs `options` with its `value` among them")
+        if not isinstance(c.get("when", {}), dict): raise ValueError(f"{at}: `when` should name other controls with their values")
         if not KINDS[c["kind"]](c.get("value")): raise ValueError(f"{at}: `value` should be a {c['kind']}")
+    for c in a["controls"]:
+        for k, v in c.get("when", {}).items():
+            o = next((x for x in a["controls"] if x["id"] == k), None)
+            if o is None: raise ValueError(f"asset.json: the control `{c['id']}`: `when` names `{k}`, there is no such control")
+            for w in v if isinstance(v, list) else [v]:
+                if not KINDS[o["kind"]](w) or o["kind"] == "choice" and w not in o["options"]: raise ValueError(f"asset.json: the control `{c['id']}`: `{k}` can not be {w!r}")
     return a
 
 

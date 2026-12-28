@@ -37,6 +37,17 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(m.pageWishes.first?.values, ["wide": .number(40), "on": .bool(true)])
     }
 
+    func testControlsThatDependAndWhatTheProjectHas() throws {
+        try ##"{"name": "Box", "size": [320, 180], "duration": 1, "controls": [{"id": "style", "name": "Style", "kind": "choice", "value": "paper", "options": ["paper", "line"], "shared": true}, {"id": "ink", "name": "Ink", "kind": "color", "value": "#000000", "when": {"style": ["line"]}}, {"id": "skin", "name": "Skin", "kind": "color", "value": "#FFFFFF", "when": {"style": "paper"}}]}"##.write(to: page.appendingPathComponent("asset.json"), atomically: true, encoding: .utf8)
+        let m = model(); m.addImages([page]); let a = m.pageAsset(m.scene.layers[0])!, c = a.controls[0]
+        XCTAssertEqual(a.shown([:]).map(\.id), ["style", "skin"]); XCTAssertEqual(a.shown(["style": .string("line")]).map(\.id), ["style", "ink"])
+        XCTAssertTrue(m.sharedValues(a, c, but: m.scene.layers[0]).isEmpty)      // alone, there is nothing to say
+        m.scene.layers[0].d["name"] = .string("Anna"); m.scene.layers[0].d["page"] = .object(["folder": .string("assets/box"), "values": .object(["style": .string("line")])])
+        m.addImages([page]); let l = m.scene.layers[1]      // a new one begins with the style of the project
+        XCTAssertEqual(l.d["page"]?.object?["values"]?.object?["style"], .string("line"))
+        let o = m.sharedValues(a, c, but: l); XCTAssertEqual(o.map(\.value), ["line"]); XCTAssertEqual(o.first?.names, ["Anna"])
+    }
+
     func testOpenItIsAliveAndClosedItsClipIsMade() async throws {
         let m = model(); m.addImages([page]); let id = m.scene.layers[0].id
         try await until("the first clip") { m.clipFile(m.scene.layers[0]) != nil }

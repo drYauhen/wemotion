@@ -860,6 +860,8 @@ changed file of the page makes a new one, nobody renders by hand. In the app the
                   {"id": "mood", "name": "Mood", "kind": "choice", "value": "calm", "options": ["calm", "wild"]}]}
 
 `fps` can be there too, else it is that of the project. Choose the controls that this page asks for, a few that change much; every page has others.
+`"when": {"mood": ["wild"]}` shows a control only while another one has that value (a list, all of the named ones must fit); what was set is kept. `"shared": true` on a choice
+is for what mostly stays the same in a project, such as the style of its characters: under it the inspector lists what the other clips of this page have, and a new clip begins with that.
 
 **The page** is free inside. The time is not: WeMotion says which second is shown, forward, back or with a jump.
 - CSS and SVG animations need no script. Every control is a CSS variable (`var(--thick)`, `var(--color)`; a check is 0 or 1), and an element with `data-control="word"` gets the text.

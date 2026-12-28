@@ -97,6 +97,16 @@ def test_check():
     assert not found(layer(wide=50)) and "no control" in found(layer(wid=50))[0] and "from 10 to 100" in found(layer(wide=500))[0] and found(layer("assets/none"))
 
 
+def test_controls_that_depend_on_others():
+    f = os.path.join(D, "assets", "dep"); mood = {"id": "mood", "name": "Mood", "kind": "choice", "value": "calm", "options": ["calm", "wild"], "shared": True}
+    def bad(w): write(CSS, f, controls=[mood, {**A["controls"][1], "when": w}]); return next((str(e) for e in [_try(f)] if e), "")
+    assert not bad({"mood": ["wild"]}) and not bad({"mood": "wild"}) and "no such" in bad({"mod": ["wild"]}) and "can not be" in bad({"mood": ["mad"]}) and "`when`" in bad(3)
+    write(CSS, f, controls=[mood, {**A["controls"][1], "when": {"mood": ["wild"]}}]); assert page.values(page.asset(f), {"wide": 70}) == {"mood": "calm", "wide": 70.0}      # kept, though it is not shown
+def _try(f):
+    try: page.asset(f)
+    except ValueError as e: return e
+
+
 def test_only_the_last_clips_stay():
     for i in range(page.KEEP + 1): page.clip(F, {"wide": 50 + i}, 4)
     assert len(page._clips(os.path.join(F, "clips"))) == page.KEEP and len(os.listdir(os.path.join(F, "clips"))) == 2 * page.KEEP
