@@ -210,16 +210,18 @@ class Score:
         for x in self.lines:
             if x.kind == "effect": continue
             if x.kind == "move":
-                for s, turn in x.ticks(max(T - 1.5, self._run(T)), T):
+                turns = x.value == "turn"; ticks = [(-1e6, (0, 0, 1))] if turns and x.when["kind"] == "always" else x.ticks(max(self._run(T), -1e4) if turns else max(T - 1.5, self._run(T)), T)
+                for s, turn in ticks:
                     if not x.takes(turn, i, n, at): continue
                     part = x.part if not x.who.startswith("parts") else numbered[x.chosen(turn, len(numbered))] if numbered else None
-                    if part: moves.append((part, x.value, x.more, self.beats.at(T) - self.beats.at(s)))
+                    if part: moves.append((part, x.value, x.more, self.beats.at(T) - self.beats.at(s) if s > -1e6 else 1e6))
                 continue
             got = x.now(T)
             if not got or not x.takes(got[0], i, n, at): continue
             if x.kind == "outfit": name = x.value; continue
             part = x.part if not x.who.startswith("parts") else numbered[x.chosen(got[0], len(numbered))] if numbered else None
             if part: v = x.value; wear.append((part, v[(i + got[0][0]) % len(v)] if isinstance(v, list) else v, True))
+        moves.sort(key=lambda m: -m[3])      # the latest turn has the last word
         o = self.outfits.get(name) or {}
         return (figure.palette(o, self.scene.tone(t) or 0.0), [*((p, v, False) for p, v in (o.get("wear") or {}).items()), *wear], moves, round(self.beats.at(T), 4)) if o or wear or moves else None
 

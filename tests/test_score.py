@@ -81,6 +81,16 @@ def test_one_of_a_pair():
     assert "did you mean `eye`" in err("eyes") and "only `clothes`" in err("clothes-left") and not err("foot-left")
 
 
+def test_joints():
+    """A part turns around its joint and stays there; what lies in it as a part of its own keeps its colour."""
+    t = """<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><g id="coco"><g id="coco-leg-left" data-pivot="50,20">
+        <path id="coco-leg-left-skin" d="M45 20H55V60H45Z" fill="#ff0000"/><path id="coco-shoe-left" d="M45 60H55V70H45Z" fill="#0000ff"/></g></g></svg>"""
+    f = figure.Figure(t); moves = [("leg", "turn", {"to": 40}, 9.0), ("leg", "turn", {"to": -90}, 5.0)]; f.dress = lambda _: ({r: "#00ff00" for r in figure.ROLES}, [("leg", "main", True)], moves, 0.0)
+    a = np.asarray(f.frame(0)); assert tuple(a[20, 80]) == (0, 255, 0, 255) and tuple(a[20, 97]) == (0, 0, 255, 255) and a[50, 50, 3] == 0
+    sc = built(scene([{"when": "beat 1 of 4", "who": "all", "part": "main", "do": "turn", "to": 30}, {"when": "beat 3 of 4", "who": "all", "part": "main", "do": "turn", "to": 0}]))
+    assert [m[2]["to"] for m in sc.layers[0].figure.dress(1.2)[2]] == [30, 0]
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"): f(); print("ok", n)

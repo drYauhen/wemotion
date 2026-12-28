@@ -10,7 +10,9 @@ The file. A part is named by its id or by a class: one word for what it is, alwa
     part-1, part-2 ...         numbered parts, for `parts one by one` in a score (motion/score.py)
     pose-1, coco-pose-1        a group with one pose (or class="pose"); all but the first have display="none", so any viewer shows the
                                first one. Ids are unique in a file, so a part of it is `coco-pose-1-leg-left`, the name stays `leg-left`
-A part inside a part (an eye in the head) moves with it and can also be asked for itself.
+A part inside a part (an eye in the head) moves with it and can also be asked for itself. It is not painted with it: a net on the `leg`
+leaves the shoe and the shadow in the same group alone.
+    data-pivot="384,233"       the joint a part turns around, in the units of the file (WeVector writes it); without it, its middle
 
 An outfit, in `outfits:` of the project: a palette for a light and for a dark background, and what the parts wear.
     Go Go:
@@ -95,10 +97,14 @@ def _swell(o, u): s = 1 + o["by"] * _up(u, o["long"]); return {"sx": s, "sy": s}
 def _blink(o, u): return {"sy": 1 - 0.92 * _up(u, o["long"])}
 @move("swing", "swings to one side and back", angle=12, long=0.9)
 def _swing(o, u): return {"rotate": o["angle"] * math.sin(2 * math.pi * u / o["long"]) if 0 <= u < o["long"] else 0.0}
+@move("turn", "turns to an angle and stays there until the next turn; 0 = as it is drawn, more = clockwise. Not the same in every pose", to=30, by=1.0)
+def _turn(o, u): p = min(max(u / max(o["by"], 1e-6), 0.0), 1.0); return {"to": o["to"], "part": p * p * (3 - 2 * p)}
 
 
 # ---------- names ----------
 
+def _pivot(n):
+    v = re.findall(r"-?[\d.]+", n.base.get("data-pivot", "")); return (float(v[0]), float(v[1])) if len(v) == 2 else None
 def _is_pose(el): return "pose" in el.get("class", "").split() or bool(re.search(r"(^|-)pose-\d+$", _plain(el.get("id", ""))))
 def _plain(id): return re.sub(r"[_\s]+", "-", id.strip().lower()).strip("-")      # editors write spaces and copies as `Shoe_left_1_`
 
@@ -182,13 +188,23 @@ class Figure:
             for c in el: walk(c, inside)
         walk(src.doc.root, False); return out
 
+    def _own(self, src, n, asked):
+        """The elements that are painted with a part: other parts that lie in it keep what they wear."""
+        names = self._names[id(src)]; want = meant(asked, {x for ns in names.values() for x in ns}); at = src.doc.by_el; out = []
+        def walk(el):
+            m = at.get(el); mine = {x for x in names.get(m, ()) if not re.fullmatch(r"c\d", x)}
+            if m is None or m is not n and mine and not any(fits(want, x) for x in mine): return
+            out.append(m.uid)
+            for c in el: walk(c)
+        walk(n.el); return out
+
     def _draw(self, src, t, look):
         if not look: return src.frame(t)
         colors, wear, moves, beat = look; doc = src.doc; root = ET.fromstring(src.svg_at(t)); els = {e.get("data-wm"): e for e in root.iter()}; defs = {}
         for part, v, score in wear:               # the later one lies over the earlier one; score: from a line, not from the outfit
             got = worn(v)
             for n in self._find(src, part, self.keep if score else ()) if got else ():
-                for e in els[n.uid].iter():
+                for e in map(els.get, self._own(src, n, part)):
                     if _local(e.tag) in ("g", "defs"): continue
                     base = doc.nodes[int(e.get("data-wm"))].base; own = base.get("fill", "#000000")
                     if own == "none": continue
@@ -199,11 +215,15 @@ class Figure:
         for part, name, o, u in moves:
             fn, _, usual = MOVES[name]
             for n in self._find(src, part, self.keep): todo.setdefault(n.uid, (n, []))[1].append(fn({**usual, **o}, u))
-        doc.measure([n for n, _ in todo.values()])
+        doc.measure([n for n, _ in todo.values() if _pivot(n) is None])
         for uid, (n, ds) in todo.items():
             x, y, r = (sum(d.get(k, 0.0) for d in ds) for k in ("x", "y", "rotate")); sx, sy = (math.prod(d.get(k, 1.0) for d in ds) for k in ("sx", "sy"))
+            a = 0.0
+            for d in ds:                          # turns, the earlier ones first (motion/score.py)
+                if "to" in d: a += (d["to"] - a) * d["part"]
+            r += a
             if (x, y, r, sx, sy) == (0, 0, 0, 1, 1): continue
-            cx, cy = n.origin("center"); e = els[uid]
+            cx, cy = _pivot(n) or n.origin("center"); e = els[uid]
             e.set("transform", f"translate({_fmt(cx + x)} {_fmt(cy + y)}) rotate({_fmt(float(r))}) scale({_fmt(sx)} {_fmt(sy)}) translate({_fmt(-cx)} {_fmt(-cy)}) " + e.get("transform", ""))
         text = ET.tostring(root, encoding="unicode")
         if defs:
