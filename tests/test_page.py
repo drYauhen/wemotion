@@ -130,6 +130,45 @@ def test_a_dance_goes_round_with_the_song():
     write(CSS, f, beats="many"); assert "beats" in str(_try(f))
 
 
+def test_a_page_hears_the_song():
+    d = tempfile.mkdtemp(); f = os.path.join(d, "assets", "ear")      # a bar from 0 to the second of the first word in the clip, 100 px a second, and green on a strong beat
+    write("""<!DOCTYPE html><style>body{margin:0;background:transparent}div{position:absolute;top:60px;height:60px}</style><div id=a></div><script>let s;
+window.clip = {prepare(v, i) { s = i.song }, show(t) { a.style.width = (s ? s.lines[1].words[0].start * 100 : 300) + "px"; a.style.background = s && s.strong.some(b => Math.abs(b - t) < .02) ? "#00FF00" : "#FF0000" }}</script>""", f, song=True, controls=[], duration=2)
+    def say(p, o):
+        with open(os.path.join(d, p), "w") as x: json.dump(o, x)
+    song = {"audio": {"path": "/secret/me.wav"}, "sections": [{"name": "Verse", "kind": "verse", "start_s": 10, "end_s": 20}], "lines": [
+        {"id": "L1", "text": "One", "start_s": 5.0, "end_s": 6.0, "words": [{"text": "One", "start_s": 5.0, "end_s": 6.0}]}, {"id": "L2", "text": "Two", "start_s": 12.0, "end_s": 13.0, "words": [{"text": "Two", "start_s": 12.0, "end_s": 13.0}]}]}
+    say("song.json", song); say("beats.json", {"beat_s": [10 + i / 2 for i in range(20)], "period": .5, "downbeat_s": [10, 12, 14]})
+    m = {"song": "song.json", "beats": "beats.json", "offset": -10}
+    def at(l, music=m, **up): return Scene({"width": 320, "height": 180, "fps": 20, "duration": 9, "music": music, "layers": [l], **up}, d)
+    def wide(s, t): im = np.asarray(s.render(t + .001)).astype(int); assert not s.warnings, s.warnings; return int((im[90, :, 3] > 128).sum()), "green" if im[90, 5, 1] > 128 else "red"
+    ear = {**layer("assets/ear"), "start": 1.0}      # its second 0 is second 11 of the song
+    assert wide(at(ear), 1) == (100, "red") and wide(at(ear), 2)[1] == "green"
+    clips = lambda: len(page._clips(os.path.join(f, "clips"))); assert clips() == 1
+    assert wide(at({**ear, "start": 1.5, "from": .5}), 2) == (100, "green") and clips() == 1      # trimmed, it is the same clip
+    assert wide(at({**ear, "start": 1.5}), 1.5)[0] == 50 and clips() == 2
+    assert abs(wide(at({**ear, "start": 0, "speed": .5}), 1)[0] - 100) <= 1      # half as fast: the word is in its second 1
+    inside = {"type": "slide", "start": .5, "from": .25, "duration": 5, "layers": [{**ear, "start": .75}]}; n = clips(); assert wide(at(inside), 1.2)[0] == 100 and clips() == n      # in a slide it is the same place in the song
+    own = {**inside, "music": {**m, "offset": -11}}; assert wide(at(own, None), 1.2)[0] == 25      # the nearest song
+    assert wide(at(ear, None), 1)[0] == 300      # no song
+    # what the app asks for: every one with what it hears, nothing is made for it, and nothing but words and beats gets out
+    n = clips(); got = page.listening({"fps": 20, "duration": 9, "width": 320, "height": 180, "music": m, "layers": [{**ear, "start": 3.0}, inside]}, d); assert clips() == n and page.HEARS is None and page.MAKES
+    assert [g["at"] for g in got] == [13.0, 11.0] and got[1]["song"]["lines"][0] == {"id": "L1", "text": "One", "start": -6.0, "end": -5.0, "words": [{"text": "One", "start": -6.0, "end": -5.0}]} and "secret" not in json.dumps(got)
+    assert got[1]["song"]["sections"] == [{"name": "Verse", "kind": "verse", "start": -1.0, "end": 9.0}] and got[1]["song"]["strong"] == [-1.0, 1.0, 3.0]
+    p = page.clip(f, {}, 20, make=True, song=got[1]["song"])[0]; assert os.path.basename(p) == got[1]["key"] + ".mov" and clips() == n
+    # one that is not made yet is shown as the nearest place in the song; a layer without a scene around it takes any
+    page.MAKES = False
+    try: assert page.file({**ear, "start": 1.1}, {**at(ear).spec, "_base": d})[0] == p and page.file(ear, {"_base": d})[0]
+    finally: page.MAKES = True
+    song["lines"][1]["words"][0]["start_s"] = 12.5; say("song.json", song); assert wide(at(ear), 1)[0] == 150      # other times of the words
+    say("scene.yaml", {"fps": 20, "music": m, "layers": [{**ear, "start": i / 10} for i in range(12)]})      # all that are shown stay, though only the scene knows what they hear
+    for i in range(12): at({**ear, "start": i / 10})
+    assert clips() >= 12
+    def notes(l): return " ".join(map(str, check.check({"width": 320, "height": 180, "fps": 20, "duration": 9, "music": m, "layers": [l]}, d)))
+    assert "longer" in notes({**ear, "duration": 5}) and "steady" in notes({**ear, "speed": [[0, 1], [1, 2]]}) and "the page listens" not in notes({**ear, "duration": 2})
+    write(CSS, f, song=True, beats=4); assert "not both" in str(_try(f)); write(CSS, f, song="yes"); assert "`song`" in str(_try(f))
+
+
 def test_only_the_last_clips_stay():
     for i in range(page.KEEP + 1): page.clip(F, {"wide": 50 + i}, 4)
     assert len(page._clips(os.path.join(F, "clips"))) == page.KEEP and len(os.listdir(os.path.join(F, "clips"))) == 2 * page.KEEP

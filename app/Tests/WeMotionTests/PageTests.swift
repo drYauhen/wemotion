@@ -128,6 +128,21 @@ final class PageTests: XCTestCase {
         try await until("the changed page") { try await abs(self.box(m)[0] - 35) < 1 && live.shown == 0.35 }
     }
 
+    func testAPageHearsTheSong() async throws {
+        try #"{"name": "Ear", "size": [320, 180], "duration": 1, "transparent": true, "song": true}"#.write(to: page.appendingPathComponent("asset.json"), atomically: true, encoding: .utf8)
+        try "<!DOCTYPE html><style>body{margin:0}#b{position:absolute;height:60px;background:red}</style><div id=b></div><script>let s; window.clip = {prepare(v, i) { s = i.song }, show(t) { b.style.width = (s ? s.lines[0].words[0].start * 100 : 10) + 'px' }}</script>".write(to: page.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
+        try #"{"lines": [{"id": "L1", "text": "Two", "start_s": 12, "end_s": 13, "words": [{"text": "Two", "start_s": 12, "end_s": 13}]}]}"#.write(to: dir.appendingPathComponent("project/song.json"), atomically: true, encoding: .utf8)
+        let m = model(); m.scene.props["music"] = .object(["song": .string("song.json"), "offset": .number(-10)]); m.addImages([page]); let id = m.scene.layers[0].id
+        m.scene.layers[0].d["start"] = .number(1)
+        func made() async throws -> URL { try await until("its clip") { await m.pages.look(m); return m.clipFile(m.scene.layers[0]).map { FileManager.default.fileExists(atPath: $0.path) } == true }; return m.clipFile(m.scene.layers[0])! }
+        let a = try await made(); XCTAssertEqual(m.pages.heard.map(\.at), [11])
+        m.openClip(id); try await until("alive, it hears the same") { await m.pages.look(m); guard m.clipPage?.shown != nil else { return false }; return try await box(m)[1] == 100 }; m.closeClip()
+        m.scene.layers[0].d["start"] = .number(0.5); try await until("asked anew") { await m.pages.look(m); return m.pages.heard.map(\.at) == [10.5] }
+        let b = try await made(); XCTAssertNotEqual(a, b)      // at another place in the song it is another clip
+        m.scene.layers[0].d["start"] = .number(1); try await until("asked again") { await m.pages.look(m); return m.pages.heard.map(\.at) == [11] }
+        let c = try await made(); XCTAssertEqual(a, c); XCTAssertTrue(m.pages.failed.isEmpty)
+    }
+
     func testWhatGoesWrongIsSaid() async throws {
         try write(move: 200, script: "<script>window.clip = {prepare() { throw new Error('no honey') }}</script>")
         let m = model(); m.addImages([page]); let w = m.wish(m.scene.layers[0])!

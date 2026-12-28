@@ -322,8 +322,10 @@ def serve():
             elif cmd == "fit_slide":
                 resp = {"ok": True, **fit_slide(req["layer"], req["scene"], req.get("base"))}
             elif cmd == "page_clip":     # the clip of a web page, made when it is not there (motion/page.py)
-                p, _, notes = page.clip(req["folder"], req.get("values"), req.get("fps", 30), make=True)
+                p, _, notes = page.clip(req["folder"], req.get("values"), req.get("fps", 30), make=True, song=req.get("song"))
                 resp = {"ok": True, "file": os.path.relpath(p, req["folder"]), "notes": notes}
+            elif cmd == "page_songs":    # the pages that listen to the song, each with what it hears where it stands
+                resp = {"ok": True, "pages": page.listening(req["scene"], req.get("base"))}
             elif cmd == "video_info":
                 from . import video
                 resp = {"ok": True, **video.probe(req["path"])}

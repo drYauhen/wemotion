@@ -17,6 +17,8 @@ struct PageAsset: Equatable {
     let folder: URL, name, page: String, size: CGSize, duration: Double, transparent: Bool, controls: [Control]
     /// How many beats of a song it lasts when it is a dance: it ends where it began (Dance.swift).
     var beats: Double?
+    /// It gets the words and beats of the song around it: each of its clips belongs to a place in the song.
+    var listens = false
 
     static func isPage(_ u: URL) -> Bool { FileManager.default.fileExists(atPath: u.appendingPathComponent("asset.json").path) }
 
@@ -35,7 +37,7 @@ struct PageAsset: Equatable {
             return Control(id: id, name: c["name"]?.string ?? id, kind: kind, value: v, min: c["min"]?.double ?? 0, max: Swift.max(c["max"]?.double ?? 1, (c["min"]?.double ?? 0) + 0.0001), options: (c["options"]?.array ?? []).compactMap(\.string),
                            when: (c["when"]?.object ?? [:]).mapValues { $0.array ?? [$0] }, shared: c["shared"] == .bool(true))
         }
-        return PageAsset(folder: folder, name: d["name"]?.string?.nonEmpty ?? folder.lastPathComponent, page: d["page"]?.string ?? "index.html", size: CGSize(width: s[0], height: s[1]), duration: long, transparent: d["transparent"] == .bool(true), controls: cs, beats: d["beats"]?.double)
+        return PageAsset(folder: folder, name: d["name"]?.string?.nonEmpty ?? folder.lastPathComponent, page: d["page"]?.string ?? "index.html", size: CGSize(width: s[0], height: s[1]), duration: long, transparent: d["transparent"] == .bool(true), controls: cs, beats: d["beats"]?.double, listens: d["song"] == .bool(true))
     }
 
     /// The values of all controls: those of the layer, else as the page says.
@@ -61,7 +63,9 @@ struct PageAsset: Equatable {
 struct PageWish: Hashable {
     let folder: URL, values: Dict, fps: Double
     var stamp = ""
-    static func == (a: Self, b: Self) -> Bool { a.folder == b.folder && a.fps == b.fps && a.stamp == b.stamp && a.values == b.values }
+    /// A page that listens: which clip it is, as the engine says, and what it hears. Empty: that is not known yet.
+    var key = "", song: JSONValue?
+    static func == (a: Self, b: Self) -> Bool { a.folder == b.folder && a.fps == b.fps && a.stamp == b.stamp && a.key == b.key && a.values == b.values }
     func hash(into h: inout Hasher) { h.combine(folder); h.combine(stamp); h.combine(values.count) }
 }
 
@@ -72,6 +76,10 @@ struct PageWish: Hashable {
     @Published private(set) var left = 0
     @Published private(set) var made: [PageWish: (file: URL, notes: [String])] = [:]
     @Published private(set) var failed: [PageWish: String] = [:]
+    /// The pages of the project that listen to the song, each where it stands. Only the engine knows what they hear, at any depth (motion/page.py, `listening`).
+    @Published private(set) var heard: [(wish: PageWish, at: Double)] = []
+    private struct Asked: Equatable { let project: Dict, stamps: String }
+    private var asked: Asked?, last: Asked?
     private var seen: Set<PageWish> = [], loop: Task<Void, Never>?
     private(set) var stamps: [URL: String] = [:]
     lazy var engine = EngineServer(root: EnginePaths.defaultRoot)
@@ -92,16 +100,48 @@ struct PageWish: Hashable {
         for f in Set(all.map(\.folder)) { stamps[f] = PageAsset.stamp(f) }
         all = Set(all.map { var w = $0; w.stamp = stamps[$0.folder] ?? ""; return w })
         if let open { m.clipPage?.files(are: stamps[open.folder] ?? "") }
-        let missing = all.filter { w in made[w] == nil && failed[w] == nil && !(open.map { $0.folder == w.folder && $0.values == w.values } ?? false) }, still = missing.filter(seen.contains)
+        await listen(m, all)
+        all = all.filter { PageAsset.of($0.folder)?.listens != true }.union(asked == last ? heard.map(\.wish) : [])
+        if let open = m.openedClip?.l, let h = hears(m, open) { m.clipPage?.hear(h.wish.song) }
+        let missing = all.filter { w in !(made[w].map { FileManager.default.fileExists(atPath: $0.file.path) } ?? false) && failed[w] == nil && !(open.map { $0.folder == w.folder && $0.values == w.values } ?? false) }, still = missing.filter(seen.contains)
         seen = missing
         if left != missing.count { left = missing.count }
         guard let w = still.first else { return }
         making = PageAsset.of(w.folder)?.name ?? w.folder.lastPathComponent; defer { making = nil }
         do {
-            let r = try await engine.call(["cmd": "page_clip", "folder": w.folder.path, "values": JSONValue.object(w.values).any, "fps": w.fps])
+            var ask: [String: Any] = ["cmd": "page_clip", "folder": w.folder.path, "values": JSONValue.object(w.values).any, "fps": w.fps]
+            if let s = w.song { ask["song"] = s.any }
+            let r = try await engine.call(ask)
             made[w] = (w.folder.appendingPathComponent(r["file"] as? String ?? ""), r["notes"] as? [String] ?? [])
             m.pageIsMade()
         } catch { failed[w] = error.localizedDescription }
+    }
+
+    /// Asks anew what the pages hear when the project, one of these pages or the song has changed, and has come to rest.
+    private func listen(_ m: AppModel, _ all: Set<PageWish>) async {
+        let ears = all.filter { PageAsset.of($0.folder)?.listens == true }
+        guard !ears.isEmpty else { if !heard.isEmpty { heard = [] }; asked = nil; last = nil; return }
+        let song = ["song", "beats"].compactMap { m.project.props["music"]?.object?[$0]?.string }.map { f in (try? FileManager.default.attributesOfItem(atPath: m.resolveAsset(f).path))?[.modificationDate] as? Date }
+        let now = Asked(project: m.project.json, stamps: Set(ears.map(\.stamp)).sorted().joined() + "\(song)"); defer { last = now }
+        guard now != asked, now == last else { return }
+        do {
+            let r = try await engine.call(["cmd": "page_songs", "scene": JSONValue.object(now.project).any, "base": (m.assetBase ?? m.root).path])
+            func plain(_ u: URL) -> String { u.standardizedFileURL.path }
+            heard = (r["pages"] as? [[String: Any]] ?? []).compactMap { p in
+                guard let f = p["folder"] as? String, let folder = ears.first(where: { plain($0.folder) == plain(URL(fileURLWithPath: f)) })?.folder else { return nil }
+                let song = p["song"].flatMap { $0 is NSNull ? nil : JSONValue(any: $0) }
+                return (PageWish(folder: folder, values: JSONValue(any: p["values"] ?? [:]).object ?? [:], fps: p["fps"] as? Double ?? 30, stamp: stamps[folder] ?? "", key: p["key"] as? String ?? "", song: song), p["at"] as? Double ?? 0)
+            }
+        } catch { heard = [] }      // the preview says what is wrong with the scene
+        asked = now
+    }
+    /// What a clip on the open timeline hears: the page with the most equal values that is nearest to it in the song.
+    func hears(_ m: AppModel, _ l: Layer) -> (wish: PageWish, at: Double)? {
+        guard let a = m.pageAsset(l), a.listens else { return nil }
+        let v = a.values(l.d["page"]?.object?["values"]?.object ?? [:]), h = m.heard, speed = max(l.pace.speed(at: 0), 0.01)
+        let at = (l.d["start"]?.double ?? 0) - (l.d["from"]?.double ?? 0) / speed - (h.offset - m.songOrigin)
+        func far(_ o: (wish: PageWish, at: Double)) -> (Double, Int) { ((abs(o.at - at) * 20).rounded(), v.filter { o.wish.values[$0.key] != $0.value }.count) }
+        return heard.filter { $0.wish.folder == a.folder }.min { far($0) < far($1) }
     }
 
     func state(_ w: PageWish) -> (file: URL, notes: [String])? { var w = w; w.stamp = stamps[w.folder] ?? ""; return made[w] }
@@ -112,7 +152,10 @@ extension AppModel {
     func pageAsset(_ l: Layer) -> PageAsset? { l.pageFolder.flatMap { PageAsset.of(resolveAsset($0)) } }
 
     func wish(_ l: Layer) -> PageWish? {
-        pageAsset(l).map { PageWish(folder: $0.folder, values: $0.values(l.d["page"]?.object?["values"]?.object ?? [:]), fps: project.props["fps"]?.double ?? 30) }
+        guard let a = pageAsset(l) else { return nil }
+        var w = PageWish(folder: a.folder, values: a.values(l.d["page"]?.object?["values"]?.object ?? [:]), fps: project.props["fps"]?.double ?? 30)
+        if a.listens, let h = pages.hears(self, l), h.wish.values == w.values { w = h.wish }
+        return w
     }
     /// Every page in the project, in slides of any depth.
     var pageWishes: Set<PageWish> {
@@ -184,7 +227,7 @@ extension Layer {
 @MainActor final class LivePage: NSObject, ObservableObject, WKNavigationDelegate {
     let asset: PageAsset, web: WKWebView
     @Published private(set) var trouble: String?
-    private let info: Dict
+    private var info: Dict
     private var values: Dict, stamp: String?, wants: Double? = 0, fresh = true, loaded = false, busy = false
     private var ticker: Task<Void, Never>?, tick: (Double) -> Void
     /// The second that was drawn last (tests look at it).
@@ -196,7 +239,7 @@ extension Layer {
 
     init(_ a: PageAsset, values v: Dict, fps: Double, root: URL, tick t: @escaping (Double) -> Void) {
         asset = a; values = v; tick = t
-        info = ["size": .array([.number(a.size.width), .number(a.size.height)]), "duration": .number(a.duration), "fps": .number(fps)]
+        info = ["size": .array([.number(a.size.width), .number(a.size.height)]), "duration": .number(a.duration), "fps": .number(fps), "song": .null]
         let c = WKWebViewConfiguration(); c.websiteDataStore = .nonPersistent(); c.setURLSchemeHandler(PageFiles(a.folder), forURLScheme: "webclip"); c.mediaTypesRequiringUserActionForPlayback = []
         if let driver = try? String(contentsOf: root.appendingPathComponent("motion/web/driver.js"), encoding: .utf8) { c.userContentController.addUserScript(WKUserScript(source: driver, injectionTime: .atDocumentStart, forMainFrameOnly: false)) }
         web = WKWebView(frame: .zero, configuration: c); super.init()
@@ -220,6 +263,8 @@ extension Layer {
 
     func show(_ t: Double) { now = t; wants = t; draw() }
     func give(_ v: Dict) { guard v != values else { return }; values = v; fresh = true; wants = wants ?? now; draw() }
+    /// The song around it, known a moment after the page is opened.
+    func hear(_ s: JSONValue?) { let s = s ?? .null; guard info["song"] != s else { return }; info["song"] = s; fresh = true; wants = wants ?? now; draw() }
     /// A file was changed, by an agent for example: the page begins anew where it stands.
     func files(are s: String) { defer { stamp = s }; if let stamp, stamp != s { trouble = nil; load() } }
     func close() { rate = 0; ticker?.cancel(); web.stopLoading(); web.navigationDelegate = nil }

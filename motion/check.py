@@ -147,12 +147,16 @@ class Reader:
             elif isinstance(d, str) and d.startswith("#") and v is not None and not all(map(_is_color, v if p.get("list") and isinstance(v, list) else [v])):
                 self.error(where, f"`{k}` should be a color like \"#FFAA00\", it is {v!r}")
 
-    def page(self, o, at):
+    def page(self, o, at, layer=None):
         from . import page
         self.keys(o, {"folder": TEXT, "values": DICT}, at); from .scene import resolve
         if not o.get("folder"): self.error(at, "needs `folder`, where the page and its asset.json are"); return
         try: a = page.asset(resolve(o["folder"], {"_base": self.base}))
         except ValueError as e: self.error(at, str(e)); return
+        if a.get("song") and layer:
+            speed, first, long = layer.get("speed", 1.0), layer.get("from") or 0.0, layer.get("duration")
+            if not _n(speed) or layer.get("backwards"): self.note(at, "the page listens to the song, its words come in time only at a steady speed and forwards")
+            elif _n(long) and _n(first) and long * speed > a["duration"] - first + 0.1: self.note(at, f"the page listens to the song for {a['duration'] - first:g} s, the layer lasts {long:g} s: make `duration` in its asset.json longer")
         there = {c["id"]: c for c in a["controls"]}
         for k, v in (o.get("values") or {}).items():
             if k not in there: self.error(at, f"the page has no control `{k}`{nearest(k, there)}")
@@ -354,7 +358,7 @@ class Reader:
         waiting = isinstance(l.get("place"), dict)        # an empty place of a template
         for k in {"text": () if l.get("line") is not None else ("text",), "image": ("src",), "video": () if isinstance(l.get("page"), dict) else ("src",), "svg": ("src",), "sound": ("src",), "zone": ("box",)}.get(kind, ()):
             if not l.get(k) and not waiting: self.error(at, f"needs `{k}`")
-        if kind == "video" and isinstance(l.get("page"), dict): self.page(l["page"], [*at, "page"])
+        if kind == "video" and isinstance(l.get("page"), dict): self.page(l["page"], [*at, "page"], l)
         elif kind in ("image", "video", "svg", "sound"): self.file(l.get("src"), at)
         if kind == "video" and l.get("sound") is True and PACE[1](l.get("speed")) and isinstance(l.get("speed"), dict) and pace.steady(pace.curve(l["speed"])) is None: self.note(at, "a clip whose speed changes is silent")
         if kind == "sound": self.silent(l, at)

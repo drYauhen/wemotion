@@ -867,9 +867,21 @@ is for what mostly stays the same in a project, such as the style of its charact
 that is heard there, a beat of the dance on every beat of the song. It begins on the beat nearest to the start of the layer. `end: hold` lets it dance once and stop. No slider for the tempo is needed;
 `duration` is how long 16 beats last in the clip, `show(t)` counts its beats as `t / info.duration * 16`. Without a song it keeps this tempo.
 
+**A page that listens**: `"song": true` in `asset.json` gives the page the words and the beats of the song that is heard around the clip (the nearest `music` above it), in `info.song` of `prepare`.
+Never copy words and seconds into a page by hand. All times are seconds of the clip, so `show(t)` compares them with `t` as they are:
+
+    {at: 28.0,                    // the second of the song with which the clip begins; `t + song.at` is the second of the song
+     lines: [{id: "L6", text: "I pin my hair,", section: "Pre-Chorus", kind: "lead", start: 2.978, end: 6.172, words: [{text: "I", start: 2.978, end: 3.38}, ...]}, ...],
+     sections: [{name: "Chorus", kind: "chorus", start: 8.663, end: 34.823}, ...],
+     beats: [-27.58, -26.929, ...], strong: [...], period: 0.65131}
+
+It is the whole song: what is before the clip has times less than 0, what is after it later ones than its `duration`. `info.song` is `null` where no song is heard, the page should show something then too.
+The clip is made anew when the layer moves along the song or the words get other times; trimming and cutting it does not. `duration` has to be as long as the longest layer that shows the page.
+`speed` should be one number, the words go along with it. It does not go together with `beats`.
+
 **The page** is free inside. The time is not: WeMotion says which second is shown, forward, back or with a jump.
 - CSS and SVG animations need no script. Every control is a CSS variable (`var(--thick)`, `var(--color)`; a check is 0 or 1), and an element with `data-control="word"` gets the text.
-- A page that draws itself gives `window.clip = {prepare(values, info), show(t)}`, both may be async. `prepare` comes at the beginning and with new values (`info`: size, duration, fps),
+- A page that draws itself gives `window.clip = {prepare(values, info), show(t)}`, both may be async. `prepare` comes at the beginning and with new values (`info`: size, duration, fps, song),
   `show` draws second `t`. Compute the picture from `t` alone, do not add up steps: then it can jump, and moving in the live page is quick.
 - A script that lives by `requestAnimationFrame` or timers works too, on a clock of ours; to go back it has to begin again. `Math.random` gives the same numbers every time.
 - 3D is made with WebGL: 3D transforms of CSS come out flat and `backdrop-filter` is missing in the clip. It says so when a page has them. No GSAP, its license does not fit.

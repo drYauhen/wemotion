@@ -43,7 +43,7 @@ final class Loaded: NSObject, WKNavigationDelegate {
     let win = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false); win.contentView = web; win.isOpaque = false; win.backgroundColor = .clear
     web.navigationDelegate = loaded
     try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in loaded.go = c; web.load(URLRequest(url: URL(string: "webclip://asset/\((job["page"] as! String).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!)")!)) }
-    let notes = try await web.callAsyncJavaScript("return await __webclip.start(values, info)", arguments: ["values": values, "info": ["size": size, "duration": duration, "fps": fps]], contentWorld: .page) as? [String] ?? []
+    let notes = try await web.callAsyncJavaScript("return await __webclip.start(values, info)", arguments: ["values": values, "info": ["size": size, "duration": duration, "fps": fps, "song": job["song"] ?? NSNull()]], contentWorld: .page) as? [String] ?? []
     let count = max(Int((duration * fps).rounded()), 1), pipe = Pipe(), ff = Process()
     ff.executableURL = URL(fileURLWithPath: job["ffmpeg"] as! String); ff.standardInput = pipe
     ff.arguments = "-y -v error -f rawvideo -pix_fmt rgba -s \(W)x\(H) -r \(fps) -i - -vf scale=out_color_matrix=bt709:out_range=tv -c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le -alpha_bits 16 -vendor apl0 -q:v 9 -color_primaries bt709 -color_trc bt709 -colorspace bt709".split(separator: " ").map(String.init) + [out]
