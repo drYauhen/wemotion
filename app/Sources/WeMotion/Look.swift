@@ -70,7 +70,9 @@ struct Look: Equatable {
 /// Its own object, so that moving the picture does not draw the inspector and the timeline again.
 @MainActor final class Looking: ObservableObject {
     @Published var look = Look()
-    var room = Look.Room()
+    /// The room that is in the window now. When a clip opens, the one it covers may still be drawn once more; the last one that came counts.
+    weak var stage: LookWheel.Catcher?
+    var room: Look.Room { stage?.room ?? Look.Room() }
 
     func fit() { if look != Look() { look = Look() } }
     func pixels(at p: CGPoint? = nil) { look.set(1, at: p, in: room) }
@@ -125,7 +127,7 @@ struct LookWheel: NSViewRepresentable {
     let room: Look.Room
 
     final class Catcher: NSView {
-        var looking: Looking?
+        var looking: Looking?, room = Look.Room()
         var pressed: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
         private var monitor: Any?
         override var isFlipped: Bool { true }
@@ -134,6 +136,7 @@ struct LookWheel: NSViewRepresentable {
             super.viewDidMoveToWindow()
             if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
             guard window != nil else { return }
+            looking?.stage = self
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify, .smartMagnify]) { [weak self] e in
                 guard let self, let l = self.looking, e.window === self.window else { return e }
                 let p = self.convert(e.locationInWindow, from: nil)
@@ -149,7 +152,7 @@ struct LookWheel: NSViewRepresentable {
             let step: CGFloat = e.hasPreciseScrollingDeltas ? 1 : 10
             if e.modifierFlags.contains(.command) { l.zoom(by: exp(e.scrollingDeltaY * step * 0.01), at: p); return nil }
             var look = l.look
-            guard look.move(CGSize(width: e.scrollingDeltaX * step, height: e.scrollingDeltaY * step), in: l.room) else { return e }
+            guard look.move(CGSize(width: e.scrollingDeltaX * step, height: e.scrollingDeltaY * step), in: room) else { return e }
             if look != l.look { l.look = look }
             return nil
         }
@@ -158,6 +161,6 @@ struct LookWheel: NSViewRepresentable {
         deinit { if let m = monitor { NSEvent.removeMonitor(m) } }
     }
 
-    func makeNSView(context: Context) -> Catcher { let v = Catcher(); v.looking = looking; looking.room = room; return v }
-    func updateNSView(_ v: Catcher, context: Context) { v.looking = looking; looking.room = room }
+    func makeNSView(context: Context) -> Catcher { let v = Catcher(); v.looking = looking; v.room = room; return v }
+    func updateNSView(_ v: Catcher, context: Context) { v.looking = looking; v.room = room }
 }

@@ -394,6 +394,25 @@ final class WindowTests: XCTestCase {
         try await pause(2); try shot("page-made"); XCTAssertNil(m.previewError)
     }
 
+    /// An open web page moves with the picture also where it goes under the toolbar. Needs "Dance the Whole Song".
+    func testLookInsideAPage() async throws {
+        window.styleMask.insert(.fullSizeContentView); window.toolbar = NSToolbar(); try await open("Dance the Whole Song"); let m = model!, l = m.looking; m.openSlide(m.scene.layers[0].id); try await until(60) { m.waiting == nil }
+        m.openThing(try XCTUnwrap(m.scene.layers.first { $0.pageFolder != nil }).id); let page = try XCTUnwrap(m.clipPage); try await until { page.shown != nil }; try await pause(1)
+        func find(_ v: NSView) -> LookWheel.Catcher? { (v as? LookWheel.Catcher) ?? v.subviews.lazy.compactMap(find).first }
+        func wheel(_ x: Int32, _ y: Int32) -> NSEvent { NSEvent(cgEvent: CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: y, wheel2: x, wheel3: 0)!)! }
+        let c = try XCTUnwrap(find(window.contentView!)); c.pressed = { false }; XCTAssertEqual(l.room.canvas, page.asset.size); XCTAssertEqual(l.room.pane, c.bounds.size)
+        for z in [1, 3] as [CGFloat] { for y in [-4000, 90, 4000] as [Int32] {
+            l.look.set(z, in: l.room); XCTAssertNil(c.handle(wheel(0, y), .zero, l)); try await pause(0.6)
+            let f = l.look.frame(in: l.room), at = c.convert(page.web.bounds, from: page.web)
+            XCTAssertEqual(at.minY, f.minY, accuracy: 1); XCTAssertEqual(at.height, f.height, accuracy: 1)
+            // the page inside moves with its view, all of it is there
+            let js = try await page.web.evaluateJavaScript("[innerHeight, document.documentElement.getBoundingClientRect().top]") as? [Double]
+            XCTAssertEqual(try XCTUnwrap(js)[0], page.asset.size.height, accuracy: 2, "\(z) \(y)"); XCTAssertEqual(js?[1], 0)
+            if #available(macOS 26, *) { XCTAssertEqual(page.web.obscuredContentInsets.top, 0) }
+        } }
+        m.closeClip(); try await pause(1); XCTAssertEqual(l.room.canvas, CGSize(width: m.scene.width, height: m.scene.height))
+    }
+
     /// Pictures and clips let go on the timeline, the list and the canvas, dragged from Finder and from an app that promises files.
     /// Needs "Timeline Demo".
     func testFilesDroppedInTheWindow() async throws {

@@ -199,6 +199,8 @@ extension Layer {
         web = WKWebView(frame: .zero, configuration: c); super.init()
         if a.transparent { web.setValue(false, forKey: "drawsBackground"); web.underPageBackgroundColor = .clear }
         web.navigationDelegate = self
+        // looked at closely it goes under the toolbar: WebKit would push the page down by just as much, and it would seem to stand still
+        if web.responds(to: Selector(("_setAutomaticallyAdjustsContentInsets:"))) { web.setValue(false, forKey: "automaticallyAdjustsContentInsets") }
         Task {      // nothing comes from the internet, as in the clip
             if let block = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "webclip-local", encodedContentRuleList: #"[{"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}}]"#) { c.userContentController.add(block) }
             load()
