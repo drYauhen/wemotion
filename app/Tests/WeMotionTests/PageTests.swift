@@ -66,6 +66,9 @@ final class PageTests: XCTestCase {
         let c = m.pageAsset(me)!.controls[1], kin = m.kin(of: me)
         XCTAssertEqual(kin.map { "\($0.name) \($0.places) \($0.locked)" }.sorted(), ["Bella 1 0", "Bella 3 1", "Cleo 1 1", "Eva 1 0", "Old 1 1", "Zoe 1 0"])
         XCTAssertEqual(kin.filter { !$0.has(c) }.map(\.name), ["Zoe"]); XCTAssertEqual(kin.first { $0.places == 3 }?.slides, ["Deep", "Third"])
+        // alone, or the same in several places: there is nobody to take from, and no pipette
+        let one = AppModel(); one.loadDoc(SceneDoc(json: ["width": .number(320), "height": .number(180), "duration": .number(10), "layers": .array([girl("Anna", thick(0.1)), slide("Again", [girl("Anna", thick(0.1))])])]), dir: dir.appendingPathComponent("project"))
+        XCTAssertNotNil(one.pageAsset(one.scene.layers[0])); XCTAssertTrue(one.kin(of: one.scene.layers[0]).isEmpty)
         // to all: the other style and what is locked stay as they are, the open slide and the selection too
         let before = m.project, steps = m.history.done.count; m.give(c, .number(0.1), to: kin.filter { $0.has(c) })
         func all() -> [String: [Double?]] { var o: [String: [Double?]] = [:]
