@@ -47,8 +47,8 @@ final class WindowTests: XCTestCase {
     func testStylesOfAPage() async throws {
         guard model.projects.contains(where: { $0.name == "Girl Kit" }) else { throw XCTSkip("no such project") }
         try await open("Girl Kit"); model.openSlide(model.scene.layers[0].id); let i = model.scene.layers.firstIndex { $0.type == "video" }!, id = model.scene.layers[i].id
-        model.selected = [id]; model.openClip(id); model.clipTime = 3; try await pause(3); try shot("style-first")
-        var v = model.scene.layers[i].d["page"]!.object!["values"]!.object!; v["style"] = .string("thin line"); model.scene.layers[i].d["page"] = .object(["folder": .string("assets/girl"), "values": .object(v)])
+        func style(_ s: String) { var v = model.scene.layers[i].d["page"]!.object!["values"]!.object!; v["style"] = .string(s); model.scene.layers[i].d["page"] = .object(["folder": .string("assets/girl"), "values": .object(v)]) }
+        style("paper shapes"); model.selected = [id]; model.openClip(id); model.clipTime = 3; try await pause(8); try shot("style-first"); style("thin line")
         try await pause(3); try shot("style-other"); let page = model.clipPage!; XCTAssertNil(page.trouble)
         try NSBitmapImageRep(data: try await page.web.takeSnapshot(configuration: nil).tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/style-page.png")); model.closeClip()
     }
