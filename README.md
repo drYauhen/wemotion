@@ -847,7 +847,7 @@ What layers cannot do (liquid letters, WebGL, generated drawing) an agent can wr
 
     - {type: video, name: Honey, page: {folder: assets/honey, values: {word: JAM, thick: 0.9}}, width: 1920, start: 0, duration: 5}
 
-Everything else is as for a clip: trimming, speed, edges, effects. The clip is made when it is needed and kept in `clips/` of the folder (the last 8, they can be deleted); another value or a
+Everything else is as for a clip: trimming, speed, edges, effects. The clip is made when it is needed and kept in `clips/` of the folder (all that the project shows and the last 8 others, they can be deleted); another value or a
 changed file of the page makes a new one, nobody renders by hand. In the app the opened clip is the live page and its controls are in the inspector (`app/README.md`).
 
 **The folder** holds the page and all it needs: fonts, pictures, libraries. Nothing is loaded from the internet. `asset.json` is all that WeMotion knows of it:

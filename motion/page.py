@@ -28,7 +28,7 @@ import fcntl, functools, hashlib, json, os, re, shutil, subprocess, time
 from . import cache, masks
 
 HERE = os.path.join(os.path.dirname(__file__), "web")
-KEEP = 8                # clips of one page that stay: the last used ones
+KEEP = 8                # clips of one page that stay beside those that the project shows: the last used ones
 KINDS = {"number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool), "text": lambda v: isinstance(v, str),
          "color": lambda v: isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v) is not None, "check": lambda v: isinstance(v, bool), "choice": lambda v: isinstance(v, str)}
 MAKES = True            # a clip that is not there is made at once; the engine of the app leaves that to the app
@@ -113,6 +113,28 @@ def _clips(d):
     return sorted((os.path.join(d, f) for f in (os.listdir(d) if os.path.isdir(d) else ()) if f.endswith(".mov") and ".part." not in f), key=lambda p: os.stat(p).st_atime_ns, reverse=True)
 
 
+def _needed(folder):
+    """The keys of the clips that the project around this folder shows, as its file says; a page outside of a project has none."""
+    import yaml
+    up = os.path.dirname(os.path.abspath(folder))
+    while not os.path.isfile(os.path.join(up, "scene.yaml")):
+        if up == os.path.dirname(up): return set()
+        up = os.path.dirname(up)
+    try:
+        with open(os.path.join(up, "scene.yaml"), encoding="utf-8") as f: scene = yaml.load(f, getattr(yaml, "CSafeLoader", yaml.SafeLoader)) or {}
+        a, keys, todo = asset(folder), set(), [scene]
+        while todo:
+            o = todo.pop()
+            if isinstance(o, list): todo += o
+            elif isinstance(o, dict):
+                g = o.get("page")
+                if isinstance(g, dict) and isinstance(g.get("folder"), str) and os.path.realpath(os.path.join(up, os.path.expanduser(g["folder"]))) == os.path.realpath(folder):
+                    keys.add(key(folder, a, values(a, g.get("values")), float(a.get("fps") or scene.get("fps") or 30)))
+                todo += o.values()
+        return keys
+    except (OSError, ValueError, TypeError, AttributeError, yaml.YAMLError): return None
+
+
 def _make(folder, a, vals, fps, p):
     tool, half = masks.tool(os.path.join(HERE, "page.swift")), p[:-4] + f".{os.getpid()}.part.mov"
     job = {"folder": os.path.abspath(folder), "page": a["page"], "size": [int(v) for v in a["size"]], "duration": a["duration"], "transparent": bool(a.get("transparent")), "fps": fps, "values": vals,
@@ -125,7 +147,9 @@ def _make(folder, a, vals, fps, p):
     except subprocess.TimeoutExpired: raise RuntimeError("the page took too long")
     finally:
         if os.path.exists(half): os.remove(half)
-    for f in _clips(os.path.dirname(p))[KEEP:]:
+    keep = _needed(folder)      # None: the project can not be read now, then nothing is thrown away
+    for f in _clips(os.path.dirname(p))[KEEP:] if keep is not None else ():
+        if os.path.basename(f)[:-4] in keep: continue
         for x in (f, f + ".json"):
             if os.path.exists(x): os.remove(x)
 

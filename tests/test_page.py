@@ -102,6 +102,16 @@ def test_only_the_last_clips_stay():
     assert len(page._clips(os.path.join(F, "clips"))) == page.KEEP and len(os.listdir(os.path.join(F, "clips"))) == 2 * page.KEEP
 
 
+def test_what_the_project_shows_stays():
+    d = tempfile.mkdtemp(); f = os.path.join(d, "assets", "box"); write(CSS, f); n = page.KEEP + 3; file = os.path.join(d, "scene.yaml")
+    with open(file, "w") as o: json.dump({"fps": 4, "layers": [{"type": "slide", "layers": [layer(wide=20 + i) for i in range(n)]}]}, o)
+    mine = [page.clip(f, {"wide": 20 + i}, 4)[0] for i in range(n)]; assert all(map(os.path.exists, mine))
+    for i in range(page.KEEP + 2): page.clip(f, {"wide": 60 + i}, 4)
+    assert all(map(os.path.exists, mine)) and len(page._clips(os.path.join(f, "clips"))) == n + page.KEEP
+    with open(file, "w") as o: o.write("layers: [")          # half written: nothing is thrown away
+    page.clip(f, {"wide": 90}, 4); assert len(page._clips(os.path.join(f, "clips"))) == n + page.KEEP + 1
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"): fn(); print("ok", name)
