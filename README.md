@@ -878,6 +878,7 @@ Never copy words and seconds into a page by hand. All times are seconds of the c
 It is the whole song: what is before the clip has times less than 0, what is after it later ones than its `duration`. `info.song` is `null` where no song is heard, the page should show something then too.
 The clip is made anew when the layer moves along the song or the words get other times; trimming and cutting it does not. `duration` has to be as long as the longest layer that shows the page.
 `speed` should be one number, the words go along with it. It does not go together with `beats`.
+Begin the pictures of such a scene with lines of the song, not with seconds written into it, share the words of a line among rows by their number and make the letters smaller when a line is long: then it works with another song too.
 
 **The page** is free inside. The time is not: WeMotion says which second is shown, forward, back or with a jump.
 - CSS and SVG animations need no script. Every control is a CSS variable (`var(--thick)`, `var(--color)`; a check is 0 or 1), and an element with `data-control="word"` gets the text.
