@@ -82,6 +82,7 @@ extension AppModel {
     /// How long the clip of a piece runs once, nil: it cannot be read, or poses say what is seen.
     func onceThrough(_ l: Layer) -> Double? {
         guard l.type == "video" || l.isSound, l.d["poses"] == nil, l.d["pose_beats"] == nil, l.d["figures"] == nil else { return nil }
+        if let d = dance(l, start: 0) { return d.once }
         let r = clipRun(l), p = l.pace; return r.b.isFinite ? p.time(from: r.first(p), to: r.last(p)) : nil
     }
 
@@ -91,7 +92,7 @@ extension AppModel {
         guard s.panelsKey == nil, !trail.contains(where: { $0.doc.panelsKey != nil }) else { return s }
         let was = Dictionary(old.layers.enumerated().map { ($1.id, $0) }) { a, _ in a }, keys = ["from", "to", "speed", "duration", "src"]; var out = s
         for (i, l) in s.layers.enumerated() where l.type == "video" && l.d["end"] == nil && !l.isOpen {
-            guard let k = was[l.id] else { continue }
+            guard let k = was[l.id], dance(l, start: 0) == nil else { continue }      // a dance goes round
             let o = old.layers[k]; guard keys.contains(where: { o.d[$0] != l.d[$0] }), let once = onceThrough(l), let before = onceThrough(o) else { continue }
             let long = s.span(i), wasLong = old.span(k)
             guard long.upperBound - long.lowerBound > once + 0.05, o.d["end"] == .string("hold") || wasLong.upperBound - wasLong.lowerBound <= before + 0.05 else { continue }

@@ -107,6 +107,29 @@ def _try(f):
     except ValueError as e: return e
 
 
+def test_a_dance_goes_round_with_the_song():
+    from motion.music import Clock
+    from motion.video import Dance
+    def beats(bpm, n=400, first=0.2): return {"beat_s": [first + i * 60 / bpm for i in range(n)], "bpm": bpm}
+    def dance(bpm=None, start=0.0, offset=0.0, **s): return Dance(s, Clock(beats(bpm), offset=offset) if bpm else None, start, 16, 8.0)      # 120 a minute by itself
+    d = dance(); assert abs(d.place(3) - 3) < 1e-9 and abs(d.place(180 * 8 + 3) - 3) < 1e-6
+    for bpm, step in ((120, 1), (97.3, 1), (160, 1), (62, 2), (230, .5)):
+        for start, offset in ((0, 0), (12.34, -31.0)):
+            d = dance(bpm, start, offset); c = d.clock; at = [d.place(t / 30) / .5 for t in range(5400)]      # three minutes, in beats of the dance
+            assert d.step == step, (bpm, d.step)
+            way = np.diff(at) % 16; assert way.min() > 0 and way.max() < 0.12 and np.ptp(way) < 1e-6, (bpm, way.min(), way.max())      # no jump and no rest, also where it begins again
+            assert min(at[0], 16 - at[0]) <= .5 + 1e-9      # it begins with its beginning
+            on = [d.place(offset + b - start) / .5 for b in c.beats if 0 <= offset + b - start < 180]; on = np.array(on) / min(step, 1); assert abs(on - np.round(on)).max() < 1e-6, bpm      # never late
+            cut = 100.0; rest = dance(bpm, start + cut, offset, **{"from": d.place(cut)}); assert all(abs((rest.place(t) - d.place(cut + t) + 4) % 8 - 4) < 1e-6 for t in (0, .7, 33))      # cut in two it goes on
+    once = dance(97.3, 1.0, end="hold"); assert once.place(5) < 8 and once.place(12) == 8 == once.place(100) and dance(97.3, 1.0, end="hide").place(12) is None
+    assert dance(120, speed=.5, first=0).place(4) < 2.3 and not dance(120, speed=[[0, 1], [1, 2]]).whole and abs(dance(60 * 97.3 / 97.3 * 2, backwards=True).seconds(3) - 3) < 1e-6
+    # as a layer, longer than its clip and over the place where it begins again; a page that is not a dance does as before
+    box = CSS.replace("linear both", "steps(4) both").replace("to{transform:translateX(200px)}", "50%{transform:translateX(200px)}to{transform:none}"); f = os.path.join(D, "assets", "dance"); write(box, f, beats=2)
+    l = {**layer("assets/dance"), "duration": 9}; del l["end"]; s = Scene({"width": 320, "height": 180, "fps": 20, "duration": 9, "layers": [l]}, D); src = s.layers[0].units[0].sprite.source
+    assert not s.warnings and [src.index(t) for t in (0, .5, 1, 7.25)] == [0, 10, 0, 5] and Scene({"width": 320, "height": 180, "fps": 20, "duration": 1, "layers": [layer()]}, D).layers[0].units[0].sprite.source.dance is None
+    write(CSS, f, beats="many"); assert "beats" in str(_try(f))
+
+
 def test_only_the_last_clips_stay():
     for i in range(page.KEEP + 1): page.clip(F, {"wide": 50 + i}, 4)
     assert len(page._clips(os.path.join(F, "clips"))) == page.KEEP and len(os.listdir(os.path.join(F, "clips"))) == 2 * page.KEEP

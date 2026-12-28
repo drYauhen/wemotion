@@ -863,6 +863,10 @@ changed file of the page makes a new one, nobody renders by hand. In the app the
 `"when": {"mood": ["wild"]}` shows a control only while another one has that value (a list, all of the named ones must fit); what was set is kept. `"shared": true` on a choice
 is for what mostly stays the same in a project, such as the style of its characters: under it the inspector lists what the other clips of this page have, and a new clip begins with that.
 
+**A dance**: `"beats": 16` in `asset.json` says that the page lasts 16 beats and ends where it began. Such a layer can be as long as you like: it goes round without a jump, in the tempo of the song
+that is heard there, a beat of the dance on every beat of the song. It begins on the beat nearest to the start of the layer. `end: hold` lets it dance once and stop. No slider for the tempo is needed;
+`duration` is how long 16 beats last in the clip, `show(t)` counts its beats as `t / info.duration * 16`. Without a song it keeps this tempo.
+
 **The page** is free inside. The time is not: WeMotion says which second is shown, forward, back or with a jump.
 - CSS and SVG animations need no script. Every control is a CSS variable (`var(--thick)`, `var(--color)`; a check is 0 or 1), and an element with `data-control="word"` gets the text.
 - A page that draws itself gives `window.clip = {prepare(values, info), show(t)}`, both may be async. `prepare` comes at the beginning and with new values (`info`: size, duration, fps),

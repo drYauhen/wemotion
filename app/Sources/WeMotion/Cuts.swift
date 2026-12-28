@@ -68,7 +68,7 @@ extension AppModel {
             let span = s.span(i), zero = s.visitStart(s.layers[i]); var a = s.layers[i], b = a
             b.id = UUID(); if b.type != "text" || b.d["name"] != nil { b.d["name"] = .string(Self.next(a.d["name"]?.string ?? a.title, s.layers.map(\.title))) }      // words are called by what they say
             let ends = b.d["pin"]?.object?["end"]
-            if !b.isInset { b.cutHead(t - span.lowerBound, whole: b.isBackwards ? fileLength(b) : nil) }
+            if !b.isInset { cutHead(&b, t - span.lowerBound, start: span.lowerBound) }
             b.d["pin"] = nil; b.setStart(t - zero); if !a.isOpen { b.setDuration(span.upperBound - t) }
             if let ends { b.d["pin"] = .object(["end": ends]) }
             for k in ["in", "transition", "fade_in"] { b.d[k] = nil }; without("in", &b)

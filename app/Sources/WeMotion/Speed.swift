@@ -170,6 +170,7 @@ extension AppModel {
     /// The part of the clip the piece shows, or would show if there was room for it.
     func shownPart(_ i: Int, in s: SceneDoc) -> ClosedRange<Double> {
         let l = s.layers[i], r = clipRun(l), span = s.span(i), long = l.d["full_length"]?.double ?? span.upperBound - span.lowerBound
+        if let d = dance(l, start: span.lowerBound), d.end == "loop", long >= d.once - 0.0005 { return 0...d.beats * d.beat }
         let p = l.pace, one = r.b.isFinite ? p.time(from: r.first(p), to: r.last(p)) : .infinity
         if p.back, r.b.isFinite { return max(min(long >= one - 0.0005 ? r.a : p.reach(from: r.b, after: long), r.b - 0.01), 0)...r.b }
         return r.a...max(long >= one - 0.0005 ? r.b : l.pace.reach(from: r.a, after: long), r.a + 0.01)
@@ -203,13 +204,14 @@ extension AppModel {
         guard let i = scene.layers.firstIndex(where: { $0.id == id }) else { return }
         if clipOpen == id { clipTime = x.clamped(0, fileLength(scene.layers[i]) ?? x); return }
         let l = scene.layers[i], span = scene.span(i), a = clipRun(l).first(l.pace)
+        if let d = dance(l, start: span.lowerBound) { time = d.when(x, in: span); return }
         time = (span.lowerBound + l.pace.time(from: a, to: x)).clamped(span.lowerBound, max(span.upperBound - 0.01, span.lowerBound))
     }
     /// The second of the clip under the playhead, nil when the piece is not there.
     func secondNow(_ i: Int) -> Double? {
         if scene.layers[i].id == clipOpen { return clipTime }
         let span = scene.span(i), l = scene.layers[i]
-        return time >= span.lowerBound - 0.0005 && time <= span.upperBound + 0.0005 ? clipRun(l).place(time - span.lowerBound, l.pace) : nil
+        return time >= span.lowerBound - 0.0005 && time <= span.upperBound + 0.0005 ? dance(l, start: span.lowerBound)?.place(time) ?? clipRun(l).place(time - span.lowerBound, l.pace) : nil
     }
 
     /// The same part of the clip runs from its end to its beginning, or forwards again: the piece stays where it is and as long as it is.

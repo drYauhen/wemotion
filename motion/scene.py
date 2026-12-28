@@ -531,15 +531,17 @@ class Layer:
         return units
 
     def build_video(self, s, scene):
-        from .video import VideoSource
+        from .video import Dance, VideoSource
         named = os.path.basename(s.get("src") or (s.get("page") or {}).get("folder") or "")
         try:
             from . import page
             p, notes = page.file(s, scene)
             for n in notes: self._warn(scene, f"Page {named}: {n}")
             if not os.path.exists(p): raise ValueError("file not found")
-            if "_clip_end" in scene and "end" not in s and not self.pose_time: s = {**s, "end": scene["_clip_end"]}
+            a = page.asset(resolve(s["page"]["folder"], scene)) if s.get("page") else {}; dances = a.get("beats") if not self.pose_time else None
+            if "_clip_end" in scene and "end" not in s and not self.pose_time and not dances: s = {**s, "end": scene["_clip_end"]}
             src = VideoSource(p, s, lambda m: self._warn(scene, m))
+            if dances: src.goes_round(Dance(s, self.clock, self.start, dances, a["duration"]))
             sprite = LiveSprite(src, self._pv(src.size), self._pos(s, scene, src.size))
         except (OSError, ValueError, RuntimeError) as e:
             self._warn(scene, f"Video {named}: {e}")

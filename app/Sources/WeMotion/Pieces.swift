@@ -209,7 +209,7 @@ extension AppModel {
             a = min(max(a, o.isSlide && !o.isInset ? start - o.slideFrom : zero, zero), end - 0.1)
             guard abs(a - start) > 0.0005 else { break }
             let whole = l.d["pin"]?.object?["end"]
-            if !o.isInset { l.cutHead(a - start, whole: o.isBackwards ? fileLength(o) : nil) }      // an inset comes later, what is in it does not begin later
+            if !o.isInset { cutHead(&l, a - start, start: start) }      // an inset comes later, what is in it does not begin later
             l.setStart(a - zero)
             if !o.isOpen { l.setDuration(end - a); if let whole { l.d["pin"] = .object(["end": whole]) } }
             if a == p, zero == 0 { pin("start", a) }

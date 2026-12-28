@@ -15,6 +15,8 @@ struct PageAsset: Equatable {
         var shared = false
     }
     let folder: URL, name, page: String, size: CGSize, duration: Double, transparent: Bool, controls: [Control]
+    /// How many beats of a song it lasts when it is a dance: it ends where it began (Dance.swift).
+    var beats: Double?
 
     static func isPage(_ u: URL) -> Bool { FileManager.default.fileExists(atPath: u.appendingPathComponent("asset.json").path) }
 
@@ -33,7 +35,7 @@ struct PageAsset: Equatable {
             return Control(id: id, name: c["name"]?.string ?? id, kind: kind, value: v, min: c["min"]?.double ?? 0, max: Swift.max(c["max"]?.double ?? 1, (c["min"]?.double ?? 0) + 0.0001), options: (c["options"]?.array ?? []).compactMap(\.string),
                            when: (c["when"]?.object ?? [:]).mapValues { $0.array ?? [$0] }, shared: c["shared"] == .bool(true))
         }
-        return PageAsset(folder: folder, name: d["name"]?.string?.nonEmpty ?? folder.lastPathComponent, page: d["page"]?.string ?? "index.html", size: CGSize(width: s[0], height: s[1]), duration: long, transparent: d["transparent"] == .bool(true), controls: cs)
+        return PageAsset(folder: folder, name: d["name"]?.string?.nonEmpty ?? folder.lastPathComponent, page: d["page"]?.string ?? "index.html", size: CGSize(width: s[0], height: s[1]), duration: long, transparent: d["transparent"] == .bool(true), controls: cs, beats: d["beats"]?.double)
     }
 
     /// The values of all controls: those of the layer, else as the page says.

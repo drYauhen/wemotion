@@ -221,7 +221,7 @@ def inner(layer, scene):
     # the scene must reach the slide's end even when its beginning is trimmed off
     sub["_place"] = Place(by, scene, [(a + layer.get("start", 0.0) - at, b + layer.get("start", 0.0) - at) for a, b, _ in times.runs()] if times else [(layer.get("start", 0.0), float("inf"))], layer.get("cues"),
                           mine=(lambda t: times.own(t - layer.get("start", 0.0) + at)) if times else None)
-    if times and sub["_clock"]: c = copy.copy(scene["_clock"]); c.up, c.by = scene["_clock"], by; sub["_clock"] = c      # one of its own, `lives` moves it
+    if times and sub["_clock"]: c = copy.copy(scene["_clock"]); c.up, c.by, c.lives = scene["_clock"], by, True; sub["_clock"] = c      # one of its own, `lives` moves it
     long = layer.get("duration", 3.0); sub.update(duration=max(layer.get("from", 0.0) + long, times.own(at + long) if times else 0.0), layers=layer.get("layers") or [],
                markers=layer.get("markers") or [], _inside=(*scene.get("_inside", ()), layer.get("use")))
     sub.update({k: layer[k] for k in CONTENT if layer.get(k) is not None})

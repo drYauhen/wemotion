@@ -41,6 +41,18 @@ class Clock:
         strong = round(self.beats[i], 3) in self.downbeats if self.downbeats else i % 2 == 0
         return i, ph, strong
 
+    @property
+    def moves(self): return self.up is not None and (self.lives or self.up.moves)
+    lives = False      # it is the clock of a panel that can stand still (motion/route.py)
+
+    def count(self, t):
+        """How many beats of the song have gone by at scene time t, with the part of the one that runs; before the first and after the last one they go on evenly. None without beats."""
+        beats, _, period = self._grid(); st = t - self.offset
+        if len(beats) < 2: return None
+        i = bisect.bisect_right(beats, st) - 1
+        if i < 0: return (st - beats[0]) / period
+        return i + (st - beats[i]) / (max(beats[i + 1] - beats[i], 1e-6) if i + 1 < len(beats) else period)
+
     def strong_beats(self):
         """Sorted times (song time) of the strong beats: the downbeats, else every other beat."""
         if not hasattr(self, "_strong"):

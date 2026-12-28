@@ -166,6 +166,39 @@ def keep(mb):
 
 
 
+class Dance:
+    """A clip that is a dance (`beats` in asset.json, motion/page.py): it goes round for as long as its layer lasts, and a beat of it falls on every beat of the
+    song, in any tempo. So it never comes late, however long the song is. It begins with its beginning (or at `from`) on the beat that is nearest to the start of
+    the layer. With `end: hold` or `hide` it is danced once. Without a song it has its own tempo. The app counts in the same way (Dance.swift)."""
+    def __init__(self, spec, clock, start, beats, long):
+        self.clock, self.start, self.beats, self.beat = clock, start, float(beats), long / beats      # s, how long a beat of the clip is
+        speed = spec.get("speed", 1.0); self.whole = isinstance(speed, (int, float)) and spec.get("backwards") is not True and not spec.get("to") and spec.get("end", "loop") != "bounce"
+        self.speed = max(float(speed), 0.0) if self.whole else 1.0; self.end = spec.get("end", "loop"); self.first = max(float(spec.get("from") or 0.0), 0.0) / self.beat
+        # a song that is counted twice as fast, or half as fast, is danced in a tempo near to its own
+        self.step = 1.0 if self._count(start) is None else 2.0 ** round(math.log2(clock.beat_period() / self.beat))
+
+    def _count(self, t): return self.clock.count(t) if self.clock else None
+
+    def _gone(self, t):
+        """(beats counted at layer time t, at its start) in beats of the dance."""
+        now, was = self._count(self.start + t), self._count(self.start)
+        return (t / self.beat, 0.0) if now is None or was is None else (now * self.step, was * self.step)
+
+    def seconds(self, t):
+        """How long the clip has run at layer time t."""
+        now, was = self._gone(t); return (now - was) * self.beat
+
+    def place(self, t):
+        """The second of the clip at layer time t, None when it is over (end: hide)."""
+        now, was = self._gone(max(t, 0.0)); now, was = now * self.speed, was * self.speed
+        # a panel that stands still has no beats to fall on
+        x = now - was + self.first if self.clock and self.clock.moves else now + math.floor(self.first - was + 0.5)
+        if self.end in ("hold", "hide"):
+            if x >= self.beats - 1e-6: return None if self.end == "hide" else self.beats * self.beat
+            return max(x, 0.0) * self.beat
+        return x % self.beats * self.beat
+
+
 class VideoSource:
     pace, back = None, False            # how it runs when its speed is a curve; from its end to its beginning
 
@@ -205,9 +238,19 @@ class VideoSource:
         # the same frames for every layer that shows the clip in the same way, also when the scene is built again
         self._id = (cache.stamp(path), self.w, self.h, self.box, json.dumps([self.outline, self.edge, self.sizes, self.moving], sort_keys=True)); self._failed = False
 
+    dance = None       # it goes with the beats of the song, see Dance
+    def goes_round(self, dance):
+        self.dance = dance
+        if dance.whole: self.a, self.b = 0.0, self.clip.info["duration"]      # it comes by all of the clip, wherever it begins
+
     def index(self, t):
         """Clip frame at layer time t, or None when the clip is over (end: hide)."""
-        fps = self.clip.info["fps"]; n = max(1, round((self.b - self.a) * fps)); i = self._played(max(t, 0.0), n)
+        fps = self.clip.info["fps"]; n = max(1, round((self.b - self.a) * fps))
+        if self.dance:
+            if self.dance.whole:
+                x = self.dance.place(t); return None if x is None else min(int(x * fps + 1e-4), self.clip.count - 1)
+            t = self.dance.seconds(t)
+        i = self._played(max(t, 0.0), n)
         if self.over is not None and t >= self.over and self.end == "loop":      # what follows is the rest of the clip, or its last frame
             last = self._played(self.over - 1e-3, n) if self.pace else max(math.ceil(self.over * self.speed * fps - 1e-4) - 1, 0); i = min(i, last - last % n + n - 1)
         if i >= n:

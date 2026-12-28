@@ -17,6 +17,9 @@ The clip lies in `clips/` of the folder and can be thrown away at any time: a pr
                   {"id": "small", "name": "Show the line", "kind": "check", "value": true},
                   {"id": "mood", "name": "Mood", "kind": "choice", "value": "calm", "options": ["calm", "wild"]}]}
 
+`"beats": 16` says that the page is a dance: it lasts so many beats, and after the last one it is where it began. Such a clip goes round for as long as its layer lasts,
+in the tempo of the song that is heard there (motion/video.py, Dance).
+
 Inside everything is free. The time is ours (motion/web/driver.js): CSS and SVG animations stand where they are asked to, `performance.now`, `Date`, timers,
 `requestAnimationFrame` and `Math.random` are the same on every run. A page that draws by itself gives `window.clip = {prepare(values, info), show(t)}`, both may
 be async: `prepare` when the values are new, `show` draws exactly second t. A page of CSS alone needs no script: every control is there as a CSS variable
@@ -46,6 +49,7 @@ def asset(folder):
     if not num(a.get("duration")) or not 0 < a["duration"] <= 600: raise ValueError("asset.json: `duration` should be seconds")
     a.setdefault("page", "index.html"); page = os.path.realpath(os.path.join(folder, str(a["page"])))
     if not page.startswith(os.path.realpath(folder) + os.sep) or not os.path.isfile(page): raise ValueError(f"the page {a['page']} is not in the folder")
+    if "beats" in a and not (num(a["beats"]) and a["beats"] > 0): raise ValueError("asset.json: `beats` should be how many beats of a song the page lasts")
     seen = set()
     for c in a.setdefault("controls", []):
         if not isinstance(c, dict) or not isinstance(c.get("id"), str) or not re.fullmatch(r"[A-Za-z][\w-]*", c["id"]) or c["id"] in seen: raise ValueError("asset.json: every control needs an `id` of its own, a plain word")

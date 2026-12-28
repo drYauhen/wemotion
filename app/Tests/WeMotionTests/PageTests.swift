@@ -48,6 +48,22 @@ final class PageTests: XCTestCase {
         let o = m.sharedValues(a, c, but: l); XCTAssertEqual(o.map(\.value), ["line"]); XCTAssertEqual(o.first?.names, ["Anna"])
     }
 
+    func testADanceGoesRound() throws {
+        try #"{"name": "Dance", "size": [320, 180], "duration": 8, "beats": 16, "controls": []}"#.write(to: page.appendingPathComponent("asset.json"), atomically: true, encoding: .utf8)
+        let m = model(), beat = 60 / 97.3; m.scene.props["duration"] = .number(200)
+        try JSONSerialization.data(withJSONObject: ["beat_s": (0..<400).map { 0.2 + Double($0) * beat }]).write(to: dir.appendingPathComponent("project/beats.json"))
+        m.scene.props["music"] = .object(["beats": .string("beats.json"), "offset": .number(-31)]); m.addImages([page]); let id = m.scene.layers[0].id
+        // pulled longer it does not stand still, and nothing has to be set for that
+        m.dragPiece(id, .trimEnd, by: 172, from: m.scene, snap: 0); XCTAssertEqual(m.scene.span(0).upperBound, 180, accuracy: 0.01); XCTAssertNil(m.scene.layers[0].d["end"]); XCTAssertNil(m.tail(m.scene.layers[0], 180))
+        func at(_ i: Int, _ t: Double) -> Double { m.dance(m.scene.layers[i], start: m.scene.span(i).lowerBound)!.place(t) }
+        for n in [52, 101, 300] { let x = at(0, -31 + 0.2 + Double(n) * beat) / 0.5; XCTAssertEqual(x, x.rounded(), accuracy: 1e-6) }      // on the beat, also after minutes
+        // cut in two it goes on where it was
+        let t = 100.0, was = at(0, 130); m.time = t; XCTAssertEqual(m.secondNow(0)!, at(0, t), accuracy: 1e-6); m.selected = [id]; m.split(); XCTAssertEqual(m.scene.layers.count, 2)
+        XCTAssertEqual(at(1, 130), was, accuracy: 1e-3); XCTAssertLessThan(m.scene.layers[1].d["from"]!.double!, 8)
+        // danced once and then it stands, when that is chosen
+        m.scene.layers[0].d["end"] = .string("hold"); XCTAssertEqual(at(0, 60), 8); XCTAssertNotNil(m.tail(m.scene.layers[0], 100))
+    }
+
     func testOpenItIsAliveAndClosedItsClipIsMade() async throws {
         let m = model(); m.addImages([page]); let id = m.scene.layers[0].id
         try await until("the first clip") { m.clipFile(m.scene.layers[0]) != nil }
