@@ -53,6 +53,27 @@ final class WindowTests: XCTestCase {
         try NSBitmapImageRep(data: try await page.web.takeSnapshot(configuration: nil).tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/style-page.png")); model.closeClip()
     }
 
+    /// A copy of “Thin Line Girls”: a pipette beside every control that others have too, and its list.
+    func testFamilyOfAPage() async throws {
+        guard model.projects.contains(where: { $0.name == "Thin Line Girls" }) else { throw XCTSkip("no such project") }
+        try await open("Thin Line Girls"); model.openSlide(model.scene.layers[0].id); let i = model.scene.layers.firstIndex { $0.type == "video" }!, l = model.scene.layers[i]
+        model.selected = [l.id]; model.openClip(l.id); try await pause(4); try shot("family-inspector")
+        let c = model.pageAsset(l)!.controls.first { $0.id == "line" }!, all = model.kin(of: l).filter { $0.has(c) }; XCTAssertGreaterThan(all.count, 2)
+        func list(_ n: String, _ c: PageAsset.Control, _ v: JSONValue) async throws {
+            let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 380, height: 700), styleMask: .borderless, backing: .buffered, defer: false); w.isReleasedWhenClosed = false
+            let h = NSHostingView(rootView: KinList(control: c, layer: model.scene.layers[i], value: v, take: { _ in }, pages: model.pages).environmentObject(model).background(Color(nsColor: .windowBackgroundColor))); w.contentView = h
+            try await pause(3); h.layoutSubtreeIfNeeded(); let r = h.bitmapImageRepForCachingDisplay(in: h.bounds)!; h.cacheDisplay(in: h.bounds, to: r)
+            try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/\(n).png")); w.close()
+        }
+        func mine(_ c: PageAsset.Control) -> JSONValue { model.scene.layers[i].d["page"]?.object?["values"]?.object?[c.id] ?? c.value }
+        try await until(60) { all.allSatisfy { self.model.clipFile($0.layer) != nil } }
+        var p = model.scene.layers[i].d["page"]!.object!, v = p["values"]!.object!; v["line"] = .number(0.9); p["values"] = .object(v); model.scene.layers[i].d["page"] = .object(p)
+        try await list("family-line", c, mine(c)); let hair = model.pageAsset(l)!.controls.first { $0.id == "hairColor" }!; try await list("family-hair", hair, mine(hair))
+        let page = model.clipPage; model.give(c, mine(c), to: all); XCTAssertTrue(model.clipPage === page && page != nil)      // the open page stays open
+        try await list("family-making", c, mine(c)); try shot("family-after"); model.closeClip()
+        try await until(90) { self.model.kin(of: self.model.scene.layers[i]).allSatisfy { self.model.clipFile($0.layer) != nil } }; try await pause(2); try shot("family-done")
+    }
+
     /// A copy of “Backwards Demo”: the switch, the curve turned around, and a clip that is open plays from its end.
     func testBackwards() async throws {
         guard model.projects.contains(where: { $0.name == "Backwards Demo" }) else { throw XCTSkip("no such project") }

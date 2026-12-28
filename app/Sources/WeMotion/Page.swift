@@ -68,6 +68,8 @@ struct PageWish: Hashable {
 /// The clips of the pages in the open project: which are there, which is being made, what went wrong.
 @MainActor final class PageClips: ObservableObject {
     @Published private(set) var making: String?
+    /// How many are still to be made, this one included.
+    @Published private(set) var left = 0
     @Published private(set) var made: [PageWish: (file: URL, notes: [String])] = [:]
     @Published private(set) var failed: [PageWish: String] = [:]
     private var seen: Set<PageWish> = [], loop: Task<Void, Never>?
@@ -92,6 +94,7 @@ struct PageWish: Hashable {
         if let open { m.clipPage?.files(are: stamps[open.folder] ?? "") }
         let missing = all.filter { w in made[w] == nil && failed[w] == nil && !(open.map { $0.folder == w.folder && $0.values == w.values } ?? false) }, still = missing.filter(seen.contains)
         seen = missing
+        if left != missing.count { left = missing.count }
         guard let w = still.first else { return }
         making = PageAsset.of(w.folder)?.name ?? w.folder.lastPathComponent; defer { making = nil }
         do {
@@ -312,8 +315,9 @@ struct PageSection: View {
         let l = Layer(d: d), a = model.pageAsset(l), w = model.wish(l)
         Section(a?.name ?? "Web Page") {
             if let a {
+                let kin = model.kin(of: l)
                 ForEach(a.shown(given)) { c in
-                    control(c)
+                    if kin.contains(where: { $0.has(c) }) { HStack { control(c); KinButton(control: c, layer: l, value: given[c.id] ?? c.value) { put(c, $0) } } } else { control(c) }
                     if c.shared { others(a, c, l) }
                 }
                 HStack {
@@ -359,7 +363,7 @@ struct PagesMaking: View {
     @ObservedObject var pages: PageClips
     var body: some View {
         if let n = pages.making {
-            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Making “\(n)” anew…").font(.callout) }
+            HStack(spacing: 6) { ProgressView().controlSize(.small); Text(pages.left > 1 ? "Making “\(n)” anew, \(pages.left) to go…" : "Making “\(n)” anew…").font(.callout) }
                 .padding(.horizontal, 10).padding(.vertical, 6).background(.regularMaterial, in: Capsule()).padding(8).allowsHitTesting(false)
         }
     }

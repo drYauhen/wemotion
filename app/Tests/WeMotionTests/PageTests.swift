@@ -48,6 +48,37 @@ final class PageTests: XCTestCase {
         let o = m.sharedValues(a, c, but: l); XCTAssertEqual(o.map(\.value), ["line"]); XCTAssertEqual(o.first?.names, ["Anna"])
     }
 
+    func testTakeAndGiveInTheFamily() throws {
+        try ##"{"name": "Box", "size": [320, 180], "duration": 1, "controls": [{"id": "style", "name": "Style", "kind": "choice", "value": "paper", "options": ["paper", "line"]}, {"id": "thick", "name": "Thick", "kind": "number", "value": 0.4, "min": 0, "max": 1, "when": {"style": ["line"]}}, {"id": "hair", "name": "Hair", "kind": "color", "value": "#000000"}]}"##.write(to: page.appendingPathComponent("asset.json"), atomically: true, encoding: .utf8)
+        let m = model(); m.addImages([page]); let folder = m.scene.layers[0].d["page"]!.object!["folder"]!
+        func girl(_ n: String, _ v: Dict, _ more: Dict = [:]) -> JSONValue { .object(["type": .string("video"), "name": .string(n), "page": .object(["folder": folder, "values": .object(v)])].merging(more) { $1 }) }
+        func slide(_ n: String, _ l: [JSONValue], _ more: Dict = [:]) -> JSONValue { .object(["type": .string("slide"), "name": .string(n), "layers": .array(l)].merging(more) { $1 }) }
+        func thick(_ x: Double) -> Dict { ["style": .string("line"), "thick": .number(x)] }
+        var s = SceneDoc(json: ["width": .number(320), "height": .number(180), "fps": .number(10), "duration": .number(10)])
+        s.props["shared"] = .object(["Hall": .object(["duration": .number(5), "layers": .array([girl("Eva", thick(0.8))])]), "Attic": .object(["duration": .number(5), "layers": .array([girl("Old", thick(0.8))])])])
+        s.layers = SceneDoc(json: ["layers": .array([
+            slide("First", [girl("Anna", thick(0.1)), girl("Zoe", ["style": .string("paper")])]),
+            slide("Second", [slide("Deep", [girl("Bella", thick(0.9)), girl("Bella", thick(0.9)), girl("Bella", thick(0.7))])]),
+            slide("Third", [girl("Bella", thick(0.9)), girl("Cleo", thick(0.6))], ["locked": .bool(true)]),
+            .object(["type": .string("slide"), "name": .string("H1"), "use": .string("Hall")]), .object(["type": .string("slide"), "name": .string("H2"), "use": .string("Hall")]),
+            .object(["type": .string("slide"), "name": .string("A1"), "use": .string("Attic")]), .object(["type": .string("slide"), "name": .string("A2"), "use": .string("Attic"), "locked": .bool(true)])])]).layers
+        m.loadDoc(s, dir: dir.appendingPathComponent("project")); m.openSlide(m.scene.layers[0].id); let me = m.scene.layers[0]; m.selected = [me.id]
+        let c = m.pageAsset(me)!.controls[1], kin = m.kin(of: me)
+        XCTAssertEqual(kin.map { "\($0.name) \($0.places) \($0.locked)" }.sorted(), ["Bella 1 0", "Bella 3 1", "Cleo 1 1", "Eva 1 0", "Old 1 1", "Zoe 1 0"])
+        XCTAssertEqual(kin.filter { !$0.has(c) }.map(\.name), ["Zoe"]); XCTAssertEqual(kin.first { $0.places == 3 }?.slides, ["Deep", "Third"])
+        // to all: the other style and what is locked stay as they are, the open slide and the selection too
+        let before = m.project, steps = m.history.done.count; m.give(c, .number(0.1), to: kin.filter { $0.has(c) })
+        func all() -> [String: [Double?]] { var o: [String: [Double?]] = [:]
+            func walk(_ v: JSONValue) { if let d = v.object { if let p = d["page"]?.object { o[d["name"]!.string!, default: []].append(p["values"]?.object?["thick"]?.double) } else { for k in d.keys.sorted() { walk(d[k]!) } } } else { v.array?.forEach(walk) } }
+            walk(.object(m.project.json)); return o }
+        XCTAssertEqual(all(), ["Anna": [0.1], "Zoe": [nil], "Bella": [0.1, 0.1, 0.1, 0.9], "Cleo": [0.6], "Eva": [0.1], "Old": [0.8]])
+        XCTAssertEqual(m.scene.layers.map(\.title), ["Anna", "Zoe"]); XCTAssertEqual(m.selected, [me.id]); XCTAssertEqual(m.history.done.count, steps + 1)
+        m.undo(); XCTAssertEqual(m.project, before); m.redo()
+        // the value of the page itself is not written, and only the one that is meant gets it
+        m.give(c, c.value, to: m.kin(of: me).filter { $0.name == "Eva" }); XCTAssertEqual(all()["Eva"], [nil]); XCTAssertEqual(all()["Bella"], [0.1, 0.1, 0.1, 0.9])
+        XCTAssertFalse(c.takes(.number(3))); XCTAssertFalse(m.pageAsset(me)!.controls[0].takes(.string("clay")))
+    }
+
     func testADanceGoesRound() throws {
         try #"{"name": "Dance", "size": [320, 180], "duration": 8, "beats": 16, "controls": []}"#.write(to: page.appendingPathComponent("asset.json"), atomically: true, encoding: .utf8)
         let m = model(), beat = 60 / 97.3; m.scene.props["duration"] = .number(200)
