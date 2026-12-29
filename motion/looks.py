@@ -36,7 +36,10 @@ SCHEMA = {
               "pad": "[x, y] space around the text, px", "line": "box height as a multiple of the font size"},
     "fill": "color of the plate: a palette name, a hex color, or 'pair' (the background of the word's color pair)",
     "text": {"color": "palette name, hex or 'pair' (the text color of the pair)", "stroke": "outline width, px",
-             "stroke_color": "outline color"},
+             "stroke_color": "outline color", "bands": "list of colors from the top down: the letters are striped with them, `color` is not used"},
+    "bands": {"where": "edges (stripes along the upper and the lower edge of the plate) | under (stripes under the word, for shape none)",
+              "width": "of one stripe, part of the font size", "colors": "list, from the outside in",
+              "by_fill": "{fill color: [colors]}: other stripes on plates of that color"},
     "shadow": {"dx": "px", "dy": "px", "color": "hex", "alpha": "0..1"},
     "dots": {"step": "grid step, px", "r": "dot radius, px", "color": "palette name or hex", "alpha": "0..1",
              "skip_on": "list of fill colors that get no dots"},
@@ -191,6 +194,10 @@ def _plate(key, text, size, pair):
     tw = font.getlength(text) / SS + 2 * stroke
     line = shape.get("line", 1.12)
     pw, ph = int(tw + 2 * padx), int(size * line + 2 * pady)
+    bn = rc.get("bands") or {}
+    fill_is = pair[0] if rc.get("fill", "pair") == "pair" and pair else rc.get("fill")
+    stripes, bw, under = (bn.get("by_fill") or {}).get(fill_is) or bn.get("colors") or [], float(bn.get("width", 0.1)) * size, bn.get("where") == "under"
+    ph += round(len(stripes) * bw * (1 if under else 2))
     sh = rc.get("shadow")
     sx, sy = (sh.get("dx", 0), sh.get("dy", 0)) if sh else (0, 0)
     ol = rc.get("outline") or {}
@@ -235,14 +242,29 @@ def _plate(key, text, size, pair):
             card.alpha_composite(_dots(W, H, int(dots.get("step", 44) * SS), int(dots.get("r", 9) * SS), dc))
         gr = rc.get("grain")
         if gr: card.alpha_composite(_grain(W, H, gr.get("seed", 7), gr.get("amount", 0.10)))
+        if not under:
+            cd = ImageDraw.Draw(card)
+            for i in reversed(range(len(stripes))):      # the outer one last, over the others
+                for a, b in ((box[1], box[1] + (i + 1) * bw * SS), (box[3] - (i + 1) * bw * SS, box[3])): cd.rectangle((0, a, W, b), fill=color(look, stripes[i]))
         card.putalpha(mask)
         img.alpha_composite(card)
     d = ImageDraw.Draw(img)
     sw = int(stroke * SS)
     l, t, rr, b = font.getbbox(text, stroke_width=sw)
     cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-    d.text((cx - (rr - l) / 2 - l, cy - (b - t) / 2 - t), text, font=font, fill=color(look, tx.get("color", "pair"), pair, 1),
-           stroke_width=sw, stroke_fill=color(look, tx.get("stroke_color", "#000000")) if sw else None)
+    if bn or tx.get("bands"):      # words with stripes stand on one line, whatever letters they have: the stripes have to meet
+        cap = font.getbbox("H", anchor="ls"); high = cap[3] - cap[1]; base = cy - (len(stripes) * bw * SS / 2 if under else 0) + high / 2; at = (cx - (rr - l) / 2 - l, base)
+        ink = color(look, tx.get("color", "pair"), pair, 1)
+        if under and stripes:
+            for i, c in enumerate(stripes): d.rectangle((box[0] + padx * SS, base + (0.12 * size + i * bw) * SS, box[2] - padx * SS, base + (0.12 * size + (i + 1) * bw) * SS), fill=color(look, c))
+        if tx.get("bands"):
+            sheet, n = Image.new("RGBA", (W, H)), len(tx["bands"]); sd = ImageDraw.Draw(sheet)
+            for i, c in enumerate(tx["bands"]): sd.rectangle((0, 0 if i == 0 else base - high + high * i / n, W, H), fill=color(look, c))
+            letters = Image.new("L", (W, H)); ImageDraw.Draw(letters).text(at, text, font=font, fill=255, anchor="ls"); sheet.putalpha(letters); img.alpha_composite(sheet)
+        else: d.text(at, text, font=font, fill=ink, anchor="ls", stroke_width=sw, stroke_fill=color(look, tx.get("stroke_color", "#000000")) if sw else None)
+    else:
+        d.text((cx - (rr - l) / 2 - l, cy - (b - t) / 2 - t), text, font=font, fill=color(look, tx.get("color", "pair"), pair, 1),
+               stroke_width=sw, stroke_fill=color(look, tx.get("stroke_color", "#000000")) if sw else None)
     img = img.resize((W // SS, H // SS), Image.LANCZOS)
     return img, (ox + pw / 2, oy + ph / 2), (pw, ph)
 

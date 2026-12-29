@@ -312,11 +312,15 @@ whole song, so neighbors differ); `colors.soft` for soft sections; a role with i
 those instead (e.g. every hero red, or one color for everything).
 
 A look can `extends:` another and hold only what differs (dicts merge deeply, other values replace); plates can
-extend plates. Built-in looks are in `motion/looks/` (Paper Pop, Swiss Minimal); the user's are in the library's
+extend plates. Built-in looks are in `motion/looks/` (Paper Pop, Swiss Minimal, Garage Linocut, Color Bands); the user's are in the library's
 `Looks/` folder (`$WEMOTION_LOOKS`) and win on equal names. In the layer:
 
       look: Swiss Minimal                                  # a library look
       look: {extends: Paper Pop, palette: {orange: "#3A7BD5"}}   # changes kept in the project
+
+**Color Bands** goes with the Color Bands girls and ribbons: words are pieces cut from the ribbon, `hero` words are letters made of bands, the role `band` is a word with bands under it.
+The bands of the letters should differ from the ground of the scene: `look: {extends: Color Bands, plates: {letters: {text: {bands: [light, bright, main, warm]}}}}` for a dark one.
+Any look can have them: `bands: {where: edges | under, width: 0.09, colors: [...], by_fill: {dark: [...]}}` in a plate, `bands: [...]` in its `text`.
 
 `font`, `hero_font` and `palette` on the layer still work as shortcuts. Serve commands: `looks`, `look_sample`
 (a sheet of sample plates), `look_new`. In the app: Lyrics inspector → Look → Browse….

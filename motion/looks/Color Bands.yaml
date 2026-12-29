@@ -1,0 +1,46 @@
+name: Color Bands
+description: >-
+  Goes with the Color Bands girls and ribbons: every word is a piece cut from the ribbon, the key words are letters made of bands,
+  and a "band" word has bands under it instead of a plate. Made for "Go-Go Girl" (We Sang).
+version: 1
+
+palette:          # the set "sunset" of the girls; other sets: change these six
+  main: "#EE6B2D"
+  bright: "#F3A92B"
+  warm: "#E8567F"
+  dark: "#5B2333"
+  cool: "#2C8C8A"
+  light: "#FFF6E2"
+fonts:
+  body: [Titan One, TitanOne-Regular, Bowlby One, Arial Black]
+  hero: [Titan One, TitanOne-Regular, Bowlby One, Arial Black]
+
+colors:
+  cycle: [[dark, light], [light, dark], [main, light], [cool, light]]
+  soft: [[light, dark], [dark, light]]
+
+roles:
+  body:    {font: body, size: 92, small: 84, plate: piece}
+  hero:    {font: hero, size: 170, small: 150, plate: letters}
+  band:    {font: body, size: 100, small: 92, plate: band}
+  backing: {font: body, size: 54, big: 72, badge: 64, plate: piece}
+
+plates:
+  piece:
+    shape: {kind: rect, pad: [16, 0], line: 1.0}
+    fill: pair
+    text: {color: pair}
+    bands:
+      width: 0.09
+      colors: [main, warm]
+      by_fill: {dark: [main, warm], light: [bright, cool], main: [bright, light], cool: [main, light]}
+  letters:
+    shape: {kind: none, pad: [6, 0], line: 1.2}
+    text: {bands: [dark, warm, main, cool]}
+  band:
+    shape: {kind: none, pad: [4, 0], line: 0.95}
+    text: {color: dark}
+    bands: {where: under, width: 0.08, colors: [warm, main, bright]}
+
+sample_bg: "#F7E6C6"
+sample_words: {hero: [Go-go, girl!], band: [When, the, floor]}
