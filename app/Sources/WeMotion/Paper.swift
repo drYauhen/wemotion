@@ -117,7 +117,7 @@ struct VideoSection: View {
     }
 }
 
-/// Which shape a picture or a clip has: all of it, the figure in it or an outline of your own. The edge around it is chosen apart.
+/// Which shape a picture, a clip or a slide has: all of it, the figure in it, an outline of your own or a figure of the library. The edge around it is chosen apart.
 struct CutoutFields: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
@@ -126,18 +126,39 @@ struct CutoutFields: View {
         let o = d["outline"]?.object, points = o?["points"]?.array ?? [], mask = o.map { $0["mask"]?.string ?? "auto" } ?? "full"
         Picker("Shape", selection: Binding(get: { mask }, set: { v in
             if v == "points", points.count < 3 { if let id = model.selection { model.editOutline(id) } }
-            else { $d.obj("outline").wrappedValue["mask"] = .string(v) }
+            else { var c = o ?? [:]; c["mask"] = .string(v); c["form"] = v == "form" ? c["form"] ?? .string("circle") : nil; d["outline"] = .object(c) }
         })) {
             if mask == "full" { Text("whole picture").tag("full") }
-            Text("main figure").tag("auto"); Text("my points").tag("points")
+            if d["type"]?.string != "slide" { Text("main figure").tag("auto"); Text("my points").tag("points") }
+            Text("a form").tag("form")
         }
-        .help("Main figure: found automatically, in a video in every frame. My points: an outline you drag in Edit mode.")
+        .help("Main figure: found automatically, in a video in every frame. My points: an outline you drag in Edit mode. A form: a circle, a heart, any figure of the library.")
+        if mask == "form" { FormField(name: $d.obj("outline").str("form", "circle")) }
         if model.findingOutline { ProgressView("Finding the figure…").controlSize(.small) }
         if mask == "points" {
             Text("Drag the points in Edit mode. Click a small dot to add a point, right-click a point to remove it.")
                 .font(.caption).foregroundStyle(.secondary)
             Button("Start Again from the Main Figure") { if let id = model.selection { model.editOutline(id) } }
         }
+    }
+}
+
+/// One form to cut out: the four that are always there and the library of figures.
+struct FormField: View {
+    @Binding var name: String
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var catalog = ShapeCatalog.shared
+    static let own = [("circle", "circle"), ("ellipse", "ellipse, as wide as the picture"), ("cloud", "cloud"), ("burst", "burst")]
+
+    var body: some View {
+        let figures = catalog.shapes.filter { s in !Self.own.contains { $0.0 == s.name } }, known = Self.own.contains { $0.0 == name } || figures.contains { $0.name == name }
+        Picker("Form", selection: $name) {
+            ForEach(Self.own, id: \.0) { Text($0.1).tag($0.0) }
+            if !figures.isEmpty { Section("Figures of the library") { ForEach(figures) { Text($0.name).tag($0.name) } } }
+            if !known { Text(figures.isEmpty ? name : "missing: \(name)").tag(name) }
+        }
+        .help("It keeps its proportions and lies in the middle; ellipse, cloud and burst fill the whole picture. Edge puts a frame around it")
+        .onAppear { catalog.load(model) }
     }
 }
 

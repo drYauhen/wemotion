@@ -12,7 +12,7 @@ Talk with Eugene in Russian. Everything written into the program, projects and d
 ## Five words
 1. **Slide**: holds layers, also other slides, to any depth. The project itself is a slide.
 2. **Behaviour**: what a slide does with what is in it, one level down. One per slide: Panels, Living Frame, Carousel, Relay or Collage.
-3. **Look**: the edge and the shadow of a thing (torn paper, scissors, a line, film, flowers). It does not depend on the behaviour.
+3. **Look**: the edge and the shadow of a thing (torn paper, scissors, a line, film, flowers, color bands that move). It does not depend on the behaviour.
 4. **Template**: a saved slide with empty places.
 5. **Effect**: an answer to a moment (it comes, a new pose, a beat): flash, sparks, bounce, blur, grain, color (grey, one tint)...
 

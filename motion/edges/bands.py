@@ -13,7 +13,7 @@ MOVES = {"stands": ["turning", "running colors"]}
     "comes_in": P(1.2, 0.1, 10, "How long that takes", "s", label="Comes in, s", when={"comes": made.WAYS[1:]}),
     "stands": P("still", choices=["still", "turning", "running colors"], doc="Turning: in pieces, every other band the other way. Running colors: they go outwards band by band", label="Meanwhile"),
     "moves": P("on the beat", choices=["on the beat", "evenly"], doc="With the beats of the song, without one every half second", label="Moves", when=MOVES),
-    "speed": P(1, 0.1, 4, "A step on every beat; 0.5 = on every second one", label="Speed, times", when=MOVES),
+    "speed": P(1.0, 0.1, 4, "A step on every beat; 0.5 = on every second one", label="Speed, times", when=MOVES),
     "pieces": P(0, 0, 24, "Into how many pieces a band is cut, about; 0 = whole, only to turn it is cut", label="Pieces in a band"),
     "gap": P(0.12, 0, 0.8, "Between the pieces, part of them", label="Gap between pieces"),
     "goes": P("at once", choices=made.WAYS, doc="The same at its end. In pieces: it flies apart. As a ribbon: it comes undone and runs away", label="Goes"),

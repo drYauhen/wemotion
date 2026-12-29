@@ -366,7 +366,7 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   jumps to another word. The song is the nearest one above the layer. `--words` after the scene file lists lines, words and their seconds (`--words "Slide"`
   = in the time of that slide). Code: `motion/words.py`; checks: `tests/test_slides.py`.
 - **Transitions.** `transition: {preset: tear, duration: 0.7, easing: inOutCubic, params: {from: left}}` on a slide: how it takes over
-  from the one before. Presets: fade, push, cover, zoom, flash, iris, wipe, tear (torn paper), shapes (growing figures, see Layer animation), overgrow (the figures of the frame before it cover the screen, see Scattered figures). It begins at the slide's start; the
+  from the one before. Presets: fade, push, cover, zoom, flash, iris, wipe, tear (torn paper), shapes (growing figures, see Layer animation), overgrow (the figures of the frame before it cover the screen, see Scattered figures), bands (its colored bands do, and land as the next frame, see Color bands). It begins at the slide's start; the
   slide that ends there plays on underneath until it is over, so nothing has to overlap. The new slide must lie above the old
   one in the list. Layers above both (lyrics) are not touched. Add one in `motion/transitions.py`.
   A picture, a clip, words, a shape or an SVG can have one, too: it takes over from the nearest layer below it in the list that ends where it
@@ -685,7 +685,8 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
       src: assets/band.jpg
       width: 1500
       outline:              # its shape; without it all of the picture, or what is not transparent in it
-        mask: auto          # auto = the main figure (macOS Vision, offline) | points | full (all of it, the points are kept)
+        mask: auto          # auto = the main figure (macOS Vision, offline) | points | full (all of it, the points are kept) | form
+        form: circle        # for mask: form: circle, ellipse, cloud, burst or a figure of the library; in the middle, not stretched. A slide takes only this one
         points: [[0.2, 0.1], [0.8, 0.1], [0.5, 0.9]]   # for mask: points, fractions of the picture
       edge: {kind: scissors, params: {rim: 12, snip: 9}, seed: 1}
       in: {preset: paper_fall, params: {from: top_left}}
@@ -703,6 +704,7 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
 | `film` | width, color | perforations along the long sides; around a figure the strip follows its outline |
 | `flowers` | size, count, radius, color, second, middle, leaf | small flowers all along the outline |
 | `scatter` | fill, count, size, uneven, loose, turn, spin, appear, halo | any figures along the outline, see Scattered figures |
+| `bands` | colors, width, side, comes, comes_in, stands, moves, speed, pieces, gap, goes, goes_in, from, picture, radius | rings of color that are drawn, turn, fly apart, see Color bands |
 | `comic` | width, style, color, radius, shadow, deep | the ink line of a comic page; `width: 0` = no line, only round corners and the shadow inside |
 | `none` | | no edge at all: for a panel on a page whose panels have one, or for a whole page |
 
@@ -718,6 +720,20 @@ Few and `loose` ones are no frame any more, only figures thrown around. In panel
     transition: {preset: overgrow, duration: 2.4, params: {end: burst}}      # or vanish: gone at once
 
 they grow and turn until the whole screen is covered, the scene changes under them, they burst apart. After a layer without such a frame it throws its own: `fill`, `count`, `size`.
+
+**Color bands** (`motion/bands.py`, demo project Band Frames Demo). Rings of color around a picture, a clip, a slide or a shape, drawn anew in every frame, sharp at any size:
+
+    outline: {mask: form, form: circle}      # round; without it they go around what is there
+    edge: {kind: bands, params: {colors: "#2C8C8A #FFF6E2 none #F3A92B", width: 110, comes: drawn, stands: turning, pieces: 5, goes: as a ribbon}}
+
+`colors` go from the picture outwards, `none` leaves the ground seen, `width` is that of all together. `comes` and `goes`: at once, drawn, from the middle, in pieces, as a ribbon; `stands`: still, turning, running colors,
+on the beat of the song or evenly. `picture: opens with it` opens and closes the picture with its frame. For what fills the screen take `side: inside`. An empty shape (above) is a frame over anything.
+They throw no shadow unless `ground_shadow` is given. In panels, strips, torn pieces and around a figure found in a clip they lie still. They grow over the screen and become the frame of what comes:
+
+    transition: {preset: bands, duration: 1.8, params: {lands: on the next frame}}      # or nowhere: they run out over the border
+
+`covered` = when the screen is full, `rounds` = how many times the colors are repeated over it, `colors` = others than those of the frame before it. The next frame may have another form and other colors, also in a slide.
+Without a next frame they run out, without one before it they come from the middle.
 
 **Gaps inside a figure**, such as between an arm and the body, are cut out too and get the same paper edge. `gaps: closed` cuts only around the figure, the
 picture stays in them, as when somebody cuts roughly. A gap narrower than `least` (16 px) stays closed and one up to twice as wide opens little by little, so nothing flickers in

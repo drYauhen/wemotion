@@ -439,7 +439,10 @@ struct AnimFields: View {
             }
             if current == "shapes" { ShapesParams(info: info, params: a.obj("params")) }
             else if current == "overgrow" { OvergrowParams(info: info, params: a.obj("params")) }
-            else {
+            else if !info.settings.isEmpty {
+                let params = a.obj("params")
+                ForEach(info.settings.filter { $0.matters(params.wrappedValue, info.settings) }, id: \.key) { p in SettingField(p: p, params: params, def: p.def) }
+            } else {
                 ForEach(info.params, id: \.key) { p in
                     ParamField(key: p.key, def: p.value, params: a.obj("params"), choices: info.choices[p.key] ?? [])
                 }

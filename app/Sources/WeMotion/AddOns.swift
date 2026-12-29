@@ -151,9 +151,9 @@ extension AddOn {
               rows: { AnyView(EffectRows(inside: true, of: $0.layer?.id, d: $0.inside)) }),
 
         // which shape it has and what it is divided into
-        AddOn(id: "outline", group: .shape, title: "Cut Out", help: "Only the figure, without its background", keys: ["outline"], fits: { $0.isOne(of: "image", "video") },
+        AddOn(id: "outline", group: .shape, title: "Cut Out", help: "Only the figure, without its background, or a circle, a heart, any figure of the library", keys: ["outline"], fits: { $0.isOne(of: "image", "video", "slide") },
               unused: { $0.isSheet ? "The poses are cut out of the picture already." : nil },
-              start: put("outline", .object(["mask": .string("auto")])), rows: { AnyView(CutoutFields(d: $0.place)) }),
+              start: { s in put("outline", s.isOne(of: "slide") ? .object(["mask": .string("form"), "form": .string("circle")]) : .object(["mask": .string("auto")]))(s) }, rows: { AnyView(CutoutFields(d: $0.place)) }),
         AddOn(id: "figures", group: .shape, title: "Poses in the Picture", help: "One picture with the same figure in several poses side by side: they are shown one after another", keys: ["figures"],
               along: { FigureSheet.windows($0).isEmpty ? [] : ["end", "poses", "pose_beats", "jitter"] }, fits: { $0.isOne(of: "image") },
               start: { s in put("figures", .array([]))(s); if let id = s.layer?.id { s.model.findFigures(id) } }, rows: { AnyView(FigureFields(d: $0.place)) }),

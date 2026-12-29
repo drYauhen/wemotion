@@ -45,12 +45,15 @@ def right(im, bare, what):
     assert im[0, W // 2, 3] == 0 or "strip" in what or "panel" in what, f"{what}: something lies far out"
 
 
+def of(e): return {"kind": e, **({"params": {"width": 40}} if e == "bands" else {})}      # as wide as usual they are wider than these small panels
+
+
 def test_every_edge_on_every_layer():
     for kind, layer in KINDS.items():
         bare = shot(layer)
         for e in edges.EDGES:
-            im = shot({**layer, "edge": {"kind": e, "seed": 3}}); right(im, bare, f"{e} on {kind}")
-            assert (im == shot({**layer, "edge": {"kind": e, "seed": 3}})).all(), f"{e} on {kind}: not the same twice"
+            edge = {**of(e), "seed": 3}; im = shot({**layer, "edge": edge}); right(im, bare, f"{e} on {kind}")
+            assert (im == shot({**layer, "edge": edge})).all(), f"{e} on {kind}: not the same twice"
 
 
 def test_every_edge_on_panels_and_pieces():
@@ -58,8 +61,8 @@ def test_every_edge_on_panels_and_pieces():
     pan = lambda **p: shot(layers=[kid, kid, kid], panels={"shadow": False, **p})
     torn = lambda **p: shot({"type": "image", "src": "flat.png", "pieces": {"count": 3, "seams": True, **p}})
     for e in edges.EDGES:
-        right(pan(edge={"kind": e}), pan(), f"{e} on panels")
-        a, b = torn(edge={"kind": e}), torn(); assert (abs(a - b).max(2) > 30).sum() > 300, f"{e} on pieces"
+        right(pan(edge=of(e)), pan(), f"{e} on panels")
+        a, b = torn(edge=of(e)), torn(); assert (abs(a - b).max(2) > 30).sum() > 300, f"{e} on pieces"
 
 
 def test_every_setting():

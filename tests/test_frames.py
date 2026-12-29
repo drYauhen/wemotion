@@ -79,7 +79,7 @@ def test_around_figures():
     from PIL import Image, ImageDraw
     m = Image.new("L", (300, 260)); ImageDraw.Draw(m).ellipse((60, 40, 240, 220), fill=255); im = Image.new("RGBA", m.size, RED)
     for kind in edges.EDGES:
-        put("Cut", kind=kind, params={}, views={"big": {"kind": "flowers", "params": {"size": 80}}}, roles={}); o = frames.whole("Cut"); a, b = edges.make({"kind": kind}, m), edges.make(o, m); n = b.pad - a.pad; assert n > 0
+        put("Cut", kind=kind, params={}, views={"big": {"kind": "flowers", "params": {"size": 240}}}, roles={}); o = frames.whole("Cut"); a, b = edges.make({"kind": kind}, m), edges.make(o, m); n = b.pad - a.pad; assert n > 0
         x, y = np.asarray(a.put(im)).astype(int), np.asarray(b.put(im)).astype(int); inside = y[n:-n, n:-n]; assert np.abs(x[..., 3] - inside[..., 3]).max() <= 1 and y[..., 3].sum() == inside[..., 3].sum(), kind
         g, h = edges.grown({"kind": kind}, m, 1.5, a.pad * 2), edges.grown(o, m, 1.5, b.pad * 2); k = h.pad - g.pad
         x, y = np.asarray(g.put(im)).astype(int), np.asarray(h.put(im)).astype(int)[k:-k, k:-k]; assert np.abs(x[..., 3] - y[..., 3]).mean() < 1, kind

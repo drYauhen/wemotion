@@ -605,6 +605,13 @@ final class AppModel: ObservableObject {
                           .merging(allOver ? ["where": .string("all over"), "count": .number(12)] : [:]) { $1 })])]))
     }
 
+    /// A round frame of colored bands with nothing in it, to lie over a clip or to grow into the next slide.
+    func addBandFrame() {
+        let short = min(scene.width, scene.height), side = (short * 0.62).rounded()
+        add(Layer(d: ["type": .string("shape"), "shape": .string("ellipse"), "empty": .bool(true), "size": .array([.number(side), .number(side)]), "position": center,
+                      "edge": .object(["kind": .string("bands"), "params": .object(["width": .number((short * 0.12).rounded()), "comes": .string("drawn"), "goes": .string("drawn")])])]))
+    }
+
     /// A place no scattered figure lies on.
     func addKeepClear() {
         let side = min(scene.width, scene.height)

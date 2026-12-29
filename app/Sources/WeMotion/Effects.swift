@@ -6,7 +6,25 @@ import AppKit
 struct EffectInfo: Identifiable {
     struct Param { let key: String; let def: JSONValue; let min: Double?; let max: Double?; let help: String; let choices: [String]
         let label: String; let list: Bool
-        var points = false }   // it can also be the name of a point of the figure
+        var points = false       // it can also be the name of a point of the figure
+        var kind = ""            // "colors": several colors in one line
+        var when: [String: [String]] = [:]     // matters only while another setting has one of these values; "a|b" = one of the two
+
+        /// Whether it does anything with the settings there are; `usual` gives those that are not set.
+        func matters(_ now: Dict, _ all: [Param]) -> Bool {
+            when.allSatisfy { keys, values in keys.split(separator: "|").contains { k in (now[String(k)] ?? all.first { $0.key == k }?.def)?.string.map(values.contains) ?? false } }
+        }
+
+        /// As the engine tells it.
+        init(_ key: String, _ p: Dict) {
+            self.init(key: key, def: p["default"] ?? .null, min: p["min"]?.double, max: p["max"]?.double, help: p["doc"]?.string ?? "",
+                      choices: p["choices"]?.array?.compactMap(\.string) ?? [], label: p["label"]?.string ?? key, list: false, kind: p["kind"]?.string ?? "",
+                      when: (p["when"]?.object ?? [:]).mapValues { $0.array?.compactMap(\.string) ?? [] })
+        }
+        init(key: String, def: JSONValue, min: Double?, max: Double?, help: String, choices: [String], label: String, list: Bool, points: Bool = false, kind: String = "", when: [String: [String]] = [:]) {
+            self.key = key; self.def = def; self.min = min; self.max = max; self.help = help; self.choices = choices; self.label = label; self.list = list; self.points = points; self.kind = kind; self.when = when
+        }
+    }
     let name: String
     let description: String
     let params: [Param]

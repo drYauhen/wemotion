@@ -130,6 +130,7 @@ every level: layers, timeline, inspector.
   song of its own*, from another project of the library (with words, sections and beats) or any sound file (beats only), and
   begin at any second or section of it. Everything inside follows that song. Such a slide has a note sign on the timeline.
 - **Edge** in the inspector of any layer but text: one list for pictures, clips, slides, all panels and the pieces of a torn picture. **Shadow** is apart from it.
+  *Color bands* draw themselves, turn and fly apart; a click on a color changes it, its menu makes a band empty or moves it. *+ → Frame of Color Bands* is one with nothing in it, the transition *bands* takes it over into the next slide.
 - **Make Linked Copy** (right-click a slide): the same slide in one more place. Open any of them, and a change inside is seen in
   all; time, length, place, size and transition stay separate. Linked slides have a chain sign. *+ → Linked Slide* puts one at
   the playhead, on any level; *Detach from the Others* makes it an ordinary slide again. Plain *Duplicate* is always independent.
@@ -243,6 +244,7 @@ Dropping images on the Projects grid starts a new Image project with them.
 - A clip with several figures: Cut Out → Part of the clip → Choose… shows its whole frame with the figures found in it. Click one,
   or draw a frame by hand; the cutout and the poses look only inside it. Copies of the layer can each show another figure.
 - Cut Out (image and video layers): the main figure is found automatically, or drag your own outline points in Edit mode;
+  *a form* cuts out a circle, a heart or any figure of the library, from a slide too;
   the edge around it is chosen below, in Edge. Poses: the 12-poses-a-second look. For a video, Poses change can
   be set to "on the beat": the figure's poses are found in the clip, shown as small pictures (click one to change it), and
   follow the music wherever the layer stands. Evenly, Choose Poses does the same without music; A new one every, s sets rhythms slower than one a second.

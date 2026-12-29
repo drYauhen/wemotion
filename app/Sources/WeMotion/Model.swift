@@ -207,6 +207,7 @@ struct PresetInfo: Identifiable {
     var duration: Double? = nil          // its natural length, when it is not the usual one
     var outEasing = "inCubic"
     var choices: [String: [String]] = [:]   // parameters that are a list to pick from
+    var settings: [EffectInfo.Param] = []   // all of them in their order, when each has a name of its own
 }
 
 struct Catalog {
@@ -226,11 +227,13 @@ struct Catalog {
     init(json: Dict) {
         func presets(_ k: String, in from: Dict? = nil) -> [PresetInfo] {
             ((from ?? json)[k]?.array ?? []).compactMap { $0.object }.map { o in
-                PresetInfo(name: o["name"]?.string ?? "?", easing: o["easing"]?.string ?? "outCubic",
+                let schema = o["schema"]?.object ?? [:], named = schema.values.allSatisfy { $0.object?["label"] != nil }
+                return PresetInfo(name: o["name"]?.string ?? "?", easing: o["easing"]?.string ?? "outCubic",
                            doc: o["doc"]?.string ?? "",
                            params: (o["params"]?.object ?? [:]).sorted { $0.key < $1.key }.map { ($0.key, $0.value) },
                            duration: o["duration"]?.double, outEasing: o["out_easing"]?.string ?? "inCubic",
-                           choices: (o["schema"]?.object ?? [:]).compactMapValues { $0.object?["choices"]?.array?.compactMap { $0.string } })
+                           choices: (o["schema"]?.object ?? [:]).compactMapValues { $0.object?["choices"]?.array?.compactMap { $0.string } },
+                           settings: named ? (o["order"]?.array ?? []).compactMap(\.string).compactMap { k in schema[k]?.object.map { .init(k, $0) } } : [])
             }
         }
         enter = presets("enter"); transitions = presets("transitions"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors")

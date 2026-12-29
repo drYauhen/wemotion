@@ -24,10 +24,10 @@ SUNSET = "#2C8C8A #FFF6E2 #F3A92B #EE6B2D #E8567F #5B2333"
 WAYS = ["at once", "drawn", "from the middle", "in pieces", "as a ribbon"]
 SETTLE = 0.4      # so long before the transition takes them over they come to rest, s
 TRANSITION = {
-    "covered": P(0.5, 0.2, 0.8, "when the screen is full of rings, part of the time"),
-    "rounds": P(1, 1, 4, "how many times the colors are repeated over the screen"),
-    "lands": P("on the next frame", choices=["on the next frame", "nowhere"], doc="the rings become the frame of bands of what comes, if it has one; else they run out over the border"),
-    "colors": P("", doc="other colors than those of the frame before it", kind="colors")}
+    "covered": P(0.5, 0.2, 0.8, "When the screen is full of rings, part of the time", label="Full at, part of the time"),
+    "rounds": P(1, 1, 4, "How many times the colors are repeated over the screen", label="Colors over the screen, times"),
+    "lands": P("on the next frame", choices=["on the next frame", "nowhere"], doc="On the next frame: the rings become the frame of bands of what comes, if it has one; else they run out over the border", label="The rings land"),
+    "colors": P("", doc="Other colors than those of the frame before it", label="Colors", kind="colors")}
 
 
 def parse(text):

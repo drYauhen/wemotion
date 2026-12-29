@@ -11,11 +11,7 @@ struct EdgeInfo: Identifiable {
     init?(_ o: Dict) {
         guard let n = o["name"]?.string else { return nil }
         name = n; title = o["title"]?.string ?? n; doc = o["doc"]?.string ?? ""
-        params = (o["params"]?.array ?? []).compactMap(\.object).map { p in
-            let key = p["key"]?.string ?? "?"
-            return .init(key: key, def: p["default"] ?? .null, min: p["min"]?.double, max: p["max"]?.double, help: p["doc"]?.string ?? "",
-                         choices: p["choices"]?.array?.compactMap(\.string) ?? [], label: p["label"]?.string ?? key, list: false, points: false)
-        }
+        params = (o["params"]?.array ?? []).compactMap(\.object).map { .init($0["key"]?.string ?? "?", $0) }
     }
 
     /// `edge` of a layer changed to this kind: what both kinds have (the rim, the paper) stays.
@@ -90,7 +86,8 @@ struct EdgeFields: View {
         if let info {
             if let frame { views(frame) }
             let params = edge.obj("params")
-            ForEach(info.params, id: \.key) { p in field(p, params, frame?.params[p.key] ?? p.def) }
+            let usual = frame?.params ?? [:]
+            ForEach(info.params.filter { $0.matters(usual.merging(params.wrappedValue) { $1 }, info.params) }, id: \.key) { p in SettingField(p: p, params: params, def: usual[p.key] ?? p.def) }
             NumField(label: "Seed", value: edge.num("seed", 1)).help("Another number makes it a little differently")
         }
         Menu("Library of Frames") {
@@ -130,16 +127,25 @@ struct EdgeFields: View {
         }
         .help(f.views.map { "\($0.name): \($0.about)" }.joined(separator: "\n"))
     }
+}
 
-    @ViewBuilder private func field(_ p: EffectInfo.Param, _ params: Binding<Dict>, _ def: JSONValue) -> some View {
+/// One setting of an edge or of a transition, drawn as what it is.
+struct SettingField: View {
+    let p: EffectInfo.Param
+    @Binding var params: Dict
+    let def: JSONValue
+
+    var body: some View {
         if !p.choices.isEmpty {
-            Picker(p.label, selection: params.str(p.key, def.string ?? p.choices[0])) { ForEach(p.choices, id: \.self) { Text($0).tag($0) } }.help(p.help)
+            Picker(p.label, selection: $params.str(p.key, def.string ?? p.choices[0])) { ForEach(p.choices, id: \.self) { Text($0).tag($0) } }.help(p.help)
         } else if p.key == "fill" {
-            FillingFields(label: p.label, usual: def.string ?? "blossom", text: params.str(p.key, def.string ?? "blossom"))
+            FillingFields(label: p.label, usual: def.string ?? "blossom", text: $params.str(p.key, def.string ?? "blossom"))
+        } else if p.kind == "colors" {
+            BandColorsField(p: p, params: $params, usual: def.string ?? "")
         } else if let c = def.string {
-            ColorPicker(p.label, selection: params.color(p.key, c), supportsOpacity: false).help(p.help)
+            ColorPicker(p.label, selection: $params.color(p.key, c), supportsOpacity: false).help(p.help)
         } else {
-            SliderField(label: p.label, value: params.num(p.key, def.double ?? 0), range: (p.min ?? 0)...(p.max ?? 100), help: p.help)
+            SliderField(label: p.label, value: $params.num(p.key, def.double ?? 0), range: (p.min ?? 0)...(p.max ?? 100), help: p.help)
         }
     }
 }
@@ -180,7 +186,7 @@ struct LayerEdgeFields: View {
 struct ShadowFields: View {
     @Binding var d: Dict
 
-    static func usual(_ d: Dict) -> Bool { d["type"]?.string != "slide" && ["outline", "edge", "pieces"].contains { d[$0] != nil && d[$0]?.object?["kind"] != .string("none") } }
+    static func usual(_ d: Dict) -> Bool { d["type"]?.string != "slide" && !Bands.live(d) && ["outline", "edge", "pieces"].contains { d[$0] != nil && d[$0]?.object?["kind"] != .string("none") } }
 
     var body: some View {
         let o = $d.obj("ground_shadow")

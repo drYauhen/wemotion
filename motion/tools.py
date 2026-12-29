@@ -49,7 +49,7 @@ def catalog():
         "react": [{"name": n, "params": _params(fn, "react:" + n), "schema": _schema(fn, "react:" + n), "doc": _doc(fn)}
                   for n, fn in presets.REACT.items()],
         "transitions": [{"name": n, "easing": transitions.DEFAULTS[n]["easing"], "duration": transitions.DEFAULTS[n]["duration"],
-                         "params": _params(fn, "transition:" + n), "schema": _schema(fn, "transition:" + n), "doc": _doc(fn)}
+                         "params": _params(fn, "transition:" + n), "schema": _schema(fn, "transition:" + n), "order": list(_params(fn, "transition:" + n)), "doc": _doc(fn)}
                         for n, fn in transitions.TRANSITIONS.items()],
         "collage": {k: [{"name": n, "params": _params(fn, "collage:" + n), "schema": _schema(fn, "collage:" + n), "doc": _doc(fn)} for n, fn in w.items()]
                     for k, w in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT))},

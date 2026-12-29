@@ -258,6 +258,7 @@ struct LayerList: View {
                         Button("All over the Screen") { model.addEmptyFrame(allOver: true) }
                         Button("Place to Keep Clear") { model.addKeepClear() }
                     }
+                    Button("Frame of Color Bands") { model.addBandFrame() }
                     if model.musicBlock != nil { Menu("Zone for Lyrics") { ForEach(ZoneKind.allCases, id: \.self) { k in Button(k.label) { model.addZone(k) } } } }
                     else { Button("Attach a Song…") { model.chooseSongFile(for: nil) }.disabled(model.lockedAround != nil) }
                     Divider()
