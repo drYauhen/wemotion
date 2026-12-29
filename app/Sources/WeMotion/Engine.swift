@@ -3,12 +3,12 @@ import Foundation
 /// Bridge to the Python engine (`python -m motion`). The app is only a shell:
 /// previews and all scene operations run the same code as the CLI.
 enum EngineError: LocalizedError {
-    case noPython(String), dead, python(String)
+    case noPython(String), dead, python(String), frame(String, key: String)      // frame: it could not be drawn, said in words (Troubles.swift)
     var errorDescription: String? {
         switch self {
         case .noPython(let p): return "Engine Python not found: \(p)\nCreate the environment: cd <wemotion folder> && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"
         case .dead: return "The engine exited unexpectedly (see the console)"
-        case .python(let e): return e
+        case .python(let e), .frame(let e, _): return e
         }
     }
 }
@@ -80,6 +80,7 @@ final class EngineServer: @unchecked Sendable {
         do { try input?.write(contentsOf: data) } catch { stopSync(); throw EngineError.dead }
         guard let line = reader?.readLine() else { stopSync(); throw EngineError.dead }
         let obj = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] ?? [:]
+        if let x = obj["trouble"] as? [String: String], let text = x["text"], let key = x["key"] { throw EngineError.frame(text, key: key) }
         if obj["ok"] as? Bool != true { throw EngineError.python(obj["error"] as? String ?? line) }
         return obj
     }

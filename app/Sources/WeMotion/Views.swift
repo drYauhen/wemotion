@@ -150,7 +150,7 @@ struct EditorView: View {
         .onChange(of: model.project) { _, _ in
             if model.mode == .video { model.followSound() } else { model.schedulePreview(); model.readySoundSoon() }
             model.refreshSlideThumbs()
-            model.sceneChanged()
+            model.sceneChanged(); model.recheckTroubles()
         }
         .onChange(of: model.time) { _, _ in if model.mode != .video { model.schedulePreview() } }
     }
@@ -325,11 +325,7 @@ struct PreviewCanvas: View {
         .background(Color(nsColor: .underPageBackgroundColor))
         .imageDrop(isTargeted: $dropping) { model.dropImages($0) }
         .overlay(alignment: .top) {
-            if let e = model.engineError ?? model.previewError ?? (model.warnings.isEmpty ? nil : model.warnings.joined(separator: "\n")) {
-                Text(e).font(.callout).foregroundStyle(.white).padding(8)
-                    .background(.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
-                    .padding(8).textSelection(.enabled)
-            }
+            TroubleStrip()
         }
         .overlay(alignment: .top) { if let n = model.lockNews { LockBanner(name: n) } else if let n = model.news { NewsBanner(text: n) } }
         .overlay(alignment: .topTrailing) {

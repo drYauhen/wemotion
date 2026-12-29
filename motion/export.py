@@ -78,7 +78,10 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
         proc.stdin.close()
         if proc.wait() != 0: raise RuntimeError("ffmpeg failed")
     except BaseException:
-        proc.kill(); raise      # half a video is none
+        proc.kill(); proc.wait()      # half a video is none
+        for p in outputs:
+            if os.path.isfile(p): os.remove(p)
+        raise
     finally:
         if pool: pool.terminate()
         if mixed: os.remove(mixed)

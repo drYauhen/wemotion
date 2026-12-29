@@ -30,7 +30,7 @@ enum MarkLayer: String, CaseIterable, Identifiable {
         switch self {
         case .song: return "Sections of the song (verse, chorus…), from the lyrics. Read-only."
         case .wesuno: return "Animation anchors set in WeSuno. Read-only: change them in WeSuno."
-        case .app: return "Your marks in this project, and the end of the active zone. Drag to move, right-click to rename or delete."
+        case .app: return "Your marks in this project, and the end of the active zone. Drag to move, right-click to rename or delete. Double click or the key M: a quick mark with a number, to talk about that moment."
         }
     }
 }
@@ -159,7 +159,14 @@ struct MarkLanes: View {
             Text("no anchors yet").font(.system(size: 9)).foregroundStyle(.tertiary).offset(x: 4, y: 3)
         case .app:
             ZStack(alignment: .topLeading) {
+                Color.clear.contentShape(Rectangle())
+                    .gesture(SpatialTapGesture(count: 2).onEnded { v in model.addQuickMark(at: Double(v.location.x / width) * duration) })
+                    .contextMenu {
+                        Button("Quick Mark at Playhead (M)") { model.addQuickMark() }
+                        Button("Delete All Quick Marks", role: .destructive) { model.deleteAllQuickMarks() }.disabled(!model.hasQuickMarks)
+                    }
                 ForEach(model.scene.markers) { m in MarkFlag(marker: m, width: width, duration: duration) }
+                ForEach(model.scene.quickMarks) { m in QuickFlag(mark: m, width: width, duration: duration) }
             }
         }
     }
@@ -221,6 +228,7 @@ struct MarkTicks: View {
             tick(model.zoneEnd, ZoneFlag.color, "The active zone ends here · \(clock(model.zoneEnd)). Open the mark lanes to move it")
             if !model.hiddenMarkLayers.contains(.app) {
                 ForEach(model.scene.markers) { m in tick(m.t, MarkLayer.app.color, "\(m.name) · \(clock(m.t))") }
+                ForEach(model.scene.quickMarks) { m in tick(m.t, QuickMark.color, "Quick mark \(m.n) · \(clock(m.t))") }
             }
         }
         .frame(width: width, height: height, alignment: .topLeading)

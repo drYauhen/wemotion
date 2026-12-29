@@ -39,6 +39,9 @@ belongs to what is in a slide (its song, behavior, effects on everything inside)
     python3 -m motion scenes/plop.yaml                       # mov + webm + preview mp4 into ./out
     python3 -m motion scenes/plop.yaml -f mov,png            # ProRes 4444 + PNG sequence
     python3 -m motion scenes/plop.yaml --still 1.2           # a single PNG frame for a quick check
+    python3 -m motion scenes/plop.yaml --check-frames        # draws all of it small, also inside every transition: all errors at once, with their seconds
+    python3 -m motion scenes/plop.yaml --errors              # errors somebody met while watching or rendering, and whether they are still there
+    python3 -m motion scenes/plop.yaml --here 12.5           # what is on the picture there, in words and as a frame; --marks: the quick marks, --marks 3: one of them
     python3 -m motion scenes/plop.yaml --check               # what is wrong in the file: misspelled keys, unknown names, missing files
     python3 -m motion song.yaml -f preview --range 44.1-74.4 # only that part (file name gets _44.1-74.4s)
     python3 -m motion song.yaml -f preview --draft           # quick look: half size, half fps (or --scale 0.5 --fps 15)
@@ -82,6 +85,20 @@ An edit is a list of operations (`set`, `remove`, `add`, `move`) on the live sce
 checked (`motion/check.py`) and arrives as one step of undo. A new error stops the whole edit. When the person changed something in the
 meantime, the edit is done again on their version; numbers of layers are then refused, names are not. With the app closed, reading works by project
 name. The app side: `app/README.md`, "Agents". Checks: `tests/test_agent.py`.
+
+### What is wrong, and what is meant
+Three things an agent need not search for, the program works them out (`motion/walk.py`, `motion/trouble.py`, `motion/here.py`, `tests/test_moments.py`):
+
+- **The pass** (`check_frames`, `--check-frames`): the strict reader reads the file, this draws it, small: all along, inside every transition and every way in and out, at any depth. An error stops
+  nothing, so all of them come at once, each with the seconds from where to where. About half a minute for a song. Over MCP it stops after 80 s and says where to go on. Run it before you say that something is done.
+- **The log of errors** (`errors`, `--errors`): what the canvas or a render ran into, in words, with the place, the bare error for the agent, the seconds of the project, and whether it is still there (it is drawn
+  once more). One file for all projects, `~/Library/Application Support/WeMotion/errors.json`, the last 100. The words come from the strict reader when it knows the mistake.
+- **What is here** (`here`, `--here`, `--marks 3`): for a second or a quick mark: the frame with small ones of the second before, the slide with its own second, the line and the word that is sung, and every layer that is
+  seen, from above: how much of the frame, its box, what covers it, what is coming, going or in a transition, notes of the person. Sizes are measured, not calculated: the frame is drawn with the layer
+  and without it, so they are right under any camera, edge or effect. `quick_marks` (`--marks`) gives all quick marks on one sheet with a line for each.
+
+**Quick marks** are set by the person while they watch (the key M in the app): `quick_marks: [{n: 3, t: 12.4}]` in the project or in the slide that was open, `t` in its own seconds, `n` counted through the whole project.
+Nothing is drawn from them. A person presses a little late, so look at the small frames, too.
 
 ## Formats
 - `mov` — ProRes 4444 with alpha. The main format for CapCut (Mac), Final Cut, DaVinci, Premiere.

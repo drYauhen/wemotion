@@ -169,6 +169,10 @@ final class AppModel: ObservableObject {
     }
     @Published var previewImage: NSImage?
     @Published var previewError: String?
+    /// Frames that cannot be drawn (Troubles.swift): the red marks, the one it stopped at, and those that Play goes on past in this version of the scene.
+    @Published var troubles: [Trouble] = []
+    @Published var stuck: Trouble?
+    var passed: Set<String> = [], passedIn: Dict?, troubleTask: Task<Void, Never>?
     /// The editor is covered while this is set: a project or a slide was opened and its first frame is not drawn yet.
     @Published var waiting: String?
     var openingProject = false
@@ -291,7 +295,7 @@ final class AppModel: ObservableObject {
         projectDir = dir; fileURL = file
         docOpen = true
         history = EditHistory()
-        previewImage = nil; previewError = nil; warnings = []
+        previewImage = nil; previewError = nil; warnings = []; forgetTroubles()
         show(p, trail: [])
         // several slides are seen in time; a single picture is composed at rest
         mode = p.layers.contains(where: \.isSlide) ? .animate : .edit
@@ -391,7 +395,7 @@ final class AppModel: ObservableObject {
             if songOrigin + t != 0 { m["offset"] = .number((m["offset"]?.double ?? 0) - songOrigin - t) }
             o["music"] = .object(m)
         }
-        return o
+        return o.withoutQuickMarks
     }
 
     /// What the engine draws right now: the open slide with everything in it.
@@ -649,7 +653,7 @@ final class AppModel: ObservableObject {
 
     func duplicateSelected() {
         guard let i = selectedIndex else { return }
-        var l = scene.layers[i]; l.id = UUID(); l.set(.locked, false)
+        var l = scene.layers[i]; l.id = UUID(); l.set(.locked, false); l.d = l.d.withoutQuickMarks      // a number is there once
         let span = scene.span(i); l.d["track"] = nil
         // the copy stands right after it; what is there until the end gets it on top
         if !l.isZone, !l.isOpen, l.d["visit"] == nil, !scene.isPlaced(l) || scene.behavior == "carousel", scene.behavior != "relay" { l.setStart(span.upperBound) }
@@ -723,7 +727,8 @@ final class AppModel: ObservableObject {
         let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(f.scene).any,
                                   "t": f.t, "path": previewPath.path, "preview": Double(percent) / 100,
                                   "rest": f.rest,
-                                  "base": assetBase?.path ?? root.path]
+                                  "base": assetBase?.path ?? root.path,
+                                  "log": ["slide": Array(pathNames.dropFirst().prefix(trail.count)), "origin": timelineOrigin] as [String: Any]]
         Task {
             var drawn: Frame?
             do {
@@ -735,10 +740,10 @@ final class AppModel: ObservableObject {
                     if inside != insideMoments { insideMoments = inside }
                     let roles = r["inside_roles"] as? [String] ?? []; if roles != insideRoles { insideRoles = roles }
                     if let size = r["size"] as? [Int], let data = try? Data(contentsOf: previewPath) { previewImage = NSImage(rgba: data, size) }
-                    previewError = nil; drawn = f
+                    previewError = nil; drawn = f; drew(at: f.t)
                 }
             } catch {
-                if f.opened == opened { previewError = error.localizedDescription }
+                if f.opened == opened { previewError = error.localizedDescription; met(error, at: f.t, in: f.scene) }
             }
             if f.opened == opened { waiting = nil }
             previewBusy = false
@@ -757,7 +762,7 @@ final class AppModel: ObservableObject {
             return
         }
         if mode != .animate { mode = .animate }
-        playing.toggle()
+        playing.toggle(); if playing { stuck = nil }
         playTask?.cancel()
         guard playing else { schedulePreview(); return }
         playTask = Task { await playLive() }

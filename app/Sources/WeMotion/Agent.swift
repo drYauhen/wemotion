@@ -153,6 +153,8 @@ extension AppModel {
         o["slide"] = agentPath; o["time"] = time; o["duration"] = scene.duration; o["mode"] = mode.rawValue
         o["selected"] = scene.layers.enumerated().filter { selected.contains($1.id) }.map { ["index": $0, "name": $1.title, "type": $1.type] as [String: Any] }
         if let r = previewRange { o["range"] = [r.lowerBound, r.upperBound] }
+        o["quick_marks"] = project.json.quickNumbers.sorted()
+        if let s = stuckHere { o["stopped"] = "\(clock(s.t)): \(s.text)" }
         o["can_undo"] = history.done.last?.agent != nil
         return o
     }

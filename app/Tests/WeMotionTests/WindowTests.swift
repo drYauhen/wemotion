@@ -43,6 +43,18 @@ final class WindowTests: XCTestCase {
         try await pause(4)
     }
 
+    /// “Errors and Marks Demo”: Play stops at each of its two errors once, quick marks are set while it plays.
+    func testPlayStopsAtAnError() async throws {
+        guard model.projects.contains(where: { $0.name == "Errors and Marks Demo" }) else { throw XCTSkip("no such project") }
+        model.quiet = true; try await open("Errors and Marks Demo"); model.marksExpanded = true; model.mode = .animate; model.time = 1
+        model.togglePlay(); try await until { self.model.time > 1.6 }; model.addQuickMark(); XCTAssertTrue(model.playing)
+        try await until { !self.model.playing }; XCTAssertEqual(model.time, 3, accuracy: 0.4); try await pause(1); XCTAssertTrue(model.stuckHere?.text.contains("`down`") == true); try shot("stopped-1")
+        model.togglePlay(); try await until { self.model.time > 5 }; model.addQuickMark(); XCTAssertNil(model.stuck)
+        try await until { !self.model.playing }; XCTAssertEqual(model.time, 7.2, accuracy: 0.4); XCTAssertEqual(model.troublesHere.count, 2); try await pause(1); try shot("stopped-2")
+        model.scene.layers[1].d["transition"] = .object(["preset": .string("push"), "duration": .number(1), "params": .object(["from": .string("down")])])
+        try await until { self.model.troublesHere.count == 1 }; XCTAssertNotNil(model.stuckHere); model.marksExpanded = false; try await pause(1); try shot("one-repaired")
+    }
+
     /// A copy of “Covered Layers”: the frame and the name of a layer that is fully covered.
     func testFrameOfACoveredLayer() async throws {
         guard model.projects.contains(where: { $0.name == "Covered Layers" }) else { throw XCTSkip("no such project") }

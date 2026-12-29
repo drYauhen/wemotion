@@ -35,7 +35,9 @@ def test_a_project_that_cannot_be_built():
 
 def test_the_canvas_says_it_in_words_and_writes_it_down():
     ask = [{"cmd": "still", "scene": bad(), "base": TMP, "t": t, "log": {"slide": [], "origin": 0}, "preview": 0.5, "path": os.path.join(TMP, "f.rgba")} for t in (1.0, 3.2, 3.6, 1.2)]      # the wrong word further on spoils no frame before it
-    p = subprocess.run([sys.executable, "-m", "motion", "--serve"], input="".join(json.dumps(x) + "\n" for x in ask), capture_output=True, text=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    with open(os.path.join(TMP, "ask"), "w+") as f:      # a file, not a pipe: both sides would wait for each other
+        f.writelines(json.dumps(x) + "\n" for x in ask); f.seek(0)
+        p = subprocess.run([sys.executable, "-m", "motion", "--serve"], stdin=f, capture_output=True, text=True, timeout=60, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     got = [json.loads(l) for l in p.stdout.splitlines() if l.startswith("{") and "ok" in l]; assert [x["ok"] for x in got] == [True, False, False, True], (got, p.stderr[-800:])
     assert got[1]["trouble"]["key"] == got[2]["trouble"]["key"] and got[1]["error"].startswith("Transition into “Two”: `from` should be"), got[1]
     x, = trouble.entries(TMP); assert (x["from"], x["to"], x["times"]) == (3.2, 3.6, 2), x

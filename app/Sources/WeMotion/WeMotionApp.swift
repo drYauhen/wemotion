@@ -49,6 +49,7 @@ struct WeMotionApp: App {
                 Divider()
                 ScriptButton()
                 Button("Add Marker…") { model.addMarker() }.keyboardShortcut("m", modifiers: [.command, .shift])
+                Button("Quick Mark (M)") { model.addQuickMark() }.disabled(model.screen != .editor || model.clipOpen != nil)
             }
             CommandMenu("Timeline") {
                 Button("Split at Playhead") { model.split() }.keyboardShortcut("b").disabled(!model.canSplitSelected)

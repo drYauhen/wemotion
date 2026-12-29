@@ -356,6 +356,10 @@ struct PieceBlock: View {
                 Rectangle().fill(Color.yellow).frame(width: 2, height: 8)
                     .offset(x: CGFloat((m.t - layer.slideFrom) * pps)).help(m.name)
             }
+            ForEach(model.scene.opened(layer).quickMarks) { m in
+                Rectangle().fill(QuickMark.color).frame(width: 2, height: 8)
+                    .offset(x: CGFloat((m.t - layer.slideFrom) * pps)).help("Quick mark \(m.n)")
+            }
         }
     }
 

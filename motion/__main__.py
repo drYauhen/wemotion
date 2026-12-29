@@ -35,6 +35,7 @@ def main():
     ap.add_argument("--catalog", action="store_true")
     ap.add_argument("--check", action="store_true", help="say what is wrong in the scene and stop; exit code 1 when there are errors")
     ap.add_argument("--check-frames", action="store_true", help="draw the whole project small and name all errors with their seconds; --range for a part; exit code 1 when there are errors")
+    ap.add_argument("--opened", help=argparse.SUPPRESS)      # the slide of the project that the app renders alone, for the log of errors
     ap.add_argument("--errors", action="store_true", help="errors that were met in this project, and whether they are still there")
     ap.add_argument("--here", type=float, metavar="SECOND", help="what is on the picture at this second: layers, sizes, what covers what, what moves, the line that is sung")
     ap.add_argument("--marks", nargs="?", type=int, const=0, metavar="N", help="the quick marks of the project in short, or what is on the picture at one of them")
@@ -133,7 +134,8 @@ def main():
     try: made = export(sc, a.out, name, a.formats.split(","), spec.get("preview_bg", "#2B2F3A"), progress=cb, t0=t0, t1=t1, scale=scale, fps=fps)
     except Broken as e:
         from . import trouble
-        trouble.note(e.x, base, e.t, during="render"); sys.exit(f"{e}\n({e.x['what']}{' at ' + e.x['trace'][-1] if e.x['trace'] else ''})")
+        o = json.loads(a.opened or "{}"); trouble.note(e.x, base, e.t, o.get("slide") or (), o.get("origin") or 0, during="render")
+        sys.exit(str(e) if a.progress else f"{e}\n({e.x['what']}{' at ' + e.x['trace'][-1] if e.x['trace'] else ''})")
     for p in made: print(p, flush=True)
     print(f"done in {time.time() - t:.1f} s")
 

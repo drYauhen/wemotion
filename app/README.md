@@ -158,6 +158,10 @@ every level: layers, timeline, inspector.
   - Lyrics inspector → **Where lines stand** sends all lines, all verses or only Verse 1 to a zone and gives them a size; the small rectangle before a line in Words & Roles does it for that line.
 - **Video and timeline stay in sync**: in Video mode the red playhead follows the playing video, and clicking or
   dragging on a timeline seeks the video. Render in an open slide's window still exports the whole project.
+- **Quick marks**: the key M while it plays (the song goes on), or a double click on an empty place of the Marks lane. A blue flag with a number and no name, to talk about that moment: an agent asks for it by its number.
+  Numbers go through the whole project, when 2 is deleted 3 stays 3. Drag to move, right click to delete one or all (then it begins with 1 again).
+- **A frame that cannot be drawn** stops Play there. The red strip stays, with the second (click: go there), the place and what is wrong, until it is closed, played on or repaired. Play goes on past the same error, a new one
+  stops again; after a change each counts anew. Red marks on the ruler lead back to them and are gone once the frame can be drawn. Agents read all of it with the tool `errors`.
 - **Markers** (⇧⌘M) belong to the slide that is open and keep their time inside it. They don't affect renders.
 - Projects made before nested slides open as they were. Nothing is written until you change something; the first save keeps
   the old file as `scene (before nested slides).yaml`. To go back, rename it to `scene.yaml` while the project is closed.

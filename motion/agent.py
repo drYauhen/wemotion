@@ -564,6 +564,8 @@ class Agent:
             f"Open slide: {' > '.join(map(at, s['slide'])) or 'the project itself'}, {_num(s['duration'])} s long, playhead at {_num(round(s['time'], 2))} s of it",
             "Selected there: " + (", ".join(f"{at(l)} ({l['type']})" for l in s["selected"]) or "nothing"),
             f"Marked range: {_num(round(s['range'][0], 2))}-{_num(round(s['range'][1], 2))} s" if s.get("range") else "",
+            "Quick marks: " + ", ".join(map(str, s["quick_marks"])) + ". `quick_marks` shows them, `here` tells all about one" if s.get("quick_marks") else "",
+            f"It stopped at an error, the person sees it now: {s['stopped']}" if s.get("stopped") else "",
             "“This”, “here” in the person's words mean the selected layer, the open slide, the playhead or the range.") if x)
 
     def list_projects(self, without=()):
