@@ -57,7 +57,7 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
             cmd += ["-filter_complex",
                     f"color=c={bg}:s={w}x{h}:r={fps}[bg];[bg][0:v]overlay=shortest=1:format=rgb,{COLORS},format=yuv420p[pv]",
                     "-map", "[pv]", "-c:v", "libx264", "-crf", "20", "-movflags", "+faststart"]
-            if audio: cmd += ["-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-shortest"]
+            if audio: cmd += ["-map", "1:a", "-af", "apad", "-c:a", "aac", "-b:a", "192k", "-t", f"{n / fps:.6f}"]
             cmd.append(p)
             outputs.append(p)
         else:
@@ -91,7 +91,7 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
 def new_sound(scene, old, path, t0=0.0, t1=None):
     """The preview `old` with the sound the scene has now. Its picture is copied, so this takes a second and not minutes."""
     t0 = max(0.0, t0); audio, mixed = sound.source(scene, t0, scene.duration if t1 is None else min(t1, scene.duration))
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", old, *(audio or []), "-map", "0:v", "-c:v", "copy", *(["-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-shortest"] if audio else []), "-movflags", "+faststart", path]
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", old, *(audio or []), "-map", "0:v", "-c:v", "copy", *(["-map", "1:a", "-af", "apad", "-c:a", "aac", "-b:a", "192k", "-shortest"] if audio else []), "-movflags", "+faststart", path]
     try: subprocess.run(cmd, check=True)
     finally:
         if mixed: os.remove(mixed)

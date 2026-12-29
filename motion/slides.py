@@ -41,12 +41,12 @@ What is really heard when several songs meet is in motion/sound.py.
 Files written before nesting had a top-level `slides:` list; `upgrade` turns them into this form."""
 import copy, math
 from PIL import Image
-from . import edges, music, words
+from . import edges, music, palette, words
 from .graphics import MovingSprite, detail, mix, own_part, part_twin, place, scale_matrix, sharper, with_part, zoom
 from .window import fine
 
-CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "inside_off", "clip_sound", "tracks", "active_until", "score")   # part of a slide's content, like its layers
-SHARED = ("width", "height", "fps", "preview_bg", "styles", "shared", "effect_sets", "outfits", "script", "_base")   # a slide has them from the one around it
+CONTENT = ("panels", "living_frame", "carousel", "relay", "inside_effects", "music", "styles", "colors", "inside_off", "clip_sound", "tracks", "active_until", "score")   # part of a slide's content, like its layers
+SHARED = ("width", "height", "fps", "preview_bg", "styles", "colors", "shared", "effect_sets", "outfits", "script", "_base")   # a slide has them from the one around it
 
 
 def upgrade(spec):
@@ -229,6 +229,7 @@ def inner(layer, scene):
         if layer.get(k): sub[k] = layer[k]
     if "_clip_end" in layer or "_clip_end" in scene: sub["_clip_end"] = layer.get("_clip_end", scene.get("_clip_end"))
     if layer.get("styles"): sub["styles"] = {**(scene.get("styles") or {}), **layer["styles"]}
+    if layer.get("colors"): sub["colors"] = palette.of(layer, scene.get("colors"))
     if layer.get("music"):   # a song of its own, on its own time
         del sub["_clock"], sub["_song"]; music.tune(sub)
     if layer.get("size"): sub["width"], sub["height"] = (max(1, round(v)) for v in layer["size"])

@@ -37,7 +37,7 @@ struct Subject {
     var holds: Bool { layer == nil || type == "slide" }
     func isOne(of types: String...) -> Bool { types.contains(type) }
     /// It is put somewhere on the picture, moves and has a look.
-    var isPlaced: Bool { isOne(of: "text", "image", "video", "svg", "shape", "slide") }
+    var isPlaced: Bool { isOne(of: "text", "image", "video", "svg", "shape", "slide", "ribbon") }
     var isPanel: Bool { layer.map(model.scene.isPanel) ?? false }
     var isScreen: Bool { model.scene.behavior == "carousel" && (layer.map(model.scene.isPlaced) ?? false) }
     var isInRelay: Bool { layer != nil && model.scene.behavior == "relay" && d["in_relay"]?.string != "still" }
@@ -140,6 +140,8 @@ extension AddOn {
         // what is in a slide or the project
         AddOn(id: "song", group: .inside, title: "Song", help: "Attach a song: its beats, sections and words are there for everything inside. For music that is only heard, drop the file on the timeline", keys: ["music"], fits: \.holds,
               start: { $0.inside.wrappedValue["music"] = .object([:]) }, rows: { AnyView(SongFields(layer: $0.layer)) }),
+        AddOn(id: "colors", group: .inside, title: "Colors", help: "Six colors by what they do: main, bright, warm, dark, cool, light. Whatever takes them by name changes with them", keys: ["colors"], fits: \.holds,
+              start: { s in s.inside.wrappedValue["colors"] = .object(Roles.now.mapValues { .string($0) }) }, rows: { AnyView(RoleColorsFields(props: $0.inside)) }),
         AddOn(id: "behavior", group: .inside, title: "Behavior", help: "", keys: ["panels", "living_frame", "carousel", "relay", "collage"], fits: \.holds,
               heading: { $0.layer == nil ? "Behavior of \($0.model.openName)" : "Behavior" },
               choices: { s in BehaviorFields.kinds(project: s.isProject).map { kind, help in
@@ -170,7 +172,7 @@ extension AddOn {
               rows: { AnyView(InsetFields(id: $0.layer?.id, d: $0.place)) }),
 
         // how it looks
-        AddOn(id: "edge", group: .look, title: "Edge", help: "Torn paper, scissors, a line, film, flowers, any figures", keys: ["edge"], fits: { $0.isPlaced && $0.type != "text" },
+        AddOn(id: "edge", group: .look, title: "Edge", help: "Torn paper, scissors, a line, film, flowers, any figures", keys: ["edge"], fits: { $0.isPlaced && !$0.isOne(of: "text", "ribbon") },
               start: put("edge", .object(["kind": .string("torn")])), rows: { AnyView(LayerEdgeFields(d: $0.place)) }),
         AddOn(id: "ground_shadow", group: .look, title: "Shadow", help: "On what lies below it", keys: ["ground_shadow"], fits: \.isPlaced,
               usual: ShadowFields.usual, none: .bool(false), start: put("ground_shadow", .object([:])), rows: { AnyView(ShadowFields(d: $0.place)) }),

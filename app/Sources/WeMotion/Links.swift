@@ -6,7 +6,7 @@ import SwiftUI
 
 extension SceneDoc {
     /// What the places of a shared slide have in common.
-    static let contentKeys = ["layers", "markers", "quick_marks", "size", "panels", "living_frame", "carousel", "relay", "inside_effects", "clip_sound", "tracks", "active_until", "music", "styles", AddOn.insideOff]
+    static let contentKeys = ["layers", "markers", "quick_marks", "size", "panels", "living_frame", "carousel", "relay", "inside_effects", "clip_sound", "tracks", "active_until", "music", "styles", "colors", AddOn.insideOff]
 
     var sharedSlides: Dict {
         get { props["shared"]?.object ?? [:] }

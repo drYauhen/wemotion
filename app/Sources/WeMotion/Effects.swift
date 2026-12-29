@@ -583,7 +583,7 @@ struct EffectRow: View {
             }
             .help(p.help)
         } else if let hex = p.def.string, hex.hasPrefix("#") {
-            ColorPicker(label, selection: $e.color(p.key, hex), supportsOpacity: false).help(p.help)
+            NamedColor(label, $e.str(p.key, hex)).help(p.help)
         } else if let n = p.def.double, let lo = p.min, let hi = p.max {
             if info?.draw == true {
                 SliderField(label: label, value: Binding(get: { e[p.key]?.double ?? n },

@@ -143,7 +143,7 @@ struct SettingField: View {
         } else if p.kind == "colors" {
             BandColorsField(p: p, params: $params, usual: def.string ?? "")
         } else if let c = def.string {
-            ColorPicker(p.label, selection: $params.color(p.key, c), supportsOpacity: false).help(p.help)
+            NamedColor(p.label, $params.str(p.key, c)).help(p.help)
         } else {
             SliderField(label: p.label, value: $params.num(p.key, def.double ?? 0), range: (p.min ?? 0)...(p.max ?? 100), help: p.help)
         }

@@ -130,7 +130,10 @@ every level: layers, timeline, inspector.
   song of its own*, from another project of the library (with words, sections and beats) or any sound file (beats only), and
   begin at any second or section of it. Everything inside follows that song. Such a slide has a note sign on the timeline.
 - **Edge** in the inspector of any layer but text: one list for pictures, clips, slides, all panels and the pieces of a torn picture. **Shadow** is apart from it.
-  *Color bands* draw themselves, turn and fly apart; a click on a color changes it, its menu makes a band empty or moves it. *+ → Frame of Color Bands* is one with nothing in it, the transition *bands* takes it over into the next slide.
+  *Color bands* draw themselves, turn and fly apart; a click on a color changes it, its menu makes a band empty or moves it. *+ → Color Bands → Frame of Color Bands* is one with nothing in it, the transition *bands* takes it over into the next slide.
+- **Ribbon** (*+ → Color Bands*, `Ribbon.swift`): bands of color across the frame, also as a *Floor*. *Through points* gives points to drag on the canvas in Edit mode; one that lies outside of the frame waits at its border.
+  In the same menu: *Wheel* (a filled circle with a wide edge of bands) and *Stripes over the Screen* (a shape filled with stripes). They are ordinary layers with everything set. *Stripes* is a fill of any shape, beside color and gradient.
+- **Colors** (+ Add, on the project or a slide): six colors by what they do, and ready sets. The palette button beside a color, or the menu of a band, takes one by its name; then it changes with the project.
 - **Make Linked Copy** (right-click a slide): the same slide in one more place. Open any of them, and a change inside is seen in
   all; time, length, place, size and transition stay separate. Linked slides have a chain sign. *+ → Linked Slide* puts one at
   the playhead, on any level; *Detach from the Others* makes it an ordinary slide again. Plain *Duplicate* is always independent.

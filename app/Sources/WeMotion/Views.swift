@@ -258,7 +258,13 @@ struct LayerList: View {
                         Button("All over the Screen") { model.addEmptyFrame(allOver: true) }
                         Button("Place to Keep Clear") { model.addKeepClear() }
                     }
-                    Button("Frame of Color Bands") { model.addBandFrame() }
+                    Menu("Color Bands") {
+                        Button("Ribbon") { model.addRibbon() }
+                        Button("Floor") { model.addRibbon(floor: true) }
+                        Button("Wheel") { model.addWheel() }
+                        Button("Stripes over the Screen") { model.addStripes() }
+                        Button("Frame of Color Bands") { model.addBandFrame() }
+                    }
                     if model.musicBlock != nil { Menu("Zone for Lyrics") { ForEach(ZoneKind.allCases, id: \.self) { k in Button(k.label) { model.addZone(k) } } } }
                     else { Button("Attach a Song…") { model.chooseSongFile(for: nil) }.disabled(model.lockedAround != nil) }
                     Divider()
@@ -303,6 +309,7 @@ struct PreviewCanvas: View {
                     EditOverlay(k: k)
                     SliceOverlay(k: k)
                     OutlineOverlay(k: k)
+                    RibbonOverlay(k: k)
                 }
                 ZoneOverlay(k: k)
             }

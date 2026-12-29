@@ -119,10 +119,10 @@ struct BubbleFields: View {
             .help("Near the one who speaks, not on faces and not on other bubbles")
         NumField(label: "Longest row, px (0: by itself)", value: b.num("width", 0))
         NumField(label: "Room around the words, px", value: b.num("padding", 26))
-        ColorPicker("Color of the words", selection: $d.color("color", "#1B1714"), supportsOpacity: false)
-        ColorPicker("Color of the bubble", selection: b.color("color", "#FFFDF6"), supportsOpacity: false)
+        NamedColor("Color of the words", $d.str("color", "#1B1714"))
+        NamedColor("Color of the bubble", b.str("color", "#FFFDF6"))
         NumField(label: "Line, px", value: b.num("line", 5))
-        ColorPicker("Color of the line", selection: b.color("line_color", "#1B1714"), supportsOpacity: false)
+        NamedColor("Color of the line", b.str("line_color", "#1B1714"))
         if who != nil { SliderField(label: "The tail reaches", value: b.num("reach", 0.8), range: 0.1...1, help: "1: all the way to the point") }
     }
 

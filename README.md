@@ -113,7 +113,8 @@ Nothing is drawn from them. A person presses a little late, so look at the small
 ## Layers
 - `text` — `split: chars | words | lines`, `font`, `size`, `color` or `gradient`, `stroke`, `shadow`, `tracking`, `align`
 - `image` — any PNG (for example from an image generator), `width`/`scale`, optional `guides` + `regions` (see below)
-- `shape` — `rect | ellipse`, cloud, burst or a figure of the library, `size`, `radius`, `color`/`gradient`
+- `shape` — `rect | ellipse`, cloud, burst or a figure of the library, `size`, `radius`, `color`/`gradient`, or `stripes` that can run ("Ribbon, stripes and the colors of a project")
+- `ribbon` — color bands across the frame: straight, a wave or through points, also as a floor (the same place)
 - `svg` — an SVG file rendered with resvg, `width`/`scale`, plus `animate`: tracks on elements inside it (see below)
 
 ### Off, hidden, locked
@@ -825,6 +826,33 @@ not touch each other. An `edge` goes around every pose. Code: `motion/figures.py
 `pieces: {count: 26, style: torn | mosaic, rim, loose, seams, border, seed}` tears an image into pieces and every piece
 follows the layer's in / out: `out: {preset: shatter, at: 1}` bursts it, `in: {preset: paper_fall, stagger: 0.09,
 params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, stagger: 0.4}` puts a torn photo back by hand.
+
+## Ribbon, stripes and the colors of a project
+
+**Colors by what they do** (`motion/palette.py`). A project can have six: `colors: {main: "#EE6B2D", bright: "#F3A92B", warm: "#E8567F", dark: "#5B2333", cool: "#2C8C8A", light: "#FFF6E2"}`.
+Any color of a layer, an edge, a transition or an effect can be the name of a role instead of a hex color: `color: main`, `colors: "light bright none dark"`. A change of `colors` changes them all.
+A role nobody gives is the one above, so a name works without `colors` too. A slide can have `colors` of its own, for itself and what is in it. The names are those of the lyric looks and the drawn girls;
+a web page has its own choice of colors, and the words of a lyric look keep their `palette`, which takes role names: `palette: {main: main}`. A template takes no colors along, it gets those of the project it comes to.
+
+**Ribbon** (`motion/ribbon.py`), a layer of its own:
+
+```yaml
+- type: ribbon
+  position: [540, 1810]          # the middle of its width; without it the middle of the frame
+  ribbon: {colors: "light bright main warm dark", width: 215, swing: 0.2, below: the last color, comes: from below}
+- type: ribbon
+  ribbon: {line: wave, height: 34, length: 760, runs: left, beats: 2, tilt: -10, comes: from the side, goes: from the side}
+- type: ribbon
+  ribbon: {line: through points, points: [[-60, 1200], [300, 800], [760, 1100], [1140, 700]]}
+```
+From the top down, any number of colors, `none` = the ground is seen. It always reaches over both sides of the frame; only a line through `points` (px of the canvas, a `position` moves them all) ends where they end.
+`below: the last color` makes a floor of it. `beats: 2`: in two beats a wave runs on by its own length, `moves: on the beat` does it in steps. `swing` 0..1 lets it jump on every beat.
+`comes` and `goes`: at once, from the side, from below; with `at once` the usual `in` and `out` of a layer work. Without a song a beat is half a second.
+
+**Stripes**, a fill for any shape: `{type: shape, shape: heart, size: [600, 600], color: main, stripes: {colors: "bright none none warm none none", width: 70, tilt: -24, runs: forward, beats: 2}}`.
+All stripes are as wide as each other; the same color twice, or `none`, makes a wide one or a gap. In a `none` the `color` of the shape is seen, without a `color` what lies below. `beats`: when all colors have gone by once.
+
+**A wheel** is no thing of its own: a filled ellipse with a wide edge of color bands (`pieces`, `stands: turning`). + → Color Bands → Wheel puts one down.
 
 ## Notes inside the files
 A picture or a clip can say about itself what was seen when it was made: `0-4 s: morphing, don't use. 4-8 s: good. The face is off: only small and fast`.

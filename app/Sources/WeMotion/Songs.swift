@@ -66,6 +66,8 @@ extension AppModel {
     }
     /// The named animations known in the open slide: its own first, then those around it.
     var styles: Dict { upwards.reduce(into: [:]) { out, s in out.merge(s.doc.props["styles"]?.object ?? [:]) { mine, _ in mine } } }
+    /// The colors by their roles, as they are here: those of the open slide before those around it.
+    var roleColors: Dict { upwards.reduce(into: [:]) { out, s in out.merge(s.doc.props["colors"]?.object ?? [:]) { mine, _ in mine } } }
     var outfits: Dict { upwards.reduce(into: [:]) { out, s in out.merge(s.doc.props["outfits"]?.object ?? [:]) { mine, _ in mine } } }
 
     /// Sections of the song heard here, on the timeline of the slide it belongs to.

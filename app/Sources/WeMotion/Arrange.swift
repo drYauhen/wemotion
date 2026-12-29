@@ -220,10 +220,10 @@ struct BehaviorFields: View {
         }
         if living {
             Toggle("Paper", isOn: Binding(get: { o.wrappedValue["color"] != .null }, set: { o.wrappedValue["color"] = $0 ? nil : .null })).help("Off: what lies under the page is seen between the frames, also while the page moves in a carousel")
-            if o.wrappedValue["color"] != .null { ColorPicker("Color of the paper", selection: o.color("color", "#F3EAD6"), supportsOpacity: false) }
+            if o.wrappedValue["color"] != .null { NamedColor("Color of the paper", o.str("color", "#F3EAD6")) }
         } else {
         Toggle("Color between them", isOn: o.has("color") { .string("#FFFFFF") })
-        if o.wrappedValue["color"] != nil { ColorPicker("Color", selection: o.color("color", "#FFFFFF"), supportsOpacity: false) }
+        if o.wrappedValue["color"] != nil { NamedColor("Color", o.str("color", "#FFFFFF")) }
         }
         Toggle("Shadow", isOn: living ? Binding(get: { o.wrappedValue["shadow"] == .bool(true) }, set: { o.wrappedValue["shadow"] = $0 ? .bool(true) : nil }) : on(o, "shadow"))
         if living { RouteFields(o: o, doc: doc, now: layer.map { l in model.time - (model.scene.layers.firstIndex { $0.id == l.id }.flatMap { model.scene.starts[$0] } ?? 0) + l.slideFrom } ?? model.time, change: change) }

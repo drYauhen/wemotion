@@ -13,7 +13,7 @@ Presets, effects, edges, looks and their settings come from the engine's own lis
 fixed keys of a scene are written down below; `tests/test_check.py` holds them against the scenes there are."""
 import difflib, os
 from . import script as scripts
-from . import arrange, collage, easing, edges, effects, events, figure, flight, form, frames, graphics, inset, looks, pace, presets, route, score, shapes, slides, transitions
+from . import arrange, collage, easing, edges, effects, events, figure, flight, form, frames, graphics, inset, looks, pace, palette, presets, ribbon, route, score, shapes, slides, transitions
 from .scene import resolve
 
 # ---------- kinds of values: each is (what it is called, a test) ----------
@@ -22,13 +22,14 @@ _nums = lambda k: lambda v: isinstance(v, (list, tuple)) and len(v) == k and all
 
 
 def _is_color(v):
+    if v in palette.ROLES: return True      # a role of the project's `colors`
     try: graphics.rgba(v); return True
     except Exception: return False
 
 
 ANY = ("anything", lambda v: True)
 NUM, TEXT, YES = ("a number", _n), ("a text", lambda v: isinstance(v, str)), ("true or false", lambda v: isinstance(v, bool))
-COLOR, XY, BOX = ("a color like \"#FFAA00\"", _is_color), ("[x, y]", _nums(2)), ("[x, y, width, height]", _nums(4))
+COLOR, XY, BOX = ("a color like \"#FFAA00\" or a role of the project like main", _is_color), ("[x, y]", _nums(2)), ("[x, y, width, height]", _nums(4))
 LIST, DICT = ("a list", lambda v: isinstance(v, list)), ("a block of settings", lambda v: isinstance(v, dict))
 COLORS = ("a list of colors", lambda v: isinstance(v, list) and len(v) > 1 and all(map(_is_color, v)))
 ONOFF = ("a block of settings or false", lambda v: isinstance(v, (dict, bool)))
@@ -39,7 +40,7 @@ def one(*names): return "one of: " + ", ".join(map(str, names)), lambda v: v in 
 
 # ---------- the fixed keys of a scene ----------
 CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "living_frame": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "quick_marks": LIST, "layers": LIST, "clip_sound": YES, "tracks": LIST, "active_until": NUM,
-           "inside_off": DICT, "switched_off": DICT, "name": TEXT, "score": DICT, "cues": DICT}
+           "inside_off": DICT, "switched_off": DICT, "name": TEXT, "score": DICT, "cues": DICT, "colors": DICT}
 SCENE = {**CONTENT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "outfits": DICT, "shared": DICT, "script": DICT}
 SHARED = {**CONTENT, "size": XY}
 LAYER = {"type": TEXT, "tone": one("light", "dark"), "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
@@ -57,7 +58,8 @@ KINDS = {
               "end": one("loop", "bounce", "hold", "hide")},
     "video": {**FILE, **HEARD, "speed": PACE, "crop": BOX, "outline": DICT, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT, "page": DICT},
     "svg": {**FILE, "animate": LIST, "outfit": TEXT, "poses": NUM, "pose_beats": DICT},
-    "shape": {"transition": DICT, "shape": TEXT, "empty": YES, "clear": YES, "line": ("a list of [x, y], parts of the size", lambda v: isinstance(v, list) and len(v) > 1 and all(map(_nums(2), v))), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": EDGE},
+    "shape": {"transition": DICT, "shape": TEXT, "empty": YES, "clear": YES, "line": ("a list of [x, y], parts of the size", lambda v: isinstance(v, list) and len(v) > 1 and all(map(_nums(2), v))), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "stripes": DICT, "edge": EDGE},
+    "ribbon": {"transition": DICT, "ribbon": DICT},
     "slide": {**CONTENT, "sound": YES, "outline": DICT, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
               "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT, "shape": TEXT},
     "sound": {**HEARD, "end": one("loop", "hide")},
@@ -335,6 +337,7 @@ class Reader:
     # ---------- slides and layers ----------
     def content(self, d, where, styles, sets, shared, markers):
         """What the project and every slide have: a song, behaviours, layers."""
+        self.colors(d, where)
         for b, more in (("panels", MORE_PANELS), ("living_frame", MORE_LIVING), ("carousel", MORE_CAROUSEL), ("relay", {})): self.behaviour(d.get(b), b, [*where, b], more)
         if sum(isinstance(d.get(b), dict) for b in ("panels", "living_frame", "carousel", "relay")) > 1: self.note(where, "has more than one behaviour (panels, living_frame, carousel, relay); a slide is meant to have one")
         if isinstance(d.get("living_frame"), dict): self.living(d["living_frame"], [*where, "living_frame"]); self.views(d, where); self.story(d, where)
@@ -400,10 +403,25 @@ class Reader:
             self.svg(l.get("animate"), at, self.drawing(l) if l.get("animate") else None)
             if l.get("outfit"): self.named(l["outfit"], self.spec.get("outfits") or {}, at, "outfit")
         if kind == "lyrics": self.lyrics(l, at)
+        for k in ("ribbon", "stripes"):
+            if isinstance(l.get(k), dict): self.ribbon(l[k], k, [*at, k])
         page = isinstance(holder.get("living_frame"), dict)
         if l.get("visit") is not None and not (page and not arrange.is_panel(l)): self.error(at, "`visit` is for a layer that lies over the panels of a living_frame, in the slide of the page itself")
         self.states(l.get("states"), [*at, "states"])
         if kind == "slide": self.slide(l, at, here, sets, shared, markers)
+
+    def ribbon(self, o, what, where):
+        """A ribbon, or the stripes in a shape (motion/ribbon.py)."""
+        schema = {n: p.to_json() for n, p in presets.SCHEMA[what].items()}; pts = o.get("points") if what == "ribbon" else None
+        self.params({k: v for k, v in o.items() if k != "points" or what != "ribbon"}, schema, where)
+        if pts is not None and not (isinstance(pts, list) and len(pts) > 1 and all(map(_nums(2), pts))): self.error(where, "`points` should be a list of two or more [x, y], px of the canvas")
+        if what == "ribbon" and (o.get("line") == "through points") != (pts is not None): self.note(where, "`points` are only used with `line: through points`" if pts is not None else "`line: through points` needs `points: [[x, y], ...]`, until then it is a straight one")
+
+    def colors(self, d, where):
+        """The colors of a project or a slide by their roles (motion/palette.py)."""
+        if d.get("colors") is None or not isinstance(d["colors"], dict): return
+        for k, v in d["colors"].items():
+            if self.named(k, palette.ROLES, [*where, "colors"], "role") and (v in palette.ROLES or not _is_color(v)): self.error([*where, "colors"], f"`{k}` should be a color like \"#FFAA00\", it is {v!r}")
 
     def silent(self, l, at):
         for k in ("position", "in", "idle", "out", "move", "effects", "transition"):

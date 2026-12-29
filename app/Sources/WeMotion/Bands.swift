@@ -6,7 +6,7 @@ enum Bands {
     static let none = "none", most = 12
 
     static func parse(_ text: String) -> [String] {
-        text.split { $0.isWhitespace || $0 == "," }.map(String.init).filter { $0 == none || $0.first == "#" && [4, 7].contains($0.count) && $0.dropFirst().allSatisfy(\.isHexDigit) }
+        text.split { $0.isWhitespace || $0 == "," }.map(String.init).filter { $0 == none || Roles.all.contains($0) || $0.first == "#" && [4, 7].contains($0.count) && $0.dropFirst().allSatisfy(\.isHexDigit) }
     }
     static func text(_ all: [String]) -> String { all.joined(separator: " ") }
 
@@ -60,11 +60,10 @@ struct BandColorsField: View {
             if c == Bands.none {
                 Button { change(start.first { $0 != Bands.none } ?? "#FFFFFF") } label: { RoundedRectangle(cornerRadius: 4).strokeBorder(.secondary, style: .init(lineWidth: 1, dash: [3])).frame(width: 38, height: 20).contentShape(Rectangle()) }
                     .buttonStyle(.plain).help("An empty band, the ground is seen through it. Click for a color")
-            } else {
-                ColorPicker("Band \(i + 1)", selection: Binding(get: { Color(hex: c) }, set: { change(String($0.hex.prefix(7))) }), supportsOpacity: false).labelsHidden()
-            }
+            } else { NamedColor("Band \(i + 1)", Binding(get: { c }, set: change)).bare }
         }
         .contextMenu {
+            Menu("Color of the Project") { RoleButtons(now: c, put: change) }
             if c != Bands.none { Button("Empty Band") { change(Bands.none) } }
             Button("Move Inwards") { var a = all; a.swapAt(i, i - 1); put(a) }.disabled(i == 0)
             Button("Move Outwards") { var a = all; a.swapAt(i, i + 1); put(a) }.disabled(i == all.count - 1)

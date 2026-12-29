@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, graphics, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bands, bounce, bubble, script, collage, edges, effects, events, figure, filler, form, frames, inset, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, score, shapes, zones
+from . import arrange, around, bands, bounce, bubble, script, collage, edges, effects, events, figure, filler, form, frames, inset, music, palette, paper, ribbon, cache, slides, transitions, poses, figures, lights, points, relay, score, shapes, zones
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -659,11 +659,19 @@ class Layer:
         """Nothing to draw: it only says where lyric lines stand (motion/zones.py)."""
         return []
 
+    def build_ribbon(self, s, scene):
+        return [Unit(ribbon.Ribbon(s, (scene["width"], scene["height"]), self.clock, self.start, (self._until if self.end is None else self.end) - self.start), 0)]
+
     def build_shape(self, s, scene):
         kind = s.get("shape", "rect"); mask = form.of_shape(s); w, h = mask.size
         if s.get("clear"): return [Unit(Sprite(Image.new("RGBA", (w, h)), self._pv((w, h)), self._pos(s, scene, (w, h))), 0)]      # not seen, scattered figures stay out of it (motion/filler.py)
-        fill = gradient((w, h), s["gradient"]) if "gradient" in s else Image.new("RGBA", (w, h), rgba(s.get("color", "#FFFFFF")))
-        fill.putalpha(mask); self.mask = mask
+        self.mask = mask; stripes = ribbon.Stripes(s["stripes"], (w, h), s.get("color", "#00000000"), self.clock, self.start) if isinstance(s.get("stripes"), dict) and not s.get("empty") else None
+        if stripes and stripes.runs:
+            made = edges.make(s["edge"], mask, mask.getextrema()[0] == 255) if edges.known(s.get("edge")) else None; size = (w + 2 * made.pad, h + 2 * made.pad) if made else (w, h)
+            if made: self._set_frame(s, scene, size)
+            return [Unit(ribbon.Filled(stripes, mask, made, self._pv(size), self._pos(s, scene, size)), 0)]
+        fill = stripes.frame(0.0, (w, h)) if stripes else gradient((w, h), s["gradient"]) if "gradient" in s else Image.new("RGBA", (w, h), rgba(s.get("color", "#FFFFFF")))
+        fill.putalpha(ImageChops.multiply(fill.getchannel("A"), mask) if stripes else mask)
         if kind not in ("rect", "ellipse") and not form.known(kind): self._warn(scene, f"No figure “{kind}” in the library, a rectangle stands in for it")
         if s.get("empty"):      # only its edge is seen
             fill = Image.new("RGBA", (w, h))
@@ -792,7 +800,8 @@ class Scene:
         music.tune(spec); spec["_warnings"] += spec.pop("_heard", [])
         self.clock = spec.get("_clock"); self.place = spec.get("_place") or slides.Place(cues=spec.get("cues"), own=spec)
         self.fps = spec.get("fps", 30)
-        layers = effects.unfold_all(spec, lambda m: Layer._warn(spec, m))
+        layers = effects.unfold_all(spec, lambda m: Layer._warn(spec, m)); spec["colors"] = colors = palette.of(spec)      # roles become colors before anything is built
+        spec.update({k: palette.painted({k: spec[k]}, colors)[k] for k in ("panels", "living_frame", "carousel", "relay", "inside_effects", "styles", "preview_bg") if spec.get(k)}); layers = [palette.layer(l, colors) for l in layers]
         layers, warns = slides.settle(layers, spec)
         spec["_warnings"] += warns; until = spec.get("active_until"); spec["layers"] = layers = slides.aside(layers, until)
         self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)

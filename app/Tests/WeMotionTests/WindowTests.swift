@@ -107,6 +107,16 @@ final class WindowTests: XCTestCase {
         model.toggleClip(); try await pause(1); XCTAssertGreaterThan(model.clipTime, 4); model.toggleClip(); model.closeClip()
     }
 
+    /// A copy of “Ribbon and Stripes Demo”: colors of the project, a ribbon with its points on the canvas, stripes, a wheel.
+    func testRibbonAndStripes() async throws {
+        guard model.projects.contains(where: { $0.name == "Ribbon and Stripes Demo" }) else { throw XCTSkip("no such project") }
+        try await open("Ribbon and Stripes Demo"); XCTAssertFalse(model.catalog.ribbon.isEmpty); XCTAssertEqual(model.catalog.colorSets.count, 6)
+        model.selected = []; try await pause(2); try shot("ribbon-colors"); model.mode = .edit
+        for (i, n) in ["stripes", "wheel", "points", "floor"].enumerated() { model.selected = [model.scene.layers[i].id]; try await pause(2); try shot("ribbon-\(n)") }
+        model.scene.props["colors"] = .object(model.catalog.colorSets[1].colors); model.addWheel(); try await pause(2); XCTAssertEqual(Roles.hex("main"), "#1F7FA8"); XCTAssertTrue(model.warnings.isEmpty); try shot("ribbon-sea")
+        model.addRibbon(); model.addRibbon(floor: true); model.addStripes(); try await pause(2); XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)");
+    }
+
     /// A copy of “Song Fade Demo”: the fades in the settings of the song and in its lane, and the preview video keeps its picture when only a fade is new.
     func testSongFades() async throws {
         guard model.projects.contains(where: { $0.name == "Song Fade Demo" }) else { throw XCTSkip("no such project") }

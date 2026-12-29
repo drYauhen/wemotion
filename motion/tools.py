@@ -1,7 +1,7 @@
 """Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
 import ast, copy, glob, inspect, json, math, os, re, shutil, sys, traceback
 from collections import OrderedDict
-from . import arrange, bubble, collage, easing, edges, frames, presets, relay, transitions
+from . import arrange, bubble, collage, easing, edges, frames, palette, presets, relay, ribbon, transitions
 from .graphics import FONT_DIRS
 
 _PARAM_RE = re.compile(r'k\.get\(\s*"(\w+)"\s*,\s*([^()]+?|\[[^\]]*\])\s*\)')
@@ -54,7 +54,8 @@ def catalog():
         "collage": {k: [{"name": n, "params": _params(fn, "collage:" + n), "schema": _schema(fn, "collage:" + n), "doc": _doc(fn)} for n, fn in w.items()]
                     for k, w in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT))},
         "edges": edges.listing(), "frames": frames.listing(),
-        **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "living_frame", "state", "camera", "carousel", "relay", "bubble", "inset")},
+        **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "living_frame", "state", "camera", "carousel", "relay", "bubble", "inset", "ribbon", "stripes")}, "colors": palette.USUAL, "color_sets": [{"name": n, "colors": c} for n, c in palette.SETS.items()],
+        "fields": {k: [{"key": n, **p.to_json()} for n, p in presets.SCHEMA[k].items()] for k in ("ribbon", "stripes")},
         "easings": list(easing.EASINGS),
         "formats": ["mov", "webm", "png", "preview"],
         "fonts": fonts(),
@@ -72,10 +73,10 @@ def _svg_behaviors():
 
 # key order in saved YAML, so the file reads naturally
 _ORDER = ["type", "name", "off", "hidden", "locked", "place", "line", "text", "bubble", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
-          "align", "position", "pivot", "color", "gradient", "stroke", "shadow", "outline", "edge", "pieces",
+          "align", "position", "pivot", "color", "gradient", "stripes", "ribbon", "stroke", "shadow", "outline", "edge", "pieces",
           "ground_shadow", "from", "to", "speed", "backwards", "hold_length", "full_length", "end", "sound", "volume", "fade_in", "fade_out", "poses", "pose_beats", "jitter", "split", "seed", "start",
           "gap", "duration", "pin", "transition", "panels", "living_frame", "states", "visit", "inset", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "track", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "clip_sound", "music", "styles", "markers", "quick_marks", "switched_off", "inside_off", "use", "layers"]
-_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "script", "tracks", "clip_sound", "music", "styles", "panels", "living_frame", "carousel", "relay", "inside_effects", "markers", "quick_marks", "inside_off", "effect_sets", "shared", "layers"]
+_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "colors", "script", "tracks", "clip_sound", "music", "styles", "panels", "living_frame", "carousel", "relay", "inside_effects", "markers", "quick_marks", "inside_off", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 

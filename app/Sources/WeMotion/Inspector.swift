@@ -4,6 +4,7 @@ struct Inspector: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
+        let _ = Roles.now = Roles.usual.merging(model.roleColors.compactMapValues(\.string)) { $1 }
         Form {
             if let id = model.selection, let l = model.scene.layers.first(where: { $0.id == id }) {
                 StateSection(ids: [id])
@@ -94,6 +95,7 @@ struct LayerInspector: View {
         case "sound": SoundSection(d: $d)
         case "svg": SvgSection(d: $d)
         case "shape": ShapeSection(d: $d); FillSection(canBeEmpty: true, d: $d)
+        case "ribbon": RibbonSection(d: $d)
         case "lyrics": LyricsSection(d: $d)
         case "slide": SlideSection(d: $d)
         case "flight": FlightSection(d: $d)
@@ -325,26 +327,28 @@ struct FillSection: View {
     var body: some View {
         Section("Fill") {
             Picker("Type", selection: Binding(
-                get: { canBeEmpty && d["clear"] == .bool(true) ? 3 : canBeEmpty && d["empty"] == .bool(true) ? 2 : d["gradient"] != nil ? 1 : 0 },
+                get: { canBeEmpty && d["clear"] == .bool(true) ? 3 : canBeEmpty && d["empty"] == .bool(true) ? 2 : canBeEmpty && d["stripes"] != nil ? 4 : d["gradient"] != nil ? 1 : 0 },
                 set: { g in
                     d["empty"] = g == 2 ? .bool(true) : nil
                     d["clear"] = g == 3 ? .bool(true) : nil
+                    if g == 4 { d["stripes"] = d["stripes"] ?? .object([:]); return }
                     if g > 1 { return }
+                    d["stripes"] = nil
                     if g == 1 {
                         let c = d["color"]?.string ?? "#FFFFFF"
                         d["gradient"] = .array([.string(c), .string("#FF8A1F")])
                     } else { d["gradient"] = nil }
                 })) {
-                Text("color").tag(0); Text("gradient").tag(1); if canBeEmpty { Text("empty").tag(2); Text("keep clear").tag(3) }
+                Text("color").tag(0); Text("gradient").tag(1); if canBeEmpty { Text("stripes").tag(4); Text("empty").tag(2); Text("keep clear").tag(3) }
             }
-            .pickerStyle(.segmented)
             if canBeEmpty && d["clear"] == .bool(true) { Text("Not seen. Scattered figures stay out of it, over a face for example, until they grow over the screen.").font(.caption).foregroundStyle(.secondary) }
             else if canBeEmpty && d["empty"] == .bool(true) { Text("Only its edge is seen, whatever lies below shows through.").font(.caption).foregroundStyle(.secondary) }
+            else if canBeEmpty && d["stripes"] != nil { StripesFields(d: $d) }
             else if d["gradient"] != nil {
-                ColorPicker("Top", selection: $d.gradientColor("gradient", 0), supportsOpacity: false)
-                ColorPicker("Bottom", selection: $d.gradientColor("gradient", 1), supportsOpacity: false)
+                NamedColor("Top", $d.gradientText("gradient", 0))
+                NamedColor("Bottom", $d.gradientText("gradient", 1))
             } else {
-                ColorPicker("Color", selection: $d.color("color", "#FFFFFF"), supportsOpacity: false)
+                NamedColor("Color", $d.str("color", "#FFFFFF"))
             }
         }
     }
@@ -355,7 +359,7 @@ struct StrokeFields: View {
 
     var body: some View {
         NumField(label: "Width", value: $d.obj("stroke").num("width", 8))
-        ColorPicker("Color", selection: $d.obj("stroke").color("color", "#000000"), supportsOpacity: false)
+        NamedColor("Color", $d.obj("stroke").str("color", "#000000"))
     }
 }
 
@@ -368,7 +372,7 @@ struct LetterShadowFields: View {
         NumField(label: "Offset Y", value: s.item("offset", 1, [6, 8]))
         NumField(label: "Blur", value: s.num("blur", 0))
         NumField(label: "Opacity 0…1", value: s.num("opacity", 0.6))
-        ColorPicker("Color", selection: s.color("color", "#000000"), supportsOpacity: false)
+        NamedColor("Color", s.str("color", "#000000"))
     }
 }
 

@@ -72,7 +72,7 @@ class Field:
             part = np.concatenate([np.arange(len(c)) / len(c) for c in self.curves]); long = np.concatenate([np.full(len(c), float(len(c))) for c in self.curves]); go = np.concatenate([np.roll(c, -1, 0) - np.roll(c, 1, 0) for c in self.curves])
             go /= np.maximum(np.hypot(*go.T), 1e-6)[:, None]; x, y = np.clip(pts[:, 0].astype(int), 0, W - 1), np.clip(pts[:, 1].astype(int), 0, H - 1); line[y, x] = 0; at[y, x] = np.arange(len(pts))
             _, near = cv2.distanceTransformWithLabels(line, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL); which = np.zeros(near.max() + 1, np.int32); which[near[y, x]] = at[y, x]; i = which[near]
-            i = i[::2, ::2]; gx, gy = np.arange(0, W, 2) + 0.5, np.arange(0, H, 2)[:, None] + 0.5; i, _ = _nearest(pts, i, gx, gy, (8, 2, 1)); more = np.clip((gx - pts[i, 0]) * go[i, 0] + (gy - pts[i, 1]) * go[i, 1], -1.5, 1.5); a = (part[i] + more / long[i]) * 2 * np.pi
+            i = i[::2, ::2]; gx, gy = np.arange(0, W, 2) + 0.5, np.arange(0, H, 2)[:, None] + 0.5; i, _ = _nearest(pts, i, gx, gy, (40, 8, 2, 1)); more = np.clip((gx - pts[i, 0]) * go[i, 0] + (gy - pts[i, 1]) * go[i, 1], -1.5, 1.5); a = (part[i] + more / long[i]) * 2 * np.pi
             full = lambda v: cv2.warpAffine(v.astype(np.float32), np.float32([[2, 0, 0], [0, 2, 0]]), (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE); self._way = full(np.cos(a)), full(np.sin(a))
         return self._way
 

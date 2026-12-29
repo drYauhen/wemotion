@@ -132,6 +132,8 @@ extension AppModel {
         case "shape":
             let sz = o["size"]?.array?.compactMap { $0.double } ?? [400, 40]
             d["size"] = .array(sz.map { .number(max(1, ($0 * f).rounded())) })
+        case "ribbon":
+            var r = o["ribbon"]?.object ?? [:]; r["width"] = .number(max(4, ((r["width"]?.double ?? 200) * f).rounded())); d["ribbon"] = .object(r)
         default: return
         }
         scene.layers[i].d = d
@@ -297,7 +299,7 @@ struct EditOverlay: View {
                         .offset(x: max(r.minX, 0), y: max(r.minY, 0)).allowsHitTesting(false)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)      // a layer larger than the canvas must not stretch it
         }
     }
 }

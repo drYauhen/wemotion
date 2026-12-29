@@ -57,6 +57,7 @@ struct Layer: Identifiable, Equatable {
         case "shape":
             if let n = d["name"]?.string?.nonEmpty { return n }
             let form = d["shape"]?.string ?? "rect"; return d["clear"] == .bool(true) ? "Keep Clear" : d["empty"] == .bool(true) ? "Empty Frame" : form == "rect" ? "Rectangle" : form.capitalized
+        case "ribbon": return d["name"]?.string?.nonEmpty ?? "Ribbon"
         case "lyrics": return "Lyrics"
         case "slide": return d["name"]?.string ?? "Slide"
         case "zone": return d["name"]?.string?.nonEmpty ?? "Zone"
@@ -72,6 +73,7 @@ struct Layer: Identifiable, Equatable {
         case "video": return "film"
         case "svg": return "scribble.variable"
         case "shape": return d["clear"] == .bool(true) ? "nosign" : d["empty"] == .bool(true) ? "circle.dashed" : d["shape"]?.string == "ellipse" ? "circle" : "rectangle"
+        case "ribbon": return "water.waves"
         case "lyrics": return "music.note.list"
         case "slide": return "rectangle.stack"
         case "zone": return "character.textbox"
@@ -217,6 +219,8 @@ struct Catalog {
     var collage = CollageCatalog()
     var edges: [EdgeInfo] = []
     var frames: [FrameInfo] = []
+    var ribbon: [EffectInfo.Param] = [], stripes: [EffectInfo.Param] = []      // motion/ribbon.py
+    var colorSets: [(name: String, colors: Dict)] = []
     var easings: [String] = []
     var formats: [String] = ["mov", "webm", "png", "preview"]
     var fonts: [String] = []
@@ -239,6 +243,9 @@ struct Catalog {
         enter = presets("enter"); transitions = presets("transitions"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors")
         edges = (json["edges"]?.array ?? []).compactMap { $0.object.flatMap(EdgeInfo.init) }
         frames = FrameInfo.parse(json["frames"])
+        let fields = { (k: String) in (json["fields"]?.object?[k]?.array ?? []).compactMap(\.object).map { EffectInfo.Param($0["key"]?.string ?? "?", $0) } }
+        ribbon = fields("ribbon"); stripes = fields("stripes")
+        colorSets = (json["color_sets"]?.array ?? []).compactMap(\.object).map { ($0["name"]?.string ?? "?", $0["colors"]?.object ?? [:]) }
         let c = json["collage"]?.object ?? [:]
         collage = CollageCatalog(enter: presets("in", in: c), middle: presets("middle", in: c), out: presets("out", in: c))
         easings = (json["easings"]?.array ?? []).compactMap { $0.string }
@@ -279,14 +286,14 @@ extension Binding where Value == Dict {
         Binding<Color>(get: { Color(hex: wrappedValue[k]?.string ?? def) },
                        set: { wrappedValue[k] = .string($0.hex) })
     }
-    /// Color i of a gradient (a list of hex strings).
-    func gradientColor(_ k: String, _ i: Int) -> Binding<Color> {
-        Binding<Color>(
-            get: { Color(hex: wrappedValue[k]?.array?[safe: i]?.string ?? "#FFFFFF") },
+    /// Color i of a gradient, in words: "#FFAA00" or a role of the project.
+    func gradientText(_ k: String, _ i: Int) -> Binding<String> {
+        Binding<String>(
+            get: { wrappedValue[k]?.array?[safe: i]?.string ?? "#FFFFFF" },
             set: { c in
                 var a = wrappedValue[k]?.array ?? [.string("#FFFFFF"), .string("#FFFFFF")]
                 while a.count <= i { a.append(.string("#FFFFFF")) }
-                a[i] = .string(c.hex)
+                a[i] = .string(c)
                 wrappedValue[k] = .array(a)
             })
     }
@@ -298,7 +305,7 @@ extension Array {
 
 extension Color {
     init(hex: String) {
-        var s = hex.trimmingCharacters(in: .whitespaces)
+        var s = Roles.hex(hex.trimmingCharacters(in: .whitespaces))      // it can be a role of the project
         if s.hasPrefix("#") { s.removeFirst() }
         var v: UInt64 = 0
         Scanner(string: s).scanHexInt64(&v)

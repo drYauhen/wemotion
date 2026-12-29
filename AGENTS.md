@@ -23,7 +23,7 @@ Words that come when they are sung are tied to the song, not typed as seconds: `
 seconds: the tool `song_words`, or `--words` after the scene file. `start` and `duration` stay as the last known times (`README.md`, "Pins").
 The later one can take over with a `transition: {preset: fade, duration: 0.6}`: it starts where the other ends and stands after it in the list.
 
-Layers are `text`, `image`, `video`, `svg`, `shape`, `lyrics`, `flight`, `zone`, `slide`, `sound`.
+Layers are `text`, `image`, `video`, `svg`, `shape`, `ribbon`, `lyrics`, `flight`, `zone`, `slide`, `sound`.
 
 ## The program or your own hands
 Eugene's view of the whole (2026-12-29), for design and for code. It is a direction, not a rule with numbers: weigh it anew each time.
@@ -158,6 +158,7 @@ from the start of the layer itself. An `out` without `at` ends with the layer.
 | video layers, several figures in one clip | `README.md`, "Video layers" |
 | something no layer can do (liquid letters, WebGL, generated drawing): a web page of your own as a clip, with sliders for Eugene where they help; it can get the words and beats of the song (`"song": true`), never copy them into it by hand | `README.md`, "Web pages" |
 | comics: the script, speech bubbles, a page with a camera | `README.md`, "Comics" |
+| a ribbon or a floor of color bands, stripes that run in any shape, the six colors of a project by role (`color: main`) | `README.md`, "Ribbon, stripes and the colors of a project" |
 | effects and their moments, points on a figure | `README.md`, "Effects", and the files in `motion/effects/` |
 | **design moves**: ideas that worked, when to use them, what they are made of | `WeVault/Tools/WeMotion/Design Moves/WeMotion Design Moves.md`. Read the table, open only the moves that fit |
 | what the program can do, in short | `WeVault/Tools/WeMotion/WeMotion Capabilities.md` |

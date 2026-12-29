@@ -131,7 +131,7 @@ def main():
     if a.progress:
         def cb(i, n): print(f"PROGRESS {i} {n}", flush=True)
     if a.picture_of: print(new_sound(sc, a.picture_of, os.path.join(a.out, f"{name}_preview.mp4"), t0, t1), flush=True); return
-    try: made = export(sc, a.out, name, a.formats.split(","), spec.get("preview_bg", "#2B2F3A"), progress=cb, t0=t0, t1=t1, scale=scale, fps=fps)
+    try: made = export(sc, a.out, name, a.formats.split(","), sc.spec.get("preview_bg") or "#2B2F3A", progress=cb, t0=t0, t1=t1, scale=scale, fps=fps)
     except Broken as e:
         from . import trouble
         o = json.loads(a.opened or "{}"); trouble.note(e.x, base, e.t, o.get("slide") or (), o.get("origin") or 0, during="render")

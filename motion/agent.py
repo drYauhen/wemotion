@@ -252,7 +252,7 @@ def _line(i, l, spec):
     if isinstance(l.get("inset"), dict): out.append("inset" + (f" of {' > '.join(of) if isinstance(of, list) else of}" if (of := l["inset"].get("of")) else ""))
     if l.get("shape") and l.get("type") == "slide": out.append(f"form {l['shape']}")
     if l.get("visit"): out.append(f"visit “{l['visit']}”")
-    out += [k for k in ("panels", "living_frame", "carousel", "relay", "collage", "strip", "edge", "move", "place", "music") if l.get(k)]
+    out += [k for k in ("panels", "living_frame", "carousel", "relay", "collage", "strip", "edge", "move", "place", "music", "stripes", "colors") if l.get(k)]
     for k in ("in", "idle", "out", "transition"):
         if isinstance(l.get(k), dict): out.append(f"{k} {l[k].get('preset', '')}".strip())
     fx = [str(e.get("effect") or e.get("set")) for e in l.get("effects") or [] if isinstance(e, dict)]
@@ -408,7 +408,7 @@ class Work:
         w = 1280 if len(times) == 1 else 640 if len(times) < 5 else 480; k = min(1.0, w / sc.w, (1100 if len(times) == 1 else 640) / sc.h)
         pics = []
         for t in times:
-            f = sc.render(max(0.0, outside(float(t))), scale=k); bg = Image.new("RGBA", f.size, spec.get("preview_bg") or "#2B2F3A"); bg.alpha_composite(f); pics.append(bg.convert("RGB"))
+            f = sc.render(max(0.0, outside(float(t))), scale=k); bg = Image.new("RGBA", f.size, sc.spec.get("preview_bg") or "#2B2F3A"); bg.alpha_composite(f); pics.append(bg.convert("RGB"))
         if len(pics) == 1: sheet = pics[0]
         else:
             from motion.here import sheet as lay
@@ -484,8 +484,8 @@ class Work:
         put("frame of the library, `edge: <name>`", [{"name": f["name"], "doc": f["about"], **{k: f[k] for k in ("kind", "params", "views", "roles")}} for f in c["frames"] if not f["archived"]])
         put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())
         put("form of a panel or an inset", [{"name": n} for n in form.FORMS])
-        more = {"panels": check.MORE_PANELS, "living_frame": check.MORE_LIVING, "carousel": check.MORE_CAROUSEL}      # settings that are no single number or choice
-        for k in ("panels", "living_frame", "state", "camera", "bubble", "inset", "carousel", "relay"): every.append(("settings of", k, "", {**c[k], **{n: what for n, (what, _) in more.get(k, {}).items() if n not in c[k]}}))
+        more = {"panels": check.MORE_PANELS, "living_frame": check.MORE_LIVING, "carousel": check.MORE_CAROUSEL, "ribbon": {"points": ("a list of [x, y], px of the canvas, for `line: through points`", None)}}      # settings that are no single number or choice
+        for k in ("panels", "living_frame", "state", "camera", "bubble", "inset", "carousel", "relay", "ribbon", "stripes"): every.append(("settings of", k, "", {**c[k], **{n: what for n, (what, _) in more.get(k, {}).items() if n not in c[k]}}))
         if not search:
             by = {}
             for kind, n, *_ in every: by.setdefault(kind, []).append(n)
