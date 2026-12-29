@@ -103,6 +103,19 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(was, AppModel.seen(model.videoKey)); model.setZone(12); try await pause(1); try shot("song-fade-zone"); XCTAssertEqual(model.songHeard, 0...12)
     }
 
+    /// A copy of “Band Frames Demo”: the settings of a frame of bands, only those that matter, the transition from it, and an empty one.
+    func testBandFrames() async throws {
+        guard model.projects.contains(where: { $0.name == "Band Frames Demo" }) else { throw XCTSkip("no such project") }
+        window.setContentSize(NSSize(width: 1440, height: 1700)); window.contentView = NSHostingView(rootView: ContentView().environmentObject(model).frame(width: 1440, height: 1700))
+        try await open("Band Frames Demo"); let first = model.scene.layers.firstIndex { $0.title == "A ribbon" || $0.d["name"]?.string?.contains("ibbon") == true }!
+        let next = model.scene.layers.first { $0.d["transition"]?.object?["preset"] == .string("bands") }!
+        model.selected = [next.id]; try await pause(1.5); try shot("bands-transition")
+        model.openSlide(model.scene.layers[first].id); let i = model.scene.layers.firstIndex { $0.d["edge"] != nil }!
+        model.selected = [model.scene.layers[i].id]; model.time = 1.2; try await pause(3); try shot("bands-ribbon")
+        model.scene.layers[i].d["edge"] = .object(["kind": .string("bands")]); model.scene.layers[i].d["outline"] = .object(["mask": .string("form"), "form": .string("heart")]); try await pause(3); try shot("bands-plain")
+        model.closeSlides(to: 0); model.selected = []; model.addBandFrame(); XCTAssertEqual(model.scene.layers.last?.d["empty"], .bool(true)); model.time = 2; try await pause(3); try shot("bands-empty")
+    }
+
     func testEveryProjectOpensUnchanged() async throws {
         for p in model.projects {
             let before = try String(contentsOf: p.sceneURL, encoding: .utf8)
