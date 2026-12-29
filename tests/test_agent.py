@@ -108,6 +108,16 @@ def test_protocol():
     assert r[2]["result"]["isError"] and "not open" in r[2]["result"]["content"][0]["text"] and "nope" in r[3]["result"]["content"][0]["text"] and r[4]["error"]["code"] == -32601
 
 
+def test_every_tool_answers_by_its_name():
+    """A thing kept under the name of a tool hides the tool: `here` was not callable over MCP once."""
+    a = Agent()
+    for name in agent.NAMES: assert callable(getattr(a, name)), name
+    app = App(); agent.ask = app
+    for name, args in (("here", {"time": 2}), ("quick_marks", {}), ("errors", {}), ("check_frames", {"start": 0, "end": 1})):
+        r = agent.call(a, name, args); assert "Error" not in r["content"][0]["text"], r
+        assert not r.get("isError") or name == "quick_marks", r
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"): f(); print("ok", n)

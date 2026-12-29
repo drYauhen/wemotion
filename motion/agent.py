@@ -519,11 +519,11 @@ class Work:
 
 
 class Agent:
-    def __init__(self): self.name, self.seen, self.checked, self.here = "Agent", None, {}, Work()
+    def __init__(self): self.name, self.seen, self.checked, self.own = "Agent", None, {}, Work()
 
     def work(self, do, **args):
         try: return ask(cmd="engine", wait=110, do=do, args=args)["result"]
-        except Closed: return getattr(self.here, do)(**args)
+        except Closed: return getattr(self.own, do)(**args)
 
     # the live project, or a file when a project is named and not open
     def live(self):
