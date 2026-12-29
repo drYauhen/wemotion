@@ -3,6 +3,8 @@ import os, subprocess, sys
 import multiprocessing as mp
 from . import sound
 
+# Frames are RGB, a video is not: it is written with the matrix of HD (bt709) and says so. Without the words a player has to guess, and the colors come out a little off.
+COLORS = "scale=out_color_matrix=bt709:out_range=tv,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
 FORMATS = {
     # ProRes 4444 with alpha: best for macOS, CapCut Desktop, Final Cut, Premiere, DaVinci
     "mov": ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le",
@@ -29,7 +31,7 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
     outputs = []
     for f in formats:
         if f in FORMATS:
-            p = os.path.join(out_dir, f"{name}.{f}"); cmd += ["-map", "0:v", *FORMATS[f], p]; outputs.append(p)
+            p = os.path.join(out_dir, f"{name}.{f}"); cmd += ["-map", "0:v", "-vf", COLORS, *FORMATS[f], p]; outputs.append(p)
         elif f == "png":
             d = os.path.join(out_dir, f"{name}_png"); os.makedirs(d, exist_ok=True)
             cmd += ["-map", "0:v", "-c:v", "png", os.path.join(d, "frame_%05d.png")]; outputs.append(d + "/")
@@ -37,7 +39,7 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
             # preview without alpha: the clip over a solid background, playable anywhere
             p = os.path.join(out_dir, f"{name}_preview.mp4")
             cmd += ["-filter_complex",
-                    f"color=c={bg}:s={w}x{h}:r={fps}[bg];[bg][0:v]overlay=shortest=1:format=auto,format=yuv420p[pv]",
+                    f"color=c={bg}:s={w}x{h}:r={fps}[bg];[bg][0:v]overlay=shortest=1:format=rgb,{COLORS},format=yuv420p[pv]",
                     "-map", "[pv]", "-c:v", "libx264", "-crf", "20", "-movflags", "+faststart"]
             if audio: cmd += ["-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-shortest"]
             cmd.append(p)

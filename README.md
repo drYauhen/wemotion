@@ -89,6 +89,8 @@ name. The app side: `app/README.md`, "Agents". Checks: `tests/test_agent.py`.
 - `png` — PNG sequence. Universal and lossless (Blender VSE, After Effects, anything).
 - `preview` — mp4 over a solid background, just for viewing.
 
+`mov`, `webm` and `preview` are written with the colors of HD (bt709) and say so in the file, so a player, an editor or YouTube shows the colors of the scene.
+
 ## Layers
 - `text` — `split: chars | words | lines`, `font`, `size`, `color` or `gradient`, `stroke`, `shadow`, `tracking`, `align`
 - `image` — any PNG (for example from an image generator), `width`/`scale`, optional `guides` + `regions` (see below)
