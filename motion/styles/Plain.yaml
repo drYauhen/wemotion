@@ -1,0 +1,10 @@
+name: Plain
+about: Flat colors and nothing else. A role that another style does not know looks like this
+roles:
+  background: {color: cool}
+  ornament: {color: main}
+  floor: {ribbon: {colors: dark, below: the last color}}
+  ribbon: {ribbon: {colors: main}}
+  figure: {}
+  frame: {}
+  word: {font: Inter-Black, color: light, look: Swiss Minimal}

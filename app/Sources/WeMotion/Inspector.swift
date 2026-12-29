@@ -49,6 +49,7 @@ struct SceneInspector: View {
             }
             ColorPicker("Preview background", selection: p.color("preview_bg", "#2B2F3A"), supportsOpacity: false)
         }
+        StyleSection()
         AddOnSections()
         Section("File") {
             Text(model.fileURL?.path ?? "not saved").font(.caption).textSelection(.enabled)
@@ -102,7 +103,7 @@ struct LayerInspector: View {
         case "zone": ZoneSection(d: $d)
         default: Text("Unknown layer type: \(type)")
         }
-        if type == "slide", let i = model.selectedIndex { PlacesSection(index: i) }
+        if type == "slide", let i = model.selectedIndex { StyleSection(layer: model.selection); PlacesSection(index: i) }
         else if type != "zone", let i = model.selectedIndex { Section("Time") { TimeRows(d: $d, index: i) } }
         if !["flight", "lyrics", "zone", "sound"].contains(type) {
             if !(model.scene.layers.first { $0.id == model.selection }.map(model.scene.isPanel) ?? false) { PositionSection(d: $d) }
@@ -345,8 +346,9 @@ struct FillSection: View {
             else if canBeEmpty && d["empty"] == .bool(true) { Text("Only its edge is seen, whatever lies below shows through.").font(.caption).foregroundStyle(.secondary) }
             else if canBeEmpty && d["stripes"] != nil { StripesFields(d: $d) }
             else if d["gradient"] != nil {
-                NamedColor("Top", $d.gradientText("gradient", 0))
-                NamedColor("Bottom", $d.gradientText("gradient", 1))
+                let n = max(d["gradient"]?.array?.count ?? 2, 2)
+                ForEach(0..<n, id: \.self) { i in NamedColor(i == 0 ? "Top" : i == n - 1 ? "Bottom" : "Color \(i + 1)", $d.gradientText("gradient", i)) }
+                if !canBeEmpty { Toggle("As flat bands", isOn: Binding(get: { d["gradient_bands"] == .bool(true) }, set: { d["gradient_bands"] = $0 ? .bool(true) : nil })).help("The colors lie one under another over the height of the letters, without passing into each other") }
             } else {
                 NamedColor("Color", $d.str("color", "#FFFFFF"))
             }

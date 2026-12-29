@@ -117,6 +117,30 @@ final class WindowTests: XCTestCase {
         model.addRibbon(); model.addRibbon(floor: true); model.addStripes(); try await pause(2); XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)");
     }
 
+    /// A copy of “Go Template, Color Bands”: a slide and the project change their style, what was changed by hand stays; the template comes by a line and by beats.
+    func testStylesAndStagedTemplates() async throws {
+        guard model.projects.contains(where: { $0.name == "Go Template, Color Bands" }) else { throw XCTSkip("no such project") }
+        try await open("Go Template, Color Bands"); model.mode = .animate; XCTAssertEqual(model.catalog.layerRoles.count, 7); XCTAssertTrue(model.catalog.styles.contains { $0.name == "Thin Line" })
+        let id = model.scene.layers[0].id; model.selected = [id]; model.time = 1.4; try await pause(3); try shot("style-slide")
+        model.inside(id) { s in let i = s.layers.firstIndex { $0.d["role"] == .string("background") }!; s.layers[i].d["color"] = .string("#FF0000") }
+        let before = model.scene, news = await model.restyle(id, to: "Thin Line"); XCTAssertEqual(news?.kept, ["Wall"]); XCTAssertEqual(model.style(of: id), "Thin Line"); XCTAssertEqual(model.style(of: model.scene.layers[1].id), "Color Bands")
+        try await pause(3); try shot("style-slide-thin"); model.undo(); XCTAssertEqual(model.scene, before)
+        model.openSlide(id); model.selected = []; _ = await model.restyle(nil, to: "Thin Line"); XCTAssertEqual(model.style(of: nil), "Thin Line"); try await pause(2); try shot("style-open")
+        model.selected = [model.scene.layers.first { $0.title == "Heroine" || $0.d["name"] == .string("Heroine") }!.id]; try await pause(2); try shot("style-role"); model.closeSlides(to: 0); XCTAssertEqual(model.style(of: id), "Thin Line")
+        model.selected = []; _ = await model.restyle(nil, to: "Thin Line", over: true); try await pause(3); XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)"); try shot("style-project")
+
+        let go = try await XCTUnwrapAsync(await model.allTemplates().first { $0.name == "Go" }); XCTAssertEqual(go.styles.count, 2); XCTAssertEqual(go.thumbs.count, 2); XCTAssertEqual(model.linesHere.first?.line.text, "I’m not an angel")
+        model.scene.layers = []; await model.insertStaged(go, style: "Thin Line", line: model.linesHere[1]); XCTAssertEqual(model.scene.layers.count, 1); XCTAssertEqual(model.scene.layers[0].d["start"]?.double ?? 0, 2.758, accuracy: 0.01)
+        XCTAssertNotNil(model.scene.layers[0].pin("start")); XCTAssertEqual(model.scene.places(in: 0).filter(\.layer.isEmptyPlace).count, 3); try await pause(3); try shot("staged-empty")
+        let clip = try XCTUnwrap((before.layers[0].d["layers"]?.array ?? []).compactMap { $0.object }.first { $0["name"] == .string("Heroine") }?["src"]?.string)
+        model.fillEmpty(0, with: [clip, clip, clip].map { URL(fileURLWithPath: $0) }); try await until(60) { self.model.scene.places(in: 0).allSatisfy { !$0.layer.isEmptyPlace } }; model.time = 4.5; try await pause(4); try shot("staged-filled")
+        XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)"); model.time = 7; model.selected = []; await model.insertStaged(go, style: "Color Bands", line: nil); XCTAssertEqual(model.scene.layers.count, 2); XCTAssertNotNil(model.scene.layers[1].pin("start")?["beat"])
+        let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 720, height: 620), styleMask: [.titled], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: TemplatePicker().environmentObject(model).background(Color.white)); w.orderFront(nil)
+        let main = window; window = w; try await pause(2); try shot("staged-picker"); window = main; w.close()
+    }
+    private func XCTUnwrapAsync<T>(_ v: T?) async throws -> T { try XCTUnwrap(v) }
+
     /// A copy of “Song Fade Demo”: the fades in the settings of the song and in its lane, and the preview video keeps its picture when only a fade is new.
     func testSongFades() async throws {
         guard model.projects.contains(where: { $0.name == "Song Fade Demo" }) else { throw XCTSkip("no such project") }

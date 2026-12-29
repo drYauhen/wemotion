@@ -18,7 +18,7 @@ SETS.update({n: dict(zip(ROLES, c.split())) for n, c in {
     "sea": "#1F7FA8 #7CC9C3 #F2A65A #17324F #E4586A #FBF3DF", "berries": "#C22E5B #F29CB2 #8E4A9E #3B1B3F #F2B134 #FFF1EA", "garden": "#4E8B4A #F2C53D #E9785B #24402F #8CB9D6 #FDF6E0",
     "night": "#5A4FCF #F25F9C #F9B24E #1E1B45 #35B6C4 #F4EEFF", "coffee": "#A9643A #E3B47C #D9825B #3E2723 #7B8F6A #FAEFDC"}.items()})
 KEYS = {"color", "colors", "gradient", "paper", "fg", "bg", "preview_bg", "middle", "second", "leaf", "leak_color", "tint_color", "line_color"}      # settings that are colors (tests/test_ribbon.py holds them against the lists of the engine)
-OWN = {"layers", "shared", "text", "script", "music", "tracks", "name"}      # not looked into: what is in a slide gets its colors there
+OWN = {"layers", "shared", "text", "script", "music", "tracks", "name", "styled"}      # not looked into: what is in a slide gets its colors there
 _ROLE = re.compile(r"(?<![\w#-])(" + "|".join(ROLES) + r")(?![\w-])")
 
 

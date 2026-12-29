@@ -47,6 +47,9 @@ belongs to what is in a slide (its song, behavior, effects on everything inside)
     python3 -m motion scenes/plop.yaml --check               # what is wrong in the file: misspelled keys, unknown names, missing files
     python3 -m motion song.yaml -f preview --range 44.1-74.4 # only that part (file name gets _44.1-74.4s)
     python3 -m motion song.yaml -f preview --draft           # quick look: half size, half fps (or --scale 0.5 --fps 15)
+    python3 -m motion --templates                            # templates: what happens in each, when it suits, its places and styles; --templates Go also makes a picture of it
+    python3 -m motion song.yaml --use-template Go --style "Thin Line" --line "I'm not a saint" --place "Heroine=coco.mp4@1.2"   # puts one in; @1.2 = the clip begins there
+    python3 -m motion song.yaml --restyle "Thin Line"        # everything with a role in another style; names of slides after it = only these, --over = also what was changed by hand
 
 The engine leaves out what it does not know, so a misspelled key renders without a word. `--check` is the strict reader: errors with the place and
 the nearest right name, notes for what only looks odd; exit code 1 when there are errors, `--json` for programs. Presets, effects and edges are
@@ -81,6 +84,7 @@ or for Codex in `~/.codex/config.toml`, with full paths:
 | comics | `find_mouths` (points for the tails), `bubble_spot` (a free place); both change nothing |
 | learn | `guide` (AGENTS.md, chapters of this file, design moves), `catalog` (every name, settings by search) |
 | change | `edit_scene`, `undo` (only its own last change), `add_files`, `add_song`, `create_project` |
+| whole pieces | `templates` (what there is, when it suits, pictures), `use_template`, `change_style` |
 | lead the person | `open_project`, `show` |
 
 An edit is a list of operations (`set`, `remove`, `add`, `move`) on the live scene, layers are named by their way: `["Three panels", "Girl"]`. It is
@@ -428,6 +432,7 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   In, idle and out of the layers are not used. Code: `motion/relay.py`.
 - **Places.** `place: {name: Panel 1, size: [600, 900]}` on a picture, video, svg, text or slide makes it a place of a template. A place
   with no `src` (a slide: no `layers`) is drawn as a dashed box with its name. A template itself is a scene with one slide, kept by the app.
+  Templates that come in a style and on the words of a song: "Roles, styles and templates".
 - **Crop.** `crop: [x, y, w, h]` shows a part of an image, as it does for a video: fractions of it, `width` is that of the whole picture.
 - **Collage motion.** One setting moves all the layers of a slide, whatever the design is:
 
@@ -853,6 +858,34 @@ From the top down, any number of colors, `none` = the ground is seen. It always 
 All stripes are as wide as each other; the same color twice, or `none`, makes a wide one or a gap. In a `none` the `color` of the shape is seen, without a `color` what lies below. `beats`: when all colors have gone by once.
 
 **A wheel** is no thing of its own: a filled ellipse with a wide edge of color bands (`pieces`, `stands: turning`). + → Color Bands → Wheel puts one down.
+
+## Roles, styles and templates
+
+**A role** says what a layer is for in the picture: `role: figure`. There are seven, for all of WeMotion: `background`, `ornament`, `floor`, `ribbon`, `figure`, `frame`, `word`. It is only a label. They are not the
+roles of colors (`main`, `dark`...) and not those of sung words. A new one is added only when none of these fits and more than one template needs it (`ROLES` in `motion/restyle.py`).
+
+**A style** (`motion/styles/*.yaml`, own ones in `Styles/` of the library) is a plain list: how each role looks.
+```yaml
+name: Thin Line
+about: Paper, thin dark lines and rings...
+roles:
+  background: {color: light}
+  figure: {edge: {kind: bands, params: {colors: "light light light dark", width: "1.8%"}}}     # "1.8%" = of the size of the thing
+  word: {font: Titan One, color: main, stroke: {width: "2.5%", color: dark}}
+```
+Changing the style (`--restyle`, `change_style` for agents, **Style** in the inspector of a slide or the project) writes these settings into every layer with a role, at any depth, and `style: Thin Line` on the slide. Nothing stays linked.
+- Only the look changes. Places, times, motion and how an edge comes, stands and goes stay.
+- `styled` in a layer remembers what the last style wrote. What differs from it was changed by hand and stays, unless it is asked for (`--over`). A layer without a role, or a locked one, is left alone.
+- A role the style does not mention gets a simple flat look. Percent are counted once: a thing that is made larger afterwards keeps its widths until the style is given again.
+- A shared slide changes in all its copies.
+
+**A template with styles** is a scene with one slide (`motion/templates/<Name>/scene.yaml`, own ones in `Templates/` of the library, with `thumb.png` and `thumb <Style>.png`). Its layers have roles, and the key `template`, which exists only there:
+- on the slide `{about, suits, beats, style}`: what happens, when it fits, how long it is without a sung line, its usual style;
+- on a layer `{word: 3, beat: 2}`: it comes on the third word of the line, without words on this beat. On the text `{words: 3, upper: true}`: the sung words, about three at a time, one text layer for each group;
+- `place: {name: Heroine, size: [860, 1300], fit: figure}`: the figure is found in the file and made as large as the place, standing on its lower edge. When its head is cut off by the file, the words go down over the cut.
+
+`use_template` makes an ordinary slide of it, with pins to the words (or beats), everything in it can be changed, no link stays. `Go` is made for 9:16; on another canvas it stands whole and smaller in the middle.
+Code: `motion/restyle.py`, `motion/templates.py`; checks: `tests/test_templates.py`.
 
 ## Notes inside the files
 A picture or a clip can say about itself what was seen when it was made: `0-4 s: morphing, don't use. 4-8 s: good. The face is off: only small and fast`.

@@ -1,0 +1,66 @@
+width: 1080
+height: 1920
+fps: 30
+layers:
+- type: slide
+  name: Go
+  template:
+    about: One figure in the middle comes with the first word, two friends pop up beside it, on the third word and a beat later; the words change as they are sung. A wheel behind, a floor below
+    suits: A loud line of a chorus, an entrance, a call. 2-4 s, 4 to 10 words. Not for quiet or long lines
+    beats: 8
+    style: Color Bands
+  duration: 4
+  layers:
+  - {type: shape, name: Wall, role: background, size: [1080, 1920], position: [540, 960], color: cool}
+  - type: shape
+    name: Wheel
+    role: ornament
+    shape: ellipse
+    size: [840, 840]
+    position: [540, 1010]
+    color: main
+    edge: {kind: bands, params: {stands: turning, moves: evenly, speed: 0.5, comes: from the middle, comes_in: 0.35}}
+    effects: [{effect: bounce, when: beat, height: 0, squash: 0, swell: 0.04, time: 0.3, anchor: 1}]
+  - type: image
+    name: Heroine
+    role: figure
+    place: {name: Heroine, size: [860, 1300], fit: figure}
+    position: [540, 1100]
+    outline: {mask: auto}
+    ground_shadow: false
+    template: {word: 1, beat: 0}
+    move: {scale: [[0, 1.13], [0.16, 1, outQuad]]}
+  - type: image
+    name: Friend, left
+    role: figure
+    place: {name: "Friend, left", size: [400, 760], fit: figure}
+    position: [190, 1370]
+    outline: {mask: auto}
+    ground_shadow: false
+    template: {word: 3, beat: 2}
+    in: {preset: bounce_in, duration: 0.3}
+  - type: image
+    name: Friend, right
+    role: figure
+    place: {name: "Friend, right", size: [400, 760], fit: figure}
+    position: [890, 1370]
+    outline: {mask: auto}
+    ground_shadow: false
+    template: {word: 4, beat: 3}
+    in: {preset: bounce_in, duration: 0.3}
+  - type: ribbon
+    name: Floor
+    role: floor
+    position: [540, 1812]
+    ribbon: {width: 215, swing: 0.3}
+  - type: text
+    name: Words
+    role: word
+    place: {name: Words, size: [910, 430]}
+    text: GO | GO | GIRL!
+    size: 400
+    line_height: 0.95
+    split: none
+    position: [540, 300]
+    template: {words: 3, upper: true}
+    in: {preset: pop, duration: 0.18}

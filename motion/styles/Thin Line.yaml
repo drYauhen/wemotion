@@ -1,0 +1,12 @@
+name: Thin Line
+about: Paper, thin dark lines and rings, figures with a thin outline, and against them one very heavy font. A thin font works too
+roles:
+  background: {color: light}
+  ornament:
+    color: bright
+    edge: {kind: bands, params: {colors: "dark none none none none none none none dark none none none none none none none dark none none none none none none dark", width: "20%"}}
+  floor: {ribbon: {colors: "dark light light light light light light light dark light light light light light light light dark light light light light light light light", below: the last color}}
+  ribbon: {ribbon: {colors: "dark light light light light light light light light light light dark"}}
+  figure: {edge: {kind: bands, params: {colors: "light light light dark", width: "1.8%"}}}
+  frame: {edge: {kind: line, params: {width: "0.6%", color: dark}}}
+  word: {font: Titan One, color: main, stroke: {width: "2.5%", color: dark}, look: {extends: Color Bands, name: Thin Line, roles: {body: {plate: thin}, hero: {plate: thin}, band: {plate: thin}, backing: {plate: thin}}, plates: {thin: {shape: {kind: none, pad: [6, 0], line: 1.1}, text: {color: main, stroke: 5, stroke_color: dark}}}}}

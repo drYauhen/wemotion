@@ -12,6 +12,9 @@ struct TemplateInfo: Identifiable {
     var id: URL { url }
     let url: URL
     let thumb: NSImage?
+    var about = "", suits = "", styles: [String] = [], style: String?, thumbs: [String: NSImage] = [:], words = false, ready = false      // motion/templates.py
+    /// It is put in by the engine, in a style and on the words or beats of the song.
+    var isStaged: Bool { !styles.isEmpty }
     var name: String { url.lastPathComponent }
     var sceneURL: URL { url.appendingPathComponent("scene.yaml") }
 }
@@ -89,6 +92,11 @@ extension SceneDoc {
             return inside.layers.indices.flatMap { walk(inside, $0, path + [i]) }
         }
         return layers.indices.contains(i) ? walk(self, i, []) : []
+    }
+
+    func layer(at path: [Int]) -> Layer? {
+        guard let i = path.first, layers.indices.contains(i) else { return nil }
+        return path.count == 1 ? layers[i] : opened(layers[i]).layer(at: Array(path.dropFirst()))
     }
 
     /// Changes the layer at the end of a path; `change` gets the slide it is in and its index there.
@@ -180,6 +188,41 @@ extension AppModel {
             .filter { fm.fileExists(atPath: $0.appendingPathComponent("scene.yaml").path) }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
             .map { TemplateInfo(url: $0, thumb: (try? Data(contentsOf: $0.appendingPathComponent("thumb.png"))).flatMap { NSImage(data: $0) }) }
+    }
+
+    /// The same with what the engine knows about them, and the ready ones that come with the program.
+    func allTemplates() async -> [TemplateInfo] {
+        let own = templates()
+        guard let r = try? await server.call(["cmd": "templates"]), let list = JSONValue(any: r["templates"]).array else { return own }
+        func picture(_ v: JSONValue?) -> NSImage? { v?.string.flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }.flatMap { NSImage(data: $0) } }
+        let staged = list.compactMap(\.object).filter { !($0["styles"]?.array ?? []).isEmpty }.map { o in
+            TemplateInfo(url: URL(fileURLWithPath: o["folder"]?.string ?? ""), thumb: picture(o["thumb"]), about: o["about"]?.string ?? "", suits: o["suits"]?.string ?? "",
+                         styles: (o["styles"]?.array ?? []).compactMap(\.string), style: o["style"]?.string, thumbs: (o["thumbs"]?.object ?? [:]).compactMapValues(picture), words: o["words"] == .bool(true), ready: o["ready"] == .bool(true))
+        }
+        return staged + own.filter { t in !staged.contains { $0.name == t.name } }
+    }
+
+    /// The lines of the lead voice as the open timeline hears them.
+    var linesHere: [(line: SongWords.Line, at: Double)] {
+        let h = heard; return (h.words?.lines ?? []).filter { !$0.backing && !$0.words.isEmpty }.map { ($0, $0.start + h.offset - songOrigin) }.filter { $0.1 >= -0.05 && $0.1 < timelineLength }
+    }
+
+    /// A template with roles: the engine makes the slide, in this style, on the words of a line or from the playhead by beats.
+    func insertStaged(_ t: TemplateInfo, style: String?, line: (line: SongWords.Line, at: Double)?) async {
+        do {
+            let was = scene, whole = agentScene
+            var given: [String: Any] = ["start": line?.at ?? time]; if let style { given["style"] = style }; if let line { given["line"] = line.line.text }
+            let r = try await server.call(["cmd": "use_template", "scene": whole.spec, "way": whole.way, "base": assetBase?.path ?? root.path, "name": t.name, "given": given])
+            guard was == scene, let d = JSONValue(any: r["layer"]).object else { return }
+            var s = scene; let l = Layer(d: d)
+            if trail.isEmpty, s.layers.isEmpty, s.song == nil { s.props["duration"] = nil }
+            if let st = JSONValue(any: r["styles"]).object, !st.isEmpty { s.props["styles"] = .object(st.merging(s.props["styles"]?.object ?? [:]) { $1 }) }
+            if s.panelsKey != nil || s.behavior == "relay" { scene = s; insertSlides([l]); return }
+            s.layers.insert(l, at: s.layers.lastIndex(where: \.isSlide).map { $0 + 1 } ?? s.topOfSlides); scene = s
+            selected = [l.id]; let a = l.d["start"]?.double ?? 0, b = a + (l.d["duration"]?.double ?? 0); tellAside(b)
+            if !(a..<b).contains(time) { time = min(a + 0.01, timelineLength) }
+            if mode == .edit { mode = .animate }
+        } catch { alert("Couldn't use “\(t.name)”", error.localizedDescription) }
     }
 
     private func freeTemplateURL(_ name: String) -> URL {
@@ -299,6 +342,7 @@ extension AppModel {
         guard let size = fileSize(u), size.width > 0, size.height > 0 else { return alert("Couldn't read \(u.lastPathComponent)", "It is not a picture or a video.") }
         let video = VideoFile.isVideo(u), type = video ? "video" : SvgInfo.isSvg(u) ? "svg" : "image"
         let src = video ? u.path : ((try? bring(u)) ?? u.path)
+        if type != "svg", let l = scene.layer(at: path), l.d["place"]?.object?["fit"]?.string == "figure" { Task { await fillFigure(path, src: src) }; return }
         scene.change(at: path) { doc, i in
             let l = doc.layers[i]
             if l.isSlide {
@@ -316,6 +360,33 @@ extension AppModel {
                 var o = l.d["place"]?.object ?? [:]; o["size"] = .array(box.map { .number($0.rounded()) }); doc.layers[i].d["place"] = .object(o)
             }
         }
+    }
+
+    /// The engine finds the figure in the file and makes it as large as the place; words go over the cut when its head is cut off.
+    func fillFigure(_ path: [Int], src: String) async {
+        let was = scene, alone = path.count < 2
+        guard let i = path.first, was.layers.indices.contains(i) else { return }
+        let slide = alone ? ["type": .string("slide"), "layers": .array(was.layers.map { .object($0.d) })] as Dict : was.layers[i].d
+        do {
+            let size = was.layer(at: Array(path.dropLast()))?.d["size"]?.array?.compactMap(\.double)
+            let r = try await server.call(["cmd": "fill_place", "slide": JSONValue.object(slide).any, "way": alone ? path : Array(path.dropFirst()), "src": src, "base": assetBase?.path ?? root.path, "canvas": size ?? [was.width, was.height]])
+            guard let d = JSONValue(any: r["slide"]).object else { return }
+            // others may have been filled meanwhile: only what this one changed is taken over
+            let new = SceneDoc(props: [:], layers: alone ? (d["layers"]?.array ?? []).map { Layer(d: $0.object ?? [:]) } : [Layer(d: d)])
+            func merge(_ old: [Layer], _ here: [Layer], _ made: [Layer]) -> [Layer] {
+                here.enumerated().map { k, l in
+                    guard old.count == here.count, made.count == here.count else { return l }
+                    var l = l; let a = old[k].d, b = made[k].d
+                    for key in Set(a.keys).union(b.keys) where key != "layers" && a[key] != b[key] { l.d[key] = b[key] }
+                    if let x = a["layers"]?.array, let y = l.d["layers"]?.array, let z = b["layers"]?.array {
+                        let f = { (v: [JSONValue]) in v.map { Layer(d: $0.object ?? [:]) } }; l.d["layers"] = .array(merge(f(x), f(y), f(z)).map { .object($0.d) })
+                    }
+                    return l
+                }
+            }
+            if alone { scene.layers = merge(was.layers, scene.layers, new.layers) }
+            else if scene.layers.indices.contains(i), scene.layers[i].id == was.layers[i].id { scene.layers[i] = merge([was.layers[i]], [scene.layers[i]], new.layers)[0] }
+        } catch { alert("Couldn't use the file", error.localizedDescription) }
     }
 
     func choosePlaceFile(_ path: [Int]) {
@@ -409,6 +480,10 @@ struct TemplatePicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var list: [TemplateInfo] = []
     @State private var chosen: URL?
+    @State private var style = ""
+    @State private var line = -1      // -1: by beats, from the playhead
+
+    private var now: TemplateInfo? { list.first { $0.url == chosen } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -423,6 +498,21 @@ struct TemplatePicker: View {
                     }.padding(2)
                 }.frame(minHeight: 300)
             }
+            if let t = now, t.isStaged {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !t.about.isEmpty { Text(t.about) }
+                    if !t.suits.isEmpty { Text(t.suits).foregroundStyle(.secondary) }
+                    HStack(spacing: 20) {
+                        Picker("Style", selection: $style) { ForEach(t.styles, id: \.self) { Text($0).tag($0) } }.fixedSize()
+                        if t.words, !model.linesHere.isEmpty {
+                            Picker("Made for", selection: $line) {
+                                Text("the beats, from the playhead").tag(-1)
+                                ForEach(model.linesHere, id: \.line.id) { l in Text("\(clock(l.at))  \(l.line.text)").tag(l.line.id) }
+                            }.help("With a line of the song everything comes on its words and stays tied to them")
+                        }
+                    }
+                }.fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Button("Show in Finder") { NSWorkspace.shared.open(model.templatesDir) }.disabled(list.isEmpty)
                 Spacer()
@@ -432,16 +522,26 @@ struct TemplatePicker: View {
             }
         }
         .padding(24).frame(width: 720)
-        .onAppear { list = model.templates(); chosen = list.first?.url }
+        .task { await reload() }
+        .onChange(of: chosen) { pick() }
     }
 
-    private func insert(_ t: TemplateInfo) { dismiss(); Task { await model.insertTemplate(t) } }
+    private func reload() async { list = await model.allTemplates(); if now == nil { chosen = list.first?.url }; pick() }
+    private func pick() {
+        if let t = now, !t.styles.contains(style) { style = t.style ?? t.styles.first ?? "" }
+        line = model.linesHere.first { $0.line.end - $0.line.start + $0.at > model.time + 0.2 }?.line.id ?? -1
+    }
+
+    private func insert(_ t: TemplateInfo) {
+        let l = model.linesHere.first { $0.line.id == line }, s = t.styles.contains(style) ? style : t.style
+        dismiss(); Task { if t.isStaged { await model.insertStaged(t, style: s, line: t.words ? l : nil) } else { await model.insertTemplate(t) } }
+    }
 
     private func card(_ t: TemplateInfo) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
                 Color.secondary.opacity(0.12)
-                if let i = t.thumb { Image(nsImage: i).resizable().scaledToFit() }
+                if let i = (chosen == t.url ? t.thumbs[style] : t.style.flatMap { t.thumbs[$0] }) ?? t.thumb { Image(nsImage: i).resizable().scaledToFit() }
             }
             .aspectRatio(16 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(chosen == t.url ? Color.accentColor : .clear, lineWidth: 3))
@@ -451,16 +551,22 @@ struct TemplatePicker: View {
         .onTapGesture(count: 2) { insert(t) }
         .simultaneousGesture(TapGesture().onEnded { chosen = t.url })
         .contextMenu {
-            Button("Rename…") {
-                guard let n = model.askText("Rename Template", info: "", value: t.name), n != t.name else { return }
-                model.renameTemplate(t, to: n); list = model.templates()
-            }
-            Button("Move to Trash", role: .destructive) { model.trashTemplate(t); list = model.templates(); chosen = list.first?.url }
+            if !t.ready { own(t) }
         }
+    }
+
+    @ViewBuilder private func own(_ t: TemplateInfo) -> some View {
+        Button("Rename…") {
+            guard let n = model.askText("Rename Template", info: "", value: t.name), n != t.name else { return }
+            model.renameTemplate(t, to: n); Task { await reload() }
+        }
+        Button("Move to Trash", role: .destructive) { model.trashTemplate(t); Task { await reload() } }
     }
 }
 
 extension AppModel {
+    /// The project as it is, and the way of numbers to the open slide.
+    var agentScene: (spec: Any, way: [Int]) { (JSONValue.object(project.json).any, trail.compactMap { o in o.doc.layers.firstIndex { $0.id == o.id } }) }
     func renameTemplate(_ t: TemplateInfo, to name: String) {
         do { try FileManager.default.moveItem(at: t.url, to: freeTemplateURL(name)) } catch { alert("Couldn't rename", error.localizedDescription) }
     }

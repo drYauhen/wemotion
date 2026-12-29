@@ -11,7 +11,7 @@ from collections import Counter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if not __package__: sys.path[0] = ROOT      # started as a file: `motion` is found, and its modules do not hide others
-from motion import check, looks, reviews, script, workspaces    # noqa: E402
+from motion import check, looks, restyle, reviews, script, templates, workspaces    # noqa: E402
 from motion.scene import load, resolve      # noqa: E402
 
 SOCKET = os.environ.get("WEMOTION_SOCKET") or os.path.expanduser("~/Library/Application Support/WeMotion/agent.sock")
@@ -309,6 +309,41 @@ class Work:
         except ValueError as e: raise Say(str(e)) from None
         return f"Free: position {p}. It is a proposal: set it and `look`, also at the end of the line and through the camera"
 
+    def restyle(self, spec, at, style, over=False):
+        """The scene with this slide in another style: [scene, what to say]."""
+        d = find(spec, at)[0]
+        try: r = restyle.restyle(spec, d, style, over)
+        except ValueError as e: raise Say(str(e)) from None
+        if not r["changed"]: raise Say(f"Nothing in {'“' + title(d) + '”' if d is not spec else 'the project'} has a `role`, so there is nothing to change. Give its layers roles first: " + ", ".join(restyle.ROLES))
+        return [spec, f"{r['changed']} layers are in {style}" + (". Left as they were, changed by hand: " + ", ".join(f"{n} ({', '.join(k)})" for n, k in r["kept"]) + ". `over` changes them, too" if r["kept"] else "") + (f". {r['locked']} locked" if r["locked"] else "")]
+
+    def templates(self, name=None):
+        """The list; with a name also its pictures."""
+        every = templates.listing(); said = []
+        if name and not any(t["name"] == name for t in every): raise Say(f"There is no template “{name}”. There is: " + ", ".join(t["name"] for t in every))
+        for t in every:
+            if name and t["name"] != name: continue
+            said.append(f"{t['name']} ({t['size'][0]}x{t['size'][1]})" + "".join(f"\n  {k}: {v}" for k, v in (("what happens", t["about"]), ("when", t["suits"]), ("places", "; ".join(t["places"])), ("words", "of the lines it is made for" if t["words"] else ""),
+                        ("without a song", f"{t['beats']} beats" if t["beats"] else ""), ("styles", ", ".join(t["styles"]) + (f" (usual: {t['style']})" if t["style"] else "") if t["styles"] else "")) if v))
+        out = [{"type": "text", "text": "\n".join(said) or "There are no templates yet"}]
+        if not name: return out
+        from PIL import Image, ImageDraw
+        pics = [(s, Image.open(p).convert("RGB")) for s, p in (t["thumbs"].items() if t["thumbs"] else [("", t["thumb"])] if t["thumb"] else [])] if (t := next(t for t in every if t["name"] == name)) else []
+        if not pics: return out
+        pics = [(s, im.resize((round(im.width * 540 / im.height), 540))) for s, im in pics]; sheet = Image.new("RGB", (sum(im.width + 12 for _, im in pics) - 12, 566), "#202020"); x = 0
+        for s, im in pics: sheet.paste(im, (x, 0)); ImageDraw.Draw(sheet).text((x + 6, 546), s, fill="#FFFFFF"); x += im.width + 12
+        return [*out, self._picture(sheet)]
+
+    def use_template(self, spec, folder, name, at=(), **given):
+        """[the new layer, animations it names, remarks]"""
+        def bring(f):
+            p = resolve(os.path.expanduser(f), {"_base": folder})
+            if not os.path.isfile(p): raise Say(f"There is no file {f}")
+            if os.path.isabs(p) and templates.is_video(p) and not os.path.realpath(p).startswith(os.path.realpath(folder) + os.sep): return p      # clips are big, they stay where they are
+            os.makedirs(os.path.join(folder, "assets"), exist_ok=True); return self._copy(p, folder)
+        try: return list(templates.make(name, spec, folder, bring, slide=find(spec, at)[2], **given))
+        except ValueError as e: raise Say(str(e)) from None
+
     def words(self, spec, folder, slide=None, search=None):
         """The words of the song that is heard in a slide, on its own time."""
         from motion import music, slides, words
@@ -484,6 +519,7 @@ class Work:
         put("frame of the library, `edge: <name>`", [{"name": f["name"], "doc": f["about"], **{k: f[k] for k in ("kind", "params", "views", "roles")}} for f in c["frames"] if not f["archived"]])
         put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())
         put("form of a panel or an inset", [{"name": n} for n in form.FORMS])
+        put("style, for `change_style`", [{"name": x["name"], "doc": x["about"], "roles": restyle.get(x["name"]).get("roles")} for x in c["all_styles"]]); put("role of a layer, for styles", c["roles"])
         more = {"panels": check.MORE_PANELS, "living_frame": check.MORE_LIVING, "carousel": check.MORE_CAROUSEL, "ribbon": {"points": ("a list of [x, y], px of the canvas, for `line: through points`", None)}}      # settings that are no single number or choice
         for k in ("panels", "living_frame", "state", "camera", "bubble", "inset", "carousel", "relay", "ribbon", "stripes"): every.append(("settings of", k, "", {**c[k], **{n: what for n, (what, _) in more.get(k, {}).items() if n not in c[k]}}))
         if not search:
@@ -603,14 +639,18 @@ class Agent:
         return text({k: v for k, v in d.items() if k not in ("layers", "shared")}) + more
 
     def edit_scene(self, summary, operations, check_only=False):
-        if not str(summary).strip(): raise Say("`summary` is what the person reads about this change, it cannot be empty")
         if not isinstance(operations, list) or not operations: raise Say("`operations` is a list with at least one operation")
         by_number = any(isinstance(x, int) or str(x).isdigit() for o in operations if isinstance(o, dict) for k in ("at", "to") for x in (o.get(k) if isinstance(o.get(k), list) else [o.get(k)]))
+        return self._edit(summary, lambda after, folder: change(after, operations), by_number, check_only)
+
+    def _edit(self, summary, work, by_number=False, check_only=False):
+        """`work(scene, folder)` changes the live scene and gives the way to what it touched; as one step of undo."""
+        if not str(summary).strip(): raise Say("`summary` is what the person reads about this change, it cannot be empty")
         for _ in range(4):
             spec, s = self.live(); now = (s.get("dir"), s["revision"])
             if self.seen is None or self.seen[0] != now[0]: raise Say(f"The open project is “{s['name']}” and you have not read it. `read_scene` first")
             if by_number and self.seen != now: raise Say("The person changed the project since you read it, so numbers of layers may be others now. `read_scene` again, or use names")
-            before = self.found(spec, now[0], now[1]); after = json.loads(json.dumps(spec)); way = change(after, operations); keep_locked(spec, after)
+            before = self.found(spec, now[0], now[1]); after = json.loads(json.dumps(spec)); way = work(after, now[0]); keep_locked(spec, after)
             if after == spec: return "Nothing changes: it is already like that"
             got = self.found(after, now[0]); had = Counter((x["level"], x["text"]) for x in before); new = []
             for x in got:
@@ -624,6 +664,23 @@ class Agent:
             other = self.seen != now; self.know(r)
             return "Done, as one step of undo." + (" The person had changed something since you read the project, their change is kept." if other else "") + " `look` at it." + tail
         raise Say("The person is changing the project right now. Try again in a moment")
+
+    def change_style(self, at, style, summary, over=False):
+        said = []
+        def work(after, folder):
+            new, text_ = self.work("restyle", spec=after, at=at, style=style, over=over); after.clear(); after.update(new); said[:] = [text_]; return find(after, at)[2]
+        r = self._edit(summary, work, any(not isinstance(x, str) or x.isdigit() for x in at)); return "\n".join([*said, r])
+
+    def templates(self, name=None): return self.work("templates", name=name)
+
+    def use_template(self, name, summary, at=(), line=None, to_line=None, start=None, text=None, style=None, places=None, called=None):
+        said = []
+        if line is None and start is None: raise Say("Say where it begins: `line`, a line of the song, or `start`, seconds of the slide it goes into")
+        def work(after, folder):
+            l, styles, say = self.work("use_template", spec=after, folder=folder, name=name, at=list(at), line=line, to_line=to_line, start=start, text=text, style=style, files=places, called=called)
+            for k, v in styles.items(): after.setdefault("styles", {}).setdefault(k, v)
+            said[:] = [f"“{l['name']}” stands at {_num(l['start'])}-{_num(round(l['start'] + l['duration'], 2))} s. It is an ordinary slide now, change in it what you like.", *say]; return _insert(after, list(at), l, None)
+        r = self._edit(summary, work, any(not isinstance(x, str) or x.isdigit() for x in at)); return "\n".join([*said, r])
 
     def undo(self): s = ask(cmd="undo"); self.know(s); return "Your last change is taken back"
 
@@ -714,6 +771,14 @@ TOOLS = [
     _t("bubble_spot", "Proposes a free place for a speech bubble that is in the scene already: near its speaker, off the faces and other bubbles, as long as it is there, and read after the bubbles before it. Go line by line in the order they are said and set each place before the next. Changes nothing.",
        {"at": AT, "time": {**NUM_, "description": "Only this second of the slide the bubble lies in; without it, all the time that it is there"}}, ["at"]),
     _t("show", "Takes the person to a place in the app: opens a slide, sets the playhead, selects a layer in it. Changes nothing in the project.", {"slide": AT, "time": NUM_, "layer": {"type": ["string", "integer"]}}, (), False),
+    _t("templates", "Ready stagings to put clips and words into: what happens in each, when to take it, its places and its styles. With `name` also a picture of it in every style. Look here before you build an entrance, a loud line or a row of pictures by hand.", {"name": STR}),
+    _t("use_template", "Puts a template into the open project as an ordinary slide, everything in it can be changed afterwards. With `line` its things come on the words of that line and stay tied to them; without a song line give `start`, then it goes by beats. "
+       "Then `look` at a few moments of it: is a face covered, does a clip begin at a good second.",
+       {"name": STR, "summary": {**STR, "description": "One short sentence for the person: what comes and why, in their language"}, "at": {**AT, "description": "The slide it goes into; [] = the project"}, "line": {**STR, "description": "The whole line of the song it is made for, `song_words` has them. Sung more than once: the first after `start`"},
+        "to_line": {**STR, "description": "The last line, when it is made for several"}, "start": NUM_, "text": {**STR, "description": "Only without `line`: words that follow each other, `GO GO | GIRL`"}, "style": STR,
+        "places": {"type": "object", "description": "What stands in the places: {\"Heroine\": \"/full/path.mp4\"} or with settings of the clip {\"Heroine\": {\"src\": ..., \"from\": 1.2, \"speed\": 1.2}}. A figure is found and fitted by itself"}, "called": {**STR, "description": "Name of the new slide"}}, ["name", "summary"], False),
+    _t("change_style", "Gives everything with a `role` in a slide (or in the project, `at` []) the look of another style: colors by their roles, edges, stripes, fonts. Places and motion stay. What the person changed by hand stays, too, unless `over`. `catalog` with “style” has the styles and the roles.",
+       {"at": AT, "style": STR, "summary": {**STR, "description": "One short sentence for the person, in their language"}, "over": {**BOOL, "description": "Also what was changed by hand. Only when they asked for it"}}, ["at", "style", "summary"], False),
     _t("undo", "Takes back your last change. The person's own changes are never taken back.", read=False),
     _t("check", "What is wrong in the scene: misspelled settings, unknown names, missing files and fonts.", {"project": WHICH}),
     _t("check_frames", "Draws the whole project small, all along and inside every transition and every way in and out, and gives all errors at once with their seconds. `check` only reads the scene, this finds what breaks while a frame is made. Run it before you say that something is done. Takes up to a minute and a half.", {"start": NUM_, "end": NUM_, "project": WHICH}),

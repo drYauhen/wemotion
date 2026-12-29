@@ -209,6 +209,9 @@ extension AddOn {
         AddOn(id: "points", group: .effects, title: "Points", help: "Named places on the figure, a hand or a heel, where effects can start", keys: ["points"], fits: { FigurePoints.kinds.contains($0.type) },
               start: put("points", .object([:])), rows: { AnyView(PointsFields(d: $0.place)) }),
 
+        AddOn(id: "role", group: .template, title: "Role in a Style", help: "What it is for in the picture: background, floor, figure, word... A slide can then change its style as a whole", keys: ["role"],
+              fits: { $0.isPlaced || $0.isOne(of: "lyrics") },
+              start: { $0.place.wrappedValue["role"] = .string(RoleFields.guess($0.layer)) }, rows: { AnyView(RoleFields(d: $0.place)) }),
         AddOn(id: "place", group: .template, title: "Place in a Template", help: "Another picture, video or text can be put here", keys: ["place"], fits: { $0.layer?.canBePlace ?? false },
               start: put("place", .object([:])), rows: { AnyView(TemplateFields(d: $0.place)) }),
     ]

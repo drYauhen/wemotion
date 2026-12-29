@@ -15,7 +15,7 @@ Helper modes for the GUI shell (app/):
          python -m motion scene.yaml --to-json     # the scene as JSON on stdout
          python -m motion scene.json --save-yaml out.yaml
          python -m motion --serve                  # JSON lines on stdin -> replies on stdout (preview)"""
-import argparse, json, os, sys, time
+import argparse, json, os, re, sys, time
 from .scene import Scene, load
 from .export import Broken, export, new_sound
 from . import looks, tools
@@ -42,6 +42,13 @@ def main():
     ap.add_argument("--mouths", nargs="+", metavar="LAYER", help='find the mouths in a picture or a clip, the way to it by names or numbers: --mouths Page Bar "Bar clip"')
     ap.add_argument("--bubble-spot", nargs="+", metavar="LAYER", help="propose a free place for a speech bubble that is in the scene, the way to it by names or numbers")
     ap.add_argument("--words", nargs="*", metavar="SLIDE", help="the words and beats of the song with their seconds, in the project or in a slide: marks for `pin`")
+    ap.add_argument("--templates", nargs="?", const="", metavar="NAME", help="ready stagings: what happens in them, when to take them, their places and styles; with a name also a picture into -o")
+    ap.add_argument("--use-template", metavar="NAME", help="put a template on top of the scene file, as a slide; with --line or --at, --style, --place. The file is written anew, comments in it are lost")
+    ap.add_argument("--line", help="with --use-template: the whole line of the song it is made for"); ap.add_argument("--to-line", help="and the last one, when it is made for several")
+    ap.add_argument("--at", type=float, metavar="SECOND", help="with --use-template: where it begins without a line, or which of the same lines is meant"); ap.add_argument("--text", help='without a line: "GO GO | GIRL"')
+    ap.add_argument("--place", action="append", default=[], metavar="PLACE=FILE", help="what stands in a place of the template; FILE@1.2 = the clip begins at its second 1.2"); ap.add_argument("--style", help="with --use-template: its style")
+    ap.add_argument("--restyle", nargs="+", metavar=("STYLE", "SLIDE"), help="give everything with a `role` in the scene, or in one slide, the look of another style; the file is written anew")
+    ap.add_argument("--over", action="store_true", help="with --restyle: also what was changed by hand")
     ap.add_argument("--notes", nargs="+", metavar="FILE", help="what pictures and clips say about themselves: spoiled seconds, what to hide")
     ap.add_argument("--json", action="store_true", help="with --check: the findings as JSON")
     ap.add_argument("--reviews", nargs="?", const="", metavar="PROJECT", help="stars and notes of the projects in the library, one line each, or all notes of one")
@@ -66,6 +73,17 @@ def main():
     if a.reviews is not None:
         from . import reviews
         print(reviews.one(a.reviews) if a.reviews else reviews.listing(without=a.without)); return
+    if a.templates is not None:
+        import base64
+        from .agent import Say, Work
+        try: got = Work().templates(a.templates or None)
+        except Say as e: sys.exit(str(e))
+        for x in got:
+            if x["type"] == "text": print(x["text"]); continue
+            os.makedirs(a.out, exist_ok=True); p = os.path.join(a.out, f"template {a.templates}.jpg")
+            with open(p, "wb") as f: f.write(base64.b64decode(x["data"]))
+            print(p)
+        return
     if a.links:
         from . import links, reviews
         print(links.library(reviews.library(), a.whole_disk)); return
@@ -83,6 +101,17 @@ def main():
         from .agent import Say, Work
         try: print(Work().words(spec, a.base or os.path.dirname(os.path.abspath(a.scene)), a.words)); return
         except Say as e: sys.exit(str(e))
+    if a.use_template or a.restyle:
+        from .agent import Say, Work
+        folder = a.base or os.path.dirname(os.path.abspath(a.scene))
+        try:
+            if a.restyle: spec, said = Work().restyle(spec, a.restyle[1:], a.restyle[0], a.over); said = [said]
+            else:
+                l, styles, said = Work().use_template(spec, folder, a.use_template, line=a.line, to_line=a.to_line, start=a.at, text=a.text, style=a.style, files={n: {"src": f, **({"from": float(t)} if t else {})} for p in a.place for n, _, f in [p.partition("=")] for f, _, t in [f.rpartition("@") if re.search(r"@[\d.]+$", f) else (f, "", "")]})
+                spec.setdefault("layers", []).append(l); spec["styles"] = {**styles, **(spec.get("styles") or {})}; said = [f"“{l['name']}” stands at {l['start']:g}-{l['start'] + l['duration']:.2f} s", *said]
+                if not spec["styles"]: del spec["styles"]
+        except Say as e: sys.exit(str(e))
+        tools.save_yaml(spec, a.scene); print("\n".join(said)); return
     if a.mouths or a.bubble_spot:
         from .agent import Say, Work
         try: print((Work().mouths if a.mouths else Work().bubble_spot)(spec, a.base or os.path.dirname(os.path.abspath(a.scene)), a.mouths or a.bubble_spot))

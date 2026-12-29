@@ -1,7 +1,7 @@
 """Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
 import ast, copy, glob, inspect, json, math, os, re, shutil, sys, traceback
 from collections import OrderedDict
-from . import arrange, bubble, collage, easing, edges, frames, palette, presets, relay, ribbon, transitions
+from . import arrange, bubble, collage, easing, edges, frames, palette, presets, relay, restyle, ribbon, transitions
 from .graphics import FONT_DIRS
 
 _PARAM_RE = re.compile(r'k\.get\(\s*"(\w+)"\s*,\s*([^()]+?|\[[^\]]*\])\s*\)')
@@ -56,6 +56,7 @@ def catalog():
         "edges": edges.listing(), "frames": frames.listing(),
         **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "living_frame", "state", "camera", "carousel", "relay", "bubble", "inset", "ribbon", "stripes")}, "colors": palette.USUAL, "color_sets": [{"name": n, "colors": c} for n, c in palette.SETS.items()],
         "fields": {k: [{"key": n, **p.to_json()} for n, p in presets.SCHEMA[k].items()] for k in ("ribbon", "stripes")},
+        "all_styles": restyle.listing(), "roles": [{"name": n, "doc": d} for n, d in restyle.ROLES.items()],
         "easings": list(easing.EASINGS),
         "formats": ["mov", "webm", "png", "preview"],
         "fonts": fonts(),
@@ -72,11 +73,11 @@ def _svg_behaviors():
 
 
 # key order in saved YAML, so the file reads naturally
-_ORDER = ["type", "name", "off", "hidden", "locked", "place", "line", "text", "bubble", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
-          "align", "position", "pivot", "color", "gradient", "stripes", "ribbon", "stroke", "shadow", "outline", "edge", "pieces",
+_ORDER = ["type", "name", "role", "style", "template", "off", "hidden", "locked", "place", "line", "text", "bubble", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
+          "align", "position", "pivot", "color", "gradient", "gradient_bands", "stripes", "ribbon", "stroke", "shadow", "outline", "edge", "pieces",
           "ground_shadow", "from", "to", "speed", "backwards", "hold_length", "full_length", "end", "sound", "volume", "fade_in", "fade_out", "poses", "pose_beats", "jitter", "split", "seed", "start",
-          "gap", "duration", "pin", "transition", "panels", "living_frame", "states", "visit", "inset", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "track", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "clip_sound", "music", "styles", "markers", "quick_marks", "switched_off", "inside_off", "use", "layers"]
-_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "colors", "script", "tracks", "clip_sound", "music", "styles", "panels", "living_frame", "carousel", "relay", "inside_effects", "markers", "quick_marks", "inside_off", "effect_sets", "shared", "layers"]
+          "gap", "duration", "pin", "transition", "panels", "living_frame", "states", "visit", "inset", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "track", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "clip_sound", "music", "styles", "markers", "quick_marks", "switched_off", "inside_off", "styled", "use", "layers"]
+_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "colors", "style", "script", "tracks", "clip_sound", "music", "styles", "panels", "living_frame", "carousel", "relay", "inside_effects", "markers", "quick_marks", "inside_off", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 
@@ -305,6 +306,21 @@ def serve():
             elif cmd == "agent":     # the part of the MCP server that needs the files (motion/agent.py)
                 from . import agent
                 helper = helper or agent.Work(); resp = {"ok": True, "result": getattr(helper, req["do"])(**req["args"])}
+            elif cmd == "restyle":   # a slide, or the scene itself, in another style (motion/restyle.py)
+                spec = req["scene"]; r = restyle.restyle(spec, spec if req.get("index") is None else spec["layers"][req["index"]], req["style"], bool(req.get("over"))); resp = {"ok": True, "scene": spec, **r}
+            elif cmd == "templates":
+                from . import templates
+                resp = {"ok": True, "templates": templates.listing()}
+            elif cmd == "use_template":
+                from . import agent
+                l, styles, say = agent.Work().use_template(req["scene"], req["base"], req["name"], req.get("way") or [], **req["given"]); resp = {"ok": True, "layer": l, "styles": styles, "say": say}
+            elif cmd == "fill_place":   # a figure into its place, and the words over the cut when its head is cut off
+                from . import templates
+                l = req["slide"]; p = l
+                for i in req["way"]: p = p["layers"][i]
+                cut = templates.fill(p, req["src"], req["base"], req["canvas"])
+                if cut is not None: templates.words_down(l, cut)
+                resp = {"ok": True, "slide": l}
             elif cmd == "outline":   # the figure's outline as points a person can drag
                 resp = {"ok": True, "points": _outline(req["layer"], req.get("base"))}
             elif cmd == "poses":   # poses of a video layer: found in the clip (or the given `times`), with small pictures

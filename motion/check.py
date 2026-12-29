@@ -13,7 +13,7 @@ Presets, effects, edges, looks and their settings come from the engine's own lis
 fixed keys of a scene are written down below; `tests/test_check.py` holds them against the scenes there are."""
 import difflib, os
 from . import script as scripts
-from . import arrange, collage, easing, edges, effects, events, figure, flight, form, frames, graphics, inset, looks, pace, palette, presets, ribbon, route, score, shapes, slides, transitions
+from . import arrange, collage, easing, edges, effects, events, figure, flight, form, frames, graphics, inset, looks, pace, palette, presets, restyle, ribbon, route, score, shapes, slides, transitions
 from .scene import resolve
 
 # ---------- kinds of values: each is (what it is called, a test) ----------
@@ -41,9 +41,9 @@ def one(*names): return "one of: " + ", ".join(map(str, names)), lambda v: v in 
 # ---------- the fixed keys of a scene ----------
 CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "living_frame": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "quick_marks": LIST, "layers": LIST, "clip_sound": YES, "tracks": LIST, "active_until": NUM,
            "inside_off": DICT, "switched_off": DICT, "name": TEXT, "score": DICT, "cues": DICT, "colors": DICT}
-SCENE = {**CONTENT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "outfits": DICT, "shared": DICT, "script": DICT}
+SCENE = {**CONTENT, "style": TEXT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "outfits": DICT, "shared": DICT, "script": DICT}
 SHARED = {**CONTENT, "size": XY}
-LAYER = {"type": TEXT, "tone": one("light", "dark"), "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
+LAYER = {"type": TEXT, "role": one(*restyle.ROLES), "styled": DICT, "template": DICT, "tone": one("light", "dark"), "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
          "in": DICT, "idle": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
          "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "visit": TEXT, "in_relay": one("still", "spread", "place")}
 HOLD = ("true, or how many seconds one cut stays at least", lambda v: isinstance(v, bool) or _n(v) and v > 0)
@@ -52,7 +52,7 @@ PACE = ("a number, or a curve: {points: [[second of the clip, speed, softness 0.
 HEARD = {"src": TEXT, "from": NUM, "to": NUM, "speed": NUM, "backwards": YES, "hold_length": YES, "full_length": NUM, "sound": YES, "volume": NUM, "fade_in": NUM, "fade_out": NUM}
 FILE = {"transition": DICT, "src": TEXT, "width": NUM, "scale": NUM, "place": DICT, "points": DICT, "edge": EDGE}
 KINDS = {
-    "text": {"transition": DICT, "text": TEXT, "font": TEXT, "size": NUM, "color": COLOR, "gradient": COLORS, "stroke": DICT, "shadow": DICT, "tracking": NUM, "line_height": NUM,
+    "text": {"transition": DICT, "text": TEXT, "font": TEXT, "size": NUM, "color": COLOR, "gradient": COLORS, "gradient_bands": YES, "stroke": DICT, "shadow": DICT, "tracking": NUM, "line_height": NUM,
              "align": one("center", "left", "right"), "split": one("chars", "words", "lines", "none"), "place": DICT, "line": ANY, "bubble": DICT},
     "image": {**FILE, "crop": BOX, "outline": DICT, "pieces": DICT, "guides": DICT, "regions": LIST, "figures": LIST, "poses": NUM, "pose_beats": DICT,
               "end": one("loop", "bounce", "hold", "hide")},
@@ -60,7 +60,7 @@ KINDS = {
     "svg": {**FILE, "animate": LIST, "outfit": TEXT, "poses": NUM, "pose_beats": DICT},
     "shape": {"transition": DICT, "shape": TEXT, "empty": YES, "clear": YES, "line": ("a list of [x, y], parts of the size", lambda v: isinstance(v, list) and len(v) > 1 and all(map(_nums(2), v))), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "stripes": DICT, "edge": EDGE},
     "ribbon": {"transition": DICT, "ribbon": DICT},
-    "slide": {**CONTENT, "sound": YES, "outline": DICT, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
+    "slide": {**CONTENT, "style": TEXT, "sound": YES, "outline": DICT, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
               "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT, "shape": TEXT},
     "sound": {**HEARD, "end": one("loop", "hide")},
     "zone": {"box": BOX, "size": NUM, "only": YES},
@@ -78,7 +78,7 @@ ANIM = {"preset": TEXT, "style": TEXT, "duration": NUM, "easing": TEXT, "params"
 BLOCKS = {     # small blocks: key of the layer -> its keys
     "stroke": {"width": NUM, "color": COLOR}, "shadow": {"offset": XY, "blur": NUM, "opacity": NUM, "color": COLOR},
     "ground_shadow": {"rest": NUM, "air": NUM, "after": one("keep", "fade"), "distance": NUM, "softness": NUM, "color": COLOR},
-    "outline": {"mask": one("auto", "form", "points", "full"), "points": LIST, "form": TEXT}, "place": {"name": TEXT, "size": XY}, "guides": {"h": LIST, "v": LIST},
+    "outline": {"mask": one("auto", "form", "points", "full"), "points": LIST, "form": TEXT}, "place": {"name": TEXT, "size": XY, "fit": one("figure"), "at": XY}, "guides": {"h": LIST, "v": LIST},
     "pieces": {"count": NUM, "style": one("torn", "mosaic"), "rim": NUM, "loose": NUM, "seams": YES, "border": NUM, "edge": EDGE, "paper": COLOR, "seed": NUM},
     "pose_beats": {"every": one("beat", "half", "two", "bar", "even"), "quiet": one("bar", "hold", "keep"), "hits": NUM, "frames": LIST},
     "strip": {"direction": one("left", "right", "up", "down"), "speed": NUM, "gap": NUM, "rows": NUM, "row_gap": NUM, "counter": YES, "stagger": YES, "offset": NUM},
@@ -338,6 +338,7 @@ class Reader:
     def content(self, d, where, styles, sets, shared, markers):
         """What the project and every slide have: a song, behaviours, layers."""
         self.colors(d, where)
+        if isinstance(d.get("style"), str): self.named(d["style"], restyle.files(), where, "style")
         for b, more in (("panels", MORE_PANELS), ("living_frame", MORE_LIVING), ("carousel", MORE_CAROUSEL), ("relay", {})): self.behaviour(d.get(b), b, [*where, b], more)
         if sum(isinstance(d.get(b), dict) for b in ("panels", "living_frame", "carousel", "relay")) > 1: self.note(where, "has more than one behaviour (panels, living_frame, carousel, relay); a slide is meant to have one")
         if isinstance(d.get("living_frame"), dict): self.living(d["living_frame"], [*where, "living_frame"]); self.views(d, where); self.story(d, where)

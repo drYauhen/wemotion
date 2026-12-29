@@ -13,7 +13,7 @@ Talk with Eugene in Russian. Everything written into the program, projects and d
 1. **Slide**: holds layers, also other slides, to any depth. The project itself is a slide.
 2. **Behaviour**: what a slide does with what is in it, one level down. One per slide: Panels, Living Frame, Carousel, Relay or Collage.
 3. **Look**: the edge and the shadow of a thing (torn paper, scissors, a line, film, flowers, color bands that move). It does not depend on the behaviour.
-4. **Template**: a saved slide with empty places.
+4. **Template**: a saved slide with empty places. Some come in several styles and on the words of a line.
 5. **Effect**: an answer to a moment (it comes, a new pose, a beat): flash, sparks, bounce, blur, grain, color (grey, one tint)...
 
 Every layer is a piece on the timeline: `start` and `duration`, seconds of the slide it lies in; without `duration` it stays until the end. Pictures and clips
@@ -45,6 +45,7 @@ Eugene's view of the whole (2026-12-29), for design and for code. It is a direct
    project, finds the beats and returns the `music:` block. Without WeSuno, `audio` alone gives only the sound.
    A project needs no song. Background music, a noise or steps are `{type: sound, src: ...}` layers; a clip is silent until it has `sound: true` (`README.md`, "Sounds").
    An excerpt that would end abruptly: `fade_out: 3` in `music`, or on a sound or a clip (`fade_in` too, seconds). Do not put the song in as a plain sound for that, it would lose its words and beats.
+   Look first whether a template fits a moment (`templates`, or `--templates`): it says what happens in it, when it suits and which places it has. `use_template` puts it on a line of the song in a style, as an ordinary slide.
 4. **Write the scene.** Rough first: what is there and when (`start`, `duration`), slides where things belong together, then motion, effects last.
 5. **Check it** after every edit, until it says OK:
 
@@ -159,6 +160,7 @@ from the start of the layer itself. An `out` without `at` ends with the layer.
 | something no layer can do (liquid letters, WebGL, generated drawing): a web page of your own as a clip, with sliders for Eugene where they help; it can get the words and beats of the song (`"song": true`), never copy them into it by hand | `README.md`, "Web pages" |
 | comics: the script, speech bubbles, a page with a camera | `README.md`, "Comics" |
 | a ribbon or a floor of color bands, stripes that run in any shape, the six colors of a project by role (`color: main`) | `README.md`, "Ribbon, stripes and the colors of a project" |
+| templates, another style for a slide or the whole project (`change_style`), roles of layers | `README.md`, "Roles, styles and templates" |
 | effects and their moments, points on a figure | `README.md`, "Effects", and the files in `motion/effects/` |
 | **design moves**: ideas that worked, when to use them, what they are made of | `WeVault/Tools/WeMotion/Design Moves/WeMotion Design Moves.md`. Read the table, open only the moves that fit |
 | what the program can do, in short | `WeVault/Tools/WeMotion/WeMotion Capabilities.md` |

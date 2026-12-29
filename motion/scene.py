@@ -415,7 +415,7 @@ class Layer:
     # ---------- building units ----------
     def build_text(self, s, scene):
         if isinstance(s.get("bubble"), dict): return [Unit(bubble.BubbleSprite(self, s, scene), 0)]
-        style = {k: s[k] for k in ("font", "size", "color", "gradient", "stroke", "shadow") if k in s}
+        style = {k: s[k] for k in ("font", "size", "color", "gradient", "gradient_bands", "stroke", "shadow") if k in s}
         style.setdefault("font", "Inter-ExtraBold"); style.setdefault("size", 160)
         font = load_font(style["font"], style["size"]); split = s.get("split", "chars")
         lines = script.words(s, scene, lambda m: self._warn(scene, m)).split("\n"); lh = style["size"] * s.get("line_height", 1.15)

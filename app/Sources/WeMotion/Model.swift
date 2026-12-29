@@ -221,6 +221,7 @@ struct Catalog {
     var frames: [FrameInfo] = []
     var ribbon: [EffectInfo.Param] = [], stripes: [EffectInfo.Param] = []      // motion/ribbon.py
     var colorSets: [(name: String, colors: Dict)] = []
+    var styles: [StyleInfo] = [], layerRoles: [(name: String, about: String)] = []      // motion/restyle.py
     var easings: [String] = []
     var formats: [String] = ["mov", "webm", "png", "preview"]
     var fonts: [String] = []
@@ -246,6 +247,7 @@ struct Catalog {
         let fields = { (k: String) in (json["fields"]?.object?[k]?.array ?? []).compactMap(\.object).map { EffectInfo.Param($0["key"]?.string ?? "?", $0) } }
         ribbon = fields("ribbon"); stripes = fields("stripes")
         colorSets = (json["color_sets"]?.array ?? []).compactMap(\.object).map { ($0["name"]?.string ?? "?", $0["colors"]?.object ?? [:]) }
+        styles = StyleInfo.parse(json["all_styles"]); layerRoles = (json["roles"]?.array ?? []).compactMap(\.object).map { ($0["name"]?.string ?? "?", $0["doc"]?.string ?? "") }
         let c = json["collage"]?.object ?? [:]
         collage = CollageCatalog(enter: presets("in", in: c), middle: presets("middle", in: c), out: presets("out", in: c))
         easings = (json["easings"]?.array ?? []).compactMap { $0.string }

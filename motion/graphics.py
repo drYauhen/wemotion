@@ -155,11 +155,18 @@ def text_sprite(text, style, pivot_mode):
         img.alpha_composite(shifted)
     if sw:
         img.alpha_composite(_fill(smask, style["stroke"].get("color", "#000000")))
-    img.alpha_composite(_fill(mask, style.get("gradient") or style.get("color", "#FFFFFF")))
     baseline = pad + asc
+    if style.get("gradient_bands") and style.get("gradient"): img.alpha_composite(_banded(mask, style["gradient"], baseline + font.getbbox("H", anchor="ls")[1], baseline))
+    else: img.alpha_composite(_fill(mask, style.get("gradient") or style.get("color", "#FFFFFF")))
     px = {"center": (w / 2, pad + (asc + desc) / 2), "bottom": (w / 2, baseline),
           "left": (pad, pad + (asc + desc) / 2), "top": (w / 2, pad)}[pivot_mode]
     return img, px, pad, baseline
+
+def _banded(mask, colors, top, foot):
+    """The colors as flat bands, one under another over the height of the capitals: they meet from letter to letter."""
+    layer = Image.new("RGBA", mask.size, rgba(colors[0])); d = ImageDraw.Draw(layer)
+    for i, c in enumerate(colors[1:], 1): d.rectangle((0, round(top + (foot - top) * i / len(colors)), *mask.size), fill=rgba(c))
+    layer.putalpha(ImageChops.multiply(layer.getchannel("A"), mask)); return layer
 
 def _fill(mask, color):
     if isinstance(color, list):

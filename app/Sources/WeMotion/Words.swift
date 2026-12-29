@@ -8,7 +8,7 @@ import SwiftUI
 /// The words and beats of one song, on its own seconds, as its files have them.
 final class SongWords {
     struct Word { let text: String, plain: String, start: Double, end: Double }
-    struct Line: Identifiable { let id: Int, text: String, plain: String, section: String, words: [Word]
+    struct Line: Identifiable { let id: Int, text: String, plain: String, section: String, words: [Word], backing: Bool
         var start: Double { words.first?.start ?? 0 }
         var end: Double { words.map(\.end).max() ?? 0 }
     }
@@ -25,8 +25,8 @@ final class SongWords {
                 guard let t = w["text"] as? String, let a = w["start_s"] as? Double, let b = w["end_s"] as? Double else { return nil }
                 return Word(text: t, plain: Self.plain(t), start: a, end: min(b, a + Self.long))
             }
-            return Line(id: 0, text: text, plain: Self.plain(text), section: l["section"] as? String ?? "", words: words)
-        }.enumerated().map { i, l in Line(id: i, text: l.text, plain: l.plain, section: l.section, words: l.words) }
+            return Line(id: 0, text: text, plain: Self.plain(text), section: l["section"] as? String ?? "", words: words, backing: l["kind"] as? String == "backing")
+        }.enumerated().map { i, l in Line(id: i, text: l.text, plain: l.plain, section: l.section, words: l.words, backing: l.backing) }
         var at: [String: [(line: Int, word: Int)]] = [:]
         for l in lines { for (k, w) in l.words.enumerated() where !w.plain.isEmpty { at[w.plain, default: []].append((l.id, k)) } }
         places = at

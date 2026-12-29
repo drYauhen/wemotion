@@ -126,6 +126,9 @@ every level: layers, timeline, inspector.
   or a whole slide, at any depth), then *Save as Template…* on the slide. *+ → Slide from a Template…* puts a new slide in; its inspector
   lists the **Places**: choose or drop a file for each, or fill the empty ones at once. A picture fills its place and is cropped, a
   cutout figure fits inside. The new slide has no link back to the template. Templates are folders in `Templates/` of the library.
+  Ready ones come with the program (`Go`). They also ask for a **style** and for the line of the song they are **made for**: things come on its words and stay tied to them; or by beats, from the playhead.
+- **Style** of a slide, of the open slide and of the project: there when something inside has a role (*+ Add → Role in a Style*). It changes colors, edges, stripes and fonts of all of them in one step of undo. What you changed
+  by hand stays, the inspector names it, and *Change These Too* takes it along. Code: `Styles.swift`, the work is done by the engine (README.md, "Roles, styles and templates").
 - **Song** in the inspector of a slide, of the open slide and of the project: which song is heard there and whose it is. A slide can get *a
   song of its own*, from another project of the library (with words, sections and beats) or any sound file (beats only), and
   begin at any second or section of it. Everything inside follows that song. Such a slide has a note sign on the timeline.

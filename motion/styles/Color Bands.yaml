@@ -1,0 +1,12 @@
+name: Color Bands
+about: Bands of color around everything, a wheel of them behind, a ribbon as the floor, letters cut from the same ribbon
+roles:
+  background: {color: cool}
+  ornament:
+    color: main
+    edge: {kind: bands, params: {colors: "dark light bright warm light dark", width: "56%", pieces: 9, gap: 0.18}}
+  floor: {ribbon: {colors: "light bright main warm dark", below: the last color}}
+  ribbon: {ribbon: {colors: "light bright main warm dark"}}
+  figure: {edge: {kind: bands, params: {colors: "dark warm main bright light", width: "6%"}}}
+  frame: {edge: {kind: bands, params: {colors: "light bright main warm dark", width: "5%"}}}
+  word: {font: Titan One, gradient: [dark, warm, main, bright], gradient_bands: true, stroke: {width: "7%", color: light}, look: Color Bands}
