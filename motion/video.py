@@ -82,7 +82,7 @@ class Clip:
         self.w = min(self.w or self.info["width"], self.info["width"])
         self.alpha = self.info["alpha"] is not None and _clear(cache.stamp(path), path)
         self.ext = "png" if self.alpha else "jpg"
-        key = hashlib.sha1(f"{cache.stamp(path)}|{self.w}|1{'a' * self.alpha}".encode()).hexdigest()[:20]
+        key = hashlib.sha1(f"{cache.stamp(path)}|{self.w}|2{'a' * self.alpha}".encode()).hexdigest()[:20]
         self.dir = cache.folder("video", key); os.utime(self.dir)
         self.count = max(1, int(math.floor(self.info["duration"] * self.info["fps"] + 1e-3)))
         self.per = max(1, round(CHUNK * self.info["fps"]))
@@ -100,7 +100,7 @@ class Clip:
         tmp = f"{d}.{os.getpid()}"; os.makedirs(tmp, exist_ok=True)
         if kind == "f":
             fps = self.info["fps"]
-            size = f"scale={self.w}:-2:flags=lanczos"; how = ["-q:v", "2"]
+            size = f"scale={self.w}:-2:flags=lanczos:out_color_matrix=bt601:out_range=pc"; how = ["-q:v", "2"]      # a JPEG is read with the colors of bt601, a clip is mostly written in bt709
             if self.alpha:       # colors are made smaller together with their transparency, or the dark behind them comes into the edge
                 size = f"format=gbrap,premultiply=inplace=1,{size},unpremultiply=inplace=1" if self.w != self.info["width"] else "null"; how = ["-pix_fmt", "rgba", "-compression_level", "1"]
             r = subprocess.run(["ffmpeg", "-y", "-v", "error", *(_decoder(self.info) if self.alpha else ()), "-ss", f"{c * self.per / fps:.5f}", "-i", self.path, "-an",
