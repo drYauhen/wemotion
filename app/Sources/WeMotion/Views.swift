@@ -253,13 +253,8 @@ struct LayerList: View {
                     Button("Sound…") { model.chooseSounds() }
                     Button("SVG…") { model.chooseSvg() }
                     Button("Shape") { model.addShape() }
-                    Menu("Scattered Figures") {
-                        Button("Along an Empty Frame") { model.addEmptyFrame() }
-                        Button("All over the Screen") { model.addEmptyFrame(allOver: true) }
-                        Button("Place to Keep Clear") { model.addKeepClear() }
-                    }
                     Button("Ribbon") { model.addRibbon() }
-                    if model.musicBlock != nil { Menu("Zone for Lyrics") { ForEach(ZoneKind.allCases, id: \.self) { k in Button(k.label) { model.addZone(k) } } } }
+                    if model.musicBlock != nil { Button("Zone for Lyrics") { model.addZone(.free) } }
                     else { Button("Attach a Song…") { model.chooseSongFile(for: nil) }.disabled(model.lockedAround != nil) }
                     Divider()
                     Button("Blank Slide") { model.addBlankSlide() }

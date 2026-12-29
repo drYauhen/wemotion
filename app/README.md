@@ -136,7 +136,7 @@ every level: layers, timeline, inspector.
 - **Edge** in the inspector of any layer but text: one list for pictures, clips, slides, all panels and the pieces of a torn picture. **Shadow** is apart from it.
   *Color bands* draw themselves, turn and fly apart; a click on a color changes it, its menu makes a band empty or moves it. A shape with *Fill → empty* and this edge is a frame with nothing in it, the transition *bands* takes it over into the next slide.
 - **Ribbon** (`Ribbon.swift`): bands of color across the frame. *Ready Looks*: a wave, straight, a floor; its colors and width stay. *Through points* gives points to drag on the canvas in Edit mode; one that lies outside of the frame waits at its border.
-  *Ready Looks* of a **Shape**: *Wheel* (a filled circle with a wide edge of bands) and *Stripes over the Screen* (a rectangle filled with stripes). The rule of the + menu: only what cannot be made from something else in it; the kinds of one thing are inside it, everything put together or set to a taste is a template. *Stripes* is a fill of any shape, beside color and gradient.
+  *Ready Looks* of a **Shape**: *Wheel* (a filled circle with a wide edge of bands) and *Stripes over the Screen* (a rectangle filled with stripes), *Figures along an Empty Frame*, *Figures over the Screen* and *Place to Keep Clear of Figures* (scattered figures). The rule of the + menu: only what cannot be made from something else in it; the kinds of one thing are inside it, everything put together or set to a taste is a template. *Stripes* is a fill of any shape, beside color and gradient.
 - **Colors** (+ Add, on the project or a slide): six colors by what they do, and ready sets. The palette button beside a color, or the menu of a band, takes one by its name; then it changes with the project.
 - **Make Linked Copy** (right-click a slide): the same slide in one more place. Open any of them, and a change inside is seen in
   all; time, length, place, size and transition stay separate. Linked slides have a chain sign. *+ → Linked Slide* puts one at
@@ -152,7 +152,7 @@ every level: layers, timeline, inspector.
 - Lyrics that should run over the whole clip are a layer of the project above the slides.
 - **Lines around a figure**: Lyrics inspector → How lines are shown → around a figure, and the figure in the middle (a layer of the slide). In Words &
   Roles a line of its own can be set, and a click between two words moves the place where the figure divides it.
-- **Zones** say where lyric lines stand. + → Zone for Lyrics puts one from the playhead to the end (or to the next zone) of what is open: in a slide it belongs to
+- **Zones** say where lyric lines stand. + → Zone for Lyrics puts one from the playhead to the end (or to the next zone) of what is open, its place is chosen in its settings (*Put It*: left half, right half, titles at the bottom, or by hand): in a slide it belongs to
   the slide, in the project it can lie above several slides. A zone is a layer that is not drawn: undo, Delete, ⌘D work as for all layers.
   - Zones have a lane of their own under the marks: drag to move, an edge to trim, right-click → Split at Playhead. Zones that are on at the same time stand one
     under the other, the highest takes the lines. The eye shows or hides their frames on the canvas; lines go to them either way.

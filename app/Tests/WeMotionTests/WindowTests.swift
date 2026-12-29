@@ -700,7 +700,8 @@ final class WindowTests: XCTestCase {
         var e = m.scene.layers[i].d["edge"]!.object!, p = e["params"]!.object!; p["fill"] = .string(Filling.text(Filling.toggle(Filling.parse(p["fill"]!.string!), "rubber duck"))); e["params"] = .object(p)
         m.scene.layers[i].d["edge"] = .object(e); m.scene.layers[i].d["shape"] = .string("star"); try await pause(3); try shot("filling-changed"); XCTAssertFalse(before === m.previewImage)
         m.selected = [try XCTUnwrap(m.scene.layers.first { $0.title == "Disco" }).id]; m.time = 5; try await pause(3); try shot("filling-transition")
-        let n = m.scene.layers.count; m.time = 1; m.addEmptyFrame(allOver: true); m.addKeepClear(); try await pause(3); try shot("filling-clear"); m.undo(); m.undo(); m.addEmptyFrame(); try await pause(3); XCTAssertEqual(m.scene.layers.count, n + 1); XCTAssertEqual(m.scene.layers.first { $0.id == m.selection }?.title, "Empty Frame"); try shot("filling-new")
+        let n = m.scene.layers.count; m.time = 1; let w = m.scene.width, h = m.scene.height, bare = m.scene
+        m.scene.layers += [BandPieces.shape(.over, w, h), BandPieces.shape(.clear, w, h)].map { Layer(d: $0) }; try await pause(3); try shot("filling-clear"); m.scene = bare; m.addShape(); m.scene.layers[m.selectedIndex!].d = BandPieces.shape(.figures, w, h); try await pause(3); XCTAssertEqual(m.scene.layers.count, n + 1); XCTAssertEqual(m.scene.layers.first { $0.id == m.selection }?.title, "Empty Frame"); try shot("filling-new")
         XCTAssertTrue(m.warnings.isEmpty); XCTAssertNil(m.previewError)
     }
 

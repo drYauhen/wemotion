@@ -9,7 +9,7 @@ import AppKit
 /// Zones one often needs.
 enum ZoneKind: String, CaseIterable {
     case left = "Left", right = "Right", titles = "Titles", free = "Zone"
-    var label: String { [.left: "Left Half", .right: "Right Half", .titles: "Titles at the Bottom", .free: "Rectangle"][self]! }
+    var label: String { [.left: "Left Half", .right: "Right Half", .titles: "Titles at the Bottom", .free: "In the Middle"][self]! }
     var box: CGRect {
         switch self {
         case .left: return CGRect(x: 0.02, y: 0.05, width: 0.46, height: 0.9)
@@ -23,6 +23,12 @@ enum ZoneKind: String, CaseIterable {
 
 extension Layer {
     var isZone: Bool { type == "zone" }
+
+    /// A usual place for it. Titles are half as large; a size set by hand stays.
+    mutating func put(_ k: ZoneKind) {
+        if ZoneKind.allCases.contains(where: { $0.size == zoneSize }) { zoneSize = k.size }
+        zoneBox = k.box
+    }
 
     /// Fractions of the canvas.
     var zoneBox: CGRect {
@@ -537,7 +543,7 @@ struct ZoneSection: View {
             }
         }
         Section("Place, % of the picture") {
-            Menu("Put It") { ForEach(ZoneKind.allCases.filter { $0 != .free }, id: \.self) { k in Button(k.label) { change { $0.zoneBox = k.box } } } }
+            Menu("Put It") { ForEach(ZoneKind.allCases, id: \.self) { k in Button(k.label) { change { l in l.put(k) } } } }
             side("Left", { $0.minX }) { $0.origin.x = $1 }
             side("Top", { $0.minY }) { $0.origin.y = $1 }
             side("Width", { $0.width }) { $0.size.width = max($1, 0.01) }

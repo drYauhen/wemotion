@@ -9,6 +9,11 @@ final class ZonesTests: XCTestCase {
     }
     private func spans(_ s: SceneDoc) -> [[Double]] { s.zones.map { let a = $0.zoneSpan(s.duration); return [a.start, a.end] } }
 
+    /// A usual place takes its size of the text along, a size set by hand stays.
+    func testUsualPlaces() {
+        var l = Layer(d: ["type": .string("zone")]); l.put(.titles); XCTAssertEqual(l.zoneSize, 0.5); l.put(.left); XCTAssertEqual(l.zoneSize, 1); l.zoneSize = 0.7; l.put(.titles); XCTAssertEqual(l.zoneSize, 0.7); XCTAssertEqual(l.zoneBox, ZoneKind.titles.box)
+    }
+
     func testNewZones() {
         var s = slides()
         s.addZone(.left); XCTAssertNil(s.zones[0].d["start"]); XCTAssertNil(s.zones[0].d["duration"])       // the whole time

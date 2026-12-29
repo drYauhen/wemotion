@@ -188,7 +188,7 @@ struct RibbonOverlay: View {
 
 enum BandPieces {
     enum Ribbon: String, CaseIterable { case wave = "Wave", straight = "Straight", floor = "Floor" }
-    enum Shape: String, CaseIterable { case wheel = "Wheel", stripes = "Stripes over the Screen" }
+    enum Shape: String, CaseIterable { case wheel = "Wheel", stripes = "Stripes over the Screen", figures = "Figures along an Empty Frame", over = "Figures over the Screen", clear = "Place to Keep Clear of Figures" }
 
     /// A ribbon as a wave, a straight one or a floor. Its colors and its width stay.
     static func ribbon(_ kind: Ribbon, _ w: Double, _ h: Double, from d: Dict = [:]) -> Dict {
@@ -220,6 +220,14 @@ enum BandPieces {
         case .stripes:
             d.merge(["size": .array([.number(w), .number(h)]), "color": .string("main"), "role": .string("background"),
                      "stripes": .object(["colors": .string("bright main"), "width": .number((min(w, h) * 0.1).rounded()), "runs": .string("forward")])]) { $1 }
+        case .figures, .over:      // over a clip they are a frame, a few of them are thrown over the screen, and they can grow into the next slide
+            let all = kind == .over, side = (min(w, h) * 0.75).rounded()
+            d.merge(["shape": .string(all ? "rect" : "ellipse"), "empty": .bool(true), "size": .array([.number(all ? w : side), .number(all ? h : side)]), "role": .string("frame"),
+                     "edge": .object(["kind": .string("scatter"), "params": .object(["fill": .string("blossom"), "size": .number((min(w, h) * 0.15).rounded()), "appear": .number(1)]
+                         .merging(all ? ["where": .string("all over"), "count": .number(12)] : [:]) { $1 })])]) { $1 }
+        case .clear:      // no scattered figure lies on it
+            let side = min(w, h); d["role"] = nil
+            d.merge(["shape": .string("ellipse"), "clear": .bool(true), "size": .array([.number((side * 0.36).rounded()), .number((side * 0.46).rounded())])]) { $1 }
         }
         return d
     }
