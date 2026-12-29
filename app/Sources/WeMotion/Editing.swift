@@ -78,11 +78,18 @@ extension AppModel {
         return out
     }
 
-    /// ⌥ and the mouse go down: what is selected stays, so that it can be dragged from under others; if it is not here, the frontmost
-    /// layer is taken. True when it was taken now: the click has done its work.
-    func pressUnder(at p: CGPoint) -> Bool {
-        if stack(at: p).contains(where: { $0.0 == selection }) { return false }
-        selectUnder(at: p); return true
+    /// The mouse goes down on the canvas. With ⌥ what is selected stays, so that it can be dragged from under others; if it is not here,
+    /// the frontmost layer is taken at once.
+    func pressCanvas(at p: CGPoint) {
+        deeper = nil
+        if !optionDown() { select(at: p) }
+        else if stack(at: p).contains(where: { $0.0 == selection }) { deeper = p }
+        else { selectUnder(at: p) }
+    }
+    func dragCanvas(by t: CGSize) { deeper = nil; dragSelected(by: t) }
+    func releaseCanvas() {
+        if let p = deeper { selectUnder(at: p) }
+        deeper = nil; endDrag()
     }
 
     /// Selects the next layer under the selected one, after the last one the frontmost again.
@@ -97,8 +104,8 @@ extension AppModel {
 
     func select(at p: CGPoint) {
         guard let (id, region) = hit(p) else { selection = nil; return }
-        selection = id
-        selectedRegion = region
+        if selection != id { selection = id }
+        selectedRegion = region; reached = nil
     }
 
     var selectedBox: LayerBox? {

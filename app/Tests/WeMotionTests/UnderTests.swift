@@ -25,12 +25,17 @@ final class UnderTests: XCTestCase {
         m.selectUnder(at: CGPoint(x: 2000, y: 0)); XCTAssertNil(m.selection)
     }
 
-    func testPressKeepsWhatIsSelectedToDragIt() {
-        let (m, id) = model(); m.selection = id[0]
-        XCTAssertFalse(m.pressUnder(at: p)); XCTAssertEqual(m.selection, id[0])
-        m.dragSelected(by: CGSize(width: 10, height: 0)); m.endDrag()
-        XCTAssertEqual(m.scene.layers[0].d["position"], .array([.number(510), .number(500)]))
-        m.selection = id[3]; XCTAssertTrue(m.pressUnder(at: p)); XCTAssertEqual(m.selection, id[2])
+    func testPressesOfTheMouse() {
+        let (m, id) = model(); var alt = false; m.optionDown = { alt }
+        func click() { m.pressCanvas(at: p); m.releaseCanvas() }
+        click(); XCTAssertEqual(m.selection, id[2]); click(); XCTAssertEqual(m.selection, id[2]); XCTAssertNil(m.reached)
+        alt = true; click(); XCTAssertEqual(m.selection, id[1]); click(); XCTAssertEqual(m.selection, id[0])
+        // a drag moves what is covered, and the click after it goes on
+        m.pressCanvas(at: p); XCTAssertEqual(m.selection, id[0]); m.dragCanvas(by: CGSize(width: 10, height: 0)); m.releaseCanvas()
+        XCTAssertEqual(m.selection, id[0]); XCTAssertEqual(m.scene.layers[0].d["position"], .array([.number(510), .number(500)]))
+        click(); XCTAssertEqual(m.selection, id[2])
+        m.selection = id[3]; click(); XCTAssertEqual(m.selection, id[2])      // from elsewhere: the top one, not two at once
+        m.selection = id[0]; alt = false; click(); XCTAssertEqual(m.selection, id[2]); XCTAssertNil(m.reached)
     }
 
     func testPassesOverLockedAndHidden() {

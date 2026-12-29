@@ -43,6 +43,16 @@ final class WindowTests: XCTestCase {
         try await pause(4)
     }
 
+    /// A copy of “Covered Layers”: the frame and the name of a layer that is fully covered.
+    func testFrameOfACoveredLayer() async throws {
+        guard model.projects.contains(where: { $0.name == "Covered Layers" }) else { throw XCTSkip("no such project") }
+        try await open("Covered Layers"); model.mode = .edit; try await until { self.model.layout.count == 4 }; model.optionDown = { true }
+        for n in ["Cover Yellow", "Cover Green", "Hidden Circle", "Hidden Square"] {
+            model.pressCanvas(at: CGPoint(x: 960, y: 540)); model.releaseCanvas(); try await pause(0.6)
+            XCTAssertEqual(model.scene.layers.first { $0.id == model.selection }?.title, n); try shot("covered-\(model.reached?.n ?? 0)")
+        }
+    }
+
     /// A copy of “Girl Kit”: the style on top, under it only its own settings, and which style the others have.
     func testStylesOfAPage() async throws {
         guard model.projects.contains(where: { $0.name == "Girl Kit" }) else { throw XCTSkip("no such project") }

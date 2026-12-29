@@ -124,6 +124,7 @@ final class AppModel: ObservableObject {
     /// Selected region of a sliced image layer (index into its regions), nil = the whole layer.
     @Published var selectedRegion: Int?
     @Published var reached: Reached?        // by ⌥-clicks on the canvas (Editing.swift)
+    var deeper: CGPoint?                    // pressed there with ⌥: let go without a drag, it goes one layer deeper
 
     // editor mode
     enum Mode: String, CaseIterable { case edit = "Edit", animate = "Animate", video = "Video" }

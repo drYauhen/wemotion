@@ -286,7 +286,6 @@ struct PreviewCanvas: View {
     @EnvironmentObject var model: AppModel
     @State private var dropping = false
     @State private var pressed = false
-    @State private var under: Bool?      // pressed with ⌥: is the click still to go one layer deeper
 
     var body: some View {
         Stage(looking: model.looking, canvas: CGSize(width: model.scene.width, height: model.scene.height)) { k, seen in
@@ -314,27 +313,12 @@ struct PreviewCanvas: View {
                 // With ⌥ a click goes one layer deeper, and dragging moves what is selected, even if it is covered.
                 DragGesture(minimumDistance: 0, coordinateSpace: .named("canvas"))
                     .onChanged { v in
-                        if !pressed {
-                            pressed = true
-                            let p = CGPoint(x: v.startLocation.x / k, y: v.startLocation.y / k)
-                            if model.optionDown() {
-                                under = !model.pressUnder(at: p)
-                            } else if let (id, region) = model.hit(p) {
-                                if model.selection != id { model.selection = id }
-                                model.selectedRegion = region; model.reached = nil
-                            } else {
-                                model.selection = nil
-                            }
-                        }
+                        if !pressed { pressed = true; model.pressCanvas(at: CGPoint(x: v.startLocation.x / k, y: v.startLocation.y / k)) }
                         if hypot(v.translation.width, v.translation.height) > 2 {
-                            under = nil
-                            model.dragSelected(by: CGSize(width: v.translation.width / k, height: v.translation.height / k))
+                            model.dragCanvas(by: CGSize(width: v.translation.width / k, height: v.translation.height / k))
                         }
                     }
-                    .onEnded { v in
-                        if under == true { model.selectUnder(at: CGPoint(x: v.startLocation.x / k, y: v.startLocation.y / k)) }
-                        pressed = false; under = nil; model.endDrag()
-                    },
+                    .onEnded { _ in pressed = false; model.releaseCanvas() },
                 including: model.mode == .edit ? .all : .subviews
             )
         }
