@@ -161,7 +161,7 @@ class Layer:
         self.fine = None    # how many pixels of its own a picture or a clip has for every px here (motion/window.py)
         empty = spec["type"] != "slide" and slides.is_empty_place(spec)   # a place of a template that waits for a file
         loose = not empty and filler.lives(spec)      # the figures of its edge are drawn over it one by one, they move
-        self.units = getattr(self, "build_" + ("place" if empty else spec["type"]))({k: v for k, v in spec.items() if k != "edge"} if loose else spec, scene)
+        self.units = getattr(self, "build_" + ("place" if empty else spec["type"]))({k: v for k, v in spec.items() if k != "edge" and not (k == "outline" and spec["type"] == "slide" and spec["edge"]["kind"] == "bands")} if loose else spec, scene)
         self.figures = filler.Around(spec, self.units[0].sprite, getattr(self, "mask", None), filler.kept_clear(spec, scene)) if loose and spec["edge"]["kind"] == "scatter" and len(self.units) == 1 else None
         self.bands = bands.Around(spec, self.units[0].sprite, getattr(self, "mask", None), self.clock, self.start, self.end) if loose and spec["edge"]["kind"] == "bands" and len(self.units) == 1 else None
         for n in filler.missing((spec["edge"].get("params") or {}).get("fill")) if edges.known(spec.get("edge")) and spec["edge"]["kind"] == "scatter" else (): self._warn(scene, f"No figure “{n}” in the library, a circle stands in for it")
@@ -489,6 +489,7 @@ class Layer:
         """The picture in the shape of its `outline`, with its `edge` (motion/edges): (piece, pad)."""
         o = {"mask": "auto", **s["outline"]} if isinstance(s.get("outline"), dict) else {"mask": "full"}; p = resolve(s["src"], scene)
         def mask():
+            if o["mask"] == "form": return form.cut_out(o, img.size)
             if o["mask"] == "points" and len(o.get("points") or []) >= 3: return paper.polygon(img.size, o["points"])
             if o["mask"] == "auto" and os.path.exists(p):
                 from . import masks
@@ -643,7 +644,10 @@ class Layer:
             out = [Unit(view, 0)]; o = s["inset"].get("tail")
             if isinstance(o, dict): out.append(Unit(bubble.BubbleSprite(self, {"text": "", "position": s.get("position", self._center), "seed": s.get("seed", 1), "bubble": {**o, "kind": "thought"}}, scene, s["_box"]), 0))
             return out
-        if edge or s.get("_row"): sprite = slides.ViewSprite(sprite, edges.around(edge, (sc.w, sc.h), k))
+        cut = isinstance(s.get("outline"), dict) and s["outline"].get("mask") == "form"
+        if cut:
+            made = edges.make(edge, form.cut_out(s["outline"], (sc.w, sc.h)), depth=None); made.back = None; sprite = slides.ViewSprite(sprite, made if k == 1 else made.sized(size))
+        elif edge or s.get("_row"): sprite = slides.ViewSprite(sprite, edges.around(edge, (sc.w, sc.h), k))
         return [Unit(sprite, 0)]
 
     def build_sound(self, s, scene):
@@ -1141,7 +1145,7 @@ class Scene:
     @staticmethod
     def _plain(layer, rest):
         s = layer.spec
-        if s.get("scale", 1) != 1 or "position" in s or s.get("strip") or s.get("edge") or s.get("_box") or not layer.full: return False
+        if s.get("scale", 1) != 1 or "position" in s or s.get("strip") or s.get("edge") or s.get("outline") or s.get("_box") or not layer.full: return False
         if rest: return not any((effects.get(e.get("effect", "")) or {}).get("resting") for e in layer.fx)
         return not any(s.get(k) for k in ("in", "idle", "out", "move", "ground_shadow")) and \
             not layer.fx

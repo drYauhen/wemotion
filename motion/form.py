@@ -8,6 +8,7 @@ from . import edges, lines, paper, shapes
 from .graphics import rgba
 
 FORMS = ["box", "circle", "cloud", "burst"]
+CUTS = ["circle", "ellipse", "cloud", "burst"]      # what a picture can be cut out as, with the figures of the library (cut_out)
 
 
 def known(shape): return shape in FORMS or shape in shapes.files()
@@ -34,6 +35,17 @@ def _drawn(cs, size, at, q):
 def drawn(shape, size, seed=1):
     """The figure that fills `size` as a mask (L)."""
     return Image.fromarray(_drawn(outlines(shape, size, seed), size, (0, 0), 4)).resize(size, Image.BOX)
+
+
+def cut_out(o, size, seed=1):
+    """The mask (L) of an `outline: {mask: form, form: circle}` in a picture of `size`: the largest one that lies in its middle, not stretched; a box, an ellipse, a cloud and a burst fill all of it. None for any other outline."""
+    if not isinstance(o, dict) or o.get("mask") != "form": return None
+    name = o.get("form", "circle"); w, h = size
+    if name == "ellipse": name = "circle"
+    elif name in FORMS[2:] or name not in shapes.files() and name != "circle": return Image.new("L", size, 255) if name not in FORMS[2:] else drawn(name, size, seed)
+    else:
+        a = np.concatenate(shapes.outlines(shapes.files()[name])) if name != "circle" else np.array([[0, 0], [1, 1]]); a = a.max(0) - a.min(0); k = min(size[0] / a[0], size[1] / a[1]); w, h = max(1, round(a[0] * k)), max(1, round(a[1] * k))
+    out = Image.new("L", size); out.paste(drawn(name, (w, h), seed), ((size[0] - w) // 2, (size[1] - h) // 2)); return out
 
 
 def of_shape(s):

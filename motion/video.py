@@ -218,11 +218,11 @@ class VideoSource:
         if way: self.pace = pace.Pace(way, self.a, self.b, self.back); self.speed = (self.b - self.a) / self.pace.once      # on the average
         else: self.speed = max(float(spec.get("speed", 1.0)), 0.0)
         self.end = spec.get("end", "loop") if spec.get("end", "loop") in ENDS else "loop"
-        o = spec.get("outline") if isinstance(spec.get("outline"), dict) else {}; self.edge, self.outline = spec.get("edge"), (o.get("mask", "auto") if o else None, o.get("points") or [])
+        o = spec.get("outline") if isinstance(spec.get("outline"), dict) else {}; self.edge, self.outline = spec.get("edge"), (o.get("mask", "auto") if o else None, o.get("form", "circle") if o.get("mask") == "form" else o.get("points") or [])
         self.cut = bool(o) or edges.known(self.edge)
         self.moving = not (spec.get("poses") or spec.get("pose_beats"))      # frames follow each other; a pose that is held shows its own gaps
         self.warn = warn or (lambda m: None)
-        self.whole = self.outline[0] != "auto" and not (self.outline[0] == "points" and len(self.outline[1]) >= 3)
+        self.whole = self.outline[0] not in ("auto", "form") and not (self.outline[0] == "points" and len(self.outline[1]) >= 3)
         if self.clip.alpha: self.whole = False       # the edge goes around what is seen of it
         self.pad = edges.margin(self.edge, self.whole)
         self.sizes = self._sizes() if self.outline[0] == "auto" and edges.known(self.edge) and self.edge.get("grow") else None
@@ -359,13 +359,18 @@ class VideoSource:
         im = clip.picture(i, full); k = im.width / self.clip.w
         return im.resize((w, h), Image.LANCZOS, box=[min(v * k, m) for v, m in zip(self.box, im.size * 2)]).convert("RGBA")
 
+    def _drawn(self):
+        """The outline that is the same in every frame: a form or somebody's points."""
+        from . import form
+        size = (self.w, self.h); return form.cut_out({"mask": "form", "form": self.outline[1]}, size) if self.outline[0] == "form" else paper.polygon(size, self.outline[1])
+
     def _draw(self, i, part=1.0):
         if part != 1: return self._rough(i, max(1, round(self.w * part)), max(1, round(self.h * part)))
         pic = self.picture(i).resize((self.w, self.h), Image.LANCZOS)
         if not self.cut: return pic.convert("RGBA")
         if self.clip.alpha:
             m = pic.getchannel("A")
-            if self.outline[0] == "points" and len(self.outline[1]) >= 3: m = ImageChops.darker(m, paper.polygon((self.w, self.h), self.outline[1]))
+            if self.outline[0] == "form" or self.outline[0] == "points" and len(self.outline[1]) >= 3: m = ImageChops.darker(m, self._drawn())
             if not m.getbbox(): return Image.new("RGBA", self.size)
             if self.hold is not None: return edges.moving_in(self._held(i), self.edge, m).put(pic)
             return (edges.grown(self.edge, m, self.grown(i), self.pad) if self.sizes else edges.make(self.edge, m)).put(pic)
@@ -376,7 +381,7 @@ class VideoSource:
             except RuntimeError as e: self._failed = True; self.warn(f"Cutout: {e}"); m = Image.new("L", (self.w, self.h), 255)
             return (edges.grown(self.edge, m, self.grown(i), self.pad) if self.sizes else edges.make(self.edge, m)).put(pic)
         if self._fixed is None:
-            size = (self.w, self.h); m = Image.new("L", size, 255) if self.whole else paper.polygon(size, self.outline[1])
+            size = (self.w, self.h); m = Image.new("L", size, 255) if self.whole else self._drawn()
             self._fixed = edges.make(self.edge, m, self.whole)
         return self._fixed.put(pic)
 

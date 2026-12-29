@@ -6,7 +6,7 @@ MOVES = {"stands": ["turning", "running colors"]}
 
 
 @edge("bands", "Color bands", {
-    "colors": P(made.SUNSET, doc="From the picture outwards; `none` = the ground is seen through this one", label="Colors"),
+    "colors": P(made.SUNSET, doc="From the picture outwards; `none` = the ground is seen through this one", label="Colors", kind="colors"),
     "width": P(96, 6, 900, "All bands together", "px", label="Width, px"),
     "side": P("around", choices=["around", "inside"], doc="Around the picture, or over its border: for what fills the screen", label="Where"), "radius": ROUND,
     "comes": P("at once", choices=made.WAYS, doc="Drawn: the bands run along the outline one after another and close. From the middle: rings open out of it. In pieces: they fly together. As a ribbon: it runs in along the ground and goes round", label="Comes"),

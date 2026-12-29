@@ -58,7 +58,7 @@ KINDS = {
     "video": {**FILE, **HEARD, "speed": PACE, "crop": BOX, "outline": DICT, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT, "page": DICT},
     "svg": {**FILE, "animate": LIST, "outfit": TEXT, "poses": NUM, "pose_beats": DICT},
     "shape": {"transition": DICT, "shape": TEXT, "empty": YES, "clear": YES, "line": ("a list of [x, y], parts of the size", lambda v: isinstance(v, list) and len(v) > 1 and all(map(_nums(2), v))), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "edge": EDGE},
-    "slide": {**CONTENT, "sound": YES, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
+    "slide": {**CONTENT, "sound": YES, "outline": DICT, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
               "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT, "shape": TEXT},
     "sound": {**HEARD, "end": one("loop", "hide")},
     "zone": {"box": BOX, "size": NUM, "only": YES},
@@ -76,7 +76,7 @@ ANIM = {"preset": TEXT, "style": TEXT, "duration": NUM, "easing": TEXT, "params"
 BLOCKS = {     # small blocks: key of the layer -> its keys
     "stroke": {"width": NUM, "color": COLOR}, "shadow": {"offset": XY, "blur": NUM, "opacity": NUM, "color": COLOR},
     "ground_shadow": {"rest": NUM, "air": NUM, "after": one("keep", "fade"), "distance": NUM, "softness": NUM, "color": COLOR},
-    "outline": {"mask": one("auto", "points", "full"), "points": LIST}, "place": {"name": TEXT, "size": XY}, "guides": {"h": LIST, "v": LIST},
+    "outline": {"mask": one("auto", "form", "points", "full"), "points": LIST, "form": TEXT}, "place": {"name": TEXT, "size": XY}, "guides": {"h": LIST, "v": LIST},
     "pieces": {"count": NUM, "style": one("torn", "mosaic"), "rim": NUM, "loose": NUM, "seams": YES, "border": NUM, "edge": EDGE, "paper": COLOR, "seed": NUM},
     "pose_beats": {"every": one("beat", "half", "two", "bar", "even"), "quiet": one("bar", "hold", "keep"), "hits": NUM, "frames": LIST},
     "strip": {"direction": one("left", "right", "up", "down"), "speed": NUM, "gap": NUM, "rows": NUM, "row_gap": NUM, "counter": YES, "stagger": YES, "offset": NUM},
@@ -136,7 +136,10 @@ class Reader:
             if k not in schema:
                 self.error(where, f"unknown setting `{k}`" + (nearest(k, schema) if schema else ", there are no settings here")); continue
             p = schema[k]; lo, hi, d = p.get("min"), p.get("max"), p.get("default")
-            if p.get("choices") and _n(d):        # an effect takes the number of the choice
+            if p.get("kind") == "colors":
+                bad = [c for c in str(v).split() if c != "none" and not _is_color(c)]
+                if bad or not isinstance(v, str): self.error(where, f"`{k}` should be colors in one line, like \"#2C8C8A #F3A92B none\", not {bad[0] if bad else v!r}")
+            elif p.get("choices") and _n(d):        # an effect takes the number of the choice
                 if not (_n(v) and 0 <= v < len(p["choices"])) and not (k in points and isinstance(v, str)):
                     self.error(where, f"`{k}` should be a number: {', '.join(f'{i} = {c}' for i, c in enumerate(p['choices']))}; it is {v!r}")
             elif p.get("choices"):
@@ -366,6 +369,9 @@ class Reader:
         here = {**styles, **(l["styles"] if kind == "slide" and isinstance(l.get("styles"), dict) else {})}
         for k in ("in", "idle", "out", "transition"): self.anim(l.get(k), k, [*at, k], styles)
         self.effects(l.get("effects"), at, sets); self.edge(l.get("edge"), [*at, "edge"], kind == "video" and isinstance(l.get("outline"), dict) and l["outline"].get("mask", "auto") == "auto")
+        o = l.get("outline")
+        if isinstance(o, dict) and o.get("mask") == "form": self.named(o.get("form", "circle"), [*form.CUTS, *shapes.files()], [*at, "outline"], "form")
+        elif isinstance(o, dict) and l["type"] == "slide": self.note(at, "a slide can be cut out only as a form: `outline: {mask: form, form: circle}`")
         for k, keys in BLOCKS.items():
             if isinstance(l.get(k), dict): self.keys(l[k], keys, [*at, k])
         if isinstance(l.get("pieces"), dict): self.edge(l["pieces"].get("edge"), [*at, "pieces", "edge"])

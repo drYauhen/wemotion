@@ -27,7 +27,7 @@ TRANSITION = {
     "covered": P(0.5, 0.2, 0.8, "when the screen is full of rings, part of the time"),
     "rounds": P(1, 1, 4, "how many times the colors are repeated over the screen"),
     "lands": P("on the next frame", choices=["on the next frame", "nowhere"], doc="the rings become the frame of bands of what comes, if it has one; else they run out over the border"),
-    "colors": P("", doc="other colors than those of the frame before it")}
+    "colors": P("", doc="other colors than those of the frame before it", kind="colors")}
 
 
 def parse(text):
@@ -202,10 +202,12 @@ def _pieces(k, seed, n, least=0):
 class Around:
     """The bands around one layer, at any second of it."""
     def __init__(self, spec, sprite, mask=None, clock=None, start=0.0, end=None):
-        from . import edges
+        from . import edges, form
         self.k = k = edges.setting(spec["edge"]); w, h = self.size = tuple(sprite.pixels()[1]); o = spec.get("outline") or {}; grow = float(spec.get("scale", 1.0)) if spec["type"] == "slide" else 1.0
         self.w, self.seed = k("width") * grow, int(spec["edge"].get("seed", 1)); self.colors = parse(k("colors")) or parse(SUNSET); a = None; self.radius = k("radius") * grow
-        if o.get("mask") == "points" and len(o.get("points") or []) >= 3:
+        cut = form.cut_out(o, (w, h)); self.trims = cut is not None and spec["type"] == "slide"
+        if cut is not None: a = np.asarray(cut)
+        elif o.get("mask") == "points" and len(o.get("points") or []) >= 3:
             import cv2
             a = np.zeros((h, w), np.uint8); cv2.fillPoly(a, [np.round(np.array(o["points"], float) * (w, h)).astype(np.int32)], 255)
         elif spec["type"] not in ("slide", "video"):
@@ -266,7 +268,7 @@ class Around:
 
     def opening(self, t, rest=False):
         """The picture is seen up to so many px from its outline; None: all of it."""
-        end = 0.0 if self.radius else None
+        end = 0.0 if self.radius or self.trims else None
         if rest or self.k("picture") == "is always there": return end
         c, g = self.coming(t), self.going(t); deep = self.field.deep
         if c < 1: return self._borders(c)[0] if self.k("comes") == "from the middle" else _mix(-deep - 2, 0.0, _soft(_part(c, 0.35, 1.0)))
@@ -393,15 +395,10 @@ def _spread(f, m, w, h):
     return np.where(near < lim, near * g * (1 - k) + np.maximum(far, 0) * k, far).astype(np.float32), f.deep * g
 
 
-def _borders(found, colors, many, scale):
-    """Where the bands of a frame meet; those it does not have wait with no width at its picture."""
-    if not found: return [0.0] * (many + 1)
-    b, g = found[0], _grow(found[1]) * scale; n = len(colors); return [(b.base + b.w * max(i - (many - n), 0) / n) * g for i in range(many + 1)]
-
-
-def _color(a, b, k):
-    if a is None or b is None: return a if k < 0.5 else b
-    return "#%02X%02X%02X" % tuple(round(_mix(x, y, k)) for x, y in zip(rgba(a)[:3], rgba(b)[:3]))
+def _borders(found, n, scale):
+    """Where the bands of a frame meet, px of the page; without a frame they have no width yet."""
+    if not found: return [0.0] * (n + 1)
+    b, g = found[0], _grow(found[1]) * scale; return [(b.base + b.w * i / n) * g for i in range(n + 1)]
 
 
 def overgrow(canvas, b, p, size, scale):
@@ -409,15 +406,20 @@ def overgrow(canvas, b, p, size, scale):
     k = b.spec["transition"].get("params") or {}; W, H = size
     if p >= 1: return
     full = moments(k)[0]; old = _first(b.after_whom + b.beside, b.start, lambda x: x.until is not None); new = _first([b], b.start, lambda x: x.since is not None)
-    given = parse(k.get("colors")); one = given or (old[0].at_the_end() if old else list(new[0].colors) if new else parse(SUNSET)); two = list(new[0].colors) if new else one
-    many = max(len(one) * int(round(float(k.get("rounds", 1)))), len(two)); from_, deep = _map(old, W, H, scale); turn = _soft(_part(p, full * 0.55, full + (1 - full) * 0.35)) if new else 0.0
+    given, rounds = parse(k.get("colors")), max(int(round(float(k.get("rounds", 1)))), 1); two = list(new[0].colors) if new else []; one = old[0].at_the_end() if old else given or two or parse(SUNSET)
+    same = one == two and rounds == 1 and (not old or not given)      # the very rings that went out land as the next frame; else those of the next one come from inside, and the others run out over the border
+    inner = [] if same else two; others = (given or one) * (rounds if given and old else rounds - 1) + one; n, many = len(inner), len(inner) + len(others)
+    from_, deep = _map(old, W, H, scale); turn = _soft(_part(p, full * 0.55, full + (1 - full) * 0.35)) if new else 0.0
     if turn > 0: to, d2 = _map(new, W, H, scale); out = from_ + (to - from_) * turn; deep = _mix(deep, d2, turn)
     else: out = from_
     far = float(out.max()) + 2; low = min(float(out.min()), -deep) - 2; wide = [_mix(low, far, i / many) for i in range(many + 1)]
-    if p < full: q = _part(p, 0, full); e = 0.45 * q * q + 0.55 * _soft(q); at = [_mix(x, y, e) for x, y in zip(_borders(old, one, many, scale), wide)]
-    elif new: q = _part(p, full, 1); e = 1 - (0.45 * (1 - q) ** 2 + 0.55 * _soft(1 - q)); at = [_mix(x, y, e) for x, y in zip(wide, _borders(new, two, many, scale))]
-    else: q = _part(p, full, 1); e = 0.4 * q + 0.6 * _soft(q); at = [v + (far - low) * e for v in wide]
-    c1 = [one[(i - many) % len(one)] for i in range(many)]; c2 = [two[(i - many) % len(two)] for i in range(many)]; dye = _soft(_part(p, full * 0.7, 1.0)) if new else 0.0
-    rings = [(at[i] - (1.0 if i == 0 else 0), at[i + 1], _color(c1[i], c2[i], dye) or "#FFF6E2", None) for i in range(many)]
+    if p < full:
+        q = _part(p, 0, full); e = 0.45 * q * q + 0.55 * _soft(q); first = _borders(old, len(one), scale); first = [first[0]] * (many - len(one)) + first; at = [_mix(x, y, e) for x, y in zip(first, wide)]; groups = [(at, inner + others)]
+    else:
+        q = _part(p, full, 1); land = 1 - (0.45 * (1 - q) ** 2 + 0.55 * _soft(1 - q)); go = 0.4 * q + 0.6 * _soft(q); groups = []
+        if new: groups.append(([_mix(x, y, land) for x, y in zip(wide, _borders(new, len(two), scale))], two))
+        if not same or not new: groups.append(([v + (far - low) * go for v in wide[n:]], others))
+    if len(groups) > 1: z = groups[0][0][-1]; groups[1] = ([max(v, z) for v in groups[1][0]], others)      # none over another
+    rings = [(at[i] - (1.0 if i == 0 else 0), at[i + 1], c or "#FFF6E2", None) for at, cs in groups for i, c in enumerate(cs)]
     w, h = canvas.size; out = out.ravel(); on = np.nonzero((out > rings[0][0] - 1) & (out < rings[-1][1] + 1))[0]
     if len(on): _lay(canvas, cover(out[on], rings), on, (0, 0, w, h), 1.0)

@@ -197,10 +197,11 @@ def lives(spec):
 class Around:
     """The figures around one layer."""
     def __init__(self, spec, sprite, mask=None, free=None):
-        from . import edges
+        from . import edges, form
         self.k = edges.setting(spec["edge"]); self.until = None; w, h = sprite.pixels()[1]; o = spec.get("outline") or {}; grow = float(spec.get("scale", 1.0)) if spec["type"] == "slide" else 1.0
         line = spec.get("line") if spec["type"] == "shape" else None      # a line that need not be closed
         if line: curves = [np.array(line, float) * (w, h)]
+        elif o.get("mask") == "form": curves = outline(np.asarray(form.cut_out(o, (w, h))))
         elif o.get("mask") == "points" and len(o.get("points") or []) >= 3: curves = [np.array(o["points"], float) * (w, h)]
         elif spec["type"] in ("slide", "video"): curves = box(0, 0, w, h)
         else:
