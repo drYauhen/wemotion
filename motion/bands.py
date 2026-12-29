@@ -72,8 +72,8 @@ class Field:
             part = np.concatenate([np.arange(len(c)) / len(c) for c in self.curves]); long = np.concatenate([np.full(len(c), float(len(c))) for c in self.curves]); go = np.concatenate([np.roll(c, -1, 0) - np.roll(c, 1, 0) for c in self.curves])
             go /= np.maximum(np.hypot(*go.T), 1e-6)[:, None]; x, y = np.clip(pts[:, 0].astype(int), 0, W - 1), np.clip(pts[:, 1].astype(int), 0, H - 1); line[y, x] = 0; at[y, x] = np.arange(len(pts))
             _, near = cv2.distanceTransformWithLabels(line, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL); which = np.zeros(near.max() + 1, np.int32); which[near[y, x]] = at[y, x]; i = which[near]
-            gx, gy = np.arange(W) + 0.5, np.arange(H)[:, None] + 0.5; more = np.clip((gx - pts[i, 0]) * go[i, 0] + (gy - pts[i, 1]) * go[i, 1], -1.5, 1.5); a = (part[i] + more / long[i]) * 2 * np.pi
-            self._way = cv2.GaussianBlur(np.cos(a).astype(np.float32), (0, 0), 1.0), cv2.GaussianBlur(np.sin(a).astype(np.float32), (0, 0), 1.0)
+            i = i[::2, ::2]; gx, gy = np.arange(0, W, 2) + 0.5, np.arange(0, H, 2)[:, None] + 0.5; i, _ = _nearest(pts, i, gx, gy, (8, 2, 1)); more = np.clip((gx - pts[i, 0]) * go[i, 0] + (gy - pts[i, 1]) * go[i, 1], -1.5, 1.5); a = (part[i] + more / long[i]) * 2 * np.pi
+            full = lambda v: cv2.warpAffine(v.astype(np.float32), np.float32([[2, 0, 0], [0, 2, 0]]), (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE); self._way = full(np.cos(a)), full(np.sin(a))
         return self._way
 
     @cached_property
@@ -99,7 +99,16 @@ class Field:
 def _precise(mask):
     """px to the outline, more than 0 inside. The quick way of paper.sdf makes rings with corners."""
     import cv2
-    b = (mask > 127).astype(np.uint8); far = lambda a: cv2.distanceTransform(a, cv2.DIST_L2, cv2.DIST_MASK_PRECISE); d = far(b) - far(1 - b); return d - 0.5 * np.sign(d)
+    h, w = mask.shape; q = 4 if w * h < 5e5 else 3 if w * h < 1.5e6 else 2      # finer than a pixel, else a large circle has corners too
+    b = (cv2.resize(mask, (w * q, h * q), interpolation=cv2.INTER_LINEAR) > 127).astype(np.uint8); far = lambda a: cv2.distanceTransform(a, cv2.DIST_L2, cv2.DIST_MASK_PRECISE); d = far(b) - far(1 - b); d -= 0.5 * np.sign(d)
+    return cv2.resize(d, (w, h), interpolation=cv2.INTER_AREA) / q
+
+
+def _nearest(c, own, x, y, steps):
+    """own: roughly which point of the line c is the nearest to each x, y; (which it is, how far squared), one of its neighbors may be nearer still."""
+    for step in steps:
+        near = [(own + v * step) % len(c) for v in range(-6, 7)]; d = np.stack([(c[i, 0] - x) ** 2 + (c[i, 1] - y) ** 2 for i in near]); best = d.argmin(0)[None]; own = np.take_along_axis(np.stack(near), best, 0)[0]
+    return own, np.take_along_axis(d, best, 0)[0]
 
 
 @lru_cache(24)
@@ -319,10 +328,10 @@ class Around:
 
     def _ribbon(self, canvas, m, alpha, p, going, rings):
         """They are one ribbon that comes along the ground, goes round and closes, or runs on and away."""
-        f = self.field; L = f.long; x0, ground = f.point(0.0); g = _grow(m); left = self.k("from") == "left"; ground -= f.middle; X = 1.02 * math.hypot(*canvas.size) / max(g, 1e-3)
+        f = self.field; L = f.long; x0 = f.point(0.0)[0]; ground = float(f.exact[:, 1].max()) - f.pad - f.middle; g = _grow(m); left = self.k("from") == "left"; X = 1.02 * math.hypot(*canvas.size) / max(g, 1e-3)
         if going: tail = (1 - p) ** 1.5 * (L + X); lines = (max(tail, L) - L, tail); arc = (tail / L, 1.0)
         else: front = -X + (L + X) * (1 - (1 - p) ** 1.6); lines = (front - L, min(front, 0.0)); arc = (0.0, front / L)
-        a, z = max(lines[0], -X), min(lines[1], X); flip = 1 if left else -1
+        a, z = max(lines[0], -X), min(lines[1], X); a, z = a - 2 * (going and a == 0 < z), z + 2 * (not going and z == 0 > a); flip = 1 if left else -1
         if z > a:
             lo, hi = rings[0][0], rings[-1][1]; xs = sorted((x0 + flip * a, x0 + flip * z)); b = _box(m, xs[0], ground + lo - 1, xs[1], ground + hi + 1, canvas.size)
             if b:
@@ -389,8 +398,7 @@ def _spread(f, m, w, h):
     line = np.ones((H + 2 * room, W + 2 * room), np.uint8); at = np.zeros(line.shape, np.int32); line[j[on], i[on]] = 0; at[j[on], i[on]] = np.nonzero(on)[0]
     _, which = cv2.distanceTransformWithLabels(line, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL); own = np.zeros(which.max() + 1, np.int32); own[which[j[on], i[on]]] = at[j[on], i[on]]; own = own[which[room:room + H, room:room + W]]
     x, y = np.arange(W) * q, np.arange(H)[:, None] * q
-    for step in (max(round(18 / g), 1), max(round(3 / g), 1)):      # roughly the nearest point of the line; which of its neighbors is nearer still
-        all_ = [(own + v * step) % len(c) for v in range(-6, 7)]; d = np.stack([(c[i, 0] - x) ** 2 + (c[i, 1] - y) ** 2 for i in all_]); best = d.argmin(0)[None]; own = np.take_along_axis(np.stack(all_), best, 0)[0]; far = np.take_along_axis(d, best, 0)[0]
+    _, far = _nearest(c, own, x, y, (max(round(18 / g), 1), max(round(3 / g), 1)))
     far = cv2.warpAffine((np.sqrt(far) + f.middle * g).astype(np.float32), np.float32([[q, 0, -0.5], [0, q, -0.5]]), (w, h), flags=cv2.INTER_LINEAR); lim = max(f.pad - 3, 1); k = np.clip((near - lim * 0.4) / (lim * 0.6), 0, 1)
     return np.where(near < lim, near * g * (1 - k) + np.maximum(far, 0) * k, far).astype(np.float32), f.deep * g
 
