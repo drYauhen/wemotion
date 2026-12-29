@@ -5,6 +5,8 @@ rendered to RGBA frames with Pillow and encoded by FFmpeg into formats with an a
 
 **Agents start at [AGENTS.md](AGENTS.md).**
 
+What goes into the program and what stays the own work of an agent: `AGENTS.md`, "The program or your own hands". Read it before you add a feature.
+
 ## Setup (macOS)
     brew install ffmpeg
     brew install --cask font-inter        # the scenes use Inter

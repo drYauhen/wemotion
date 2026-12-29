@@ -23,8 +23,17 @@ Words that come when they are sung are tied to the song, not typed as seconds: `
 seconds: the tool `song_words`, or `--words` after the scene file. `start` and `duration` stay as the last known times (`README.md`, "Pins").
 The later one can take over with a `transition: {preset: fade, duration: 0.6}`: it starts where the other ends and stands after it in the list.
 
-Layers are `text`, `image`, `video`, `svg`, `shape`, `lyrics`, `flight`, `zone`, `slide`, `sound`. An idea that fits none of the five words is a wish for
-the program: tell Eugene, do not work around it in secret.
+Layers are `text`, `image`, `video`, `svg`, `shape`, `lyrics`, `flight`, `zone`, `slide`, `sound`.
+
+## The program or your own hands
+Eugene's view of the whole (2026-12-29), for design and for code. It is a direction, not a rule with numbers: weigh it anew each time.
+- **The program is not the limit of an idea.** What WeMotion cannot do you may build yourself, a web page as a clip, a drawing made by code, a script that writes the scene, and put it into the project. This is welcome:
+  an idea that has to fit the features there are gets small. Look first whether the program has it already (`--catalog`, `README.md`): what is a layer Eugene can change himself.
+- **It need not be adjustable.** Something of your own that has fixed values and lives a life of its own is fine. Give it a few sliders where they cost little.
+- **Never in secret.** When you hand the work over, say what you built outside of the program, where it lies (keep its source in the project) and what cannot be changed in the app because of it.
+- **Look back afterwards.** Is there something in it that will be needed again? Then it is a wish for the program: tell Eugene, he decides. A trick for one video stays where it is.
+- **Not everything belongs in the program.** Something that is hard to build in, hard to put in a category or a few settings, or quicker for an agent to make by hand than for anybody to set up, stays with the agent.
+  What speaks for building it in: it comes back from project to project, a few clear settings describe it, Eugene wants to turn them himself, it has to move together with slides, words and beats.
 
 ## From a folder of assets to a video
 1. **Look at the assets** and ask what is missing: song, format (16:9, 9:16), mood. Read what was noted about each when it was made: which seconds are spoiled, what to hide
@@ -147,7 +156,7 @@ from the start of the layer itself. An `out` without `at` ends with the layer.
 | slides, pins to song sections, transitions, panels, carousel, relay, collage | `README.md`, "Slides" |
 | cutting figures out, edges, poses on the beat, poses from one picture | `README.md`, "Shapes and edges" |
 | video layers, several figures in one clip | `README.md`, "Video layers" |
-| something no layer can do (liquid letters, WebGL, generated drawing): a web page of your own as a clip, with sliders for Eugene; it can get the words and beats of the song (`"song": true`), never copy them into it by hand | `README.md`, "Web pages" |
+| something no layer can do (liquid letters, WebGL, generated drawing): a web page of your own as a clip, with sliders for Eugene where they help; it can get the words and beats of the song (`"song": true`), never copy them into it by hand | `README.md`, "Web pages" |
 | comics: the script, speech bubbles, a page with a camera | `README.md`, "Comics" |
 | effects and their moments, points on a figure | `README.md`, "Effects", and the files in `motion/effects/` |
 | **design moves**: ideas that worked, when to use them, what they are made of | `WeVault/Tools/WeMotion/Design Moves/WeMotion Design Moves.md`. Read the table, open only the moves that fit |
