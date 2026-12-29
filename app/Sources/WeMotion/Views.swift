@@ -286,6 +286,7 @@ struct PreviewCanvas: View {
     @EnvironmentObject var model: AppModel
     @State private var dropping = false
     @State private var pressed = false
+    @State private var under: Bool?      // pressed with ⌥: is the click still to go one layer deeper
 
     var body: some View {
         Stage(looking: model.looking, canvas: CGSize(width: model.scene.width, height: model.scene.height)) { k, seen in
@@ -309,24 +310,31 @@ struct PreviewCanvas: View {
             .clipped()
             .overlay(Rectangle().stroke(dropping ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: dropping ? 3 : 1))
             .gesture(
-                // Edit mode: press selects what's under the pointer, dragging moves it
+                // Edit mode: press selects what's under the pointer, dragging moves it.
+                // With ⌥ a click goes one layer deeper, and dragging moves what is selected, even if it is covered.
                 DragGesture(minimumDistance: 0, coordinateSpace: .named("canvas"))
                     .onChanged { v in
                         if !pressed {
                             pressed = true
                             let p = CGPoint(x: v.startLocation.x / k, y: v.startLocation.y / k)
-                            if let (id, region) = model.hit(p) {
+                            if model.optionDown() {
+                                under = !model.pressUnder(at: p)
+                            } else if let (id, region) = model.hit(p) {
                                 if model.selection != id { model.selection = id }
-                                model.selectedRegion = region
+                                model.selectedRegion = region; model.reached = nil
                             } else {
                                 model.selection = nil
                             }
                         }
                         if hypot(v.translation.width, v.translation.height) > 2 {
+                            under = nil
                             model.dragSelected(by: CGSize(width: v.translation.width / k, height: v.translation.height / k))
                         }
                     }
-                    .onEnded { _ in pressed = false; model.endDrag() },
+                    .onEnded { v in
+                        if under == true { model.selectUnder(at: CGPoint(x: v.startLocation.x / k, y: v.startLocation.y / k)) }
+                        pressed = false; under = nil; model.endDrag()
+                    },
                 including: model.mode == .edit ? .all : .subviews
             )
         }
@@ -360,7 +368,7 @@ private struct PreviewHint: View {
     let edit: Bool
     var body: some View {
         if looking.look.zoom == nil {
-            Text(edit ? "Edit: everything at rest. Click to select a layer or region, drag to move, corner handle to resize. Drop images here."
+            Text(edit ? "Edit: everything at rest. Click to select a layer or region, ⌥-click for what lies under it, drag to move, corner handle to resize. Drop images here."
                       : "Animate: live engine preview with sound — may skip frames. Video gives smooth playback.")
                 .font(.caption).foregroundStyle(.secondary).padding(8).allowsHitTesting(false)
         }

@@ -197,6 +197,8 @@ Tests: `AgentTests`, `WindowTests.testAgent`.
 The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):
 - **Edit** — the composition at rest, no animation, so nothing is hidden. Click to select a layer or a region of a
   sliced image, drag to move, use the corner handle to resize, drag guides. Drop images from Finder onto the canvas.
+  **⌥-click** selects what lies under the selected layer, one deeper with each click, down to the last one and then from the top again, also what is fully covered: its frame is drawn over everything,
+  with its name and *2 of 5*. **⌥-drag** moves the selected layer from under the others. Locked and hidden layers are passed over; what is inside a slide is reached when the slide is open.
 - **Animate** — live preview from the engine with a time slider. Exact pixels, but playback may skip frames.
 - **Video** — renders a preview video in the background and plays it smoothly in the window. The bar above it shows
   the preview's size and switches it: Full, 75%, 50% (default), 25%. Smaller is faster. **Render Final Video** there, like Render below, always uses full size.
