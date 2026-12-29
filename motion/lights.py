@@ -187,6 +187,17 @@ def melting(stay, glows, t):
 def hurried(gap): return min(1.0, max(gap / 0.65, 0.3))
 
 
+def _or(other):
+    """Looking ahead at a way that is written wrongly breaks nothing: it is told when that way is drawn, with its second (motion/trouble.py)."""
+    def wrap(f):
+        def g(*a, **k):
+            try: return f(*a, **k)
+            except Exception: return other
+        g.__doc__ = f.__doc__; return g
+    return wrap
+
+
+@_or(())
 def travel(way, ease, params, ctx, out=False):
     """What lasts in a way in or out: [(name, from, to, force)] in parts of its time. Moves: until it is nearly in its place."""
     n = 60; sts = [way(1 - ease(i / n) if out else ease(i / n), params, ctx) for i in range(n + 1)]
@@ -210,6 +221,7 @@ def travel(way, ease, params, ctx, out=False):
     return res
 
 
+@_or(1.0)
 def touches(way, ease, params, ctx):
     """The part of a way in after which the figure is in its place, seen and nearly at rest for the first time."""
     sts = [way(ease(i / 60), params, ctx) for i in range(61)]; far = max(math.hypot(s.get("x", 0.0), s.get("y", 0.0)) for s in sts)

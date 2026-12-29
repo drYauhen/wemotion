@@ -74,7 +74,7 @@ def title(l):
     if t == "text" and l.get("line") is not None: return l.get("name") or f"Line {l['line']}"
     if t == "text": return " ".join((l.get("text") or "").split("\n")).strip() or "Text"
     if t in ("image", "video", "svg", "sound"): return l.get("name") or (not l.get("src") and (l.get("place") or {}).get("name")) or os.path.basename(l.get("src") or (l.get("page") or {}).get("folder") or t)
-    if t == "shape": return "Keep Clear" if l.get("clear") else "Empty Frame" if l.get("empty") else {"rect": "Rectangle"}.get(n := l.get("shape", "rect"), n.capitalize())
+    if t == "shape": return l.get("name") or ("Keep Clear" if l.get("clear") else "Empty Frame" if l.get("empty") else {"rect": "Rectangle"}.get(n := l.get("shape", "rect"), n.capitalize()))
     if t == "flight": return "Flight"
     return l.get("name") or str(t).capitalize()
 
@@ -323,9 +323,8 @@ class Work:
         rhythm = f"{len(beats)} beats, one every {sc['_clock'].beat_period():.3f} s" + (f"; the first after 0 s is beat {first + 1}, at {beats[first] + sc['_clock'].offset:.2f} s" if first is not None else "") if beats else "no beats"
         return f"Seconds of {'the slide' if way else 'the project'}, less than 0 = before it begins. {rhythm}\n" + (got or ("No line has these words" if search else "No words are heard here"))
 
-    def look(self, spec, folder, times=None, start=None, end=None, count=None, slide=None, here=None):
-        """`here`: what is open in the app, for the moment under the playhead."""
-        from PIL import Image, ImageDraw, ImageFont
+    def _built(self, spec, folder):
+        """The scene, kept for the next question."""
         from motion import page
         from motion.scene import Scene
         makes, page.MAKES = page.MAKES, True       # an agent waits for the clips of its pages: it judges what it sees
@@ -333,7 +332,69 @@ class Work:
             key = (folder, json.dumps(spec, sort_keys=True), page.shown(spec, {"_base": folder, "fps": spec.get("fps")}))
             if not self.built or self.built[0] != key: self.built = (key, Scene(json.loads(key[1]), folder))
         finally: page.MAKES = makes
-        sc = self.built[1]; length = sc.duration; outside = lambda t: t
+        return self.built[1]
+
+
+    @staticmethod
+    def _picture(im):
+        b = io.BytesIO(); im.save(b, "JPEG", quality=88); return {"type": "image", "data": base64.b64encode(b.getvalue()).decode(), "mimeType": "image/jpeg"}
+
+    def _broken(self, spec, folder):
+        """The scene, or an explanation why there is none."""
+        from motion import trouble
+        try: return self._built(spec, folder)
+        except Exception as e: raise Say("The project cannot be built. " + trouble.line(trouble.explain(e, spec, folder))) from None
+
+    def here(self, spec, folder, time=None, mark=None, slide=None, open=None):
+        """What is on the picture at a second of the project or of a `slide`, at a quick mark, or (`open`) where the person is in the app."""
+        from motion import here
+        sc = self._broken(spec, folder); called = ""
+        if mark is not None:
+            got = here.marks(spec); hit = [m for m in got if m[0] == mark]
+            if not hit: raise Say(f"There is no quick mark {mark}. " + ("There are: " + ", ".join(str(m[0]) for m in got) if got else "There are none: the person sets them with the key M in the app"))
+            _, time, way = hit[0]; called = f"quick mark {mark}, "
+        elif slide: way = find(spec, slide)[2]
+        elif time is None and open: way, time = [o["index"] for o in open["slide"]], open["time"]
+        else: way = []
+        if time is None: raise Say("Give `time` or `mark`")
+        try: own, t, seen = here.reach(sc, way, float(time))
+        except ValueError as e: raise Say(str(e)) from None
+        note = "Set by the person while it played: what they mean can be up to a second earlier, look at the small frames too\n" if mark is not None else ""
+        if seen: return [{"type": "text", "text": called + note + here.tell(sc, t, folder)}, self._picture(here.moment(sc, t, f"{called}{t:.2f} s"))]
+        name = f"“{title(find(spec, way)[0])}”" if way else "the project"
+        note += f"This second of {name} is not in the video: it is trimmed off, turned off, or after the end of the active zone. Here {name} is shown by itself\n"
+        return [{"type": "text", "text": called + note + here.tell(own, float(time), folder, name)}, self._picture(here.moment(own, float(time), f"{called}{float(time):.2f} s of {name}"))]
+
+    def quick_marks(self, spec, folder, start=1):
+        """All quick marks: a sheet of frames and a line for each, 12 at once."""
+        from PIL import ImageOps
+        from motion import here
+        got = [m for m in here.marks(spec) if m[0] >= start]
+        if not got: raise Say("There are no quick marks" + (f" from number {start} on" if start > 1 else "") + ". The person sets them while watching: the key M in the app, or a double click in the lane of marks")
+        sc = self._broken(spec, folder); pics, said, lines = [], [], []; w = 960 if len(got) == 1 else 480 if sc.w >= sc.h else 300
+        for n, t, way in got[:12]:
+            own, whole, seen = here.reach(sc, way, t); at = f"{t:.2f} s in “{title(find(spec, way)[0])}”" if way else ""
+            sc1, t1 = (sc, whole) if seen else (own, t); f = here.frame(sc1, t1, w)
+            if pics and f.size != pics[0].size: f = ImageOps.pad(f, pics[0].size, color="#111")      # a slide of another format
+            pics.append(f); said.append(f"{n}   {whole:.2f} s" if seen else f"{n}   {t:.2f} s, not in the video")
+            lines.append(f"{n} | {f'{whole:.2f} s of the project' if seen else 'not in the video'}{', ' + at if at else ''} | {here.short(sc1, t1)}")
+        more = f"\n{len(got) - 12} more: call it again with `start: {got[12][0]}`" if len(got) > 12 else ""
+        return [{"type": "text", "text": "The person's quick marks, set while it played: what they mean can be up to a second earlier. The marks have no words, ask or listen what each is about; `here` with `mark` shows one with all that is on it\n" + "\n".join(lines) + more},
+                self._picture(here.sheet(pics, said, min(len(pics), 3 if sc.w >= sc.h else 4)))]
+
+    def errors(self, spec, folder):
+        from motion import trouble
+        return trouble.listing(spec, folder)
+
+    def check_frames(self, spec, folder, start=0.0, end=None):
+        from motion import walk
+        return walk.report(walk.walk(spec, folder, float(start or 0.0), end, budget=80))
+
+    def look(self, spec, folder, times=None, start=None, end=None, count=None, slide=None, here=None):
+        """`here`: what is open in the app, for the moment under the playhead."""
+        from PIL import Image
+        sc = self._built(spec, folder)
+        length = sc.duration; outside = lambda t: t
         if slide:      # the slide's own time, as a time of the project
             outside, l = self._outside(sc, find(spec, slide)[2])
             if not l.is_slide: raise Say("`slide` leads to a layer that is not a slide")
@@ -350,10 +411,8 @@ class Work:
             f = sc.render(max(0.0, outside(float(t))), scale=k); bg = Image.new("RGBA", f.size, spec.get("preview_bg") or "#2B2F3A"); bg.alpha_composite(f); pics.append(bg.convert("RGB"))
         if len(pics) == 1: sheet = pics[0]
         else:
-            cols = min(len(pics), 3 if sc.w >= sc.h else 4); pw, ph = pics[0].size; font = ImageFont.load_default(16)
-            sheet = Image.new("RGB", (cols * (pw + 6) - 6, -(-len(pics) // cols) * (ph + 26)), "#111")
-            for i, (p, t) in enumerate(zip(pics, times)):
-                x, y = i % cols * (pw + 6), i // cols * (ph + 26); sheet.paste(p, (x, y + 22)); ImageDraw.Draw(sheet).text((x + 4, y + 1), f"{t:.2f} s", "white", font)
+            from motion.here import sheet as lay
+            sheet = lay(pics, [f"{t:.2f} s" for t in times], min(len(pics), 3 if sc.w >= sc.h else 4))
         b = io.BytesIO(); sheet.save(b, "JPEG", quality=88)
         note = "Frames at " + ", ".join(f"{t:.2f}" for t in times) + " s of " + ("the slide" if slide else "the project") + (", in the whole picture" if slide else "")
         return [{"type": "text", "text": note + "".join(f"\nnote: {x}" for x in sc.warnings[:8])}, {"type": "image", "data": base64.b64encode(b.getvalue()).decode(), "mimeType": "image/jpeg"}]
@@ -579,6 +638,14 @@ class Agent:
         spec, folder, s = self.scene(project)
         return self.work("look", spec=spec, folder=folder, times=times, start=start, end=end, count=count, slide=slide, here=s and {"time": s["time"], "slide": s["slide"]})
 
+    def here(self, time=None, mark=None, slide=None, project=None):
+        spec, folder, s = self.scene(project)
+        return self.work("here", spec=spec, folder=folder, time=time, mark=mark, slide=slide, open=s and {"time": s["time"], "slide": s["slide"]})
+
+    def quick_marks(self, start=1, project=None): spec, folder, s = self.scene(project); return self.work("quick_marks", spec=spec, folder=folder, start=start)
+    def errors(self, project=None): spec, folder, s = self.scene(project); return self.work("errors", spec=spec, folder=folder)
+    def check_frames(self, start=0.0, end=None, project=None): spec, folder, s = self.scene(project); return self.work("check_frames", spec=spec, folder=folder, start=start, end=end)
+
     def find_mouths(self, at): spec, folder, s = self.scene(); return self.work("mouths", spec=spec, folder=folder, at=at)
     def bubble_spot(self, at, time=None): spec, folder, s = self.scene(); return self.work("bubble_spot", spec=spec, folder=folder, at=at, time=time)
 
@@ -635,6 +702,9 @@ TOOLS = [
         "check_only": {**BOOL, "description": "Only say whether it would work"}}, ["summary", "operations"], False),
     _t("look", "Frames of the live scene as a picture. `times`: one moment large, or up to 12 on a sheet; or `count` frames between `start` and `end`. Without anything: where the playhead is. "
        "With `slide` the seconds are of that slide, the picture is still the whole one.", {"times": {"type": "array", "items": NUM_}, "start": NUM_, "end": NUM_, "count": INT, "slide": AT, "project": WHICH}),
+    _t("here", "What is on the picture at one moment, worked out for you: the frame with small ones of the second before, the slide and its own second, the line that is sung, every layer that is seen with its `at`, its size and place, what covers it, what is just coming, going or in a transition, and what the person noted there. "
+       "Take it before you search in the scene yourself. `mark`: a quick mark by its number; `time`: seconds of the project, or of `slide`; without anything where the playhead is.", {"mark": INT, "time": NUM_, "slide": AT, "project": WHICH}),
+    _t("quick_marks", "All quick marks: numbered flags without words that the person set while watching, where they want to talk about something. One sheet of frames and one line for each. Then `here` with `mark` for the one you talk about. They are the person's: leave them there unless they ask.", {"start": {**INT, "description": "From this number on, when there are more than 12"}, "project": WHICH}),
     _t("song_words", "The words of the song heard in the project or in a `slide`, line by line with their seconds there, and its beats. To let a layer come exactly on a word or a beat and stay with it when the song moves, "
        "set its `pin` instead of its times: {start: {word: Fine, line: <the whole line>, n: 1}, end: {the same, edge: end | line}} or {start: {beat: 34}, end: {beat: 36}}; `plus` = seconds later. `n` counts this word in such lines. "
        "Without `end` its `duration` counts.", {"slide": AT, "search": {**STR, "description": "Only lines with this in them"}, "project": WHICH}),
@@ -644,6 +714,8 @@ TOOLS = [
     _t("show", "Takes the person to a place in the app: opens a slide, sets the playhead, selects a layer in it. Changes nothing in the project.", {"slide": AT, "time": NUM_, "layer": {"type": ["string", "integer"]}}, (), False),
     _t("undo", "Takes back your last change. The person's own changes are never taken back.", read=False),
     _t("check", "What is wrong in the scene: misspelled settings, unknown names, missing files and fonts.", {"project": WHICH}),
+    _t("check_frames", "Draws the whole project small, all along and inside every transition and every way in and out, and gives all errors at once with their seconds. `check` only reads the scene, this finds what breaks while a frame is made. Run it before you say that something is done. Takes up to a minute and a half.", {"start": NUM_, "end": NUM_, "project": WHICH}),
+    _t("errors", "Errors that the person ran into while watching or rendering this project, with the seconds, the place and the reason, and whether they are still there. For “it was red”, “look at the errors”.", {"project": WHICH}),
     _t("add_files", "Copies pictures, clips, sounds or SVG files into the open project and gives the `src` for a layer. Large clips can also be used with their full path, without a copy. When a file carries a note from when it was made (spoiled seconds, what to hide), it is shown: go by it. The folder of a web page (with its asset.json, `guide` “Web pages”) gives the `page` for a layer of type video.",
        {"files": {"type": "array", "items": STR, "description": "Full paths"}}, ["files"], False),
     _t("add_song", "Brings a song into the open project and finds its beats, for lyrics and moves on the beat. Music that is only heard is a layer of the type sound instead. `word_timing_file`: the JSON answer of WeSuno's get_word_timing saved as a file (words and sound); `audio`: only a sound file. Gives the `music` block to set.",

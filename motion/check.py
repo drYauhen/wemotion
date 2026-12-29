@@ -38,7 +38,7 @@ NAME = ("a name or a list of names", lambda v: isinstance(v, (str, list)))
 def one(*names): return "one of: " + ", ".join(map(str, names)), lambda v: v in names
 
 # ---------- the fixed keys of a scene ----------
-CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "living_frame": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "layers": LIST, "clip_sound": YES, "tracks": LIST, "active_until": NUM,
+CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "living_frame": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "quick_marks": LIST, "layers": LIST, "clip_sound": YES, "tracks": LIST, "active_until": NUM,
            "inside_off": DICT, "switched_off": DICT, "name": TEXT, "score": DICT, "cues": DICT}
 SCENE = {**CONTENT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "outfits": DICT, "shared": DICT, "script": DICT}
 SHARED = {**CONTENT, "size": XY}
@@ -95,6 +95,7 @@ MORE_CAROUSEL = {"fill": YES, "ring": YES}
 ENTRY = {"effect": TEXT, "off": YES, "roles": LIST, "id": ANY, "every": NUM, "strong": YES, "offset": NUM, "duration": NUM, "attack": NUM,
          "sections": LIST, "amount": NUM, "start": NUM, "end": NUM, "fade_in": NUM, "fade_out": NUM, "when": TEXT, "at": ("a list of times", lambda v: isinstance(v, list) and all(map(_n, v)))}
 TYPES = [*KINDS]
+MEANT = {"top": "up", "bottom": "down", "above": "up", "below": "down"}      # what the sides are called elsewhere, the app says top and bottom, too
 
 
 def nearest(name, names):
@@ -140,7 +141,9 @@ class Reader:
                 if not (_n(v) and 0 <= v < len(p["choices"])) and not (k in points and isinstance(v, str)):
                     self.error(where, f"`{k}` should be a number: {', '.join(f'{i} = {c}' for i, c in enumerate(p['choices']))}; it is {v!r}")
             elif p.get("choices"):
-                if v not in p["choices"] and not (k == "from" and isinstance(v, str)): self.error(where, f"`{k}` should be one of: {', '.join(map(str, p['choices']))}, it is {v!r}")
+                if v not in p["choices"]:
+                    meant = MEANT.get(v) if isinstance(v, str) else None
+                    self.error(where, f"`{k}` should be one of: {', '.join(map(str, p['choices']))}, it is {v!r}" + (f", did you mean `{meant}`?" if meant in p["choices"] else ""))
             elif _n(v):
                 if lo is not None and v < lo or hi is not None and v > hi: self.note(where, f"`{k}: {v}` is outside its usual range {lo} … {hi}")
             elif _n(d) and v is not None and not (k in points and isinstance(v, str)): self.error(where, f"`{k}` should be a number, it is {v!r}")

@@ -14,6 +14,22 @@ FORMATS = {
              "-auto-alt-ref", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4"],
 }
 
+
+class Broken(RuntimeError):
+    """A frame could not be drawn: what trouble.explain says, and the second."""
+    def __init__(self, x, t): super().__init__(x, t); self.x, self.t = x, t
+    def __str__(self):
+        from . import trouble
+        return f"{self.t:.2f} s. {trouble.line(self.x)}"
+
+
+def _tried(scene, t, scale, w, h):
+    try: return _frame(scene, t, scale, w, h)
+    except Exception as e:
+        from . import trouble
+        raise Broken(trouble.explain(e, *(getattr(scene, "args", None) or (None, None))), t) from e
+
+
 def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t1=None, scale=1.0, fps=None):
     """Render [t0, t1) of the scene (default: all of it). scale < 1 and a lower fps make quick drafts.
     The preview mp4 gets the sound of the same range (motion/sound.py)."""
@@ -50,7 +66,7 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
     times = [t0 + i / fps for i in range(n)]
     workers = max(1, (os.cpu_count() or 2) // 2)
     if n < 90 or workers == 1 or not getattr(scene, "args", None):
-        frames = (_frame(scene, t, scale, w, h) for t in times)
+        frames = (_tried(scene, t, scale, w, h) for t in times)
         pool = None
     else:   # frames are pure functions of t: render them in parallel, in order
         pool = mp.get_context("spawn").Pool(workers, _init_worker, (scene.args,))
@@ -61,6 +77,8 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
             if progress and (i % 5 == 0 or i == n - 1): progress(i + 1, n)
         proc.stdin.close()
         if proc.wait() != 0: raise RuntimeError("ffmpeg failed")
+    except BaseException:
+        proc.kill(); raise      # half a video is none
     finally:
         if pool: pool.terminate()
         if mixed: os.remove(mixed)
@@ -96,4 +114,4 @@ def _init_worker(args):
 
 
 def _worker_frame(job):
-    return _frame(_SCENE, *job)
+    return _tried(_SCENE, *job)      # explained here: the way it went through is lost between the processes

@@ -2,6 +2,10 @@
          python -m motion scenes/plop.yaml --still 1.2   # one PNG frame for a quick check
          python -m motion scenes/plop.yaml --check       # what is wrong in the file: misspelled keys, missing files (--json for programs)
 
+         python -m motion scenes/plop.yaml --check-frames   # draws all of it small, also inside every transition: all errors with their seconds
+         python -m motion scenes/plop.yaml --errors      # errors met in the project while somebody watched or rendered it, and whether they are still there
+         python -m motion scenes/plop.yaml --here 12.5   # what is on the picture there, --marks: the same in short for all quick marks
+
          python -m motion --reviews ["Project"]          # stars and notes of finished projects: the list, or one project
          python -m motion --projects --without Tests     # the library by workspaces; --put "Project" Tests moves one
          python -m motion --links                        # find renamed or moved files of all projects (--whole-disk: by content, everywhere)
@@ -13,7 +17,7 @@ Helper modes for the GUI shell (app/):
          python -m motion --serve                  # JSON lines on stdin -> replies on stdout (preview)"""
 import argparse, json, os, sys, time
 from .scene import Scene, load
-from .export import export, new_sound
+from .export import Broken, export, new_sound
 from . import looks, tools
 
 
@@ -30,6 +34,10 @@ def main():
     ap.add_argument("--progress", action="store_true", help="print PROGRESS i n while rendering")
     ap.add_argument("--catalog", action="store_true")
     ap.add_argument("--check", action="store_true", help="say what is wrong in the scene and stop; exit code 1 when there are errors")
+    ap.add_argument("--check-frames", action="store_true", help="draw the whole project small and name all errors with their seconds; --range for a part; exit code 1 when there are errors")
+    ap.add_argument("--errors", action="store_true", help="errors that were met in this project, and whether they are still there")
+    ap.add_argument("--here", type=float, metavar="SECOND", help="what is on the picture at this second: layers, sizes, what covers what, what moves, the line that is sung")
+    ap.add_argument("--marks", nargs="?", type=int, const=0, metavar="N", help="the quick marks of the project in short, or what is on the picture at one of them")
     ap.add_argument("--mouths", nargs="+", metavar="LAYER", help='find the mouths in a picture or a clip, the way to it by names or numbers: --mouths Page Bar "Bar clip"')
     ap.add_argument("--bubble-spot", nargs="+", metavar="LAYER", help="propose a free place for a speech bubble that is in the scene, the way to it by names or numbers")
     ap.add_argument("--words", nargs="*", metavar="SLIDE", help="the words and beats of the song with their seconds, in the project or in a slide: marks for `pin`")
@@ -79,6 +87,27 @@ def main():
         try: print((Work().mouths if a.mouths else Work().bubble_spot)(spec, a.base or os.path.dirname(os.path.abspath(a.scene)), a.mouths or a.bubble_spot))
         except Say as e: sys.exit(str(e))
         return
+    base = a.base or os.path.dirname(os.path.abspath(a.scene))
+    if a.errors:
+        from . import trouble
+        print(trouble.listing(spec, base)); return
+    if a.here is not None or a.marks is not None:
+        import base64
+        from .agent import Say, Work
+        try: got = Work().quick_marks(spec, base) if a.marks == 0 else Work().here(spec, base, time=a.here, mark=a.marks)
+        except Say as e: sys.exit(str(e))
+        for x in got:
+            if x["type"] == "text": print(x["text"]); continue
+            os.makedirs(a.out, exist_ok=True); p = os.path.join(a.out, f"{name}_{'marks' if a.marks == 0 else f'mark{a.marks}' if a.marks else f'{a.here:.2f}s'}.jpg")
+            with open(p, "wb") as f: f.write(base64.b64decode(x["data"]))
+            print(p)
+        return
+    if a.check_frames:
+        from . import check, walk
+        said = [x for x in check.check(spec, base, build=False) if x["level"] == "error"]
+        if said: print(check.report(said))
+        t0, t1 = (float(x) for x in a.range.replace(":", "-").split("-", 1)) if a.range else (0.0, None)
+        r = walk.walk(spec, base, t0, t1); print(walk.report(r)); sys.exit(bool(said or r["errors"]))
     if a.check:
         from . import check
         found = check.check(spec, a.base or os.path.dirname(os.path.abspath(a.scene)))
@@ -101,9 +130,11 @@ def main():
     if a.progress:
         def cb(i, n): print(f"PROGRESS {i} {n}", flush=True)
     if a.picture_of: print(new_sound(sc, a.picture_of, os.path.join(a.out, f"{name}_preview.mp4"), t0, t1), flush=True); return
-    for p in export(sc, a.out, name, a.formats.split(","), spec.get("preview_bg", "#2B2F3A"), progress=cb,
-                    t0=t0, t1=t1, scale=scale, fps=fps):
-        print(p, flush=True)
+    try: made = export(sc, a.out, name, a.formats.split(","), spec.get("preview_bg", "#2B2F3A"), progress=cb, t0=t0, t1=t1, scale=scale, fps=fps)
+    except Broken as e:
+        from . import trouble
+        trouble.note(e.x, base, e.t, during="render"); sys.exit(f"{e}\n({e.x['what']}{' at ' + e.x['trace'][-1] if e.x['trace'] else ''})")
+    for p in made: print(p, flush=True)
     print(f"done in {time.time() - t:.1f} s")
 
 
