@@ -231,6 +231,7 @@ extension AppModel {
             let job = RenderJob()
             videoRendering = true; videoProgress = 0
             var extra = percent == 100 ? [] : ["--scale", String(Double(percent) / 100)]
+            if !trail.isEmpty, let o = try? JSONSerialization.data(withJSONObject: ["slide": Array(pathNames.dropFirst().prefix(trail.count)), "origin": timelineOrigin] as [String: Any]) { extra += ["--opened", String(decoding: o, as: UTF8.self)] }      // for the log of errors
             if let r = range { extra += ["--range", String(format: "%.3f-%.3f", r.lowerBound, r.upperBound)] }
             // only the sound has changed: the picture is taken from the video there is
             if let old = videoURL, pictureIsCurrent { extra += ["--picture-of", old.path] }
@@ -574,6 +575,10 @@ struct TimelineStrip: View {
                                 Rectangle().fill(Color.yellow.opacity(0.7)).frame(width: 1)
                                     .offset(x: CGFloat(min(m.t, dur) / dur) * w)
                             }
+                            ForEach(model.scene.quickMarks) { m in
+                                Rectangle().fill(QuickMark.color.opacity(0.7)).frame(width: 1)
+                                    .offset(x: CGFloat(min(m.t, dur) / dur) * w)
+                            }
                         }
                         .modifier(TimeWindow(width: view, shift: shift)).offset(x: labelWidth).allowsHitTesting(false)
                     }
@@ -844,6 +849,7 @@ struct TimeRuler: View {
                 if !model.marksExpanded {
                     MarkTicks(width: width, duration: duration, height: Self.height)
                 }
+                TroubleTicks(width: width, duration: duration, height: Self.height).zIndex(1)
                 ForEach(ticks, id: \.self) { n in
                     let t = Double(n) * step, x = CGFloat(t / duration) * width
                     Rectangle().fill(Color.secondary.opacity(0.5)).frame(width: 1, height: 6)

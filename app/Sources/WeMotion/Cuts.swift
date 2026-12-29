@@ -75,6 +75,7 @@ extension AppModel {
             a.setDuration(t - span.lowerBound); a.d["out"] = nil; a.d["fade_out"] = nil; without("out", &a)
             // the song of a slide goes on over the cut, too; linked copies share theirs
             if a.isSlide, a.use == nil { for (k, end) in [("fade_out", true), ("fade_in", false)] { if var m = (end ? a : b).d["music"]?.object { m[k] = nil; if end { a.d["music"] = .object(m) } else { b.d["music"] = .object(m) } } } }
+            if a.isSlide, a.use == nil { let t0 = t - span.lowerBound + a.slideFrom; a.d.quickMarks.removeAll { $0.t >= t0 }; b.d.quickMarks.removeAll { $0.t < t0 } }
             s.layers[i] = a; s.layers.insert(b, at: i + 1); new.insert(b.id)
             if let r = rows[id] { want[id] = Double(r); want[b.id] = Double(r) }
         }

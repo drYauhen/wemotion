@@ -74,6 +74,7 @@ def react(name, params=None):
     return deco
 
 DIRS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
+def SIDE(default): return P(default, choices=[*DIRS], doc="the side it comes from")
 
 
 def keyframes(p, keys, smooth=True):
@@ -94,7 +95,7 @@ def appear(p, k, ctx=None):
 @enter("fade")
 def fade(p, k, ctx=None): return {"opacity": p}
 
-@enter("slide", easing="outExpo")
+@enter("slide", easing="outExpo", params={"from": SIDE("left")})
 def slide(p, k, ctx=None):
     dx, dy = DIRS[k.get("from", "left")]; d = k.get("distance", 300)
     return {"x": dx * d * (1 - p), "y": dy * d * (1 - p), "opacity": min(1, p * 2)}
@@ -182,7 +183,7 @@ def stamp(p, k, ctx=None):
     s = k.get("from_scale", 2.5) + (1 - k.get("from_scale", 2.5)) * p
     return {"sx": s, "sy": s, "opacity": min(1, p * 4)}
 
-@enter("flip", easing="outBack")
+@enter("flip", easing="outBack", params={"axis": P("y", choices=["y", "x"], doc="y: like a door, x: like a flap")})
 def flip(p, k, ctx=None):
     """Card flip around the vertical (axis: y) or horizontal (axis: x) axis — flat 2D version of flipInY/X."""
     v = max(p, 0.0001)
@@ -194,7 +195,7 @@ def bounce_in(p, k, ctx=None):
     s = keyframes(p, [(0, 0.3), (0.2, 1.1), (0.4, 0.9), (0.6, 1.03), (0.8, 0.97), (1, 1)])
     return {"sx": s, "sy": s, "opacity": min(1, p / 0.6)}
 
-@enter("back_in", easing="linear")
+@enter("back_in", easing="linear", params={"from": SIDE("left")})
 def back_in(p, k, ctx=None):
     """Flies in shrunk from a side, then grows to full size (Animate.css backInLeft/Right/Up/Down)."""
     dx, dy = DIRS[k.get("from", "left")]; d = k.get("distance", 1200)
@@ -202,7 +203,7 @@ def back_in(p, k, ctx=None):
     s = keyframes(p, [(0, 0.7), (0.8, 0.7), (1, 1)])
     return {"x": dx * d * travel, "y": dy * d * travel, "sx": s, "sy": s, "opacity": keyframes(p, [(0, 0.7), (0.8, 1)])}
 
-@enter("spring_in", easing="linear")
+@enter("spring_in", easing="linear", params={"from": SIDE("right")})
 def spring_in(p, k, ctx=None):
     """Slides in from a side on a physical spring, overshooting and settling."""
     dx, dy = DIRS[k.get("from", "right")]; d = k.get("distance", 600)
@@ -217,7 +218,7 @@ def spring_pop(p, k, ctx=None):
     v = spring_curve(p, k.get("bounces", 2), k.get("decay", 5.3))
     return {"sx": v, "sy": v, "opacity": min(1, p * 4)}
 
-@enter("fly", easing="outExpo")
+@enter("fly", easing="outExpo", params={"from": SIDE("right")})
 def fly(p, k, ctx=None):
     """Flies in from far off-screen along a direction, with a slight tilt."""
     dx, dy = DIRS[k.get("from", "right")]; d = k.get("distance", 1400)

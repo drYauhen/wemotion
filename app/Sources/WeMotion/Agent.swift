@@ -114,7 +114,7 @@ extension AppModel {
             agentApply(SceneDoc(json: p), by: who, summary: what, place: r["place"] as? [Int] ?? [])
             return agentState
         case "engine":
-            let does = ["scene", "check", "projects", "put", "reviews", "look", "add_files", "noted", "add_song", "catalog", "guide", "mouths", "bubble_spot", "words"]
+            let does = ["scene", "check", "projects", "put", "reviews", "look", "add_files", "noted", "add_song", "catalog", "guide", "mouths", "bubble_spot", "words", "here", "quick_marks", "errors", "check_frames"]
             guard let what = r["do"] as? String, does.contains(what) else { throw AgentError("unknown work") }
             return try await agentEngine.call(["cmd": "agent", "do": what, "args": r["args"] ?? [:]])
         case "undo":
@@ -153,6 +153,8 @@ extension AppModel {
         o["slide"] = agentPath; o["time"] = time; o["duration"] = scene.duration; o["mode"] = mode.rawValue
         o["selected"] = scene.layers.enumerated().filter { selected.contains($1.id) }.map { ["index": $0, "name": $1.title, "type": $1.type] as [String: Any] }
         if let r = previewRange { o["range"] = [r.lowerBound, r.upperBound] }
+        o["quick_marks"] = project.json.quickNumbers.sorted()
+        if let s = stuckHere { o["stopped"] = "\(clock(s.t)): \(s.text)" }
         o["can_undo"] = history.done.last?.agent != nil
         return o
     }

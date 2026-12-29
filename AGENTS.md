@@ -42,6 +42,7 @@ the program: tell Eugene, do not work around it in secret.
        .venv/bin/python -m motion "<project>/scene.yaml" --check
 
    The engine leaves out what it does not know without a word, so a misspelled key is found only here.
+   When the scene is complete, and before you say it is done: `--check-frames` instead of `--check`. It draws the whole project small, also inside every transition, and gives all errors with their seconds.
 6. **Look at frames** and open the pictures. Judge them as a designer: is it readable, does one thing lead, is anything cut off by accident?
 
        .venv/bin/python -m motion "<project>/scene.yaml" --still 12.5 -o /tmp/look
@@ -65,6 +66,9 @@ these tools ask him to go back to All Projects first, and to open the project ag
 Prefer them when you have them. `status` says what is open, selected and marked; `open_project` and `create_project` replace step 2 (`workspace: Tests` for a try), `add_files` copies the
 assets, `edit_scene` changes and checks, `look` gives frames of what is open, saved or not. One idea per `edit_scene`, with a `summary` in Eugene's
 language that says what and why: he learns from it. Rendering stays with the command line (step 7); the app saves about a second after a change.
+
+Before you say it is done: `check_frames`, it draws all of it and finds what breaks only in a transition. Something was red, or Play stopped: `errors`. The person speaks of a mark by its number ("mark 3"), or of a
+second: `here` gives the frame and all that is on it at once, `quick_marks` all marks on one sheet; do not search in the scene first. The marks are the person's, leave them.
 
 What starts after `duration` of the project, or after `active_until` of a slide (seconds of its own), is kept aside by Eugene and never in the video: leave it there. The end of this active zone is his, do not move it unasked in a project he works on.
 
