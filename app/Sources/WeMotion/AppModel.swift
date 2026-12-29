@@ -94,7 +94,7 @@ final class AppModel: ObservableObject {
     }
     /// Selected layers. `selection` is the one the inspector shows, when exactly one is selected.
     @Published var selected: Set<Layer.ID> = [] {
-        didSet { if selected != oldValue { selectedRegion = nil; speedPoint = nil; if clipOpen != nil, selected != Set([clipOpen!]) { leaveClip() } } }
+        didSet { if selected != oldValue { selectedRegion = nil; reached = nil; speedPoint = nil; if clipOpen != nil, selected != Set([clipOpen!]) { leaveClip() } } }
     }
     /// The speed curve under the timeline (SpeedCurve.swift): is it open, its selected point, a copied curve, and the scene when the mouse was pressed on a speed.
     @Published var speedOpen = false
@@ -116,12 +116,15 @@ final class AppModel: ObservableObject {
     private var sameCommand = false
     /// Whether the mouse button is held; tests set their own.
     var mouseDown: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
+    var optionDown: () -> Bool = { NSEvent.modifierFlags.contains(.option) }
     var selection: Layer.ID? {
         get { selected.count == 1 ? selected.first : nil }
         set { selected = newValue.map { [$0] } ?? [] }
     }
     /// Selected region of a sliced image layer (index into its regions), nil = the whole layer.
     @Published var selectedRegion: Int?
+    @Published var reached: Reached?        // by ⌥-clicks on the canvas (Editing.swift)
+    var deeper: CGPoint?                    // pressed there with ⌥: let go without a drag, it goes one layer deeper
 
     // editor mode
     enum Mode: String, CaseIterable { case edit = "Edit", animate = "Animate", video = "Video" }

@@ -580,6 +580,7 @@ private struct ZoneFrame: View {
     @EnvironmentObject var model: AppModel
     @State private var start: CGRect?
     @State private var wasSelected: Bool?    // when the mouse went down
+    @State private var under = false         // ⌥: the click is for the layers under it
 
     var body: some View {
         let b = zone.zoneBox, color = zoneColor(zone), selected = model.selected.contains(zone.id)
@@ -595,11 +596,14 @@ private struct ZoneFrame: View {
                 .allowsHitTesting(!zone.isLocked)
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("canvas"))
                     .onChanged { v in
+                        if wasSelected == nil, !under, model.mode == .edit, model.optionDown() { under = true }
+                        if under { return }
                         if wasSelected == nil { wasSelected = selected; model.pickZone(zone.id) }
                         guard hypot(v.translation.width, v.translation.height) > 2 || start != nil else { return }
                         drag(b) { $0.moved(v.translation.width / size.width, v.translation.height / size.height) }
                     }
                     .onEnded { v in     // a click selects the zone, one more goes to what lies under it
+                        if under { under = false; model.selectUnder(at: CGPoint(x: v.startLocation.x / k, y: v.startLocation.y / k)); return }
                         if start == nil, wasSelected == true, model.mode == .edit { model.select(at: CGPoint(x: v.location.x / k, y: v.location.y / k)) }
                         start = nil; wasSelected = nil
                     })

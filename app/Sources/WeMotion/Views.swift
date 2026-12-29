@@ -309,24 +309,16 @@ struct PreviewCanvas: View {
             .clipped()
             .overlay(Rectangle().stroke(dropping ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: dropping ? 3 : 1))
             .gesture(
-                // Edit mode: press selects what's under the pointer, dragging moves it
+                // Edit mode: press selects what's under the pointer, dragging moves it.
+                // With ⌥ a click goes one layer deeper, and dragging moves what is selected, even if it is covered.
                 DragGesture(minimumDistance: 0, coordinateSpace: .named("canvas"))
                     .onChanged { v in
-                        if !pressed {
-                            pressed = true
-                            let p = CGPoint(x: v.startLocation.x / k, y: v.startLocation.y / k)
-                            if let (id, region) = model.hit(p) {
-                                if model.selection != id { model.selection = id }
-                                model.selectedRegion = region
-                            } else {
-                                model.selection = nil
-                            }
-                        }
+                        if !pressed { pressed = true; model.pressCanvas(at: CGPoint(x: v.startLocation.x / k, y: v.startLocation.y / k)) }
                         if hypot(v.translation.width, v.translation.height) > 2 {
-                            model.dragSelected(by: CGSize(width: v.translation.width / k, height: v.translation.height / k))
+                            model.dragCanvas(by: CGSize(width: v.translation.width / k, height: v.translation.height / k))
                         }
                     }
-                    .onEnded { _ in pressed = false; model.endDrag() },
+                    .onEnded { _ in pressed = false; model.releaseCanvas() },
                 including: model.mode == .edit ? .all : .subviews
             )
         }
@@ -360,7 +352,7 @@ private struct PreviewHint: View {
     let edit: Bool
     var body: some View {
         if looking.look.zoom == nil {
-            Text(edit ? "Edit: everything at rest. Click to select a layer or region, drag to move, corner handle to resize. Drop images here."
+            Text(edit ? "Edit: everything at rest. Click to select a layer or region, ⌥-click for what lies under it, drag to move, corner handle to resize. Drop images here."
                       : "Animate: live engine preview with sound — may skip frames. Video gives smooth playback.")
                 .font(.caption).foregroundStyle(.secondary).padding(8).allowsHitTesting(false)
         }

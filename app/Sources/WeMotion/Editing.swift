@@ -34,6 +34,9 @@ struct LayerBox: Equatable {
     }
 }
 
+/// The layer that ⌥-clicks have come to: the n-th from the top of those under the pointer.
+struct Reached: Equatable { var id: Layer.ID, n: Int, of: Int }
+
 /// When a layer (or one of its regions) enters, idles and exits, in seconds.
 struct Spans {
     var visible: ClosedRange<Double>
@@ -56,8 +59,12 @@ extension AppModel {
 
     // MARK: selection on the canvas
 
-    /// Picks the frontmost layer under a point (scene pixels); for a sliced image also the region.
-    func hit(_ p: CGPoint) -> (Layer.ID, Int?)? {
+    /// The frontmost layer under a point (scene pixels); for a sliced image also the region.
+    func hit(_ p: CGPoint) -> (Layer.ID, Int?)? { stack(at: p).first }
+
+    /// All layers under a point, the frontmost first, also those that others cover.
+    func stack(at p: CGPoint) -> [(Layer.ID, Int?)] {
+        var out: [(Layer.ID, Int?)] = []
         let there = scene.pieces
         for i in scene.layers.indices.reversed() where i < layout.count {
             let lb = layout[i], l = scene.layers[i]
@@ -65,16 +72,40 @@ extension AppModel {
             // everything is on the canvas only in its own time; what lasts to the end is there at the end, too
             if let p = there[i], time < p.lowerBound - 0.0005 || time >= p.upperBound && (p.upperBound < scene.duration - 0.0005 || time > scene.duration + 0.0005 && !l.isOpen) { continue }
             guard lb.box.contains(p) else { continue }
-            if lb.sliced, let r = lb.units.firstIndex(where: { $0.contains(p) }) { return (scene.layers[i].id, r) }
-            if !lb.sliced { return (scene.layers[i].id, nil) }
+            if lb.sliced, let r = lb.units.firstIndex(where: { $0.contains(p) }) { out.append((l.id, r)) }
+            else if !lb.sliced { out.append((l.id, nil)) }
         }
-        return nil
+        return out
+    }
+
+    /// The mouse goes down on the canvas. With ⌥ what is selected stays, so that it can be dragged from under others; if it is not here,
+    /// the frontmost layer is taken at once.
+    func pressCanvas(at p: CGPoint) {
+        deeper = nil
+        if !optionDown() { select(at: p) }
+        else if stack(at: p).contains(where: { $0.0 == selection }) { deeper = p }
+        else { selectUnder(at: p) }
+    }
+    func dragCanvas(by t: CGSize) { deeper = nil; dragSelected(by: t) }
+    func releaseCanvas() {
+        if let p = deeper { selectUnder(at: p) }
+        deeper = nil; endDrag()
+    }
+
+    /// Selects the next layer under the selected one, after the last one the frontmost again.
+    func selectUnder(at p: CGPoint) {
+        let s = stack(at: p)
+        guard !s.isEmpty else { selection = nil; return }
+        let n = s.firstIndex { $0.0 == selection }.map { ($0 + 1) % s.count } ?? 0
+        if selection != s[n].0 { selection = s[n].0 }
+        selectedRegion = s[n].1
+        reached = Reached(id: s[n].0, n: n + 1, of: s.count)
     }
 
     func select(at p: CGPoint) {
         guard let (id, region) = hit(p) else { selection = nil; return }
-        selection = id
-        selectedRegion = region
+        if selection != id { selection = id }
+        selectedRegion = region; reached = nil
     }
 
     var selectedBox: LayerBox? {
@@ -257,6 +288,12 @@ struct EditOverlay: View {
                 if !model.all(model.selected, .locked) {
                     ResizeHandle(center: CGPoint(x: r.midX, y: r.midY))
                         .offset(x: r.maxX - 6, y: r.maxY - 6)
+                }
+                // it can be covered, or as large as the others: say which one it is
+                if let a = model.reached, a.id == model.selection, let l = model.scene.layers.first(where: { $0.id == a.id }) {
+                    Text("\(l.title) · \(a.n) of \(a.of)").font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1).fixedSize()
+                        .padding(.horizontal, 6).padding(.vertical, 2).background(Color.accentColor)
+                        .offset(x: max(r.minX, 0), y: max(r.minY, 0)).allowsHitTesting(false)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
