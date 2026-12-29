@@ -52,6 +52,11 @@ def places(slide): return [l for l, _ in _all(slide) if isinstance(l.get("place"
 def _called(l): return str(l["place"].get("name") or l.get("name") or l["type"])
 
 
+def timed(slide):
+    """It has a timing of its own, by words or beats. A slide that somebody saved in the app has none: it keeps its length."""
+    return bool(slide.get("template")) or any(l.get("template") for l, _ in _all(slide))
+
+
 def listing():
     """What an agent or the app needs to choose one."""
     out = []
@@ -61,7 +66,7 @@ def listing():
         o = slide.get("template") or {}; roles = any(l.get("role") for l, _ in _all(slide)); thumbs = {s: p for s in restyle.files() if os.path.exists(p := os.path.join(f, f"thumb {s}.png"))}
         out.append({"name": name, "about": str(o.get("about", "")), "suits": str(o.get("suits", "")), "beats": o.get("beats"), "size": [spec.get("width", 1920), spec.get("height", 1080)],
                     "places": [_called(l) for l in places(slide)], "words": any((l.get("template") or {}).get("words") for l, _ in _all(slide)), "styles": [s for s in restyle.files() if s != restyle.PLAIN] if roles else [],
-                    "style": o.get("style"), "ready": os.path.dirname(f) == BUILTIN, "folder": f, "thumb": p if os.path.exists(p := os.path.join(f, "thumb.png")) else None, "thumbs": thumbs})
+                    "style": o.get("style"), "timed": timed(slide), "ready": os.path.dirname(f) == BUILTIN, "folder": f, "thumb": p if os.path.exists(p := os.path.join(f, "thumb.png")) else None, "thumbs": thumbs})
     return out
 
 
@@ -233,7 +238,7 @@ def make(name, spec, folder, bring, slide=(), line=None, to_line=None, start=Non
     slide: the way by numbers to the slide it goes into. line, to_line: made for these lines of the song; without them it begins at `start` and goes by beats.
     text: words when none are sung, `GO GO | GIRL`. files: {place: file or {src, from, speed...}}. bring(file) -> the src for it in the project."""
     from . import music, slides
-    t, made, home = read(name); made = copy.deepcopy(made); about = made.pop("template", None) or {}; say = []
+    t, made, home = read(name); made = copy.deepcopy(made); own = None if timed(made) else float(made.get("duration") or t.get("duration") or 4); about = made.pop("template", None) or {}; say = []
     if t.get("shared"): raise ValueError("a template with shared slides can only be used in the app")
     sc = {**slides.upgrade(copy.deepcopy(spec)), "_base": folder}; music.tune(sc)
     for i in slide:
@@ -245,13 +250,15 @@ def make(name, spec, folder, bring, slide=(), line=None, to_line=None, start=Non
         every, a, b = lines(sc, line, to_line, near if near is not None else start); picked = every[a:b + 1]; ws = [(*w, L["text"]) for L, group in picked for w in group]
         first, last = ws[0], ws[-1]; start = max(0.0, first[1] - LEAD); after = every[b + 1][1][0] if b + 1 < len(every) else None; over = max(w[2] for w in ws)
         made["pin"] = {"start": {"word": first[0], "line": first[4], "n": first[3], "plus": -LEAD}}
-        if after and after[1] - over < 1.5: end = after[1] - LEAD; made["pin"]["end"] = {"word": after[0], "line": every[b + 1][0]["text"], "n": after[3], "plus": -LEAD}
+        if own: end = start + own; made["pin"].pop("end", None)
+        elif after and after[1] - over < 1.5: end = after[1] - LEAD; made["pin"]["end"] = {"word": after[0], "line": every[b + 1][0]["text"], "n": after[3], "plus": -LEAD}
         else: end = over + 0.3; made["pin"]["end"] = {"word": last[0], "line": last[4], "n": last[3], "edge": "end", "plus": round(end - last[2], 3)}
         length = end - start
     else:
-        start = float(start or 0.0); clock = sc.get("_clock"); grid = [b + clock.offset for b in clock._grid()[0]] if clock else []; i = next((i for i, b in enumerate(grid) if b >= start - 0.12), None)
-        length = grid[i + count] - grid[i] if i is not None and i + count < len(grid) else count * 0.5
-        if i is not None and abs(grid[i] - start) < 0.12 and i + count < len(grid): start = max(0.0, grid[i]); made["pin"] = {"start": {"beat": i + 1}, "end": {"beat": i + count + 1}}
+        start = float(start or 0.0); length = own
+        clock = sc.get("_clock"); grid = [b + clock.offset for b in clock._grid()[0]] if clock else []; i = next((i for i, b in enumerate(grid) if b >= start - 0.12), None)
+        if not own: length = grid[i + count] - grid[i] if i is not None and i + count < len(grid) else count * 0.5
+        if not own and i is not None and abs(grid[i] - start) < 0.12 and i + count < len(grid): start = max(0.0, grid[i]); made["pin"] = {"start": {"beat": i + 1}, "end": {"beat": i + count + 1}}
     names = {l.get("name") for l in sc.get("layers") or []}; called = called or next(n for n in (name, *(f"{name} {i}" for i in range(2, 999))) if n not in names)
     made.update(name=called, start=round(start, 3), duration=round(length, 3)); W, H = t.get("width", 1920), t.get("height", 1080); w, h = sc.get("width", 1920), sc.get("height", 1080)
     if text and not ws:

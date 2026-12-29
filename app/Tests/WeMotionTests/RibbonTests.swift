@@ -32,10 +32,14 @@ final class RibbonTests: XCTestCase {
         XCTAssertEqual(c.ribbon.map(\.key), ["width", "colors"]); XCTAssertEqual(c.colorSets.first?.name, "sea"); XCTAssertTrue(c.stripes.isEmpty)
     }
 
-    /// What the + menu puts down fits the frame, also a tall one.
-    func testReadyOnes() {
-        let w = BandPieces.wheel(1080, 1920), e = w["edge"]?.object?["params"]?.object
-        XCTAssertEqual(w["size"], .array([.number(648), .number(648)])); XCTAssertLessThanOrEqual(e?["width"]?.double ?? 1e9, 900); XCTAssertEqual(BandPieces.ribbon(1080, 1920, floor: true)["ribbon"]?.object?["below"], .string("the last color"))
-        XCTAssertEqual(BandPieces.stripes(1080, 1920)["size"], .array([.number(1080), .number(1920)]))
+    /// Ready looks fit the frame, also a tall one, and keep what is not theirs.
+    func testReadyLooks() {
+        let w = BandPieces.shape(.wheel, 1080, 1920, from: ["name": .string("Mine"), "start": .number(2), "gradient": .array([]), "radius": .number(20)]), e = w["edge"]?.object?["params"]?.object
+        XCTAssertEqual(w["size"], .array([.number(648), .number(648)])); XCTAssertLessThanOrEqual(e?["width"]?.double ?? 1e9, 900); XCTAssertEqual(w["name"], .string("Mine")); XCTAssertEqual(w["start"], .number(2)); XCTAssertNil(w["gradient"]); XCTAssertNil(w["radius"])
+        let s = BandPieces.shape(.stripes, 1080, 1920, from: w); XCTAssertEqual(s["size"], .array([.number(1080), .number(1920)])); XCTAssertNil(s["edge"]); XCTAssertEqual(s["role"], .string("background"))
+        var r = BandPieces.ribbon(.wave, 1080, 1920); r["ribbon"] = .object((r["ribbon"]?.object ?? [:]).merging(["colors": .string("dark light"), "width": .number(90)]) { $1 })
+        let f = BandPieces.ribbon(.floor, 1080, 1920, from: r), o = f["ribbon"]?.object
+        XCTAssertEqual(o?["colors"], .string("dark light")); XCTAssertEqual(o?["width"], .number(90)); XCTAssertEqual(o?["below"], .string("the last color")); XCTAssertNil(o?["line"]); XCTAssertEqual(f["role"], .string("floor")); XCTAssertEqual(f["name"], .string("Floor"))
+        XCTAssertNil(BandPieces.ribbon(.straight, 1080, 1920, from: f)["ribbon"]?.object?["below"])
     }
 }

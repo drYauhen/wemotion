@@ -102,6 +102,8 @@ struct RibbonSection: View {
             d["ribbon"] = .object(v)
         })
         Section("Ribbon") {
+            Menu("Ready Looks") { ForEach(BandPieces.Ribbon.allCases, id: \.self) { k in Button(k.rawValue) { d = BandPieces.ribbon(k, model.scene.width, model.scene.height, from: d) } } }
+                .help("The same ribbon with other settings. Its colors and its width stay")
             ForEach(model.catalog.ribbon.filter { $0.matters(r.wrappedValue, model.catalog.ribbon) }, id: \.key) { p in
                 SettingField(p: p, params: r, def: p.def)
                 if p.key == "line", r.wrappedValue["line"]?.string == RibbonLine.through {
@@ -182,31 +184,47 @@ struct RibbonOverlay: View {
     }
 }
 
-// MARK: - Ready ones for the + menu: each is a ribbon or a shape with everything set, nothing of its own
+// MARK: - Ready looks: the same ribbon or shape with other settings
 
 enum BandPieces {
-    static func ribbon(_ w: Double, _ h: Double, floor: Bool) -> Dict {
-        let wide = (min(w, h) * 0.2).rounded()
-        return ["type": .string("ribbon"), "name": .string(floor ? "Floor" : "Ribbon"), "position": .array([.number((w / 2).rounded()), .number((floor ? h * 0.87 : h / 2).rounded())]),
-                "ribbon": .object((floor ? ["below": .string("the last color"), "comes": .string("from below"), "swing": .number(0.3)]
-                                   : ["line": .string("wave"), "runs": .string("left"), "comes": .string("from the side"), "goes": .string("from the side"), "height": .number((wide * 0.2).rounded()), "length": .number((w * 0.7).rounded())])
-                    .merging(["width": .number(wide)]) { $1 })]
+    enum Ribbon: String, CaseIterable { case wave = "Wave", straight = "Straight", floor = "Floor" }
+    enum Shape: String, CaseIterable { case wheel = "Wheel", stripes = "Stripes over the Screen" }
+
+    /// A ribbon as a wave, a straight one or a floor. Its colors and its width stay.
+    static func ribbon(_ kind: Ribbon, _ w: Double, _ h: Double, from d: Dict = [:]) -> Dict {
+        var d = d, r = d["ribbon"]?.object ?? [:]; let wide = r["width"]?.double ?? (min(w, h) * 0.2).rounded(), old = d["name"]?.string
+        for k in ["line", "runs", "comes", "goes", "swing", "below", "height", "length", "points"] { r[k] = nil }
+        switch kind {
+        case .wave: r.merge(["line": .string("wave"), "runs": .string("left"), "comes": .string("from the side"), "goes": .string("from the side"), "height": .number((wide * 0.2).rounded()), "length": .number((w * 0.7).rounded())]) { $1 }
+        case .straight: r.merge(["comes": .string("from the side"), "goes": .string("from the side")]) { $1 }
+        case .floor: r.merge(["below": .string("the last color"), "comes": .string("from below"), "swing": .number(0.3)]) { $1 }; r["tilt"] = nil
+        }
+        r["width"] = .number(wide); let floor = kind == .floor
+        d["type"] = .string("ribbon"); d["ribbon"] = .object(r); d["position"] = .array([.number((w / 2).rounded()), .number((floor ? h * 0.87 : h / 2).rounded())])
+        if old == nil || old == "Ribbon" || old == "Floor" { d["name"] = .string(floor ? "Floor" : "Ribbon") }
+        d["role"] = .string(floor ? "floor" : "ribbon"); return d
     }
-    /// A filled circle whose bands reach over the screen and turn.
-    static func wheel(_ w: Double, _ h: Double) -> Dict {
-        let side = (min(w, h) * 0.6).rounded(), far = (hypot(w, h) - side) / 2
-        return ["type": .string("shape"), "name": .string("Wheel"), "shape": .string("ellipse"), "size": .array([.number(side), .number(side)]), "position": .array([.number((w / 2).rounded()), .number((h / 2).rounded())]), "color": .string("light"),
-                "edge": .object(["kind": .string("bands"), "params": .object(["colors": .string("bright main warm main light main bright warm"), "width": .number(min(900, far.rounded())), "stands": .string("turning"), "moves": .string("evenly"),
-                                                                                "pieces": .number(9), "gap": .number(0.14)])])]
-    }
-    static func stripes(_ w: Double, _ h: Double) -> Dict {
-        ["type": .string("shape"), "name": .string("Stripes"), "size": .array([.number(w), .number(h)]), "position": .array([.number((w / 2).rounded()), .number((h / 2).rounded())]), "color": .string("main"),
-         "stripes": .object(["colors": .string("bright main"), "width": .number((min(w, h) * 0.1).rounded()), "runs": .string("forward")])]
+
+    /// A filled circle whose bands reach over the screen and turn, or a rectangle over the screen with stripes. When it comes and goes stays.
+    static func shape(_ kind: Shape, _ w: Double, _ h: Double, from d: Dict = [:]) -> Dict {
+        var d = d
+        for k in ["shape", "size", "radius", "color", "gradient", "stripes", "empty", "clear", "edge"] { d[k] = nil }
+        if d["in"]?.object?["preset"]?.string == "wipe" { d["in"] = nil }      // what a new shape has; it would cut the bands
+        d["type"] = .string("shape"); d["position"] = .array([.number((w / 2).rounded()), .number((h / 2).rounded())])
+        switch kind {
+        case .wheel:
+            let side = (min(w, h) * 0.6).rounded(), far = (hypot(w, h) - side) / 2
+            d.merge(["shape": .string("ellipse"), "size": .array([.number(side), .number(side)]), "color": .string("light"), "role": .string("ornament"),
+                     "edge": .object(["kind": .string("bands"), "params": .object(["colors": .string("bright main warm main light main bright warm"), "width": .number(min(900, far.rounded())), "stands": .string("turning"), "moves": .string("evenly"),
+                                                                                    "pieces": .number(9), "gap": .number(0.14)])])]) { $1 }
+        case .stripes:
+            d.merge(["size": .array([.number(w), .number(h)]), "color": .string("main"), "role": .string("background"),
+                     "stripes": .object(["colors": .string("bright main"), "width": .number((min(w, h) * 0.1).rounded()), "runs": .string("forward")])]) { $1 }
+        }
+        return d
     }
 }
 
 extension AppModel {
-    func addRibbon(floor: Bool = false) { add(Layer(d: BandPieces.ribbon(scene.width, scene.height, floor: floor))) }
-    func addWheel() { add(Layer(d: BandPieces.wheel(scene.width, scene.height))) }
-    func addStripes() { add(Layer(d: BandPieces.stripes(scene.width, scene.height))) }
+    func addRibbon(_ kind: BandPieces.Ribbon = .wave) { add(Layer(d: BandPieces.ribbon(kind, scene.width, scene.height))) }
 }

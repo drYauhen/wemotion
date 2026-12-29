@@ -857,7 +857,7 @@ From the top down, any number of colors, `none` = the ground is seen. It always 
 **Stripes**, a fill for any shape: `{type: shape, shape: heart, size: [600, 600], color: main, stripes: {colors: "bright none none warm none none", width: 70, tilt: -24, runs: forward, beats: 2}}`.
 All stripes are as wide as each other; the same color twice, or `none`, makes a wide one or a gap. In a `none` the `color` of the shape is seen, without a `color` what lies below. `beats`: when all colors have gone by once.
 
-**A wheel** is no thing of its own: a filled ellipse with a wide edge of color bands (`pieces`, `stands: turning`). + → Color Bands → Wheel puts one down.
+**A wheel** is no thing of its own: a filled ellipse with a wide edge of color bands (`pieces`, `stands: turning`). In the app it is a ready look of a shape.
 
 ## Roles, styles and templates
 
@@ -884,6 +884,7 @@ Changing the style (`--restyle`, `change_style` for agents, **Style** in the ins
 - on a layer `{word: 3, beat: 2}`: it comes on the third word of the line, without words on this beat. On the text `{words: 3, upper: true}`: the sung words, about three at a time, one text layer for each group;
 - `place: {name: Heroine, size: [860, 1300], fit: figure}`: the figure is found in the file and made as large as the place, standing on its lower edge. When its head is cut off by the file, the words go down over the cut.
 
+A slide saved in the app has no such timing: it is put in as it was saved, with its own length, and gets a style only when one is asked for.
 `use_template` makes an ordinary slide of it, with pins to the words (or beats), everything in it can be changed, no link stays. `Go` is made for 9:16; on another canvas it stands whole and smaller in the middle.
 Code: `motion/restyle.py`, `motion/templates.py`; checks: `tests/test_templates.py`.
 

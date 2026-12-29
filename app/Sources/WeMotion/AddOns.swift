@@ -211,7 +211,7 @@ extension AddOn {
 
         AddOn(id: "role", group: .template, title: "Role in a Style", help: "What it is for in the picture: background, floor, figure, word... A slide can then change its style as a whole", keys: ["role"],
               fits: { $0.isPlaced || $0.isOne(of: "lyrics") },
-              start: { $0.place.wrappedValue["role"] = .string(RoleFields.guess($0.layer)) }, rows: { AnyView(RoleFields(d: $0.place)) }),
+              start: { $0.place.wrappedValue["role"] = .string($0.layer.flatMap($0.model.guessRole) ?? "ornament") }, rows: { AnyView(RoleFields(d: $0.place)) }),
         AddOn(id: "place", group: .template, title: "Place in a Template", help: "Another picture, video or text can be put here", keys: ["place"], fits: { $0.layer?.canBePlace ?? false },
               start: put("place", .object([:])), rows: { AnyView(TemplateFields(d: $0.place)) }),
     ]

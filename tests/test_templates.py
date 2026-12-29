@@ -94,4 +94,16 @@ for bad_ in ({"line": "never sung"}, {"start": 0, "files": {"Nobody": whole}}):
     try: make(**bad_); ok("a mistake is said", False)
     except ValueError as e: ok("a mistake is said", True)
 t = next(t for t in templates.listing() if t["name"] == "Go"); ok("the list says what an agent needs", t["about"] and t["suits"] and t["places"] == ["Heroine", "Friend, left", "Friend, right"] and set(t["styles"]) >= {"Color Bands", "Thin Line"} and t["words"], t)
+
+# a slide somebody saved in the app: it has roles, but no timing of its own
+import yaml
+mine = {"type": "slide", "name": "Mine", "duration": 3, "layers": [{"type": "shape", "name": "Wall", "role": "background", "size": [1080, 1920], "color": "#123456"}, {"type": "text", "name": "Late", "text": "A", "start": 1}]}
+os.makedirs(os.path.join(templates.user_dir(), "Mine")); yaml.safe_dump({"width": 1080, "height": 1920, "layers": [mine]}, open(os.path.join(templates.user_dir(), "Mine", "scene.yaml"), "w"))
+ok("a saved slide has no timing", [x["timed"] for x in templates.listing() if x["name"] in ("Go", "Mine")] == [True, False])
+around = {"width": 1080, "height": 1920, "duration": 40, "music": song(), "layers": []}
+l, _, _ = templates.make("Mine", around, T, lambda p: p, start=2)
+ok("it keeps its length, its times and its look", (l["start"], l["duration"], l["layers"][0]["color"], l["layers"][1]["start"], l.get("style"), l.get("pin")) == (2.0, 3.0, "#123456", 1, None, None), l)
+l, _, _ = templates.make("Mine", around, T, lambda p: p, line="Come and get me, tonight", style="Thin Line")
+ok("on a line it begins with it and keeps its length", l["duration"] == 3.0 and set(l["pin"]) == {"start"} and l["layers"][0]["color"] == "light", l)
+
 sys.exit(ok.bad)

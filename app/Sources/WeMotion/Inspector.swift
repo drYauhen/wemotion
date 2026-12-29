@@ -306,6 +306,8 @@ struct ShapeSection: View {
 
     var body: some View {
         Section("Shape") {
+            Menu("Ready Looks") { ForEach(BandPieces.Shape.allCases, id: \.self) { k in Button(k.rawValue) { d = BandPieces.shape(k, model.scene.width, model.scene.height, from: d) } } }
+                .help("This shape as something ready, everything in it can be changed afterwards")
             Picker("Form", selection: $d.str("shape", "rect")) {
                 Text("rectangle").tag("rect"); Text("ellipse").tag("ellipse"); Text("cloud").tag("cloud"); Text("burst").tag("burst")
                 let form = d["shape"]?.string ?? "rect", more = Set(library.shapes.map(\.name) + [form]).subtracting(["rect", "ellipse", "cloud", "burst", "circle"]).sorted()

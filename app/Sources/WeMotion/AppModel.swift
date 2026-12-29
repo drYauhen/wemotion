@@ -211,6 +211,8 @@ final class AppModel: ObservableObject {
     @Published var showWorkspaces = UserDefaults.standard.object(forKey: "showWorkspaces") as? Bool ?? true { didSet { UserDefaults.standard.set(showWorkspaces, forKey: "showWorkspaces") } }
     /// The workspace that is open in the list, nil = the top.
     @Published var openWorkspace: String?
+    /// The main screen shows the templates instead of the projects (TemplatesPlace.swift).
+    @Published var inTemplates = false
     @Published var libraryDir: URL { didSet { EnginePaths.looksDir = libraryDir.appendingPathComponent("Looks").path } }
     // look library
     @Published var showLooks = false
@@ -609,13 +611,6 @@ final class AppModel: ObservableObject {
         add(Layer(d: ["type": .string("shape"), "shape": .string(allOver ? "rect" : "ellipse"), "empty": .bool(true), "size": .array([.number(allOver ? w : side), .number(allOver ? h : side)]), "position": center,
                       "edge": .object(["kind": .string("scatter"), "params": .object(["fill": .string("blossom"), "size": .number((min(w, h) * 0.15).rounded()), "appear": .number(1)]
                           .merging(allOver ? ["where": .string("all over"), "count": .number(12)] : [:]) { $1 })])]))
-    }
-
-    /// A round frame of colored bands with nothing in it, to lie over a clip or to grow into the next slide.
-    func addBandFrame() {
-        let short = min(scene.width, scene.height), side = (short * 0.62).rounded()
-        add(Layer(d: ["type": .string("shape"), "shape": .string("ellipse"), "empty": .bool(true), "size": .array([.number(side), .number(side)]), "position": center,
-                      "edge": .object(["kind": .string("bands"), "params": .object(["width": .number((short * 0.12).rounded()), "comes": .string("drawn"), "goes": .string("drawn")])])]))
     }
 
     /// A place no scattered figure lies on.

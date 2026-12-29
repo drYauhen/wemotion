@@ -258,13 +258,7 @@ struct LayerList: View {
                         Button("All over the Screen") { model.addEmptyFrame(allOver: true) }
                         Button("Place to Keep Clear") { model.addKeepClear() }
                     }
-                    Menu("Color Bands") {
-                        Button("Ribbon") { model.addRibbon() }
-                        Button("Floor") { model.addRibbon(floor: true) }
-                        Button("Wheel") { model.addWheel() }
-                        Button("Stripes over the Screen") { model.addStripes() }
-                        Button("Frame of Color Bands") { model.addBandFrame() }
-                    }
+                    Button("Ribbon") { model.addRibbon() }
                     if model.musicBlock != nil { Menu("Zone for Lyrics") { ForEach(ZoneKind.allCases, id: \.self) { k in Button(k.label) { model.addZone(k) } } } }
                     else { Button("Attach a Song…") { model.chooseSongFile(for: nil) }.disabled(model.lockedAround != nil) }
                     Divider()

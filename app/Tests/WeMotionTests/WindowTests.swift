@@ -113,8 +113,8 @@ final class WindowTests: XCTestCase {
         try await open("Ribbon and Stripes Demo"); XCTAssertFalse(model.catalog.ribbon.isEmpty); XCTAssertEqual(model.catalog.colorSets.count, 6)
         model.selected = []; try await pause(2); try shot("ribbon-colors"); model.mode = .edit
         for (i, n) in ["stripes", "wheel", "points", "floor"].enumerated() { model.selected = [model.scene.layers[i].id]; try await pause(2); try shot("ribbon-\(n)") }
-        model.scene.props["colors"] = .object(model.catalog.colorSets[1].colors); model.addWheel(); try await pause(2); XCTAssertEqual(Roles.hex("main"), "#1F7FA8"); XCTAssertTrue(model.warnings.isEmpty); try shot("ribbon-sea")
-        model.addRibbon(); model.addRibbon(floor: true); model.addStripes(); try await pause(2); XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)");
+        model.scene.props["colors"] = .object(model.catalog.colorSets[1].colors); model.addShape(); do { let i = model.selectedIndex!; model.scene.layers[i].d = BandPieces.shape(.wheel, model.scene.width, model.scene.height, from: model.scene.layers[i].d) }; try await pause(2); XCTAssertEqual(Roles.hex("main"), "#1F7FA8"); XCTAssertTrue(model.warnings.isEmpty); try shot("ribbon-sea")
+        model.addRibbon(); try await pause(2); try shot("ribbon-new"); model.addRibbon(.floor); try await pause(2); XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)");
     }
 
     /// A copy of “Go Template, Color Bands”: a slide and the project change their style, what was changed by hand stays; the template comes by a line and by beats.
@@ -139,6 +139,52 @@ final class WindowTests: XCTestCase {
         w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: TemplatePicker().environmentObject(model).background(Color.white)); w.orderFront(nil)
         let main = window; window = w; try await pause(2); try shot("staged-picker"); window = main; w.close()
     }
+    /// A copy of “Go Template, Color Bands”: a slide without roles gets guessed ones, changes its style, is saved and comes back as it was saved.
+    func testRolesOfAnOwnSlide() async throws {
+        guard model.projects.contains(where: { $0.name == "Go Template, Color Bands" }) else { throw XCTSkip("no such project") }
+        try await open("Go Template, Color Bands"); model.mode = .animate; let id = model.scene.layers[0].id, whole = model.scene
+        let was = model.roleThings(in: id); XCTAssertEqual(was.count, 8)
+        model.inside(id) { s in for i in s.layers.indices { s.layers[i].d["role"] = nil; s.layers[i].d["styled"] = nil }; s.props["style"] = nil }
+        model.inside(id) { s in let i = s.layers.firstIndex { $0.d["name"] == .string("Wall") }!; s.layers[i].d["color"] = .string("#334455") }
+        if let i = model.scene.layers.firstIndex(where: { $0.id == id }) { model.scene.layers[i].d["style"] = nil }
+        let things = model.roleThings(in: id); XCTAssertEqual(things.map(\.guess), was.map(\.role)); XCTAssertTrue(things.allSatisfy { $0.role == nil })
+        model.selected = [id]; model.time = 1.4; try await pause(3); try shot("roles-none")
+        let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 560, height: 450), styleMask: [.titled], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: RolesSheet(things: things).environmentObject(model).background(Color.white)); w.orderFront(nil)
+        let main = window; window = w; try await pause(1); try shot("roles-sheet"); window = main; w.close()
+        model.setRoles(Dictionary(uniqueKeysWithValues: things.dropFirst().map { ($0.path, $0.guess) })); try await pause(2); try shot("roles-some")
+        XCTAssertEqual(model.roleThings(in: id).filter { $0.role != nil }.count, 7); model.undo(); XCTAssertTrue(model.roleThings(in: id).allSatisfy { $0.role == nil })
+        model.setRoles(Dictionary(uniqueKeysWithValues: things.map { ($0.path, $0.guess) })); try await pause(1)
+        let long = model.scene.layers.first { $0.id == id }!.d["duration"]
+        let saved = await model.saveTemplate(id, name: "Own One"); XCTAssertNotNil(saved)
+        let t = try await XCTUnwrapAsync(await model.allTemplates().first { $0.name == "Own One" }); XCTAssertEqual(t.styles.count, 2); XCTAssertFalse(t.isStaged)
+        model.selected = []; await model.insertTemplate(t); let a = try XCTUnwrap(model.scene.layers.first { $0.title == "Own One" }); XCTAssertEqual(a.d["duration"], long); XCTAssertNil(a.d["style"])
+        func wall(_ l: Layer) -> JSONValue? { model.scene.opened(l).layers.first { $0.d["name"] == .string("Wall") }?.d["color"] }
+        XCTAssertEqual(wall(a), .string("#334455")); model.scene.layers.removeAll { $0.id == a.id }
+        await model.insertTemplate(t, style: "Thin Line"); let b = try XCTUnwrap(model.scene.layers.first { $0.title == "Own One" }); XCTAssertEqual(b.d["style"], .string("Thin Line")); XCTAssertEqual(wall(b), .string("light")); model.scene = whole; try await pause(3)
+    }
+    /// The place of the templates: a copy of a ready one is opened and changed, one layer is saved as a template; what was made from one stays.
+    func testTemplatesPlace() async throws {
+        guard model.projects.contains(where: { $0.name == "Go Template, Color Bands" }) else { throw XCTSkip("no such project") }
+        let fm = FileManager.default; for t in model.templates() where ["Go, mine", "My Floor"].contains(t.name) { try fm.removeItem(at: t.url) }
+        try await open("Go Template, Color Bands"); model.openSlide(model.scene.layers[0].id)
+        let floor = try XCTUnwrap(model.scene.layers.first { $0.type == "ribbon" }), saved = await model.saveTemplate(floor.id, name: "My Floor"); XCTAssertNotNil(saved)
+        model.closeSlides(to: 0); let whole = model.scene
+        let mine = try await XCTUnwrapAsync(await model.allTemplates().first { $0.name == "My Floor" }); XCTAssertNotNil(mine.thumb)
+        model.selected = []; await model.insertTemplate(mine); let made = try XCTUnwrap(model.scene.layers.first { $0.title == "My Floor" }); XCTAssertEqual(model.scene.opened(made).layers.map(\.type), ["ribbon"]); XCTAssertEqual(model.scene.opened(made).layers[0].d["ribbon"], floor.d["ribbon"])
+        model.scene = whole; try await pause(2); model.showLibrary(); try await until { self.model.screen == .library }; XCTAssertFalse(model.inTemplates)
+        let go = try await XCTUnwrapAsync(await model.allTemplates().first { $0.name == "Go" }), was = try String(contentsOf: go.sceneURL, encoding: .utf8), own = try await XCTUnwrapAsync(await model.copyTemplate(go)); XCTAssertEqual(own.lastPathComponent, "Go, mine")
+        model.inTemplates = true; try await pause(2); try shot("templates-place")
+        let pic = try Data(contentsOf: own.appendingPathComponent("thumb.png"))
+        model.openProject(ProjectInfo(url: own, modified: .now, thumb: nil)); try await until { self.model.projectDir == own && self.model.screen == .editor }; XCTAssertEqual(model.trail.count, 1); XCTAssertEqual(model.scene.layers.count, 7)
+        let i = try XCTUnwrap(model.scene.layers.firstIndex { $0.d["role"] == .string("background") }); model.scene.layers[i].d["color"] = .string("#112233"); model.mode = .animate; try await pause(4); try shot("template-open")
+        model.showLibrary(); try await until { self.model.screen == .library }; XCTAssertTrue(model.inTemplates); try await pause(2)
+        XCTAssertTrue(try String(contentsOf: own.appendingPathComponent("scene.yaml"), encoding: .utf8).contains("#112233")); XCTAssertEqual(try Data(contentsOf: own.appendingPathComponent("thumb.png")), pic); XCTAssertEqual(try String(contentsOf: go.sceneURL, encoding: .utf8), was)
+        let all = await model.allTemplates(), again = try XCTUnwrap(all.first { $0.name == "Go, mine" }); XCTAssertTrue(again.isStaged, "it keeps its timing")
+        try await open("Go Template, Color Bands"); await model.insertStaged(again, style: "Thin Line", line: model.linesHere[1]); let put = try XCTUnwrap(model.scene.layers.first { $0.title == "Go, mine" })
+        XCTAssertEqual(model.scene.opened(put).layers.first { $0.d["role"] == .string("background") }?.d["color"], .string("#112233"), "changed by hand, it stays in every style"); XCTAssertEqual(put.d["style"], .string("Thin Line")); model.scene = whole; try await pause(2)
+       ; XCTAssertEqual(all.filter(\.ready).map(\.name), ["Go"])
+    }
     private func XCTUnwrapAsync<T>(_ v: T?) async throws -> T { try XCTUnwrap(v) }
 
     /// A copy of “Song Fade Demo”: the fades in the settings of the song and in its lane, and the preview video keeps its picture when only a fade is new.
@@ -159,7 +205,7 @@ final class WindowTests: XCTestCase {
         model.openSlide(model.scene.layers[first].id); let i = model.scene.layers.firstIndex { $0.d["edge"] != nil }!
         model.selected = [model.scene.layers[i].id]; model.time = 1.2; try await pause(3); try shot("bands-ribbon")
         model.scene.layers[i].d["edge"] = .object(["kind": .string("bands")]); model.scene.layers[i].d["outline"] = .object(["mask": .string("form"), "form": .string("heart")]); try await pause(3); try shot("bands-plain")
-        model.closeSlides(to: 0); model.selected = []; model.addBandFrame(); XCTAssertEqual(model.scene.layers.last?.d["empty"], .bool(true)); model.time = 2; try await pause(3); try shot("bands-empty")
+        model.closeSlides(to: 0)
     }
 
     func testEveryProjectOpensUnchanged() async throws {

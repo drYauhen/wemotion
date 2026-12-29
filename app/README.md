@@ -122,20 +122,21 @@ every level: layers, timeline, inspector.
   once, on what holds the slides (the top line of the layer list, with nothing selected). A slide in it shows only its *Role*,
   with a button to those settings: for panels its share of the
   room, which part is seen, or *over the panels* / *behind the frames* for a figure that walks from one into the next.
-- **Templates**: a saved slide with empty places. Mark the layers to replace with *Template → A place to fill* (a picture, a video, a text
+- **Templates**: a saved slide with empty places. The button **Templates** on the main screen has all of them: a click opens one like a project (`TemplatesPlace.swift`), of a ready one your own copy is made. Slides made from it before stay as they are. A single layer can be saved, too.
+  Mark the layers to replace with *Template → A place to fill* (a picture, a video, a text
   or a whole slide, at any depth), then *Save as Template…* on the slide. *+ → Slide from a Template…* puts a new slide in; its inspector
   lists the **Places**: choose or drop a file for each, or fill the empty ones at once. A picture fills its place and is cropped, a
   cutout figure fits inside. The new slide has no link back to the template. Templates are folders in `Templates/` of the library.
   Ready ones come with the program (`Go`). They also ask for a **style** and for the line of the song they are **made for**: things come on its words and stay tied to them; or by beats, from the playhead.
-- **Style** of a slide, of the open slide and of the project: there when something inside has a role (*+ Add → Role in a Style*). It changes colors, edges, stripes and fonts of all of them in one step of undo. What you changed
+- **Style** of a slide, of the open slide and of the project: *Prepare for Another Style…* lists what is in it with a guessed role for each thing, you correct the list (*Roles…* later, *Role in a Style* on one layer). A style then changes colors, edges, stripes and fonts of all of them in one step of undo. What you changed
   by hand stays, the inspector names it, and *Change These Too* takes it along. Code: `Styles.swift`, the work is done by the engine (README.md, "Roles, styles and templates").
 - **Song** in the inspector of a slide, of the open slide and of the project: which song is heard there and whose it is. A slide can get *a
   song of its own*, from another project of the library (with words, sections and beats) or any sound file (beats only), and
   begin at any second or section of it. Everything inside follows that song. Such a slide has a note sign on the timeline.
 - **Edge** in the inspector of any layer but text: one list for pictures, clips, slides, all panels and the pieces of a torn picture. **Shadow** is apart from it.
-  *Color bands* draw themselves, turn and fly apart; a click on a color changes it, its menu makes a band empty or moves it. *+ → Color Bands → Frame of Color Bands* is one with nothing in it, the transition *bands* takes it over into the next slide.
-- **Ribbon** (*+ → Color Bands*, `Ribbon.swift`): bands of color across the frame, also as a *Floor*. *Through points* gives points to drag on the canvas in Edit mode; one that lies outside of the frame waits at its border.
-  In the same menu: *Wheel* (a filled circle with a wide edge of bands) and *Stripes over the Screen* (a shape filled with stripes). They are ordinary layers with everything set. *Stripes* is a fill of any shape, beside color and gradient.
+  *Color bands* draw themselves, turn and fly apart; a click on a color changes it, its menu makes a band empty or moves it. A shape with *Fill → empty* and this edge is a frame with nothing in it, the transition *bands* takes it over into the next slide.
+- **Ribbon** (`Ribbon.swift`): bands of color across the frame. *Ready Looks*: a wave, straight, a floor; its colors and width stay. *Through points* gives points to drag on the canvas in Edit mode; one that lies outside of the frame waits at its border.
+  *Ready Looks* of a **Shape**: *Wheel* (a filled circle with a wide edge of bands) and *Stripes over the Screen* (a rectangle filled with stripes). The rule of the + menu: only what cannot be made from something else in it; the kinds of one thing are inside it, everything put together or set to a taste is a template. *Stripes* is a fill of any shape, beside color and gradient.
 - **Colors** (+ Add, on the project or a slide): six colors by what they do, and ready sets. The palette button beside a color, or the menu of a band, takes one by its name; then it changes with the project.
 - **Make Linked Copy** (right-click a slide): the same slide in one more place. Open any of them, and a change inside is seen in
   all; time, length, place, size and transition stay separate. Linked slides have a chain sign. *+ → Linked Slide* puts one at

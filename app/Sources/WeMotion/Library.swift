@@ -116,7 +116,7 @@ extension AppModel {
 
     func openProject(_ p: ProjectInfo) {
         guard !openingProject else { return }   // a second click while it opens
-        openingProject = true
+        openingProject = true; inTemplates = isTemplate(p.url)      // where one comes back to
         waiting = "Opening “\(p.name)”"
         Task {
             defer { openingProject = false }
@@ -133,6 +133,7 @@ extension AppModel {
                 videoURL = nil; videoScene = nil
                 screen = .editor
                 schedulePreview()
+                if isTemplate(p.url), let l = scene.layers.first(where: \.isSlide) { openSlide(l.id) }      // what is beside its slide is not in the template
             } catch {
                 waiting = nil
                 refreshProjects(); screen = .library
@@ -205,6 +206,7 @@ extension AppModel {
 
     /// Project thumbnail: the first slide at a moment when its layers are on screen.
     func writeThumbnail(_ p: SceneDoc, in dir: URL) async {
+        if isTemplate(dir), p.hasEmptyPlace { return }      // the picture of a template shows it filled
         var t = thumbTime(p)
         if let i = p.layers.firstIndex(where: \.isSlide), p.layers.allSatisfy({ $0.isSlide || !$0.isPicture }) {
             t = (p.starts[i] ?? 0) + max(thumbTime(p.opened(p.layers[i])) - p.layers[i].slideFrom, 0)
@@ -407,6 +409,22 @@ struct LibraryView: View {
     private var folders: [Workspaces.One] { model.showWorkspaces && model.openWorkspace == nil && search.isEmpty ? model.workspaces.workspaces : [] }
 
     var body: some View {
+        Group { if model.inTemplates { TemplatesPlace(search: search) } else { grid } }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .searchable(text: $search, placement: .toolbar, prompt: model.inTemplates ? "Search templates" : "Search projects")
+        .toolbar {
+            ToolbarItemGroup {
+                Toggle(isOn: $model.inTemplates) { Label("Templates", systemImage: "square.on.square.dashed").labelStyle(.titleAndIcon) }
+                    .help(model.inTemplates ? "Back to the projects" : "Pieces to use again: look at them, change them, throw them away")
+                if !model.inTemplates { projectButtons }
+            }
+        }
+        .onChange(of: model.inTemplates) { search = "" }
+        .onAppear { model.refreshProjects() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.refreshProjects() }  // an agent may have made some
+    }
+
+    private var grid: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let w = model.inWorkspace, search.isEmpty { WorkspaceBar(name: w) }
@@ -418,8 +436,6 @@ struct LibraryView: View {
             }
             .padding(24)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
-        .searchable(text: $search, placement: .toolbar, prompt: "Search projects")
         .imageDrop(isTargeted: $dropping) { imgs in
             // dropping images on the grid starts an Image project with them
             guard let first = imgs.first else { return }
@@ -433,25 +449,22 @@ struct LibraryView: View {
                     .allowsHitTesting(false)
             }
         }
-        .toolbar {
-            ToolbarItemGroup {
-                Button { model.showNewProject = true } label: { Label("New Project", systemImage: "plus") }
-                Toggle(isOn: $model.showWorkspaces) { Label("Workspaces", systemImage: "folder") }
-                    .help(model.showWorkspaces ? "Show all projects in one list, without workspaces" : "Show the projects in their workspaces")
-                Menu {
-                    Button("New Workspace…") { model.newWorkspace() }
-                    Divider()
-                    Button("Import Scene File…") { model.importSceneFile() }
-                    Button("Open Scene File Without Importing…") { model.open() }
-                    Divider()
-                    Button("Show Library in Finder") { NSWorkspace.shared.open(model.libraryDir) }
-                    Button("Choose Library Folder…") { model.chooseLibraryDir() }
-                    Button("Reload") { model.refreshProjects() }
-                } label: { Label("More", systemImage: "ellipsis.circle") }
-            }
-        }
-        .onAppear { model.refreshProjects() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.refreshProjects() }  // an agent may have made some
+    }
+
+    @ViewBuilder private var projectButtons: some View {
+        Button { model.showNewProject = true } label: { Label("New Project", systemImage: "plus") }
+        Toggle(isOn: $model.showWorkspaces) { Label("Workspaces", systemImage: "folder") }
+            .help(model.showWorkspaces ? "Show all projects in one list, without workspaces" : "Show the projects in their workspaces")
+        Menu {
+            Button("New Workspace…") { model.newWorkspace() }
+            Divider()
+            Button("Import Scene File…") { model.importSceneFile() }
+            Button("Open Scene File Without Importing…") { model.open() }
+            Divider()
+            Button("Show Library in Finder") { NSWorkspace.shared.open(model.libraryDir) }
+            Button("Choose Library Folder…") { model.chooseLibraryDir() }
+            Button("Reload") { model.refreshProjects() }
+        } label: { Label("More", systemImage: "ellipsis.circle") }
     }
 }
 

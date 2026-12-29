@@ -12,9 +12,9 @@ struct TemplateInfo: Identifiable {
     var id: URL { url }
     let url: URL
     let thumb: NSImage?
-    var about = "", suits = "", styles: [String] = [], style: String?, thumbs: [String: NSImage] = [:], words = false, ready = false      // motion/templates.py
+    var about = "", suits = "", styles: [String] = [], style: String?, thumbs: [String: NSImage] = [:], words = false, ready = false, timed = false      // motion/templates.py
     /// It is put in by the engine, in a style and on the words or beats of the song.
-    var isStaged: Bool { !styles.isEmpty }
+    var isStaged: Bool { timed }
     var name: String { url.lastPathComponent }
     var sceneURL: URL { url.appendingPathComponent("scene.yaml") }
 }
@@ -182,6 +182,7 @@ extension SceneDoc {
 extension AppModel {
     private var fm: FileManager { .default }
     var templatesDir: URL { libraryDir.appendingPathComponent("Templates") }
+    var readyTemplatesDir: URL { root.appendingPathComponent("motion/templates") }      // they come with the program
 
     func templates() -> [TemplateInfo] {
         ((try? fm.contentsOfDirectory(at: templatesDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
@@ -197,7 +198,7 @@ extension AppModel {
         func picture(_ v: JSONValue?) -> NSImage? { v?.string.flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }.flatMap { NSImage(data: $0) } }
         let staged = list.compactMap(\.object).filter { !($0["styles"]?.array ?? []).isEmpty }.map { o in
             TemplateInfo(url: URL(fileURLWithPath: o["folder"]?.string ?? ""), thumb: picture(o["thumb"]), about: o["about"]?.string ?? "", suits: o["suits"]?.string ?? "",
-                         styles: (o["styles"]?.array ?? []).compactMap(\.string), style: o["style"]?.string, thumbs: (o["thumbs"]?.object ?? [:]).compactMapValues(picture), words: o["words"] == .bool(true), ready: o["ready"] == .bool(true))
+                         styles: (o["styles"]?.array ?? []).compactMap(\.string), style: o["style"]?.string, thumbs: (o["thumbs"]?.object ?? [:]).compactMapValues(picture), words: o["words"] == .bool(true), ready: o["ready"] == .bool(true), timed: o["timed"] == .bool(true))
         }
         return staged + own.filter { t in !staged.contains { $0.name == t.name } }
     }
@@ -225,10 +226,10 @@ extension AppModel {
         } catch { alert("Couldn't use “\(t.name)”", error.localizedDescription) }
     }
 
-    private func freeTemplateURL(_ name: String) -> URL {
+    func freeTemplateURL(_ name: String) -> URL {
         let clean = name.replacingOccurrences(of: "/", with: "-")
         var url = templatesDir.appendingPathComponent(clean), n = 2
-        while fm.fileExists(atPath: url.path) { url = templatesDir.appendingPathComponent("\(clean) \(n)"); n += 1 }
+        while fm.fileExists(atPath: url.path) || fm.fileExists(atPath: readyTemplatesDir.appendingPathComponent(url.lastPathComponent).path) { url = templatesDir.appendingPathComponent("\(clean) \(n)"); n += 1 }
         return url
     }
 
@@ -249,16 +250,22 @@ extension AppModel {
     }
 
     func askSaveTemplate(_ id: Layer.ID) {
-        guard let i = scene.layers.firstIndex(where: { $0.id == id }), scene.layers[i].isSlide else { return }
+        guard let i = scene.layers.firstIndex(where: { $0.id == id }), scene.layers[i].isPicture else { return }
         let n = scene.places(in: i).count
-        guard let name = askText("Save as Template", info: n == 0 ? "No layer in this slide is marked as a place, so it is saved as it is. To make a place, select a layer and turn on Template → A place to fill."
+        guard let name = askText("Save as Template", info: !scene.layers[i].isSlide ? "It is put in as a slide with this one layer, just as it is set now. The layer here stays as it is." : n == 0 ? "No layer in this slide is marked as a place, so it is saved as it is. To make a place, select a layer and turn on Template → A place to fill."
             : "\(n) \(n == 1 ? "place" : "places") will be empty in the template. The slide here stays as it is.", value: scene.layers[i].title) else { return }
         Task { await saveTemplate(id, name: name) }
     }
 
     @discardableResult
     func saveTemplate(_ id: Layer.ID, name: String) async -> URL? {
-        guard let l = scene.layers.first(where: { $0.id == id }), l.isSlide else { return nil }
+        guard let n = scene.layers.firstIndex(where: { $0.id == id }), scene.layers[n].isPicture else { return nil }
+        var l = scene.layers[n]
+        if !l.isSlide {      // one layer, a floor or a wheel, is saved in a slide of its own
+            let long = scene.pieces[n].map { $0.upperBound - $0.lowerBound } ?? scene.duration
+            for k in ["start", "duration", "pin", "track", "visit", "transition"] { l.d[k] = nil }
+            l = Layer.slide(l.title, duration: long, layers: [l])
+        }
         var full = scene.alone(l); if !styles.isEmpty { full.props["styles"] = .object(styles) }
         let base = assetBase ?? root, dir = freeTemplateURL(name)
         var s = full
@@ -310,7 +317,7 @@ extension AppModel {
     }
 
     /// A new slide made from a template, where a blank slide would come.
-    func insertTemplate(_ t: TemplateInfo) async {
+    func insertTemplate(_ t: TemplateInfo, style: String? = nil) async {
         do {
             let r = try await server.call(["cmd": "load", "path": t.sceneURL.path])
             var doc = SceneDoc(json: JSONValue(any: r["scene"]).object ?? [:]), failed: Error?
@@ -332,6 +339,7 @@ extension AppModel {
             if trail.isEmpty, s.layers.isEmpty { s.props["duration"] = nil }   // an empty project becomes as long as the slide
             scene = s
             insertSlides([l])
+            if let style, scene.layers.contains(where: { $0.id == l.id }) { await restyle(l.id, to: style, over: true) }
         } catch { alert("Couldn't use “\(t.name)”", error.localizedDescription) }
     }
 
@@ -489,7 +497,7 @@ struct TemplatePicker: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("New Slide from a Template").font(.title2.bold())
             if list.isEmpty {
-                Text("No templates yet. Select a slide, mark the layers to replace with Template → A place to fill, and choose Save as Template.")
+                Text("No templates yet. Right-click a slide or a layer and choose Save as Template…")
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 160)
             } else {
                 ScrollView {
@@ -498,12 +506,12 @@ struct TemplatePicker: View {
                     }.padding(2)
                 }.frame(minHeight: 300)
             }
-            if let t = now, t.isStaged {
+            if let t = now, !t.styles.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     if !t.about.isEmpty { Text(t.about) }
                     if !t.suits.isEmpty { Text(t.suits).foregroundStyle(.secondary) }
                     HStack(spacing: 20) {
-                        Picker("Style", selection: $style) { ForEach(t.styles, id: \.self) { Text($0).tag($0) } }.fixedSize()
+                        Picker("Style", selection: $style) { if !t.isStaged { Text("as saved").tag("") }; ForEach(t.styles, id: \.self) { Text($0).tag($0) } }.fixedSize()
                         if t.words, !model.linesHere.isEmpty {
                             Picker("Made for", selection: $line) {
                                 Text("the beats, from the playhead").tag(-1)
@@ -528,13 +536,13 @@ struct TemplatePicker: View {
 
     private func reload() async { list = await model.allTemplates(); if now == nil { chosen = list.first?.url }; pick() }
     private func pick() {
-        if let t = now, !t.styles.contains(style) { style = t.style ?? t.styles.first ?? "" }
+        if let t = now { if !t.isStaged { style = "" } else if !t.styles.contains(style) { style = t.style ?? t.styles.first ?? "" } }
         line = model.linesHere.first { $0.line.end - $0.line.start + $0.at > model.time + 0.2 }?.line.id ?? -1
     }
 
     private func insert(_ t: TemplateInfo) {
         let l = model.linesHere.first { $0.line.id == line }, s = t.styles.contains(style) ? style : t.style
-        dismiss(); Task { if t.isStaged { await model.insertStaged(t, style: s, line: t.words ? l : nil) } else { await model.insertTemplate(t) } }
+        dismiss(); Task { if t.isStaged { await model.insertStaged(t, style: s, line: t.words ? l : nil) } else { await model.insertTemplate(t, style: style.isEmpty || !t.styles.contains(style) ? nil : style) } }
     }
 
     private func card(_ t: TemplateInfo) -> some View {
