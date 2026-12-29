@@ -4,12 +4,22 @@ import SwiftUI
 // The sound of Animate mode. The engine mixes what the preview video would have, the whole of it, without drawing a picture: that takes a
 // second. While it plays, the sound leads and the picture follows: the playhead stands where the sound is, frames that are late are left out.
 
+/// Tests, and a copy of the app that an agent starts with WEMOTION_SILENT=1, play everything as usual but nothing comes out of the speakers:
+/// Eugene works at the same computer. The setting of the speaker button (`quiet`) and the sound of the Mac stay as they are.
+/// Whatever is played in the app is made here or gets this `volume`.
+enum Speakers {
+    static func silent(_ e: [String: String], tested: Bool) -> Bool { tested || !["", "0"].contains(e["WEMOTION_SILENT"] ?? "") }
+    static let off = silent(ProcessInfo.processInfo.environment, tested: NSClassFromString("XCTestCase") != nil)
+    static var volume: Float { off ? 0 : 1 }
+    @MainActor static func player(_ i: AVPlayerItem) -> AVPlayer { let p = AVPlayer(playerItem: i); p.volume = volume; return p }
+}
+
 /// The sound of what is open, and what it was made from.
 @MainActor
 final class LiveSound {
     private(set) var key: Dict?, player: AVAudioPlayer?
     private var file: URL?
-    var volume: Float = 1, mixing: Task<Void, Never>?
+    var volume = Speakers.volume, mixing: Task<Void, Never>?
     var quiet = false { didSet { if quiet { stop() } } }
 
     func isMade(from k: Dict) -> Bool { key == k }

@@ -127,4 +127,14 @@ final class SoundsTests: XCTestCase {
         own.selected = [id(own, "S")]; own.time = 5; own.split(); let l = own.scene.layers.map { own.scene.ownSong($0)! }
         XCTAssertEqual(l.count, 2); XCTAssertNil(l[0]["fade_out"]); XCTAssertEqual(l[1]["fade_out"], .number(2))      // no hole at the cut
     }
+
+    /// Eugene hears nothing of a test, and everything of his own app.
+    func testTestsAreSilent() throws {
+        XCTAssertTrue(Speakers.off); XCTAssertFalse(Speakers.silent([:], tested: false)); XCTAssertFalse(Speakers.silent(["WEMOTION_SILENT": "0"], tested: false)); XCTAssertTrue(Speakers.silent(["WEMOTION_SILENT": "1"], tested: false))
+        let l = LiveSound(); try l.take(try wav("quiet", 2), from: [:]); XCTAssertEqual(l.player?.volume, 0); l.play(from: 0.5); XCTAssertNotNil(l.now); l.stop()      // it runs, only nobody hears it
+        XCTAssertEqual(Speakers.player(AVPlayerItem(url: try wav("quiet2", 1))).volume, 0)
+        let made = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/WeMotion").standardizedFileURL, includingPropertiesForKeys: nil)
+            .flatMap { f in ((try? String(contentsOf: f, encoding: .utf8)) ?? "").components(separatedBy: "\n").filter { $0.contains("AVPlayer(") || $0.contains("AVAudioPlayer(") || $0.contains("AVAudioEngine(") || $0.contains("AVQueuePlayer(") } }
+        XCTAssertEqual(made.count, 2, "a new player has to be silent in tests, too: Speakers in LiveSound.swift")
+    }
 }

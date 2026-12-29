@@ -53,6 +53,10 @@ the program: tell Eugene, do not work around it in secret.
 
    `mov` = ProRes with transparency, `preview` = mp4 with sound, `webm`, `png`.
 
+**Be silent.** Eugene works at this computer: nothing that an agent starts may come out of its speakers. `swift test` is silent by itself. A copy of the app for a try of your own is started with
+`WEMOTION_SILENT=1 app/build/WeMotion.app/Contents/MacOS/WeMotion` (it plays, but nobody hears it). In the app that he uses do not press Play, and do not touch its speaker button or the sound of the Mac.
+No `afplay`, `ffplay` or `open` of a sound or a video. Whether there is sound, and when, is measured in the file: `ffmpeg -i clip.mp4 -af volumedetect -vn -f null -`, `silencedetect`, `astats`.
+
 **While a project is open in the app, do not touch its file.** The app saves by itself and would write over your change. Work through the
 `wemotion` MCP tools instead: they change the open project in front of Eugene, he sees each change with your words and can undo it. Without
 these tools ask him to go back to All Projects first, and to open the project again when you are done.

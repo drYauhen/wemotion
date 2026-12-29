@@ -19,7 +19,7 @@ extension AppModel {
         selected = [id]; speedPoint = nil
         if let a = pageAsset(l) { clipPage = LivePage(a, values: a.values(l.d["page"]?.object?["values"]?.object ?? [:]), fps: project.props["fps"]?.double ?? 30, root: root) { [weak self] in self?.clipTick($0) } }
         else if let f = clipFile(l) {
-        let p = AVPlayer(url: f); p.actionAtItemEnd = .pause; clipPlayer = p
+        let p = Speakers.player(AVPlayerItem(url: f)); p.actionAtItemEnd = .pause; clipPlayer = p
         clipWatch = p.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] t in MainActor.assumeIsolated { self?.clipTick(t.seconds) } }
         }
         looking.fit(); clipOpen = id; clipTime = at

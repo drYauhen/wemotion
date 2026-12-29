@@ -162,7 +162,7 @@ every level: layers, timeline, inspector.
 - Projects made before nested slides open as they were. Nothing is written until you change something; the first save keeps
   the old file as `scene (before nested slides).yaml`. To go back, rename it to `scene.yaml` while the project is closed.
 
-Tests: `swift test` in `app/`. `WindowTests` draw the real window off screen on a copy of a library (see the file).
+Tests: `swift test` in `app/`, they make no sound (`Speakers` in `LiveSound.swift`; whatever plays something goes through it). `WindowTests` draw the real window off screen on a copy of a library (see the file).
 
 ## Comics
 - **Script** (⇧⌘K, or the button in the toolbar) is a window of its own: characters, scenes, what happens and who says what, to read and to edit like a book.
