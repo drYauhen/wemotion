@@ -15,18 +15,21 @@ z = pixels per canvas pixel (0.5 in a half-size preview):
   mask:     "L" image, where the new slide is seen
   under:    (color, "L" image) painted between the slides (a shadow, a paper rim); several in a list
   over:     (color, opacity) over both slides
-  grown:    p for the figures that grow over everything in the scene (motion/filler.py), drawn there above all layers
+  grown:    p for what grows over everything in the scene, figures (motion/filler.py) or bands (motion/bands.py), drawn there above all layers
 At p=1 the new slide must be seen exactly as it is."""
 import math
 import numpy as np
 from PIL import Image, ImageDraw, ImageChops, ImageFilter
-from . import easing, filler, shapes
+from . import bands, easing, filler, shapes
 from .graphics import rgba
 from .presets import P, SCHEMA
 from .rand import rng
 
 TRANSITIONS, DEFAULTS = {}, {}
 FROM = P("left", choices=["left", "right", "up", "down"], doc="the side the new slide comes from")
+
+
+GROWS = {"overgrow": filler, "bands": bands}      # each has moments(params), hand_over(layer), overgrow(canvas, layer, p, size, scale)
 
 
 def transition(name, easing="inOutCubic", duration=0.6, params=None):
@@ -206,3 +209,9 @@ def _overgrow(p, size, k, z, seed):
     light = float(k.get("flash", filler.OVERGROW["flash"].default))
     if burst and p >= gone and light > 0: out["over"] = ("#FFFFFF", light * max(0.0, 1 - after * 3.5))
     return out
+
+
+@transition("bands", easing="linear", duration=1.8, params=bands.TRANSITION)
+def _bands(p, size, k, z, seed):
+    """The bands of the frame before it grow into rings over the whole screen, and land as the frame of what comes, or run out"""
+    return {"new": {"opacity": 0.0}, "grown": p} if p < bands.moments(k)[0] else {"old": {"opacity": 0.0}, "grown": p}

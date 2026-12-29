@@ -27,12 +27,12 @@ SCHEMA = {}
 
 class P:
     """One preset parameter: default, range and a short description, for the inspector, macro knobs and agents."""
-    def __init__(self, default, min=None, max=None, doc="", unit=None, choices=None, label=None):
-        self.default, self.min, self.max, self.doc, self.unit, self.choices, self.label = default, min, max, doc, unit, choices, label
+    def __init__(self, default, min=None, max=None, doc="", unit=None, choices=None, label=None, when=None):      # when: {setting: [its values]}, it matters only then; "a|b" = one of the two
+        self.default, self.min, self.max, self.doc, self.unit, self.choices, self.label, self.when = default, min, max, doc, unit, choices, label, when
 
     def to_json(self):
         d = {"default": self.default, "type": type(self.default).__name__}
-        for k in ("min", "max", "doc", "unit", "choices", "label"):
+        for k in ("min", "max", "doc", "unit", "choices", "label", "when"):
             if getattr(self, k) not in (None, ""): d[k] = getattr(self, k)
         return d
 

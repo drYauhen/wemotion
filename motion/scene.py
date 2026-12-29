@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, graphics, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bounce, bubble, script, collage, edges, effects, events, figure, filler, form, frames, inset, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, score, shapes, zones
+from . import arrange, around, bands, bounce, bubble, script, collage, edges, effects, events, figure, filler, form, frames, inset, music, paper, cache, slides, transitions, poses, figures, lights, points, relay, score, shapes, zones
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -162,7 +162,8 @@ class Layer:
         empty = spec["type"] != "slide" and slides.is_empty_place(spec)   # a place of a template that waits for a file
         loose = not empty and filler.lives(spec)      # the figures of its edge are drawn over it one by one, they move
         self.units = getattr(self, "build_" + ("place" if empty else spec["type"]))({k: v for k, v in spec.items() if k != "edge"} if loose else spec, scene)
-        self.figures = filler.Around(spec, self.units[0].sprite, getattr(self, "mask", None), filler.kept_clear(spec, scene)) if loose and len(self.units) == 1 else None
+        self.figures = filler.Around(spec, self.units[0].sprite, getattr(self, "mask", None), filler.kept_clear(spec, scene)) if loose and spec["edge"]["kind"] == "scatter" and len(self.units) == 1 else None
+        self.bands = bands.Around(spec, self.units[0].sprite, getattr(self, "mask", None), self.clock, self.start, self.end) if loose and spec["edge"]["kind"] == "bands" and len(self.units) == 1 else None
         for n in filler.missing((spec["edge"].get("params") or {}).get("fill")) if edges.known(spec.get("edge")) and spec["edge"]["kind"] == "scatter" else (): self._warn(scene, f"No figure “{n}” in the library, a circle stands in for it")
         n = len(self.units); order = list(range(n))
         mode = (self.anim_in or {}).get("order", "forward")
@@ -172,7 +173,7 @@ class Layer:
         for rank, i in enumerate(order): self.units[i].order = rank
         for a in [self.anim_in, self.anim_out, *(a for u in self.units for a in u.anims.values())]: self._know_shapes(a, scene)
         # what is cut out or has an edge throws a shadow unless told otherwise; any other layer, slides too, can ask for one
-        o = spec.get("ground_shadow", {} if spec["type"] != "slide" and any(spec.get(k) for k in ("outline", "edge", "pieces")) else None)
+        o = spec.get("ground_shadow", {} if spec["type"] != "slide" and any(spec.get(k) for k in ("outline", "edge", "pieces")) and not self.bands else None)
         if spec.get("edge") and not edges.known(spec["edge"]) and spec["edge"].get("kind") != "none": self._warn(scene, f"{spec.get('name', spec['type'].capitalize())}: unknown edge: {spec['edge']}")
         self.shadow = (o if isinstance(o, dict) else {}) if o not in (None, False) else None
         if self.whole:
@@ -906,15 +907,16 @@ class Scene:
             sp = a.units[0].sprite if a.units else None
             if a.is_slide: sp.play_on(a.tail)
             elif hasattr(getattr(sp, "source", None), "over"): sp.source.over = a.end - a.start      # a clip that is over keeps its last frame, it does not begin again
-        for b in self.layers:      # the figures of a frame go over to the transition that lets them grow
-            if (b.spec.get("transition") or {}).get("preset") != "overgrow" or b.spec.get("off") or not (b.is_slide or b.after_whom): continue
-            d = transitions.length(b.spec["transition"]) * filler.moments(b.spec["transition"].get("params") or {})[0]
+        for b in self.layers:      # the figures or the bands of a frame go over to the transition that lets them grow
+            how = transitions.GROWS.get((b.spec.get("transition") or {}).get("preset"))
+            if not how or b.spec.get("off") or not (b.is_slide or b.after_whom): continue
+            d = transitions.length(b.spec["transition"]) * how.moments(b.spec["transition"].get("params") or {})[0]
             for a in self.layers:      # all that ends here stays until the screen is covered, an empty frame over the clip too
                 if a is b or a in b.after_whom or a.spec["type"] in ("lyrics", "zone", "flight", "sound") or a.spec.get("off") or a.spec.get("visit") is not None or a.end is None or a.start >= b.start or abs(a.end - b.start) > 0.05: continue
                 b.beside.append(a); a.covered = b.start + d; a.tail = max(a.tail, b.start + transitions.length(b.spec["transition"]) - a.end); sp = a.units[0].sprite if a.units else None
                 if a.is_slide: sp.play_on(a.tail)
                 elif hasattr(getattr(sp, "source", None), "over"): sp.source.over = a.end - a.start
-            for a in b.after_whom + b.beside: filler.hand_over(a, b.start)
+            how.hand_over(b)
 
     def file(self, src): return resolve(src, self.spec)
 
@@ -991,9 +993,10 @@ class Scene:
                 if not b.is_slide: own = transitions.left(own, alone(b), f); before[id(b)] = own.getchannel("A")
             transitions.lay(canvas, own, fx or {}, before.get(id(layer)))
         for b in self.layers if not rest else ():
-            if (b.spec.get("transition") or {}).get("preset") != "overgrow" or b.spec.get("off") or not (b.is_slide or b.after_whom): continue
+            how = transitions.GROWS.get((b.spec.get("transition") or {}).get("preset"))
+            if not how or b.spec.get("off") or not (b.is_slide or b.after_whom): continue
             fx = self._taking_over(b, t, canvas.size, scale)
-            if fx: filler.overgrow(canvas, b, fx["grown"], (self.w, self.h), scale)
+            if fx: how.overgrow(canvas, b, fx["grown"], (self.w, self.h), scale)
         return canvas
 
     def _behind(self, canvas, layer, t, rest, scale, root):
@@ -1105,6 +1108,7 @@ class Scene:
             if st.get("opacity", 1.0) * alpha <= 0.003: continue
             if melt: canvas = Image.new("RGBA", page.size)
             sprite = pic or u.sprite
+            if layer.bands and not bare: sprite = layer.bands.veil(sprite, t - layer.start, rest)
             if st.get("cut"): sprite = shapes.cut(sprite, st["cut"])
             if shadow is not None:
                 ground_shadow(canvas, sprite, {**st, "h": st.get("h", 0.0) + lift} if lift else st, shadow, parent, alpha, scale, st.get("age", 1e9))
@@ -1116,11 +1120,11 @@ class Scene:
             if melt: mixed = graphics.mix(mixed or Image.new("RGBA", page.size), canvas, st["melt"]) if "melt" in st else Image.alpha_composite(mixed, canvas) if mixed else canvas
         if mixed: page.alpha_composite(mixed)
         canvas = page
-        if (layer.figures or layer.is_slide) and drawn and part != "light" and not bare:
+        if (layer.figures or layer.bands or layer.is_slide) and drawn and part != "light" and not bare:
             u, st, parent, alpha = drawn[-1][:4]; at = graphics.transform(st, u.sprite.pivot, u.sprite.pos)
             if parent is not None: at = mul(parent, at)
             layer.placed = mul(scale_matrix(1 / scale), mul((1, 0, -pad[0], 0, 1, -pad[1]), at))      # where it stands now, for those who take its figures over
-            if layer.figures: layer.figures.draw(canvas, t - layer.start, at, alpha * st.get("opacity", 1.0), rest)
+            if layer.figures or layer.bands: (layer.figures or layer.bands).draw(canvas, t - layer.start, at, alpha * st.get("opacity", 1.0), rest)
         if part != "light":
             for d in drawn:
                 for g, l in d[6]:

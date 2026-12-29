@@ -187,9 +187,9 @@ def around(curves, k, seed, free=None, closed=True):
 
 
 def lives(spec):
-    """Are the figures of its edge drawn one by one? Else they are a still picture, as any edge."""
+    """Are the figures of its edge drawn one by one, its bands anew for every moment? Else they are a still picture, as any edge."""
     o = spec.get("edge")
-    if not isinstance(o, dict) or o.get("kind") != "scatter" or o.get("views") or spec["type"] not in ("image", "video", "svg", "shape", "slide"): return False
+    if not isinstance(o, dict) or o.get("kind") not in ("scatter", "bands") or o.get("views") or spec["type"] not in ("image", "video", "svg", "shape", "slide"): return False
     cut = (spec.get("outline") or {}).get("mask", "auto") == "auto" and spec["type"] == "video" and "outline" in spec
     return not cut and not any(spec.get(k) for k in ("_box", "_row", "strip", "pieces", "figures", "poses", "pose_beats", "collage", "inset")) and not any((spec.get("guides") or {}).values())
 
@@ -231,13 +231,18 @@ class Around:
 
 # ---------- over everything ----------
 
-def _own(layer, t):
+def own(layer, t, what="figures"):
     """(layer, matrix from its picture to the scene `layer` lies in, its seconds) of every one with such a frame: `layer` at its second t and what is in it."""
     if layer.placed is None: return
-    if layer.figures: yield layer, layer.placed, t
+    if getattr(layer, what): yield layer, layer.placed, t
     for l, s in _inside(layer, t):
         k = layer.units[0].sprite.k
-        for x, m, own in _own(l, s): yield x, mul(layer.placed, mul((k, 0, 0, 0, k, 0), m) if layer.placed != IDENTITY else m), own
+        for x, m, its in own(l, s, what): yield x, mul(layer.placed, mul((k, 0, 0, 0, k, 0), m) if layer.placed != IDENTITY else m), its
+
+
+def within(layer, t):
+    """[(layer, its seconds)] of a layer and all that is on in it, at its second t."""
+    return [(layer, t), *(x for l, s in _inside(layer, t) for x in within(l, s))]
 
 
 def _inside(layer, t):
@@ -246,14 +251,11 @@ def _inside(layer, t):
     sp = layer.units[0].sprite; own = sp.time(t); return [(l, own - l.start) for l in sp.scene.layers if not l.spec.get("off") and l.start <= own and (l.end is None or l.end + 0.06 >= own)]
 
 
-def hand_over(layer, at):
-    """From the scene's second `at` on the transition draws the figures of this layer and of what is in it."""
-    _until(layer, at - layer.start)
-
-
-def _until(layer, t):
-    if layer.figures: layer.figures.until = t
-    for l, s in _inside(layer, t): _until(l, s)
+def hand_over(b):
+    """From its start on the transition of layer b draws the figures of the layers before it and of what is in them."""
+    for a in b.after_whom + b.beside:
+        for l, s in within(a, b.start - a.start):
+            if l.figures: l.figures.until = s
 
 
 def moments(k):
@@ -290,10 +292,10 @@ def _plan(b, k, W, H):
     v = lambda n: k.get(n, OVERGROW[n].default); start = []; halo = float(v("halo")); turn = math.radians(float(v("turn"))); r = rng(v("seed"), "overgrow")
     if not k.get("fill"):
         for a in b.after_whom + b.beside:
-            for x, m, s in _own(a, b.start - a.start):
+            for x, m, s in own(a, b.start - a.start):
                 start += x.figures.now(s, m); halo = x.figures.k("halo"); turn = math.radians(x.figures.k("turn"))
-    own = not start
-    if own:
+    alone = not start
+    if alone:
         n = max(1, round(float(v("count")))); size = float(v("size")) / 2
         for (path, color), (x, y) in zip(_dealt(v("fill") or FILL.default, n, r), _evenly(n, W, H, r)):
             dice = [r.random() for _ in range(6)]; start.append((Figure(path, color, x, y, size, 0.0, dice), x, y, size * (1 - 0.35 * dice[2]), (dice[3] * 2 - 1) * turn))
@@ -302,7 +304,7 @@ def _plan(b, k, W, H):
         i = min(range(len(spots)), key=lambda i: math.hypot(spots[i][0] - x, spots[i][1] - y)); u, w = spots.pop(i)
         out.append((f, x, y, size, a, x + (u - x) * travel, y + (w - y) * travel, 0.8 + 0.4 * f.dice[2], a + (spin * (1 if f.dice[5] < 0.5 else -1) * (0.6 + 0.8 * f.dice[1]) if free else 0.0)))
     out.sort(key=lambda o: o[0].dice[4]); full = _full(tuple((o[0].path, round(o[5]), round(o[6]), round(o[8], 2), round(o[7], 2)) for o in out), W, H)
-    return [(*o[:7], full * o[7], o[8]) for o in out], halo, own, free, turn
+    return [(*o[:7], full * o[7], o[8]) for o in out], halo, alone, free, turn
 
 
 def overgrow(canvas, b, p, size, scale):
