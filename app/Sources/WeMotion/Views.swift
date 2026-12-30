@@ -296,7 +296,6 @@ struct PreviewCanvas: View {
                 }
                 if model.mode == .edit {
                     EditOverlay(k: k)
-                    SliceOverlay(k: k)
                     OutlineOverlay(k: k)
                     RibbonOverlay(k: k)
                 }
@@ -345,7 +344,7 @@ private struct PreviewHint: View {
     let edit: Bool
     var body: some View {
         if looking.look.zoom == nil {
-            Text(edit ? "Edit: everything at rest. Click to select a layer or region, ⌥-click for what lies under it, drag to move, corner handle to resize. Drop images here."
+            Text(edit ? "Edit: everything at rest. Click to select a layer, ⌥-click for what lies under it, drag to move, corner handle to resize. Drop images here."
                       : "Animate: live engine preview with sound — may skip frames. Video gives smooth playback.")
                 .font(.caption).foregroundStyle(.secondary).padding(8).allowsHitTesting(false)
         }

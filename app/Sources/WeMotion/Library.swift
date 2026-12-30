@@ -41,7 +41,7 @@ enum ProjectKind: String, CaseIterable, Identifiable {
     }
     var subtitle: String {
         switch self {
-        case .image: return "Animate a picture: slice it with guides, give parts their own motion"
+        case .image: return "Animate a picture: cut it out, tear it, let its poses jump on the beat"
         case .text: return "Kinetic type from a font"
         case .blank: return "Empty canvas, mix any layers"
         case .vector: return "SVG artwork — coming later"

@@ -87,7 +87,7 @@ def test_paper_edge_and_the_frame():
     s = scene(cutout={"edge": "scissors", "rim": 10}); im = s.render(0.1)
     assert who(im) == 0
     x = next(x for x in range(400) if im.getpixel((x, 240))[3] > 200); assert min(im.getpixel((x + 4, 240))[:3]) > 200   # white rim
-    b = s.layout()[0]; assert abs(b["frame"][0] + b["frame"][2] / 2 - 200) < 2 and not b["sliced"]
+    b = s.layout()[0]; assert abs(b["frame"][0] + b["frame"][2] / 2 - 200) < 2
 
 
 def test_transparent_holes():

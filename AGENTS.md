@@ -24,7 +24,7 @@ Words that come when they are sung are tied to the song, not typed as seconds: `
 seconds: the tool `song_words`, or `--words` after the scene file. `start` and `duration` stay as the last known times (`README.md`, "Pins").
 The later one can take over with a `transition: {preset: fade, duration: 0.6}`: it starts where the other ends and stands after it in the list.
 
-Layers are `text`, `bubble`, `image`, `video`, `svg`, `shape`, `ribbon`, `lyrics`, `flight`, `zone`, `slide`, `sound`.
+Layers are `text`, `bubble`, `image`, `video`, `svg`, `shape`, `ribbon`, `lyrics`, `zone`, `slide`, `sound`.
 
 ## The program or your own hands
 Eugene's view of the whole (2026-12-29), for design and for code. It is a direction, not a rule with numbers: weigh it anew each time.

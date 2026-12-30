@@ -79,12 +79,8 @@ struct LayerInspector: View {
     var type: String { d["type"]?.string ?? "" }
 
     var body: some View {
-        if type == "image", FigureSheet.windows(d).isEmpty, let r = model.selectedRegion, r < $d.regionCount {
-            RegionInspector(index: r, d: $d)
-        } else {
-            own
-            AddOnSections(layer: model.selection)
-        }
+        own
+        AddOnSections(layer: model.selection)
     }
 
     /// What it cannot be without. Everything else is added (AddOns.swift).
@@ -100,13 +96,12 @@ struct LayerInspector: View {
         case "ribbon": RibbonSection(d: $d)
         case "lyrics": LyricsSection(d: $d)
         case "slide": SlideSection(d: $d)
-        case "flight": FlightSection(d: $d)
         case "zone": ZoneSection(d: $d)
         default: Text("Unknown layer type: \(type)")
         }
         if type == "slide", let i = model.selectedIndex { StyleSection(layer: model.selection); PlacesSection(index: i) }
         else if type != "zone", let i = model.selectedIndex { Section("Time") { TimeRows(d: $d, index: i) } }
-        if !["flight", "lyrics", "zone", "sound"].contains(type) {
+        if !["lyrics", "zone", "sound"].contains(type) {
             if !(model.scene.layers.first { $0.id == model.selection }.map(model.scene.isPanel) ?? false) { PositionSection(d: $d) }
             // its part in the behavior of the slide around it
             if model.scene.hasPanels, d["inset"] == nil { InPanelsSection(id: model.selection, d: $d) }
@@ -129,34 +124,6 @@ struct PositionSection: View {
             if d["inset"] == nil, d["type"]?.string == "slide" { NumField(label: "Scale", value: $d.num("scale", 1)) }
             Button("Center") { d["position"] = .array(c.map { .number($0) }) }
         }
-    }
-}
-
-/// One region of a sliced image: its own In / Out.
-struct RegionInspector: View {
-    let index: Int
-    @Binding var d: Dict
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        let name = regionName(index, rows: $d.regionRows, cols: $d.regionCols)
-        Section {
-            HStack {
-                Text(name).font(.headline)
-                Spacer()
-                Button("Whole Layer") { model.selectedRegion = nil }
-            }
-            Picker("Region", selection: Binding(get: { index }, set: { model.selectedRegion = $0 })) {
-                ForEach(0..<$d.regionCount, id: \.self) { i in
-                    Text(regionName(i, rows: $d.regionRows, cols: $d.regionCols)).tag(i)
-                }
-            }
-            Text("“Same as layer” uses the layer’s animation. Click another region on the canvas or in the timeline to switch.")
-                .font(.caption).foregroundStyle(.secondary)
-        } header: { Text("Region") }
-        let r = $d.region(index)
-        Section("In") { AnimFields(key: "in", kind: .enter, d: r, inheritable: true) }
-        Section("Out") { AnimFields(key: "out", kind: .out, d: r, inheritable: true) }
     }
 }
 
@@ -276,30 +243,6 @@ struct LyricsSection: View {
     }
 }
 
-/// Something that flies through the parts of the song without words (motion/flight.py).
-struct FlightSection: View {
-    @Binding var d: Dict
-
-    var body: some View {
-        Section("Flight") {
-            Picker("Path", selection: $d.str("path", "circle")) {
-                Text("circle").tag("circle"); Text("hover").tag("hover"); Text("cross").tag("cross")
-            }
-            NumField(label: "How many", value: $d.num("count", 1))
-            NumField(label: "Size, px", value: $d.num("size", 420))
-            NumField(label: "Radius, px", value: $d.num("radius", 420))
-            if (d["path"]?.string ?? "circle") == "circle" {
-                NumField(label: "Seconds per circle", value: $d.num("period", 9))
-                NumField(label: "Tilt (1 = from below)", value: $d.num("tilt", 0.5))
-            }
-            NumField(label: "Center X", value: $d.item("position", 0, [960, 540]))
-            NumField(label: "Center Y", value: $d.item("position", 1, [960, 540]))
-            NumField(label: "Seed", value: $d.num("seed", 1))
-            Text("Appears by itself where nobody sings.").font(.caption).foregroundStyle(.secondary)
-        }
-    }
-}
-
 struct ShapeSection: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
@@ -396,16 +339,13 @@ struct AnimFields: View {
     let key: String
     let kind: Kind
     @Binding var d: Dict
-    /// For image regions: "" means "same as layer", and a separate None switches the animation off.
-    var inheritable = false
     @EnvironmentObject var model: AppModel
 
-    private static let off = "__none__"
     private static func presets(_ kind: Kind, _ model: AppModel) -> [PresetInfo] { kind == .transition ? model.catalog.transitions : model.catalog.enter }
     private var presets: [PresetInfo] { Self.presets(kind, model) }
     private var current: String {
         guard let a = d[key] else { return "" }
-        return a.object?["preset"]?.string ?? (inheritable ? Self.off : "")
+        return a.object?["preset"]?.string ?? ""
     }
     /// A slide leaves at its own end, so its exit needs no time.
     private var isSlide: Bool { d["type"]?.string == "slide" }
@@ -413,10 +353,7 @@ struct AnimFields: View {
 
     var body: some View {
         Picker("Preset", selection: Binding(get: { current }, set: setPreset)) {
-            if inheritable {
-                Text("Same as layer").tag("")
-                Text("None").tag(Self.off)
-            } else if current.isEmpty { Text(d[key]?.object?["style"]?.string ?? "—").tag("") }
+            if current.isEmpty { Text(d[key]?.object?["style"]?.string ?? "—").tag("") }
             ForEach(presets) { p in Text(p.name).tag(p.name) }
         }
         if let info {
@@ -447,10 +384,10 @@ struct AnimFields: View {
                 if a.wrappedValue["at"] != nil { NumField(label: "Leaves after, s", value: a.num("at", 0)) }
             }
             if current == "appear" {   // a moment, not a motion: no duration, no easing
-                if !inheritable { NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05)) }
+                NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05))
             } else {
                 NumField(label: "Duration, s", value: a.num("duration", info.duration ?? (kind == .out ? 0.4 : 0.6)))
-                if !inheritable && kind != .transition {
+                if kind != .transition {
                     NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05))
                 }
             }
@@ -461,7 +398,7 @@ struct AnimFields: View {
             if kind == .enter {
                 NumField(label: "Delay, s", value: a.num("delay", 0))
             }
-            if kind == .enter && !inheritable {
+            if kind == .enter {
                 Picker("Order", selection: a.str("order", "forward")) {
                     Text("forward").tag("forward"); Text("reverse").tag("reverse")
                     Text("from center").tag("center"); Text("random").tag("random")
@@ -471,7 +408,7 @@ struct AnimFields: View {
     }
 
     private func setPreset(_ name: String) {
-        if name.isEmpty { d[key] = nil } else if name == Self.off { d[key] = .object([:]) } else { Self.set(name, key, kind, &d, model) }
+        if name.isEmpty { d[key] = nil } else { Self.set(name, key, kind, &d, model) }
     }
 
     static func set(_ name: String, _ key: String, _ kind: Kind, s: Subject) { set(name, key, kind, &s.place.wrappedValue, s.model) }

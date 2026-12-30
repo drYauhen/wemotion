@@ -191,7 +191,7 @@ def lives(spec):
     o = spec.get("edge")
     if not isinstance(o, dict) or o.get("kind") not in ("scatter", "bands") or o.get("views") or spec["type"] not in ("image", "video", "svg", "shape", "slide"): return False
     cut = (spec.get("outline") or {}).get("mask", "auto") == "auto" and spec["type"] == "video" and "outline" in spec
-    return not cut and not any(spec.get(k) for k in ("_box", "_row", "strip", "pieces", "figures", "poses", "pose_beats", "collage", "inset")) and not any((spec.get("guides") or {}).values())
+    return not cut and not any(spec.get(k) for k in ("_box", "_row", "strip", "pieces", "figures", "poses", "pose_beats", "collage", "inset"))
 
 
 class Around:

@@ -128,7 +128,7 @@ struct EffectRows: View {
     private var stack: [JSONValue] { d[key]?.array ?? [] }
     /// What the open slide gives to everything in it, this layer included.
     static func given(_ d: Dict, _ model: AppModel) -> [Dict] {
-        guard !["lyrics", "flight"].contains(d["type"]?.string ?? "") else { return [] }
+        guard d["type"]?.string != "lyrics" else { return [] }
         return EffectSets.unfolded(model.scene.props["inside_effects"]?.array ?? [], model.scene.effectSets).compactMap { $0.object }.filter { $0["off"] != .bool(true) }
     }
     private var has: Set<String>? {

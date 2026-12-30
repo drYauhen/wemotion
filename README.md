@@ -117,7 +117,7 @@ Nothing is drawn from them. A person presses a little late, so look at the small
 ## Layers
 - `text` — `split: chars | words | lines`, `font`, `size`, `color` or `gradient`, `stroke`, `shadow`, `tracking`, `align`
 - `bubble` — words in a speech bubble with a tail to the one who speaks ("Comics")
-- `image` — any PNG (for example from an image generator), `width`/`scale`, optional `guides` + `regions` (see below)
+- `image` — any PNG (for example from an image generator), `width`/`scale`
 - `shape` — `rect | ellipse`, cloud, burst or a figure of the library, `size`, `radius`, `color`/`gradient`, or `stripes` that can run ("Ribbon, stripes and the colors of a project")
 - `ribbon` — color bands across the frame: straight, a wave or through points, also as a floor (the same place)
 - `svg` — an SVG file rendered with resvg, `width`/`scale`, plus `animate`: tracks on elements inside it (see below)
@@ -693,21 +693,7 @@ layers:
 made active when it is not there, lines of the script that nobody says yet, a tail that
 ends too early to say who speaks, a bubble that lies on the mouth, more numbers in `slant` than there are dividers.
 
-## Slicing an image
-Guides cut a static image into a grid of regions; each region can have its own in/out.
-Guides are fractions of the image height (`h`) and width (`v`). Regions are numbered row by row from the top left;
-an empty `{}` (or a missing entry) uses the layer's animation, `{in: {}}` turns that animation off for the region.
-
-    - type: image
-      src: assets/poster.png
-      guides: {h: [0.33, 0.69]}
-      regions:
-        - in: {preset: back_in, params: {from: right}}        # top band
-        - in: {preset: spring_pop, delay: 0.5}               # middle band
-        - in: {preset: back_in, delay: 0.2, params: {from: left}}   # bottom band
-      out: {preset: zoom_out, at: 3.5}                       # shared by all regions
-
-Try `scenes/slices.yaml`. In the editor, select an image layer, add guides under Slices and drag them in the preview.
+A picture whose parts come one by one is the same picture several times, each with its own `crop: [left, top, width, height]` in parts of the picture, its place and its own `in`: `scenes/slices.yaml`.
 
 ## Shapes and edges
 What shape a thing has and what its edge is made of are two settings that do not know of each other. Any edge goes around any
@@ -1066,7 +1052,7 @@ begin and end there are moments, too: `starts`, `stops`, `grown`. A carousel, a 
 `roles: [side]` keeps an effect to what the layer is at the time in its behaviour: in a carousel `front` (the center) or `side` (a neighbor).
 An effect whose moment does not exist on its layer draws nothing; `Scene.layout()` tells which moments a layer has (`moments`, `inside_moments`).
 
-`inside_effects:` of a slide or of the project has the same form and goes to every layer inside but the base, lyrics and flights (in a relay:
+`inside_effects:` of a slide or of the project has the same form and goes to every layer inside but the base and lyrics (in a relay:
 to all that take part). An own effect of the same name wins; `{effect: flash, off: true}` on a layer switches it off there.
 
 **Animations and effects meet in names only.** `motion/events.py` holds the common names of what can happen (`moment`, `lasting`, `role`), and

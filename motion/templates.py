@@ -201,7 +201,7 @@ def file_size(path):
     with Image.open(path) as im: return im.size
 
 
-OF_THE_FILE = ("src", "crop", "from", "to", "figures", "guides", "regions", "pieces", "animate", "scale", "page")
+OF_THE_FILE = ("src", "crop", "from", "to", "figures", "pieces", "animate", "scale", "page")
 
 
 def fill(l, src, folder, canvas, more=None, long=None):

@@ -4,7 +4,7 @@ import XCTest
 /// Every section that can be added, on everything it fits: a new entry of `AddOn.all` is checked here by itself.
 @MainActor
 final class AddOnTests: XCTestCase {
-    private let kinds = ["text", "image", "video", "svg", "shape", "slide", "lyrics", "flight", "zone"]
+    private let kinds = ["text", "image", "video", "svg", "shape", "slide", "lyrics", "zone"]
 
     private func model(_ layers: [Layer]) -> AppModel {
         let m = AppModel(); var s = SceneDoc.blank(); s.layers = layers
@@ -75,15 +75,14 @@ final class AddOnTests: XCTestCase {
 
     /// The poses of a picture go and come back with their rhythm; what they make useless says so and is not offered.
     func testPosesInAPicture() {
-        let m = model([layer("image")]), id = m.scene.layers[0].id, poses = addOn("figures"), stop = addOn("stop_motion"), slices = addOn("slices")
+        let m = model([layer("image")]), id = m.scene.layers[0].id, poses = addOn("figures"), stop = addOn("stop_motion")
         func s() -> Subject { Subject(m, layer: id) }
-        slices.start(s())
         for (k, v) in ["figures": JSONValue.array([.array([0, 0, 0.5, 1].map { .number($0) })]), "poses": .number(5), "end": .string("hold")] { m.scene.layers[0].d[k] = v }
-        XCTAssertTrue(poses.isShown(s())); XCTAssertFalse(stop.isShown(s())); XCTAssertNotNil(slices.unused(s())); XCTAssertTrue(slices.isShown(s()))
+        XCTAssertTrue(poses.isShown(s())); XCTAssertFalse(stop.isShown(s()))
         let on = m.project.json
-        poses.turn(false, s()); XCTAssertNil(s().d["poses"]); XCTAssertNil(s().d["end"]); XCTAssertFalse(stop.isShown(s())); XCTAssertNil(slices.unused(s()))
+        poses.turn(false, s()); XCTAssertNil(s().d["poses"]); XCTAssertNil(s().d["end"]); XCTAssertFalse(stop.isShown(s()))
         poses.turn(true, s()); XCTAssertEqual(m.project.json, on)
-        poses.remove(s()); XCTAssertEqual(Set(s().d.keys), ["type", "guides"])
+        poses.remove(s()); XCTAssertEqual(Set(s().d.keys), ["type"])
     }
 
     func testEachIsOneStepBack() {

@@ -12,7 +12,7 @@ motion works on any design, and the design can change under it. Nothing lands be
 their own in / out, poses and effects; the collage moves each layer as a whole on top of that.
 
 A layer of the collage can say `in_collage: last` (it comes after the others) or `in_collage: still` (it is part of the base
-and does not move on its own). Lyrics and flights never take part. Landings fall on the beats of the song; without one the
+and does not move on its own). Lyrics never take part. Landings fall on the beats of the song; without one the
 beat is half a second."""
 import bisect, math
 import numpy as np
@@ -24,7 +24,7 @@ from .rand import rng
 from .lights import Moment
 
 IN, MIDDLE, OUT = {}, {}, {}
-APART = ("lyrics", "flight", "zone", "sound")   # layers that are no elements of a collage
+APART = ("lyrics", "zone", "sound")   # layers that are no elements of a collage
 FALL, LANDS = 0.62, 0.8        # a fall takes so long, and touches down after this part of it
 JUMP, JUMP_UP = 0.9, 0.45      # the sheet jumps in; after JUMP_UP it covers what was there before
 

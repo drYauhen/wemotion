@@ -66,7 +66,7 @@ def catalog():
 _ORDER = ["type", "name", "role", "style", "template", "off", "hidden", "locked", "place", "line", "text", "kind", "to", "point", "reach", "paper", "padding", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "gradient_bands", "stripes", "ribbon", "stroke", "shadow", "outline", "edge", "pieces",
           "ground_shadow", "from", "to", "speed", "backwards", "hold_length", "full_length", "end", "sound", "volume", "fade_in", "fade_out", "poses", "pose_beats", "jitter", "split", "seed", "start",
-          "gap", "duration", "pin", "transition", "panels", "states", "visit", "inset", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "track", "in", "out", "move", "animate", "guides", "regions", "effects", "clip_sound", "music", "styles", "markers", "quick_marks", "switched_off", "inside_off", "styled", "use", "layers"]
+          "gap", "duration", "pin", "transition", "panels", "states", "visit", "inset", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "track", "in", "out", "move", "animate", "effects", "clip_sound", "music", "styles", "markers", "quick_marks", "switched_off", "inside_off", "styled", "use", "layers"]
 _SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "colors", "style", "script", "tracks", "clip_sound", "music", "styles", "panels", "carousel", "relay", "inside_effects", "markers", "quick_marks", "inside_off", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
@@ -166,7 +166,7 @@ def _points(req):
     """[{pose, path, box}]: a picture of every pose of a layer to mark points on (motion/points.py)."""
     from . import points
     from .scene import Scene
-    l = {k: v for k, v in req["layer"].items() if k not in ("in", "out", "effects", "pieces", "guides", "regions", "start", "duration", "pin", "track", "end", "move")}
+    l = {k: v for k, v in req["layer"].items() if k not in ("in", "out", "effects", "pieces", "start", "duration", "pin", "track", "end", "move")}
     if req["layer"].get("type") == "video" and "end" in req["layer"]: l["end"] = req["layer"]["end"]
     sc = Scene({"width": 1920, "height": 1080, "fps": 24, "duration": 1, "layers": [l]}, req.get("base"))
     return {"pictures": points.pictures(sc.layers[0], req["dir"], int(req.get("height", 900))), "warnings": sc.warnings}
@@ -191,7 +191,7 @@ def fit_slide(layer, spec, base=None, room=0.03):
     from .slides import inner
     from . import zones
     for l in layer.get("layers") or []:
-        if l.get("type") in ("lyrics", "flight"): raise ValueError(f"{l['type']} needs the whole canvas")
+        if l.get("type") == "lyrics": raise ValueError(f"{l['type']} needs the whole canvas")
     sc = Scene(inner(layer, spec), base); k = min(1.0, 480 / max(sc.w, sc.h)); box = None
     a, b = float(layer.get("from", 0)), sc.duration; n = 40
     for i in range(n + 1):

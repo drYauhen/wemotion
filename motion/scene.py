@@ -476,19 +476,16 @@ class Layer:
         pad, whole = 0, img
         if isinstance(s.get("outline"), dict) or edges.known(s.get("edge")): img, pad = self._cut(img, s, scene)
         if isinstance(s.get("pieces"), dict): return self._pieces(img, s, scene)
-        guides = s.get("guides") or {}
-        if not guides.get("h") and not guides.get("v"):
-            u = Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)
-            if os.path.exists(p):
-                self.fine = _open_image(s["src"], scene).width / (s["width"] if "width" in s else _open_image(s["src"], scene).width * s.get("scale", 1.0))
-                if whole is not img: self.fine = min(self.fine, 1.0)      # a cut-out picture is made at its size
-                elif self.fine > 1.05:
-                    def finer(q, most=self.fine):
-                        q = min(q, most); return paper.memo(("finer", cache.stamp(p), s.get("width"), s.get("scale"), str(s.get("crop")), q), lambda: cropped((im := _open_image(s["src"], scene)).resize((round(im.width * q / most), round(im.height * q / most)), Image.LANCZOS), s))
-                    u.sprite.finer = finer
-            self._attach_depth(u, s, scene, img, pad, whole.size)
-            return [u]
-        return self._slices(img, s, scene, guides, pad)
+        u = Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)
+        if os.path.exists(p):
+            self.fine = _open_image(s["src"], scene).width / (s["width"] if "width" in s else _open_image(s["src"], scene).width * s.get("scale", 1.0))
+            if whole is not img: self.fine = min(self.fine, 1.0)      # a cut-out picture is made at its size
+            elif self.fine > 1.05:
+                def finer(q, most=self.fine):
+                    q = min(q, most); return paper.memo(("finer", cache.stamp(p), s.get("width"), s.get("scale"), str(s.get("crop")), q), lambda: cropped((im := _open_image(s["src"], scene)).resize((round(im.width * q / most), round(im.height * q / most)), Image.LANCZOS), s))
+                u.sprite.finer = finer
+        self._attach_depth(u, s, scene, img, pad, whole.size)
+        return [u]
 
     def _figures(self, path, s, scene):
         """The poses of a sheet, one at a time (motion/figures.py)."""
@@ -586,31 +583,6 @@ class Layer:
         twin = Image.merge("RGBA", (d, d, d, img.getchannel("A")))
         unit.depth = Sprite(twin, unit.sprite.pivot, unit.sprite.pos)
 
-    def _slices(self, img, s, scene, guides, pad=0):
-        """Cut the image along guides (fractions 0..1 of its height/width) into a grid of regions.
-        Regions go row by row, top-left first; `regions[i]` may give region i its own in/out/pivot."""
-        w, h = img.size
-        # guides are fractions of the picture, without the room for its edge
-        ys = [0] + sorted(round(pad + min(max(g, 0), 1) * (h - 2 * pad)) for g in guides.get("h", [])) + [h]
-        xs = [0] + sorted(round(pad + min(max(g, 0), 1) * (w - 2 * pad)) for g in guides.get("v", [])) + [w]
-        cx, cy = s.get("position", [scene["width"] / 2, scene["height"] / 2])
-        left, top = cx - w / 2, cy - h / 2
-        overrides = s.get("regions") or []
-        units = []
-        for r in range(len(ys) - 1):
-            for c in range(len(xs) - 1):
-                x0, x1, y0, y1 = xs[c], xs[c + 1], ys[r], ys[r + 1]
-                i = r * (len(xs) - 1) + c
-                if x1 <= x0 or y1 <= y0: continue
-                ov = overrides[i] if i < len(overrides) and isinstance(overrides[i], dict) else {}
-                anims = {k: apply_style(ov[k], scene.get("styles") or {}) for k in ("in", "out") if k in ov}
-                own_in = anims.get("in") or self.anim_in
-                pivot = ov.get("pivot") or (presets.DEFAULTS.get(own_in["preset"], {}).get("pivot", "center")
-                                            if own_in and own_in.get("preset") else self.pivot)
-                piece = graphics.cut_out(img, (x0, y0, x1, y1)); pv = _pivot(pivot, piece.size)
-                units.append(Unit(Sprite(piece, pv, (left + x0 + pv[0], top + y0 + pv[1])), 0, anims))
-        return units
-
     def build_svg(self, s, scene):
         from .svg import SvgSource
         p = resolve(s["src"], scene)
@@ -629,12 +601,12 @@ class Layer:
         if edges.known(s.get("edge")): self._set_frame(s, scene, src.size); src = edges.Edged(src, s["edge"])
         return [Unit(LiveSprite(src, self._pv(src.size), self._pos(s, scene, src.size)), 0)]
 
+    def build_flight(self, s, scene):
+        """Gone since 2026-12-29: the rest of an old project is drawn without it."""
+        scene.setdefault("_warnings", []).append("there is no layer type `flight` any more"); return []
+
     def build_lyrics(self, s, scene):
         return lyrics.build(self, s, scene)
-
-    def build_flight(self, s, scene):
-        from . import flight
-        return flight.build(self, s, scene)
 
     def build_slide(self, s, scene):
         bad = slides.content(s, scene)[1]
@@ -733,7 +705,7 @@ class Layer:
         a, own = self._anim(unit, "in")
         if "in" in unit.cues:   # the unit's own time (a sung word)
             t0 = self.start + unit.cues["in"] + a.get("delay", 0)
-        else:   # a region's own animation is timed by its delay alone; shared ones step by stagger
+        else:   # an animation of its own is timed by its delay alone; shared ones step by stagger
             t0 = self.start + a.get("delay", 0) + (0 if own else unit.order * a.get("stagger", 0.05))
         return t0, max(a.get("duration", presets.DEFAULTS[a["preset"]].get("duration", 0.6)), 1e-6)
 
@@ -850,7 +822,7 @@ class Scene:
         self.warnings = spec["_warnings"]
 
     def _share_effects(self, inside):
-        """Gives every layer its effects. `inside_effects` of a slide go to everything in it but the base, lyrics and flights; in
+        """Gives every layer its effects. `inside_effects` of a slide go to everything in it but the base and lyrics; in
         a relay to everything that takes part."""
         inside = [e for e in inside or [] if isinstance(e, dict)]
         who = self._takers() if inside else set()
@@ -924,7 +896,7 @@ class Scene:
                 a.tail = max(a.tail, b.start + d - a.end); a.units[0].sprite.play_on(a.tail); a.stopped = a.stopped or holds
                 a.next.append(b); a.heirs.append(b); b.after_whom.append(a)
         # any other layer takes over from the one before it on its track: the nearest below it in the list that ends where it starts
-        ls = [] if self.spec.get("relay") else [l for l in self.layers if l.spec["type"] not in ("lyrics", "zone", "flight", "sound") and l.spec.get("visit") is None and l.spec.get("in_panels") != "behind"]
+        ls = [] if self.spec.get("relay") else [l for l in self.layers if l.spec["type"] not in ("lyrics", "zone", "sound") and l.spec.get("visit") is None and l.spec.get("in_panels") != "behind"]
         for i, b in enumerate(ls):
             tr = b.spec.get("transition"); d = min(transitions.length(tr), (self.duration if b.end is None else b.end) - b.start)
             if d <= 0 or b.after_whom: continue
@@ -940,7 +912,7 @@ class Scene:
             if not how or b.spec.get("off") or not (b.is_slide or b.after_whom): continue
             d = transitions.length(b.spec["transition"]) * how.moments(b.spec["transition"].get("params") or {})[0]
             for a in self.layers:      # all that ends here stays until the screen is covered, an empty frame over the clip too
-                if a is b or a in b.after_whom or a.spec["type"] in ("lyrics", "zone", "flight", "sound") or a.spec.get("off") or a.spec.get("visit") is not None or a.end is None or a.start >= b.start or abs(a.end - b.start) > 0.05: continue
+                if a is b or a in b.after_whom or a.spec["type"] in ("lyrics", "zone", "sound") or a.spec.get("off") or a.spec.get("visit") is not None or a.end is None or a.start >= b.start or abs(a.end - b.start) > 0.05: continue
                 b.beside.append(a); a.covered = b.start + d; a.tail = max(a.tail, b.start + transitions.length(b.spec["transition"]) - a.end); sp = a.units[0].sprite if a.units else None
                 if a.is_slide: sp.play_on(a.tail)
                 elif hasattr(getattr(sp, "source", None), "over"): sp.source.over = a.end - a.start
@@ -1219,15 +1191,14 @@ class Scene:
                         return 0 <= (m[4] * x - m[1] * y) / det <= iw and 0 <= (m[0] * y - m[3] * x) / det <= ih
                     return abs(det) > 1e-8 and all(inside(x, y) for x in (-px, w + px) for y in (-py, h + py))
                 if covers(0, 0) and not covers(*pad): bounds = frame
-        elif layer.spec["type"] in ("image", "video"): bounds = frame   # slices: they may move apart, keep the frame's edge
+        elif layer.spec["type"] in ("image", "video"): bounds = frame   # the pieces may move apart, keep the frame's edge
         if any(pad):
             shift = (1.0, 0.0, float(pad[0]), 0.0, 1.0, float(pad[1]))
             base = shift if base is None else mul(shift, base)
         return base, pad, bounds
 
     def layout(self):
-        """Rest-state boxes [x, y, w, h] in scene pixels: per layer, its bounding box and each unit's box.
-        For sliced images the units are the regions, in region order."""
+        """Rest-state boxes [x, y, w, h] in scene pixels: per layer, its bounding box and each unit's box."""
         out = []
         def inside(l):
             if l.spec["type"] != "slide" or not l.units: return None
@@ -1241,7 +1212,7 @@ class Scene:
                 sp = u.sprite
                 p = getattr(sp, "pad", 0)   # the slide, not the room around it for a torn edge
                 w, h = sp.pixels()[1]; x0, y0, x1, y1 = p, p, w - p, h - p
-                if layer.spec["type"] != "slide" and (layer.spec.get("outline") or layer.spec.get("edge")) and not layer.spec.get("guides"):   # the figure, not the empty picture around it
+                if layer.spec["type"] != "slide" and (layer.spec.get("outline") or layer.spec.get("edge")):   # the figure, not the empty picture around it
                     x0, y0, x1, y1 = sp.img.getchannel("A").getbbox() or (x0, y0, x1, y1)
                 if hasattr(sp, "body"): boxes.append(list(sp.body)); continue     # a bubble without its tail
                 boxes.append([sp.pos[0] - sp.pivot[0] + x0, sp.pos[1] - sp.pivot[1] + y0, x1 - x0, y1 - y0])
@@ -1259,6 +1230,5 @@ class Scene:
                     bs.append((m[0] + a * s.k, m[1] + b * s.k, m[0] + c * s.k, m[1] + d * s.k))
                 x0, y0 = min(b[0] for b in bs), min(b[1] for b in bs)
                 box = [x0, y0, max(b[2] for b in bs) - x0, max(b[3] for b in bs) - y0]; boxes = [box]
-            out.append({"box": box, "units": boxes, "sliced": bool(layer.spec.get("guides")) and not layer.spec.get("pieces") and not layer.spec.get("figures"),
-                        "frame": layer.frame, "moments": sorted(self.has(layer)), "inside_moments": inside(layer), **cast(layer)})
+            out.append({"box": box, "units": boxes, "frame": layer.frame, "moments": sorted(self.has(layer)), "inside_moments": inside(layer), **cast(layer)})
         return out

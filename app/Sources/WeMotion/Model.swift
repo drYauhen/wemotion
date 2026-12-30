@@ -61,7 +61,6 @@ struct Layer: Identifiable, Equatable {
         case "lyrics": return "Lyrics"
         case "slide": return d["name"]?.string ?? "Slide"
         case "zone": return d["name"]?.string?.nonEmpty ?? "Zone"
-        case "flight": return "Flight: " + (d["src"]?.string ?? "hawk") + ", " + (d["path"]?.string ?? "circle")
         default: return type
         }
     }
@@ -78,7 +77,6 @@ struct Layer: Identifiable, Equatable {
         case "lyrics": return "music.note.list"
         case "slide": return "rectangle.stack"
         case "zone": return "character.textbox"
-        case "flight": return "bird"
         case "sound": return "waveform"
         default: return "questionmark"
         }

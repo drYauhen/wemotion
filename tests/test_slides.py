@@ -59,12 +59,6 @@ def test_song_is_heard_where_the_slide_stands():
     assert same(px(trimmed, 16.2, scale=0.25), px(root, 16.2, scale=0.25))
 
 
-def test_flight_inside_a_slide_hides_wings():
-    from motion import flight
-    f = {"type": "flight", "when": [[1, 9]]}
-    assert flight.on_screen({**BASE, "duration": 40, "layers": [slide([f], start=5, duration=6)]}) == [(6, 11)]
-
-
 def test_transform_and_exit():
     mid = {**RED, "position": [W / 2, H / 2]}
     area = lambda sc: (px(sc, 1)[..., 3] > 127).sum()

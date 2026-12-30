@@ -37,7 +37,7 @@ enum PlaceFit {
     private static func n(_ v: Double) -> JSONValue { .number(v.rounded()) }
 
     /// Settings that belong to the file that was there, not to the place.
-    static let ofTheFile = ["src", "crop", "from", "to", "figures", "guides", "regions", "pieces", "animate"]
+    static let ofTheFile = ["src", "crop", "from", "to", "figures", "pieces", "animate"]
 
     static func clear(_ d: inout Dict) {
         for k in ofTheFile { d[k] = nil }

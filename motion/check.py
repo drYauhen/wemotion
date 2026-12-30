@@ -13,7 +13,7 @@ Presets, effects, edges, looks and their settings come from the engine's own lis
 fixed keys of a scene are written down below; `tests/test_check.py` holds them against the scenes there are."""
 import difflib, os
 from . import script as scripts
-from . import arrange, collage, easing, edges, effects, events, figure, flight, form, frames, graphics, inset, looks, pace, palette, presets, restyle, ribbon, route, score, shapes, slides, transitions
+from . import arrange, collage, easing, edges, effects, events, figure, form, frames, graphics, inset, looks, pace, palette, presets, restyle, ribbon, route, score, shapes, slides, transitions
 from .scene import resolve
 
 # ---------- kinds of values: each is (what it is called, a test) ----------
@@ -57,7 +57,7 @@ KINDS = {
              "align": one("center", "left", "right"), "split": one("chars", "words", "lines", "none"), "place": DICT, "line": ANY},
     "bubble": {"transition": DICT, "text": TEXT, "line": ANY, "font": TEXT, "size": NUM, "color": COLOR, "align": one("center", "left", "right"), "line_height": NUM, "place": DICT,
                "kind": TEXT, "to": PATH, "point": POINT, "reach": NUM, "width": NUM, "padding": NUM, "paper": COLOR, "stroke": DICT},
-    "image": {**FILE, "crop": BOX, "outline": DICT, "pieces": DICT, "guides": DICT, "regions": LIST, "figures": LIST, "poses": NUM, "pose_beats": DICT,
+    "image": {**FILE, "crop": BOX, "outline": DICT, "pieces": DICT, "figures": LIST, "poses": NUM, "pose_beats": DICT,
               "end": one("loop", "bounce", "hold", "hide")},
     "video": {**FILE, **HEARD, "speed": PACE, "crop": BOX, "outline": DICT, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT, "page": DICT},
     "svg": {**FILE, "animate": LIST, "outfit": TEXT, "poses": NUM, "pose_beats": DICT},
@@ -67,21 +67,19 @@ KINDS = {
               "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT, "shape": TEXT},
     "sound": {**HEARD, "end": one("loop", "hide")},
     "zone": {"box": BOX, "size": NUM, "only": YES},
-    "flight": {"src": TEXT, "colors": COLORS, "path": one(*flight.PATHS), "when": ANY, "pick": LIST, "min_gap": NUM, "hold": NUM, "count": NUM, "size": NUM,
-               "spread": NUM, "radius": NUM, "period": NUM, "tilt": NUM},
 }
 HOW = {"scroll": one("auto", "jump", "follow", "steady", "off", "plates", True, False), "scroll_size": NUM, "scroll_y": NUM, "around": YES, "divider": TEXT,
        "space": NUM, "break": TEXT, "zone": ("the name of a zone or false", lambda v: isinstance(v, str) or v is False), "size": NUM, "y": NUM, "alt": NUM,
        "angle": NUM, "small": YES, "soft": YES, "beat": YES, "balance": YES, "maxw": NUM, "enter": TEXT, "exit": TEXT, "exit_params": DICT}   # of a section or a line
 KINDS["lyrics"] = {"look": ("the name of a look or its changes", lambda v: isinstance(v, (str, dict))), "palette": DICT, "font": NAME, "hero_font": NAME, "hero": NAME, "cast": LIST,
-                   "sections": DICT, "lines": DICT, "words": DICT, "stair_words": LIST, "hold": NUM, "wings": TEXT, "divider": TEXT, "space": NUM,
+                   "sections": DICT, "lines": DICT, "words": DICT, "stair_words": LIST, "hold": NUM, "divider": TEXT, "space": NUM,
                    "scroll_size": NUM, "scroll_y": NUM}
 MUSIC = {"audio": TEXT, "song": TEXT, "beats": TEXT, "offset": NUM, "volume": NUM, "fade_in": NUM, "fade_out": NUM, "source": DICT}
 ANIM = {"preset": TEXT, "style": TEXT, "duration": NUM, "easing": TEXT, "params": DICT, "delay": NUM, "stagger": NUM, "order": one("forward", "reverse", "center", "random")}
 BLOCKS = {     # small blocks: key of the layer -> its keys
     "stroke": {"width": NUM, "color": COLOR}, "shadow": {"offset": XY, "blur": NUM, "opacity": NUM, "color": COLOR},
     "ground_shadow": {"rest": NUM, "air": NUM, "after": one("keep", "fade"), "distance": NUM, "softness": NUM, "color": COLOR},
-    "outline": {"mask": one("auto", "form", "points", "full"), "points": LIST, "form": TEXT}, "place": {"name": TEXT, "size": XY, "fit": one("figure"), "at": XY}, "guides": {"h": LIST, "v": LIST},
+    "outline": {"mask": one("auto", "form", "points", "full"), "points": LIST, "form": TEXT}, "place": {"name": TEXT, "size": XY, "fit": one("figure"), "at": XY},
     "pieces": {"count": NUM, "style": one("torn", "mosaic"), "rim": NUM, "loose": NUM, "seams": YES, "border": NUM, "edge": EDGE, "paper": COLOR, "seed": NUM},
     "pose_beats": {"every": one("beat", "half", "two", "bar", "even"), "quiet": one("bar", "hold", "keep"), "hits": NUM, "frames": LIST},
     "strip": {"direction": one("left", "right", "up", "down"), "speed": NUM, "gap": NUM, "rows": NUM, "row_gap": NUM, "counter": YES, "stagger": YES, "offset": NUM},
@@ -98,7 +96,7 @@ MORE_CAROUSEL = {"fill": YES, "ring": YES}
 ENTRY = {"effect": TEXT, "part": TEXT, "off": YES, "roles": LIST, "id": ANY, "every": NUM, "strong": YES, "offset": NUM, "duration": NUM, "attack": NUM,
          "sections": LIST, "amount": NUM, "start": NUM, "end": NUM, "fade_in": NUM, "fade_out": NUM, "when": TEXT, "at": ("a list of times", lambda v: isinstance(v, list) and all(map(_n, v)))}
 TYPES = [*KINDS]
-GONE = {"title": "the title of the song is a text of its own: the template “Song Title” makes one, at the beginning and at the end", "idle": "what moves while it is there is an effect: `effects: [{effect: sway}]`, also spin, flicker, bounce", "behavior": "a part of a drawing is moved by an effect: `effects: [{effect: spin, part: \"#wheel\"}]`"}
+GONE = {"guides": "a picture is not sliced any more: the same picture several times, each with its own `crop`, place and `in` (scenes/slices.yaml)", "regions": "went with `guides`", "wings": "winged words always have their wings", "title": "the title of the song is a text of its own: the template “Song Title” makes one, at the beginning and at the end", "idle": "what moves while it is there is an effect: `effects: [{effect: sway}]`, also spin, flicker, bounce", "behavior": "a part of a drawing is moved by an effect: `effects: [{effect: spin, part: \"#wheel\"}]`"}
 MEANT = {"top": "up", "bottom": "down", "above": "up", "below": "down"}      # what the sides are called elsewhere, the app says top and bottom, too
 
 
@@ -362,6 +360,7 @@ class Reader:
         if not isinstance(l, dict): self.error(at, "should be a block of settings"); return
         kind = l.get("type")
         if kind is None: self.error(at, "has no `type`. There is: " + ", ".join(TYPES)); return
+        if kind == "flight": self.error(at, "there is no `flight` layer any more: a picture with a `move`, or a web page of your own as a clip"); return
         if not self.named(kind, TYPES, at, "type"): return
         known = {**LAYER, **KINDS[kind]}
         for k, v in l.items():
@@ -390,9 +389,6 @@ class Reader:
             for p, ks in l["move"].items():
                 if p != "origin" and isinstance(ks, list) and not all(isinstance(q, list) and len(q) in (2, 3) and _n(q[0]) and _n(q[1]) for q in ks):
                     self.error([*at, "move"], f"`{p}` should be a list of [time, value] or [time, value, easing]")
-        for r, o in enumerate(l.get("regions") or [] if kind == "image" else []):
-            if o and self.keys(o, {k: DICT for k in ("in", "out")}, [*at, f"regions[{r}]"]):
-                for k in ("in", "out"): self.anim(o.get(k), k, [*at, f"regions[{r}]", k], styles)
         if kind in scripts.SAYS:
             if l.get("line") is not None and scripts.find(self.spec.get("script"), l["line"]) is None:
                 self.error(at, f"the script has no line `{l['line']}`" + nearest(l["line"], [x.get("id") for _, x in scripts.said(self.spec.get("script"))]))

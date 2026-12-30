@@ -9,7 +9,7 @@ final class UnderTests: XCTestCase {
         s.layers = ["Bottom", "Middle", "Top", "Aside"].map { Layer(d: ["type": .string("shape"), "name": .string($0), "position": .array([.number(500), .number(500)])]) }
         m.loadDoc(s); m.screen = .editor; m.mouseDown = { false }; m.joinsCommand = false
         let all = CGRect(x: 0, y: 0, width: 1000, height: 1000)
-        m.layout = [CGRect(x: 400, y: 400, width: 200, height: 200), all, all, CGRect(x: 0, y: 0, width: 50, height: 50)].map { LayerBox(box: $0, units: [$0], sliced: false) }
+        m.layout = [CGRect(x: 400, y: 400, width: 200, height: 200), all, all, CGRect(x: 0, y: 0, width: 50, height: 50)].map { LayerBox(box: $0, units: [$0]) }
         return (m, m.scene.layers.map(\.id))
     }
     private let p = CGPoint(x: 500, y: 500)
@@ -40,7 +40,7 @@ final class UnderTests: XCTestCase {
 
     func testPassesOverLockedAndHidden() {
         let (m, id) = model(); m.toggle(.locked, [id[1]])
-        XCTAssertEqual(m.stack(at: p).map(\.0), [id[2], id[0]])
-        m.toggle(.hidden, [id[2]]); XCTAssertEqual(m.stack(at: p).map(\.0), [id[0]])
+        XCTAssertEqual(m.stack(at: p), [id[2], id[0]])
+        m.toggle(.hidden, [id[2]]); XCTAssertEqual(m.stack(at: p), [id[0]])
     }
 }

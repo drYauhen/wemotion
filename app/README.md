@@ -92,7 +92,7 @@ Everything is a piece on a track, a picture, a clip, words, a shape, a slide, an
   it while you drag. Pictures and clips go on the track under the pointer, sounds that come with them on the first sound track. Over the highest and under the lowest track: a new one. On the canvas: at the playhead, in Edit one on top of the other, in Animate in a row.
 - The inspector has the same as numbers (Time): starts at, ends after its duration, on a mark, or with the active zone.
 - Lyrics can only be trimmed, the song says when words come. Panels and screens of a behavior move in time, their order stays. Zones have a lane of their own.
-- The thin line at the bottom of a piece shows how it comes (blue) and goes (orange). A selected picture that is cut into slices has a row for each region under the tracks.
+- The thin line at the bottom of a piece shows how it comes (blue) and goes (orange).
 
 ## Slides
 A project is a slide, and a slide can hold other slides, like compound clips in a video editor. The window is the same at
@@ -209,8 +209,8 @@ Tests: `AgentTests`, `WindowTests.testAgent`.
 
 ## Editing modes
 The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):
-- **Edit** — the composition at rest, no animation, so nothing is hidden. Click to select a layer or a region of a
-  sliced image, drag to move, use the corner handle to resize, drag guides. Drop images from Finder onto the canvas.
+- **Edit** — the composition at rest, no animation, so nothing is hidden. Click to select a layer,
+  drag to move, use the corner handle to resize. Drop images from Finder onto the canvas.
   **⌥-click** selects what lies under the selected layer, one deeper with each click, down to the last one and then from the top again, also what is fully covered: its frame is drawn over everything,
   with its name and *2 of 5*. **⌥-drag** moves the selected layer from under the others. Locked and hidden layers are passed over; what is inside a slide is reached when the slide is open.
 - **Animate** — live preview from the engine with a time slider. Exact pixels, but playback may skip frames.
@@ -252,8 +252,6 @@ Dropping images on the Projects grid starts a new Image project with them.
 - **Points**: Place Points… of a picture, a clip or an SVG shows the figure pose by pose. Name a point (hand, heel), click its place, drag to
   correct it; every pose can have its own. Sparks can Fly off a point, Bounce Moves around it. With a Bounce that jumps, effects also have the
   moment It lands after a jump.
-- Slices: select an image layer, add horizontal/vertical guides, drag them in Edit mode (right-click a guide to remove it).
-  Click a region to give it its own In / Out, or leave it on “Same as layer”.
 - Video layers: drop a clip or Add → Video…; from / to, speed, what happens at the end. The file is referenced, not copied.
 - A clip with several figures: Cut Out → Part of the clip → Choose… shows its whole frame with the figures found in it. Click one,
   or draw a frame by hand; the cutout and the poses look only inside it. Copies of the layer can each show another figure.

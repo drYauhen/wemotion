@@ -25,7 +25,6 @@ The compositor learns nothing new: units carry cues, reactions and a group.
         verse: {angle: 7, y: 690, small: true, exit: knock}
         bridge: {soft: true, enter: fade_up, exit: float, beat: false, y: 520}
       lines:   {L14: {...}}                # per line overrides (stable ids from the song data)
-      wings: auto                          # auto = no wings while a flight layer is on screen | always
       words:   {L24.W6: {role: hero}}      # per word overrides (set by hand; win over cast rules)
       effects: [{effect: sparks, when: in, roles: [hero]}]   # every word is a figure of its own, see motion/lights.py. Words bob on the
                                            # beat by themselves (BOB, `beat: false` in a section: not there) until there is a bounce here
@@ -502,12 +501,6 @@ def build(layer, s, scene):
     figures = scene.get("_figures") or {}
     scene.setdefault("_visits", {}).update({n: [(a + s.get("start", 0.0), b + s.get("start", 0.0)) for a, b in v] for n, v in around.visits(leads, s).items()})
     for n in around.names(s) - set(figures): scene.setdefault("_warnings", []).append(f"lyrics: the figure \"{n}\" is not among the layers next to it")
-    # wings and a flying hawk compete: while a flight layer is on screen, winged plates keep their wings hidden
-    birds = []
-    if s.get("wings", "auto") != "always":
-        from . import flight
-        birds = [(a - s.get("start", 0.0), b - s.get("start", 0.0)) for a, b in flight.on_screen(scene)]
-
     giant = {id(L): lines_ for lines_ in scroll.plan(s, look, leads, W, scene["height"]) for L in lines_} \
         if any(scroll.mode_of(L["cfg"].get("scroll")) for L in leads) else {}
     at = s.get("start", 0.0)
@@ -603,7 +596,6 @@ def build(layer, s, scene):
                   **({"out": reactions[leaves][0], "line_out": out} if gone > reactions[leaves][0] else {}))
             wing = looks.wing(look, it["role"], it["ph"])
             if both: wing = None    # it would cover the figure
-            if wing and any(t_in < b and a < L["out"] + 0.6 for a, b in birds): wing = None   # 0.6 = its exit
             if wing:   # the plate, its wings and its motion become one group, so they stay together
                 center = sp.pos
                 body = Group(center, rest={"rot": it["rot"]}, fn=lambda t, ctx, u=u: layer.pushed(u, layer.state(u, t), t), parent=group)

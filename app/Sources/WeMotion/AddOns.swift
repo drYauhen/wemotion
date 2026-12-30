@@ -132,7 +132,6 @@ extension AddOn {
     private static func motion(_ key: String, _ title: String, _ help: String, _ kind: AnimFields.Kind, _ preset: String, fits: @escaping (Subject) -> Bool,
                                unused: @escaping (Subject) -> String?) -> AddOn {
         AddOn(id: key, group: .motion, title: title, help: help, keys: [key], fits: fits,
-              heading: { s in kind != .transition && s.type == "image" && !s.isSheet && s.d["pieces"] == nil && s.place.regionCount > 0 ? "\(title) — all regions" : title },
               unused: unused, start: { AnimFields.set(preset, key, kind, s: $0) }, rows: { AnyView(AnimFields(key: key, kind: kind, d: $0.place)) })
     }
 
@@ -162,9 +161,6 @@ extension AddOn {
         AddOn(id: "pieces", group: .shape, title: "Pieces", help: "Torn by hand or broken like a mosaic, every piece moves on its own", keys: ["pieces"], fits: { $0.isOne(of: "image") },
               unused: { $0.isSheet ? "Not used while the picture is a row of poses." : nil },
               start: put("pieces", .object(["count": .number(26), "style": .string("torn")])), rows: { AnyView(PiecesFields(d: $0.place)) }),
-        AddOn(id: "slices", group: .shape, title: "Slices", help: "Cut along straight lines into parts that move apart from each other", keys: ["guides"], along: { _ in ["regions"] }, fits: { $0.isOne(of: "image") },
-              unused: { $0.isSheet ? "Not used while the picture is a row of poses." : $0.d["pieces"] != nil ? "Not used while the picture is in pieces." : nil },
-              start: { $0.place.addGuide(.h) }, rows: { AnyView(SlicesFields(d: $0.place)) }),
 
         AddOn(id: "inset", group: .shape, title: "Inset", help: "Seen through a window that lies over the others: a circle, a cloud, a magnifying glass. It can show another panel", keys: ["inset"], fits: { $0.isOne(of: "slide") },
               unused: { $0.d["strip"] != nil ? "Not used in a running strip." : nil },
@@ -199,7 +195,7 @@ extension AddOn {
               start: put("animate", .array([])), rows: { AnyView(SvgTrackFields(d: $0.place)) }),
 
         // what happens to it
-        AddOn(id: "effects", group: .effects, title: "Effects", help: "", keys: ["effects"], fits: { $0.isPlaced || $0.isOne(of: "lyrics", "flight") },
+        AddOn(id: "effects", group: .effects, title: "Effects", help: "", keys: ["effects"], fits: { $0.isPlaced || $0.isOne(of: "lyrics") },
               given: { !EffectRows.given($0.d, $0.model).isEmpty || $0.box?.implied != nil }, several: true,
               choices: { EffectRows.offers(EffectList(model: $0.model, d: $0.place), $0.box?.moments) },
               rows: { AnyView(EffectRows(d: $0.place)) }),

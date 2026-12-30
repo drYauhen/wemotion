@@ -116,24 +116,6 @@ def song_scene(layer):
     return Scene({"width": 960, "height": 540, "fps": 30, "duration": 60, "_song": SONG, "layers": [layer]})
 
 
-def test_gaps_ignore_a_stretched_last_word():
-    from motion.music import gaps
-    assert gaps(SONG, 60, hold=3, min_gap=6) == [(0.0, 10), (14, 40), (43, 60)]
-
-
-def test_flight_only_where_nobody_sings():
-    for path in ("circle", "hover", "cross"):
-        sc = song_scene({"type": "flight", "src": "hawk", "path": path, "count": 3, "size": 200, "radius": 150, "pick": [2]})
-        assert not sc.warnings, sc.warnings
-        assert sc.render(12).getbbox() is None and sc.render(41).getbbox() is None
-        a = sc.render(27)
-        assert a.getbbox() and a.tobytes() == song_scene(sc.layers[0].spec).render(27).tobytes()   # any frame alone
-
-
-def test_flight_missing_art_is_a_warning():
-    assert any("no art" in w for w in song_scene({"type": "flight", "src": "unicorn"}).warnings)
-
-
 def test_winged_plate_and_hold():
     lay = {"type": "lyrics", "look": "Garage Linocut", "cast": [{"match": ["fly"], "role": "winged"}]}
     ids = [u.uid for u in song_scene(lay).layers[0].units]
@@ -142,13 +124,8 @@ def test_winged_plate_and_hold():
     assert song_scene(dict(lay, hold=3)).render(20).getbbox() is None
 
 
-def test_no_wings_while_something_flies():
-    lay = {"type": "lyrics", "look": "Garage Linocut", "hold": 3, "cast": [{"match": ["fly"], "role": "winged"}]}
-    def winged(when, **kw):
-        sc = Scene({"width": 960, "height": 540, "fps": 30, "duration": 60, "_song": SONG,
-                    "layers": [{"type": "flight", "size": 100, "when": when}, dict(lay, **kw)]})
-        return any("wing" in u.uid for u in sc.layers[1].units)
-    assert winged([[20, 30]]) and not winged([[13, 30]]) and winged([[13, 30]], wings="always")
+def test_a_type_that_is_gone_is_left_out():
+    sc = song_scene({"type": "flight", "src": "hawk"}); assert any("`flight` any more" in w for w in sc.warnings) and sc.render(27).getbbox() is None
 
 
 def test_dash_joined_words_are_two_plates():

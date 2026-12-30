@@ -2,7 +2,7 @@
 import json, os, subprocess, sys, tempfile, wave
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import numpy as np
-from motion import flight, music, sound, tools
+from motion import music, sound, tools
 from motion.scene import Scene
 
 W, H = 320, 180
@@ -123,13 +123,6 @@ def test_the_song_deep_inside_and_the_last_one_wins():
     assert v == {"a": [1, 0, 1], "b": [0, 1, 0]}
     v, _ = volumes(project([slide(0, 9, music=B), slide(3, 2, music=C), slide(6, 2)], music=A), 1, 4, 7)
     assert v == {"a": [0, 0, 0], "b": [1, 0, 1], "c": [0, 1, 0]}       # a slide without a song takes nothing away
-
-
-def test_flights_of_a_slide_look_at_its_own_song():
-    lines = {"duration_s": 30, "sections": [], "lines": [{"id": "L1", "start_s": 0, "end_s": 1, "words": []}, {"id": "L2", "start_s": 12, "end_s": 30, "words": []}]}
-    with open(os.path.join(TMP, "l.json"), "w") as f: json.dump(lines, f)
-    spec = {"width": W, "height": H, "duration": 40, "_base": TMP, "layers": [slide(5, 30, [{"type": "flight", "src": "hawk"}], music={"song": "l.json"})]}
-    assert [round(a) for a, _ in flight.on_screen(spec)][:1] == [6]
 
 
 def test_bringing_a_song_into_a_project():

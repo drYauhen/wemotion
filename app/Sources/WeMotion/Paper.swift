@@ -363,7 +363,7 @@ struct PiecesFields: View {
         Toggle("Tears stay visible at rest", isOn: Binding(get: { p.wrappedValue["seams"] == .bool(true) },
                                                           set: { p.wrappedValue["seams"] = $0 ? .bool(true) : nil }))
         NumField(label: "Seed", value: p.num("seed", 1))
-        Text("In and Out move every piece on its own. Slices are not used with it.").font(.caption).foregroundStyle(.secondary)
+        Text("In and Out move every piece on its own.").font(.caption).foregroundStyle(.secondary)
     }
 
     private func pieces(_ v: [String: Any]) -> JSONValue { .object(v.mapValues { JSONValue(any: $0) }) }

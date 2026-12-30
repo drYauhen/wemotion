@@ -3,14 +3,13 @@ import AppKit
 import AVKit
 
 // Editor modes:
-//   Edit    — the composition at rest (no animation): select, move, resize, slice with guides
+//   Edit    — the composition at rest (no animation): select, move, resize
 //   Animate — live preview from the engine with a time slider
 //   Video   — a quick preview render played smoothly in the window
 
 struct LayerBox: Equatable {
     var box: CGRect
     var units: [CGRect]
-    var sliced: Bool
     var frame: CGRect? = nil   // the picture itself, without a cutout's paper margin
     var moments: Set<String>? = nil         // what happens to the layer at all: in, out, pose, beat, section (nil: not known)
     var insideMoments: Set<String>? = nil   // the same for everything inside a slide, together
@@ -26,7 +25,7 @@ struct LayerBox: Equatable {
             return v.count == 4 ? CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) : .zero
         }
         return arr.map { o in
-            LayerBox(box: rect(o["box"]), units: (o["units"] as? [Any] ?? []).map(rect), sliced: o["sliced"] as? Bool ?? false,
+            LayerBox(box: rect(o["box"]), units: (o["units"] as? [Any] ?? []).map(rect),
                      frame: o["frame"] is [Any] ? rect(o["frame"]) : nil,
                      moments: (o["moments"] as? [String]).map(Set.init), insideMoments: (o["inside_moments"] as? [String]).map(Set.init),
                      roles: o["roles"] as? [String], insideRoles: o["inside_roles"] as? [String], implied: o["implied"] is [String: Any] ? JSONValue(any: o["implied"]).object : nil)
@@ -37,7 +36,7 @@ struct LayerBox: Equatable {
 /// The layer that ⌥-clicks have come to: the n-th from the top of those under the pointer.
 struct Reached: Equatable { var id: Layer.ID, n: Int, of: Int }
 
-/// When a layer (or one of its regions) enters and exits, in seconds.
+/// When a layer enters and exits, in seconds.
 struct Spans {
     var visible: ClosedRange<Double>
     var enter: ClosedRange<Double>?
@@ -58,21 +57,19 @@ extension AppModel {
 
     // MARK: selection on the canvas
 
-    /// The frontmost layer under a point (scene pixels); for a sliced image also the region.
-    func hit(_ p: CGPoint) -> (Layer.ID, Int?)? { stack(at: p).first }
+    /// The frontmost layer under a point (scene pixels).
+    func hit(_ p: CGPoint) -> Layer.ID? { stack(at: p).first }
 
     /// All layers under a point, the frontmost first, also those that others cover.
-    func stack(at p: CGPoint) -> [(Layer.ID, Int?)] {
-        var out: [(Layer.ID, Int?)] = []
+    func stack(at p: CGPoint) -> [Layer.ID] {
+        var out: [Layer.ID] = []
         let there = scene.pieces
         for i in scene.layers.indices.reversed() where i < layout.count {
             let lb = layout[i], l = scene.layers[i]
             if l.isLocked || l.isGone { continue }
             // everything is on the canvas only in its own time; what lasts to the end is there at the end, too
             if let p = there[i], time < p.lowerBound - 0.0005 || time >= p.upperBound && (p.upperBound < scene.duration - 0.0005 || time > scene.duration + 0.0005 && !l.isOpen) { continue }
-            guard lb.box.contains(p) else { continue }
-            if lb.sliced, let r = lb.units.firstIndex(where: { $0.contains(p) }) { out.append((l.id, r)) }
-            else if !lb.sliced { out.append((l.id, nil)) }
+            if lb.box.contains(p) { out.append(l.id) }
         }
         return out
     }
@@ -82,7 +79,7 @@ extension AppModel {
     func pressCanvas(at p: CGPoint) {
         deeper = nil
         if !optionDown() { select(at: p) }
-        else if stack(at: p).contains(where: { $0.0 == selection }) { deeper = p }
+        else if stack(at: p).contains(where: { $0 == selection }) { deeper = p }
         else { selectUnder(at: p) }
     }
     func dragCanvas(by t: CGSize) { deeper = nil; dragSelected(by: t) }
@@ -95,16 +92,15 @@ extension AppModel {
     func selectUnder(at p: CGPoint) {
         let s = stack(at: p)
         guard !s.isEmpty else { selection = nil; return }
-        let n = s.firstIndex { $0.0 == selection }.map { ($0 + 1) % s.count } ?? 0
-        if selection != s[n].0 { selection = s[n].0 }
-        selectedRegion = s[n].1
-        reached = Reached(id: s[n].0, n: n + 1, of: s.count)
+        let n = s.firstIndex { $0 == selection }.map { ($0 + 1) % s.count } ?? 0
+        if selection != s[n] { selection = s[n] }
+        reached = Reached(id: s[n], n: n + 1, of: s.count)
     }
 
     func select(at p: CGPoint) {
-        guard let (id, region) = hit(p) else { selection = nil; return }
+        guard let id = hit(p) else { selection = nil; return }
         if selection != id { selection = id }
-        selectedRegion = region; reached = nil
+        reached = nil
     }
 
     var selectedBox: LayerBox? {
@@ -146,28 +142,17 @@ extension AppModel {
         catalog.enter.first { $0.name == a["preset"]?.string }?.duration
     }
 
-    func spans(layer d: Dict, units: Int, region r: Dict?) -> Spans {
-        func anim(_ k: String) -> (Dict?, Bool) {
-            if let r, let v = r[k] {
-                let o = v.object ?? [:]
-                return (o["preset"] == nil ? nil : o, true)
-            }
-            return (d[k]?.object, false)
-        }
+    func spans(layer d: Dict, units: Int) -> Spans {
         let visit = scene.visitSpan(d), start = (visit?.lowerBound ?? 0) + (d["start"]?.double ?? 0)      // the times of a visit's layer count from the visit
         let end = max(d["duration"]?.double.map { start + $0 } ?? visit?.upperBound ?? scene.duration, start)
         var enter: ClosedRange<Double>?, exit: ClosedRange<Double>?
-        let (a, ownIn) = anim("in")
-        if let a {
-            let n = ownIn ? 1 : max(units, 1)
-            let t0 = start + (a["delay"]?.double ?? 0)
-            let t1 = t0 + Double(n - 1) * (ownIn ? 0 : (a["stagger"]?.double ?? 0.05)) + (a["duration"]?.double ?? naturalDuration(a) ?? 0.6)
+        let n = Double(max(units, 1) - 1)
+        if let a = d["in"]?.object {
+            let t0 = start + (a["delay"]?.double ?? 0), t1 = t0 + n * (a["stagger"]?.double ?? 0.05) + (a["duration"]?.double ?? naturalDuration(a) ?? 0.6)
             enter = t0...max(t1, t0)
         }
-        let (o, ownOut) = anim("out")
-        if let o {
-            let n = ownOut ? 1 : max(units, 1)
-            let long = Double(n - 1) * (ownOut ? 0 : (o["stagger"]?.double ?? 0)) + (o["duration"]?.double ?? naturalDuration(o) ?? 0.4)
+        if let o = d["out"]?.object {
+            let long = n * (o["stagger"]?.double ?? 0) + (o["duration"]?.double ?? naturalDuration(o) ?? 0.4)
             let t0 = o["at"]?.double.map { $0 + start } ?? max(end - long, start), t1 = t0 + long
             exit = t0...max(t1, t0)
         }
@@ -262,7 +247,7 @@ extension AppModel {
     }
 }
 
-// MARK: - Edit-mode overlay: selection box, resize handle, selected region
+// MARK: - Edit-mode overlay: selection box, resize handle
 
 struct EditOverlay: View {
     @EnvironmentObject var model: AppModel
@@ -275,14 +260,6 @@ struct EditOverlay: View {
                 Rectangle().stroke(Color.accentColor, lineWidth: 1.5)
                     .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
                     .allowsHitTesting(false)
-                if let ri = model.selectedRegion, ri < lb.units.count {
-                    let u = lb.units[ri]
-                    Rectangle().fill(Color.accentColor.opacity(0.18))
-                        .overlay(Rectangle().stroke(Color.accentColor, lineWidth: 3))
-                        .frame(width: u.width * k, height: u.height * k)
-                        .offset(x: u.minX * k, y: u.minY * k)
-                        .allowsHitTesting(false)
-                }
                 if !model.all(model.selected, .locked) {
                     ResizeHandle(center: CGPoint(x: r.midX, y: r.midY))
                         .offset(x: r.maxX - 6, y: r.maxY - 6)
@@ -491,20 +468,11 @@ struct LoopingPlayer: NSViewRepresentable {
 struct TimelineStrip: View {
     @EnvironmentObject var model: AppModel
     private let labelWidth: CGFloat = 150
-    private let rowHeight: CGFloat = 20
     private let slideHeight: CGFloat = 42
     private let pieceHeight: CGFloat = 26
     @State private var held: (seen: Double?, heard: Double?) = (3, nil)     // how long the files are that are being dragged over the tracks
     private let edge: CGFloat = 8                  // over the highest and under the lowest track: files let go there get a new one
     @State private var hover = CGPoint.zero
-
-    struct Row: Identifiable {
-        let id: String
-        let layerID: Layer.ID
-        let region: Int?
-        let title: String
-        let spans: Spans
-    }
 
     /// A track: its number and the indices of its layers.
     struct Lane { let n: Int, items: [Int] }
@@ -516,18 +484,8 @@ struct TimelineStrip: View {
     }
     private func height(_ lane: Lane) -> CGFloat { lane.items.contains { model.scene.layers[safe: $0]?.isSlide ?? false } ? slideHeight : pieceHeight }
 
-    /// The regions of the selected picture, when it is cut into slices.
-    private var regions: [Row] {
-        guard let i = model.selectedIndex, let lb = model.layout[safe: i], lb.sliced, let l = model.scene.layers[safe: i] else { return [] }
-        let b = model.layerBinding(l.id)
-        return lb.units.indices.map { r in
-            Row(id: "\(l.id)-\(r)", layerID: l.id, region: r, title: regionName(r, rows: b.regionRows, cols: b.regionCols),
-                spans: model.spans(layer: l.d, units: 1, region: b.region(r).wrappedValue))
-        }
-    }
-
     var body: some View {
-        let lanes = self.lanes, regions = self.regions, laneOfZones = ZoneLane.height(model.scene, above: model.zonesAbove.count)
+        let lanes = self.lanes, laneOfZones = ZoneLane.height(model.scene, above: model.zonesAbove.count)
         VStack(spacing: 0) {
             GeometryReader { geo in
                 let view = max(geo.size.width - labelWidth - 12, 10)
@@ -559,7 +517,6 @@ struct TimelineStrip: View {
                 ScrollView(.vertical) {
                     VStack(spacing: 2) {
                         tracks(lanes, width: w, duration: dur, view: view, shift: shift)
-                        ForEach(regions) { row in rowView(row, width: w, duration: dur, view: view, shift: shift) }
                     }
                 }
                 .overlay(alignment: .topLeading) { cutOff(w, view, shift, dur) }
@@ -586,7 +543,7 @@ struct TimelineStrip: View {
                 .background(TimelineWheel(model: model, label: labelWidth))
             }
         }
-        .frame(height: min(max(lanes.reduce(0) { $0 + height($1) + 2 }, slideHeight) + 2 * edge + CGFloat(regions.count) * (rowHeight + 2) + 2 + TimeRuler.height + 2, 260)
+        .frame(height: min(max(lanes.reduce(0) { $0 + height($1) + 2 }, slideHeight) + 2 * edge + 2 + TimeRuler.height + 2, 260)
                + (model.marksExpanded ? CGFloat(model.markLayers.count) * (MarkLanes.laneHeight + 1) + 3 : 0)
                + (laneOfZones > 0 ? laneOfZones + 1 : 0) + (model.timelineZoom > 1.001 ? TimelineScroller.height : 0))
         .background(Color(nsColor: .controlBackgroundColor))
@@ -649,8 +606,8 @@ struct TimelineStrip: View {
                         Button("Close This Gap") { if let g { model.closeGap(g) } }.disabled(g == nil)
                     }
                 ForEach(laneOf.keys.sorted().compactMap { i in layers[safe: i].map { (i: i, l: $0) } }, id: \.l.id) { i, l in
-                    let n = laneOf[i] ?? 0, units = model.layout[safe: i].map { $0.sliced ? 1 : $0.units.count } ?? 1
-                    PieceBlock(layer: l, span: spans[i] ?? 0...dur, spans: l.isSlide || l.isSound || l.type == "lyrics" ? nil : model.spans(layer: l.d, units: units, region: nil),
+                    let n = laneOf[i] ?? 0, units = model.layout[safe: i].map { $0.units.count } ?? 1
+                    PieceBlock(layer: l, span: spans[i] ?? 0...dur, spans: l.isSlide || l.isSound || l.type == "lyrics" ? nil : model.spans(layer: l.d, units: units),
                                pps: Double(w) / dur, height: highs[n], trackAt: { up in track(tops[n] + highs[n] / 2 - up) })
                         .offset(y: tops[n])
                 }
@@ -702,58 +659,6 @@ struct TimelineStrip: View {
         .contextMenu { TrackMenu(n: lane.n) }
     }
 
-    private func rowView(_ row: Row, width w: CGFloat, duration dur: Double, view: CGFloat, shift: CGFloat) -> some View {
-        let selected = model.selected.contains(row.layerID) && model.selectedRegion == row.region
-        func x(_ t: Double) -> CGFloat { CGFloat(t / dur) * w }
-        func bar(_ r: ClosedRange<Double>?, _ c: Color) -> some View {
-            Group {
-                if let r {
-                    RoundedRectangle(cornerRadius: 3).fill(c)
-                        .frame(width: max(x(r.upperBound) - x(r.lowerBound), 3), height: rowHeight - 6)
-                        .offset(x: x(r.lowerBound))
-                }
-            }
-        }
-        return HStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Spacer().frame(width: 12)
-                Text(row.title).font(.caption).lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 0)
-            }
-            .frame(width: labelWidth - 8, alignment: .leading)
-            .padding(.leading, 8)
-            .contentShape(Rectangle())
-            .onTapGesture { pick(row) }
-
-            ZStack(alignment: .leading) {
-                Rectangle().fill(Color.secondary.opacity(0.08))
-                RoundedRectangle(cornerRadius: 3).fill(Color.secondary.opacity(0.18))
-                    .frame(width: max(x(row.spans.visible.upperBound) - x(row.spans.visible.lowerBound), 2), height: rowHeight - 6)
-                    .offset(x: x(row.spans.visible.lowerBound))
-                bar(row.spans.enter, Color.blue.opacity(0.8))
-                bar(row.spans.exit, Color.orange.opacity(0.85))
-            }
-            .frame(width: w, height: rowHeight)
-            .opacity(model.layers([row.layerID]).first?.isGone == true ? 0.35 : 1)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { v in
-                        if model.mode == .edit { model.mode = .animate }
-                        model.time = (Double(v.location.x / w) * dur).clamped(0, dur)
-                    }
-            )
-            .modifier(TimeWindow(width: view, shift: shift))
-            Spacer(minLength: 0)
-        }
-        .contextMenu { LayerMenu(ids: model.selected.contains(row.layerID) ? model.selected : [row.layerID]) }
-        .background(selected ? Color.accentColor.opacity(0.18) : Color.clear)
-    }
-
-    private func pick(_ row: Row) {
-        model.selection = row.layerID
-        model.selectedRegion = row.region
-    }
 }
 
 /// Under a timeline that is wider than its room: which part of it is seen. Drag it, or click beside it to turn a page.

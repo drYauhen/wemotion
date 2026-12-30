@@ -47,8 +47,6 @@ def test_from_a_point():
     out = go(**{"from": "nowhere"}); assert near(out, 320, 180, 12)               # no such point: as if nothing was said
     big = picture(width=400, points={"hand": [0.7, 0.2]}, effects=[sp(when="at", at=[1.0], **{"from": "hand"}, **QUICK)])
     assert near(sparks(1.05, big), 400, 60) and near(sparks(1.05, {**big, "crop": [0.5, 0.0, 0.5, 0.5]}), 320 - 100 + 80, 180 - 100 + 80)
-    cut = picture(points={"hand": [0.7, 0.2]}, guides={"h": [0.5]}, effects=[sp(when="at", at=[1.0], **{"from": "hand"}, **QUICK)])
-    assert near(sparks(1.05, cut), 360, 120)                                      # only the slice that has the point
 
 
 def test_poses_have_their_own():

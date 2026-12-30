@@ -94,7 +94,7 @@ final class AppModel: ObservableObject {
     }
     /// Selected layers. `selection` is the one the inspector shows, when exactly one is selected.
     @Published var selected: Set<Layer.ID> = [] {
-        didSet { if selected != oldValue { selectedRegion = nil; reached = nil; speedPoint = nil; if clipOpen != nil, selected != Set([clipOpen!]) { leaveClip() } } }
+        didSet { if selected != oldValue { reached = nil; speedPoint = nil; if clipOpen != nil, selected != Set([clipOpen!]) { leaveClip() } } }
     }
     /// The speed curve under the timeline (SpeedCurve.swift): is it open, its selected point, a copied curve, and the scene when the mouse was pressed on a speed.
     @Published var speedOpen = false
@@ -121,8 +121,6 @@ final class AppModel: ObservableObject {
         get { selected.count == 1 ? selected.first : nil }
         set { selected = newValue.map { [$0] } ?? [] }
     }
-    /// Selected region of a sliced image layer (index into its regions), nil = the whole layer.
-    @Published var selectedRegion: Int?
     @Published var reached: Reached?        // by ⌥-clicks on the canvas (Editing.swift)
     var deeper: CGPoint?                    // pressed there with ⌥: let go without a drag, it goes one layer deeper
 
@@ -131,7 +129,7 @@ final class AppModel: ObservableObject {
     @Published var mode: Mode = .edit {
         didSet { if mode != oldValue { modeChanged() } }
     }
-    /// Rest-state boxes of layers and their units/regions, from the engine's last frame.
+    /// Rest-state boxes of layers and their units, from the engine's last frame.
     @Published var layout: [LayerBox] = []
     @Published var insideMoments: Set<String>?   // of all layers in what is open, see LayerBox
     @Published var insideRoles: [String] = []    // and what they can be there

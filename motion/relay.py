@@ -9,7 +9,7 @@
 How each one looks when it comes and goes is a matter of effects: `inside_effects: [{effect: flash, trail: 2.4}]` of the slide gives
 one to all of them, `effects` of a layer to that layer.
 
-Every layer takes part, but not the base (what fills the frame), lyrics and flights. A layer can say `in_relay: still`: it is just
+Every layer takes part, but not the base (what fills the frame) and lyrics. A layer can say `in_relay: still`: it is just
 there. A layer with poses, of a picture or of a video, takes part as many times as it has poses, so nothing has to be laid out
 by hand: the poses of a picture are spread evenly over the frame (`in_relay: spread`), those of a video stand where the figure
 was in the clip (`in_relay: place`). Either can be asked of both. In and out of the layers are not used, the relay brings them."""
