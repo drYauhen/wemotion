@@ -215,10 +215,9 @@ extension AppModel {
             doc = doc.opened(l)
         }
         if let select, doc.layers[safe: select] == nil { throw AgentError("There is no such layer") }
-        if trail.compactMap({ o in o.doc.layers.firstIndex { $0.id == o.id } }) != path {
-            closeSlides(to: 0)
-            for i in path { openSlide(scene.layers[i].id) }
-        }
+        let here = trail.compactMap { o in o.doc.layers.firstIndex { $0.id == o.id } }, same = zip(here, path).prefix { $0 == $1 }.count
+        if here.count > same { closeSlides(to: same) }
+        for i in path.dropFirst(same) { openSlide(scene.layers[i].id) }
         playing = false
         if let t { time = t.clamped(0, timelineLength) }
         if let select { selected = [scene.layers[select].id] }

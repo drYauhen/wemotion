@@ -55,6 +55,32 @@ final class WindowTests: XCTestCase {
         try await until { self.model.troublesHere.count == 1 }; XCTAssertNotNil(model.stuckHere); model.marksExpanded = false; try await pause(1); try shot("one-repaired")
     }
 
+    /// A copy of “Go-Go Girl, Ribbon and Stripes”: the tree on the left, its rows chosen as with a click, in a wide and in a narrow list.
+    func testTree() async throws {
+        let name = "Go-Go Girl, Ribbon and Stripes"; guard model.projects.contains(where: { $0.name == name }) else { throw XCTSkip("no such project") }
+        try await open(name); func ready() async throws { try await until(60) { self.model.waiting == nil }; try await pause(1) }; try await ready(); try shot("tree-folded")
+        func ms(_ n: Int, _ f: () -> Void) -> Double { let t = Date(); for _ in 0..<n { f() }; return Date().timeIntervalSince(t) * 1000 / Double(n) }
+        let first = ms(1) { model.unfoldAll() }; let count = model.outline().count, again = ms(200) { _ = model.outline() }
+        let start = model.scene, edit = ms(10) { model.scene.layers[0].d["name"] = .string("\(Double.random(in: 0...1))"); _ = model.outline() }
+        print("TREE rows \(count), first \(first) ms, while it plays \(again) ms, after an edit \(edit) ms"); model.scene = start
+        XCTAssertLessThan(again, 1); try await pause(1); try shot("tree-unfolded")
+        var table: NSTableView?; func find(_ v: NSView) { if let t = v as? NSTableView, t.numberOfRows > count { table = t }; v.subviews.forEach(find) }; find(window.contentView!)
+        let t = try XCTUnwrap(table), rows = model.outline()
+        func click(_ way: [Int]) async throws {
+            let k = model.outline().firstIndex { $0.way == way }!, at = (0..<t.numberOfRows).first { t.numberOfRows - $0 == model.outline().count - k }!
+            t.scrollRowToVisible(at); try await pause(0.3); t.selectRowIndexes([at], byExtendingSelection: false); try await pause(0.3)      // as a click does it
+            try await ready()
+        }
+        let deep = rows.max { $0.way.count < $1.way.count }!, up = rows.first { $0.way.count == 1 && $0.way[0] != deep.way[0] }!
+        try await click(deep.way); XCTAssertEqual(model.trail.count, deep.way.count - 1); XCTAssertEqual(model.selection, deep.id); try await pause(2); try shot("tree-deep")
+        try await click(up.way); XCTAssertEqual(model.trail.count, 0); XCTAssertEqual(model.selection, up.id); try shot("tree-up")
+        model.go(to: deep.way); model.foldAll(); model.selected = []; try await ready()
+        for w in [200.0, 240] {
+            window.contentView = NSHostingView(rootView: LayerList().environmentObject(model).listStyle(.sidebar).frame(width: w, height: 868).background(Color(nsColor: .windowBackgroundColor))); window.setContentSize(NSSize(width: w, height: 868))
+            try await pause(1.5); try shot("tree-\(Int(w))")
+        }
+    }
+
     /// A copy of “Covered Layers”: the frame and the name of a layer that is fully covered.
     func testFrameOfACoveredLayer() async throws {
         guard model.projects.contains(where: { $0.name == "Covered Layers" }) else { throw XCTSkip("no such project") }

@@ -162,16 +162,9 @@ struct LayerList: View {
     @EnvironmentObject var model: AppModel
     @State private var words = ""
 
-    /// When it is there, for what is not there all the time.
-    private func badge(_ l: Layer) -> String? {
-        if l.isSlide { return fmt(model.scene.length(l)) + " s" }
-        guard !l.isOpen || (l.d["start"]?.double ?? 0) > 0, let i = model.scene.layers.firstIndex(where: { $0.id == l.id }) else { return nil }
-        let s = model.scene.span(i); return "\(clock(s.lowerBound))–\(clock(s.upperBound))"
-    }
-
     var body: some View {
         let looking = !words.trimmingCharacters(in: .whitespaces).isEmpty
-        let mine = { (l: Layer) in !looking || model.scene.answers(l, words) }
+        let rows = model.outline(all: looking).filter { !looking || model.scene.answers($0.layer, words) }
         VStack(spacing: 0) {
             HStack(spacing: 5) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -180,65 +173,50 @@ struct LayerList: View {
             }
             .font(.callout).padding(.horizontal, 8).padding(.vertical, 5)
             .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 7)).padding(8)
-            List(selection: $model.selected) {
-                if !looking {
+            ScrollViewReader { scroll in
+            List(selection: Binding(get: { model.selected }, set: { model.pick($0, looking: looking) })) {
+                if looking {
+                    let here = rows.filter(\.mine), far = rows.filter { !$0.mine }
+                    if !here.isEmpty { Section(model.trail.isEmpty ? "In the project" : "In this slide") { ForEach(here) { OutlineLine(model: model, row: $0, looking: true) } } }
+                    if !far.isEmpty { Section(model.trail.isEmpty ? "Inside the slides" : "Elsewhere in the project") { ForEach(far) { OutlineLine(model: model, row: $0, looking: true) } } }
+                    SungRows(words: words)
+                } else {
+                    Section { top }
                     Section {
-                        Button { model.selection = nil } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Label(model.trail.isEmpty ? "Project \(Int(model.scene.width))×\(Int(model.scene.height)), \(fmt(model.scene.duration)) s"
-                                      : "This slide, \(fmt(model.seenPart.upperBound - model.seenPart.lowerBound)) s", systemImage: "rectangle.dashed")
-                                if let b = model.openBehaviorSummary { Label(b, systemImage: SceneDoc.icon(model.openBehavior)).font(.caption) }
+                        let arrows = rows.contains(where: \.holds)
+                        ForEach(rows) { r in
+                            OutlineLine(model: model, row: r, arrows: arrows).moveDisabled(!r.mine || r.layer.isLocked || r.layer.isSound)
+                                .listRowBackground(ground(r))
+                        }
+                        .onInsert(of: ImageDrop.types) { _, providers in
+                            ImageDrop.load(providers) { model.addImages($0) }
+                        }
+                        .onMove { model.moveRows($0, to: $1) }
+                    } header: {
+                        HStack(spacing: 8) {
+                            Text("Top is frontmost").lineLimit(1)
+                            Spacer(minLength: 0)
+                            if rows.contains(where: \.holds) {
+                                Button { model.unfoldAll() } label: { Image(systemName: "rectangle.expand.vertical") }.help("Expand All: show what is in every slide").accessibilityLabel("Expand All")
+                                Button { model.foldAll() } label: { Image(systemName: "rectangle.compress.vertical") }.help("Collapse All, but the way to the open slide").accessibilityLabel("Collapse All")
                             }
-                            .foregroundStyle(model.selected.isEmpty ? Color.accentColor : .primary)
-                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        if model.lockedAround != nil {
-                            Button { model.unlockAround() } label: { Label("Locked. Click to unlock", systemImage: "lock.fill").foregroundStyle(.orange) }.buttonStyle(.plain)
-                                .help("This slide, or one around it, is locked: nothing in it can be changed")
-                        }
                     }
                 }
-                if model.scene.zones.contains(where: mine) {
-                    Section("Zones — for the lyrics") {
-                        ForEach(model.scene.zones.reversed().filter(mine)) { z in
-                            let s = z.zoneSpan(model.scene.duration)
-                            LayerRow(layer: z, note: z.zoneOnly ? "only lines sent to it" : nil, badge: "\(clock(s.start))–\(clock(s.end))", tint: .pink).tag(z.id)
-                        }
-                        .onMove(perform: looking ? nil : { from, to in
-                            var rev = Array(model.scene.zones.reversed()); rev.move(fromOffsets: from, toOffset: to)
-                            model.scene.layers = model.scene.layers.filter { !$0.isZone } + rev.reversed()
-                        })
-                    }
-                }
-                Section(looking ? "Layers" : "Layers — top is frontmost") {
-                    // shown reversed: the top of the list draws over the rest
-                    ForEach(model.scene.layers.filter { $0.isPicture && mine($0) }.reversed()) { layer in
-                        let own = layer.isSlide ? SceneDoc.title(model.behavior(of: layer)).nonEmpty : nil
-                        LayerRow(layer: layer, note: [model.role(layer), own.map { "inside: " + $0 }].compactMap({ $0 }).joined(separator: " · ").nonEmpty,
-                                 badge: badge(layer))
-                            .tag(layer.id).moveDisabled(layer.isLocked)
-                    }
-                    .onInsert(of: ImageDrop.types) { _, providers in
-                        ImageDrop.load(providers) { model.addImages($0) }
-                    }
-                    .onMove(perform: looking ? nil : { from, to in
-                        // indices in the reversed list -> in the scene array
-                        var rev = Array(model.scene.layers.filter(\.isPicture).reversed())
-                        rev.move(fromOffsets: from, toOffset: to)
-                        model.scene.layers = rev.reversed() + model.scene.layers.filter { !$0.isPicture }
-                    })
-                }
-                if model.scene.layers.contains(where: { $0.isSound && mine($0) }) {
-                    Section("Sounds") { ForEach(model.scene.layers.filter { $0.isSound && mine($0) }) { l in LayerRow(layer: l, note: nil, badge: badge(l), tint: .green).tag(l.id) } }
-                }
-                if looking { FoundRows(words: words) }
             }
+            .onChange(of: model.trail.last?.id) { _, open in if let id = model.selection ?? open { scroll.scrollTo(id) } }
             .contextMenu(forSelectionType: Layer.ID.self) { ids in
-                if !ids.isEmpty { LayerMenu(ids: ids) }
+                if !model.layers(ids).isEmpty { LayerMenu(ids: Set(model.layers(ids).map(\.id))) }
+                else if let r = rows.first(where: { ids.contains($0.id) }) {
+                    Button("Go to This Layer") { model.go(to: r.way) }
+                    if r.layer.isSlide, r.id != model.trail.last?.id { Button("Open Slide") { model.go(to: r.way); model.openSlide(r.id) } }
+                }
             } primaryAction: { ids in      // a double click
                 guard ids.count == 1, let id = ids.first else { return }
+                if model.layers(ids).isEmpty, id != model.trail.last?.id, let r = rows.first(where: { $0.id == id }) { model.go(to: r.way) }
                 model.openThing(id)
+            }
             }
             .onDeleteCommand { model.deleteSelected() }
 
@@ -272,6 +250,31 @@ struct LayerList: View {
                 Text("Drop pictures, videos, sounds").font(.caption).foregroundStyle(.secondary)
             }
             .padding(8)
+        }
+    }
+
+    /// The project, always on top; a click shows its settings.
+    @ViewBuilder private var top: some View {
+        let doc = model.trail.first?.doc ?? model.scene
+        Button { if !model.trail.isEmpty { model.closeSlides(to: 0) }; model.selection = nil } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Project \(Int(doc.width))×\(Int(doc.height)), \(fmt(doc.duration)) s", systemImage: "rectangle.dashed")
+                if let b = doc.behaviorSummary { Label(b, systemImage: SceneDoc.icon(doc.behavior)).font(.caption) }
+            }
+            .foregroundStyle(model.trail.isEmpty && model.selected.isEmpty ? Color.accentColor : .primary)
+            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(model.trail.isEmpty ? "The settings of the project" : "Back to the project")
+        if model.lockedAround != nil {
+            Button { model.unlockAround() } label: { Label("Locked. Click to unlock", systemImage: "lock.fill").foregroundStyle(.orange) }.buttonStyle(.plain)
+                .help("This slide, or one around it, is locked: nothing in it can be changed")
+        }
+    }
+
+    /// The open slide stands out, and a little what is in it: that is what the timeline shows.
+    @ViewBuilder private func ground(_ r: OutlineRow) -> some View {
+        if let open = model.trail.last?.id, r.id == open || r.mine, !model.selected.contains(r.id) {
+            RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(r.id == open ? 0.28 : 0.08)).padding(.horizontal, 10)
         }
     }
 }
