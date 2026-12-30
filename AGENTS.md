@@ -134,7 +134,7 @@ layers:                                  # the first one lies lowest
     shape: ellipse
     size: [260, 260]
     color: "#1B1714"
-    in_panels: behind
+    aside: behind
     position: [960, 620]
     move: {x: [[0, -1100], [6, 1100]]}
 - type: text

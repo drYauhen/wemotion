@@ -123,7 +123,7 @@ def test_held():
 
 def test_edges_and_behind():
     for kind in ("torn", "comic", "film", "flowers"): s = page(three(), slant=[14, -8], edge={"kind": kind}); im = pic(built(s), 1); assert of(im, 170, 270) == "A" and of(im, 800, 270) == "C", kind
-    walker = {"type": "shape", "name": "Walker", "size": [960, 60], "color": GOLD, "position": [480, 270], "in_panels": "behind"}; s = page([*three(), walker], slant=[14, -8]); r = spans(pic(built(s), 1), 270)
+    walker = {"type": "shape", "name": "Walker", "size": [960, 60], "color": GOLD, "position": [480, 270], "aside": "behind"}; s = page([*three(), walker], slant=[14, -8]); r = spans(pic(built(s), 1), 270)
     assert [x[0] for x in r if x[0] != "-"] == ["D"] * 3 and sum(x[0] == "-" for x in r) >= 4      # under the slanted frames
 
 

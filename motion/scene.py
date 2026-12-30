@@ -896,7 +896,7 @@ class Scene:
                 a.tail = max(a.tail, b.start + d - a.end); a.units[0].sprite.play_on(a.tail); a.stopped = a.stopped or holds
                 a.next.append(b); a.heirs.append(b); b.after_whom.append(a)
         # any other layer takes over from the one before it on its track: the nearest below it in the list that ends where it starts
-        ls = [] if self.spec.get("relay") else [l for l in self.layers if l.spec["type"] not in ("lyrics", "zone", "sound") and l.spec.get("visit") is None and l.spec.get("in_panels") != "behind"]
+        ls = [] if self.spec.get("relay") else [l for l in self.layers if l.spec["type"] not in ("lyrics", "zone", "sound") and l.spec.get("visit") is None and l.spec.get("aside") != "behind"]
         for i, b in enumerate(ls):
             tr = b.spec.get("transition"); d = min(transitions.length(tr), (self.duration if b.end is None else b.end) - b.start)
             if d <= 0 or b.after_whom: continue
@@ -982,7 +982,7 @@ class Scene:
             if not self.on_screen(layer, t, rest) or near and layer.spec.get("_box") and self.camera.misses(layer, near): continue
             if not rest and layer.spec.get("_box") and layer.units[0].sprite.gone: continue
             if layer.covered is not None and not rest and t >= layer.covered - 1e-6: alone(layer); continue
-            if self.spec.get("panels") is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
+            if self.spec.get("panels") is not None and layer.spec.get("aside") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
             if not rest: arrange.clear(canvas, layer, root)
             fx = None if rest or not layer.is_slide and not layer.after_whom else self._taking_over(layer, t, canvas.size, scale)
             away = [] if rest else [(b, f) for b in layer.next if not b.spec.get("off") and (f := self._taking_over(b, t, canvas.size, scale)) and (f.get("old") or not b.is_slide)]

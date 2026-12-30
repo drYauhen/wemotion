@@ -9,10 +9,10 @@
 How each one looks when it comes and goes is a matter of effects: `inside_effects: [{effect: flash, trail: 2.4}]` of the slide gives
 one to all of them, `effects` of a layer to that layer.
 
-Every layer takes part, but not the base (what fills the frame) and lyrics. A layer can say `in_relay: still`: it is just
+Every layer takes part, but not the base (what fills the frame) and lyrics. A layer can say `aside: over`: it is just
 there. A layer with poses, of a picture or of a video, takes part as many times as it has poses, so nothing has to be laid out
-by hand: the poses of a picture are spread evenly over the frame (`in_relay: spread`), those of a video stand where the figure
-was in the clip (`in_relay: place`). Either can be asked of both. In and out of the layers are not used, the relay brings them."""
+by hand: the poses of a picture are spread evenly over the frame (`pose_spots: spread`), those of a video stand where the figure
+was in the clip (`pose_spots: place`). Either can be asked of both. In and out of the layers are not used, the relay brings them."""
 import math
 from . import collage, events, lights
 from .presets import P, SCHEMA
@@ -36,7 +36,7 @@ def _get(o, key):
 def strip(layers, scene):
     """The layers without the ways of their own that a relay replaces."""
     if not isinstance(scene.get("relay"), dict): return layers
-    return [l if l.get("type") in collage.APART or l.get("in_relay") == "still" else {k: v for k, v in l.items() if k not in ("in", "out")}
+    return [l if l.get("type") in collage.APART or l.get("aside") else {k: v for k, v in l.items() if k not in ("in", "out")}
             for l in layers]
 
 
@@ -58,7 +58,7 @@ class Spot:
 
 
 def _spots(e, layer, scene):
-    poses = layer.pose_list(); how = layer.spec.get("in_relay")
+    poses = layer.pose_list(); how = layer.spec.get("pose_spots")
     if not poses: return [Spot(layer, e.center)]
     if how not in ("spread", "place"): how = "place" if layer.spec["type"] == "video" else "spread"
     x, y = layer.spec.get("position", (scene.w / 2, scene.h / 2)); n, out = len(poses), []
@@ -79,7 +79,7 @@ def _spots(e, layer, scene):
 class Relay:
     def __init__(self, o, scene):
         self.o = o; g = lambda k: _get(o, k); way, every = g("direction"), g("every")
-        self.spots = [s for e in collage.read(scene) if not e.base and e.layer.spec.get("in_relay") != "still"
+        self.spots = [s for e in collage.read(scene) if not e.base and not e.layer.spec.get("aside")
                       for s in _spots(e, e.layer, scene)]
         if way != "layers":
             axis, sign = (1 if way in ("down", "up") else 0), (-1 if way in ("left", "up") else 1)

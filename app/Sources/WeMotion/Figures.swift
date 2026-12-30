@@ -67,7 +67,7 @@ struct FigureFields: View {
     var body: some View {
         let on = !FigureSheet.windows(d).isEmpty
         if on {
-            if model.scene.behavior == "relay", d["in_relay"]?.string != "still" {
+            if model.scene.behavior == "relay", d["aside"] == nil {
                 Text("When each pose is seen: the settings of the relay.").font(.caption).foregroundStyle(.secondary)
             } else {
                 PoseRhythm(d: $d)

@@ -49,7 +49,7 @@ def test_nothing_lands_before_what_it_lies_on():
 
 
 def test_last_and_still():
-    ls = copy.deepcopy(LAYERS); ls[1]["in_collage"] = "last"; ls[6]["in_collage"] = "still"
+    ls = copy.deepcopy(LAYERS); ls[1]["comes_last"] = True; ls[6]["aside"] = "over"
     sc = scene(slide(ONE, ls)); t = {n: when(sc, n) for n in ("A", "B", "A1", "A2", "B1")}
     assert t["B"] < t["B1"] < t["A"] < t["A1"] < t["A2"] and when(sc, "C") is None, t
     j = scene(slide({"in": {"preset": "jump_and_fill", "params": {"missing": 0.05}}}, ls))

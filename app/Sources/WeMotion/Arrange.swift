@@ -16,7 +16,7 @@ extension SceneDoc {
     var hasRoute: Bool { !(route?.visits.isEmpty ?? true) }
 
     /// The slides the behaviour places: panels, or screens of the carousel.
-    func isPlaced(_ l: Layer) -> Bool { isPanel(l) || (behavior == "carousel" && l.isSlide && l.d["in_carousel"] == nil && !l.isInset) }
+    func isPlaced(_ l: Layer) -> Bool { isPanel(l) || (behavior == "carousel" && l.isSlide && l.d["aside"] == nil && !l.isInset) }
 
     /// "Carousel, 4 screens"; nil without a behaviour.
     var behaviorSummary: String? {
@@ -30,14 +30,14 @@ extension SceneDoc {
     func role(_ l: Layer) -> String? {
         if l.isInset { return "inset" + (l.shown.isEmpty ? "" : " of " + l.shown.joined(separator: " > ")) }
         switch behavior {
-        case "panels": return isPanel(l) ? "panel" : l.d["in_panels"]?.string == "behind" ? "behind the frames" : l.isSlide ? "over the panels" : nil
+        case "panels": return isPanel(l) ? "panel" : l.d["aside"]?.string == "behind" ? "behind the frames" : l.isSlide ? "over the panels" : nil
         case "carousel": return !l.isSlide ? nil : isPlaced(l) ? "screen" : "over the row"
-        case "relay": return l.d["in_relay"]?.string == "still" ? "just there" : nil
+        case "relay": return l.d["aside"] != nil ? "just there" : nil
         default: return nil
         }
     }
 
-    func isPanel(_ l: Layer) -> Bool { hasPanels && l.isSlide && l.d["in_panels"] == nil && !l.isInset }
+    func isPanel(_ l: Layer) -> Bool { hasPanels && l.isSlide && l.d["aside"] == nil && !l.isInset }
 
     /// Chooses how the slides in this one are placed, and gives them times that fit: panels are there all at once,
     /// screens of a carousel follow each other.
@@ -51,7 +51,7 @@ extension SceneDoc {
         } else if hasPanels {
             for i in layers.indices where isPanel(layers[i]) { stand(&layers[i], length) }
         } else if kind == "carousel" {
-            let mine = layers.indices.filter { layers[$0].isSlide && layers[$0].d["in_carousel"] == nil && !layers[$0].isInset }
+            let mine = layers.indices.filter { layers[$0].isSlide && layers[$0].d["aside"] == nil && !layers[$0].isInset }
             let spans = mine.compactMap { i in starts[i].map { ($0, $0 + layers[i].slideDuration) } }.sorted { $0.0 < $1.0 }
             guard zip(spans, spans.dropFirst()).contains(where: { $1.0 < $0.1 - 0.01 }) else { return }
             for (k, i) in mine.enumerated() {
@@ -128,8 +128,8 @@ extension AppModel {
     /// What a layer of the open slide is to the behaviour around it.
     func role(_ l: Layer) -> String? {
         if let r = scene.role(l) { return r }
-        guard insideCollage, let c = l.d["in_collage"]?.string else { return nil }
-        return c == "last" ? "comes last" : "does not move"
+        guard insideCollage else { return nil }
+        return l.d["aside"] != nil ? "just there" : l.d["comes_last"] == .bool(true) ? "comes last" : nil
     }
 
     /// One behaviour at a time: choosing one takes the other away. `layer`: a slide on the open timeline; nil: what is open.
@@ -283,6 +283,27 @@ struct BehaviorFields: View {
     }
 }
 
+/// Does a layer take part in the behaviour around it: one setting for all behaviours, each says it in its own words.
+struct AsidePicker: View {
+    @Binding var d: Dict
+    let part: String?              // nil: it never takes part, like a text in panels
+    let over: String
+    var behind: String? = nil      // only panels have something that covers it
+
+    var body: some View {
+        let now = d["aside"]?.string ?? ""
+        Picker("This is", selection: Binding(get: { part == nil && now == "over" || behind == nil && now == "behind" ? (part == nil ? "" : "over") : now }, set: { v in
+            d["aside"] = v.isEmpty ? nil : .string(v)
+            if !v.isEmpty { d["focus"] = nil }      // a slide that is no panel any more keeps its size
+        })) {
+            Text(part ?? "a layer of its own").tag("")
+            if part != nil { Text(over).tag("over") }
+            if let behind { Text(behind).tag("behind") }
+        }
+        .help(behind == nil ? "What takes no part is there from the start, in its place in the list" : "Behind the frames: seen only through the panels, so it walks from one into the next under the dividers")
+    }
+}
+
 /// A layer inside a slide with panels: a panel, or something that lies over them or passes behind their frames.
 struct InPanelsSection: View {
     let id: Layer.ID?
@@ -292,14 +313,9 @@ struct InPanelsSection: View {
     var body: some View {
         let slide = d["type"]?.string == "slide"
         Section("Role in the Panels of \(model.openName)") {
-            Picker("This is", selection: Binding(get: { d["in_panels"]?.string ?? "" }, set: { set($0) })) {
-                Text(slide ? "a panel" : "a layer of its own").tag("")
-                if slide { Text("over the panels").tag("over") }
-                Text("behind the frames").tag("behind")
-            }
-            .help("Behind the frames: seen only through the panels, so it walks from one into the next under the dividers")
+            AsidePicker(d: $d, part: slide ? "a panel" : nil, over: "over the panels", behind: "behind the frames")
             ParentButton()
-            if slide, d["in_panels"] == nil {
+            if slide, d["aside"] == nil {
                 let mine = model.scene.layers.filter(model.scene.isPanel)
                 if let k = mine.firstIndex(where: { $0.id == id }) {
                     NumField(label: "Its share of the room", value: Binding(get: { model.scene.share(k) }, set: { model.scene.setShare(k, $0) }))
@@ -314,11 +330,6 @@ struct InPanelsSection: View {
         }
     }
 
-    /// A slide that stops being a panel keeps its size: it gets a place of its own in the middle.
-    private func set(_ v: String) {
-        d["in_panels"] = v.isEmpty ? nil : .string(v)
-        if !v.isEmpty { d["focus"] = nil }
-    }
     private func focus(_ label: String, _ i: Int) -> some View {
         let f = $d.item("focus", i, [0.5, 0.5])
         return NumField(label: label, value: Binding(get: { (f.wrappedValue * 100).rounded() }, set: { f.wrappedValue = $0.clamped(0, 100) / 100 }))
@@ -342,9 +353,7 @@ struct InCarouselSection: View {
 
     var body: some View {
         Section("Role in the Carousel of \(model.openName)") {
-            Picker("This is", selection: Binding(get: { d["in_carousel"]?.string ?? "" }, set: { d["in_carousel"] = $0.isEmpty ? nil : .string($0) })) {
-                Text("a screen of the row").tag(""); Text("over the row").tag("over")
-            }
+            AsidePicker(d: $d, part: "a screen of the row", over: "over the row")
             ParentButton()
         }
     }
@@ -358,12 +367,11 @@ struct InRelaySection: View {
     var body: some View {
         let sheet = !FigureSheet.windows(d).isEmpty, clip = !(d["pose_beats"]?.object?["frames"]?.array ?? []).isEmpty && d["type"]?.string == "video"
         Section("Role in the Relay of \(model.openName)") {
-            Picker("This", selection: Binding(get: { d["in_relay"]?.string ?? (sheet ? "spread" : clip ? "place" : "") }, set: { d["in_relay"] = $0.isEmpty ? nil : .string($0) })) {
-                if sheet || clip {
-                    Text("comes pose by pose, spread over the frame").tag("spread")
-                    Text(sheet ? "comes pose by pose, as in the picture" : "comes pose by pose, as in the clip").tag("place")
-                } else { Text("comes in its turn").tag("") }
-                Text("is just there").tag("still")
+            AsidePicker(d: $d, part: sheet || clip ? "in the relay, pose by pose" : "in the relay, in its turn", over: "just there")
+            if d["aside"] == nil, sheet || clip {
+                Picker("Its poses", selection: $d.str("pose_spots", sheet ? "spread" : "place")) {
+                    Text("spread over the frame").tag("spread"); Text(sheet ? "as in the picture" : "as in the clip").tag("place")
+                }
             }
             if d["type"]?.string == "video", !clip {
                 Text("A video comes pose by pose once it has poses: + Add → Stop Motion → on the beat.").font(.caption).foregroundStyle(.secondary)

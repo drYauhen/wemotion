@@ -145,14 +145,14 @@ def test_relay_spreads_poses():
     rest = sc.render(0, rest=True); assert all(same(rest.getpixel((x, 180))[:3], c) for x, c in zip(xs, COLORS))
     back = scene(sheet(), relay={"direction": "left"}, **fx); assert same(px(back, 0.3, xs[2]), COLORS[2], 40)
     stay = scene(sheet(), relay={"end": "stay"}, **fx); assert all(same(px(stay, 7.5, x), c) for x, c in zip(xs, COLORS))
-    place = scene(sheet(width=600, in_relay="place"), relay={}, **fx); assert same(px(place, 0.3, 100), COLORS[0], 40)
+    place = scene(sheet(width=600, pose_spots="place"), relay={}, **fx); assert same(px(place, 0.3, 100), COLORS[0], 40)
 
 
 def test_relay_of_layers():
     a, b, c = (box(position=[x, 180], color=k, **{"in": {"preset": "pop", "delay": 5}}) for x, k in ((500, "#C02020"), (140, "#20C020"), (320, "#2020C0")))
     sc = scene(a, b, c, relay={"every": "two"}, inside_effects=[fl()]); assert len(sc.relay.spots) == 3       # the base takes no part, an own way in is not used
     assert same(px(sc, 0.8, 140), (32, 192, 32), 30) and same(px(sc, 1.8, 320), (32, 32, 192), 30) and same(px(sc, 2.8, 500), (192, 32, 32), 30)
-    sc = scene({**a, "in_relay": "still"}, b, c, relay={}); assert len(sc.relay.spots) == 2
+    sc = scene({**a, "aside": "over"}, b, c, relay={}); assert len(sc.relay.spots) == 2
     words = scene({"type": "text", "text": "A", "font": "Inter-Bold", "size": 90, "position": [320, 180]}, relay={}, music=None); assert len(words.relay.spots) == 1
     inner = scene({"type": "slide", "start": 1, "duration": 5, "relay": {}, "inside_effects": [fl()], "layers": [a, b, c]}); assert same(px(inner, 1.4, 140), (32, 192, 32), 40)
 
@@ -254,7 +254,7 @@ def test_moments_a_layer_has():
 
 def test_file():
     p = os.path.join(TMP, "s.yaml"); fx = [{"effect": "flash", "when": "in", "width": 30}, {"effect": "sparks"}]
-    tools.save_yaml({"width": 10, "height": 10, "relay": {"every": "half"}, "inside_effects": fx, "layers": [box(effects=fx, in_relay="still")]}, p)
+    tools.save_yaml({"width": 10, "height": 10, "relay": {"every": "half"}, "inside_effects": fx, "layers": [box(effects=fx, aside="over")]}, p)
     from motion.scene import load
     s = load(p); assert s["inside_effects"] == fx == s["layers"][0]["effects"]
     c = tools.catalog(); assert c["relay"]["every"]["choices"] and "appear" in [e["name"] for e in c["enter"]]

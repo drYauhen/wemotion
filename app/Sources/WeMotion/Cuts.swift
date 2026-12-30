@@ -142,7 +142,7 @@ extension AppModel {
     // MARK: a transition
 
     func canTakeOver(_ l: Layer) -> Bool {
-        !["lyrics", "zone", "sound"].contains(l.type) && !scene.isPlaced(l) && scene.behavior != "relay" && l.d["visit"] == nil && l.d["in_panels"]?.string != "behind" && scene.before(l.id) != nil
+        !["lyrics", "zone", "sound"].contains(l.type) && !scene.isPlaced(l) && scene.behavior != "relay" && l.d["visit"] == nil && l.d["aside"]?.string != "behind" && scene.before(l.id) != nil
     }
 
     /// How the piece takes over from the one before it; nil: a plain cut. It comes with the transition then, not in a way of its own.

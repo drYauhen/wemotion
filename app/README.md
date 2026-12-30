@@ -115,7 +115,7 @@ every level: layers, timeline, inspector.
   your own figure shows it in the Finder or moves it to the Trash.
 - **Collage**, one of the behaviors of a slide: how all its layers come together, burst and leave: *Comes in* (one by one; jump, then fill; fly
   together), *In the middle* (burst and back), *Leaves* (burst). It works on any design. Inside such a slide a layer has a *Role in the Collage*:
-  with the others, last, or does not move.
+  in the collage (also *Comes last*), or just there. The same setting, *This is*, stands in the roles of panels, carousel and relay.
 - **Behavior** in the inspector of a slide, of the open slide and of the project, one at a time: *no behavior* (everything lies as you put it), a **Collage** (slides only, see below), **Panels** (side by
   side, all at once, with *Add Panel*, room between them and one frame for all), a **Carousel** (whole screens in a row that scrolls
   to the next one) or a **Relay** (one after another appears in its place and goes again; poses of a picture spread by themselves). Turning it on gives the slides times that fit. The project is a slide too, only without a place, a role and an in and out of its own, so it can have a behavior like any slide. A behavior is set

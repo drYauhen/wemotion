@@ -41,13 +41,20 @@ def test_over_and_behind():
     p = {"gap": 40, "margin": 20, "color": "#FFFFFF", "shadow": False, "edge": {"kind": "line", "params": {"width": 10, "color": "#000000"}}}
     band = {"type": "slide", "start": 0, "duration": 4, "layers": [rect(BLUE, W, 60)]}
     def row(way):
-        im = scene([slide(RED), slide(GREEN), {**band, "in_panels": way}], panels=p).render(1)
+        im = scene([slide(RED), slide(GREEN), {**band, "aside": way}], panels=p).render(1)
         return [px(im, x, 135) for x in (100, 24, 240, 380)]   # in the panel, on its frame, between, in the other
     assert all(near(c, BLUE) for c in row("over"))
     a = row("behind"); assert near(a[0], BLUE) and near(a[1], (0, 0, 0)) and near(a[2], WHITE) and near(a[3], BLUE), a
     # any layer can be behind, wherever it stands in the list
-    im = scene([rect(BLUE, W, 60, in_panels="behind"), slide(RED), slide(GREEN)], panels=p).render(1)
+    im = scene([rect(BLUE, W, 60, aside="behind"), slide(RED), slide(GREEN)], panels=p).render(1)
     assert near(px(im, 100, 135), BLUE) and near(px(im, 240, 135), WHITE) and near(px(im, 100, 60), RED)
+
+
+def test_aside_is_one_word_for_all_behaviours():
+    ball = {**slide(BLUE), "size": [60, 60], "position": [240, 135], "aside": "over"}; three = lambda: [slide(RED), slide(GREEN), dict(ball)]
+    for how in ({"panels": {}}, {"carousel": {}}, {"relay": {}}, {"relay": {"every": "bar"}}):
+        for t in (0.6, 2.2): assert near(px(scene(three(), **how).render(t), 240, 135), BLUE), how      # there all the time, in its place
+    assert all(s.layer.spec.get("aside") is None for s in scene([rect(RED, 90, 90), dict(rect(GREEN, 50, 50), aside="behind")], relay={}).relay.spots)
 
 
 def test_every_edge():
@@ -89,7 +96,7 @@ def test_inside_a_slide_and_shared():
 
 def test_all_defaults_inside_a_slide():
     """`panels: {}` and `carousel: {}` are what the app writes first; a slide does the same with its slides as the project."""
-    kids = [slide(RED, 4), slide(GREEN, 4, start=4)]; band = {"type": "slide", "start": 0, "duration": 8, "layers": [rect(BLUE, W, 60)], "in_panels": "behind"}
+    kids = [slide(RED, 4), slide(GREEN, 4, start=4)]; band = {"type": "slide", "start": 0, "duration": 8, "layers": [rect(BLUE, W, 60)], "aside": "behind"}
     for key, ls in (("carousel", kids), ("panels", [band, slide(RED, 8), slide(GREEN, 8)])):
         a = scene(copy.deepcopy(ls), **{key: {}}); b = scene([{"type": "slide", "start": 0, "duration": 8, key: {}, "layers": copy.deepcopy(ls)}])
         for t in (1, 3.2, 4, 5): assert np.array_equal(np.asarray(a.render(t)), np.asarray(b.render(t))), (key, t)

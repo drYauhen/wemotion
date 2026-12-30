@@ -311,7 +311,7 @@ Where a line goes: to the zone that it or its section names; else to the highest
 stands as usual. "On screen" means in the middle of the line. Zones lie above those of the slides under them, later ones in the list above
 earlier ones. Without `start` and `duration` a zone is there as long as the slide around it. Zones may share a name at different times.
 Every panel is a zone too: `panel 1`, `panel 2`..., for lines sent to it. `free panel` is the panel that a figure walking over the
-panels (a layer `in_panels: over` or `behind`, or one with a `move`) has left last: lines take turns with the figure. Before it has left any,
+panels (a layer `aside: over` or `behind`, or one with a `move`) has left last: lines take turns with the figure. Before it has left any,
 a line takes the nearest panel it stays away from; without a figure the line stands as if no zone was named. Rows break to the width of the zone and the plates get smaller
 when they do not fit. A line goes away with its zone, unless words are still to be sung. In a zone `knock` drops the words down, not
 sideways. `size` works without zones too. A section is found by kind (`verse`), then name (`Verse 1`), then its number among those of the
@@ -410,16 +410,18 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `out`
       panels: {gap: 26, margin: 26, direction: across, widths: [1.15, 0.9, 1], color: "#FFFFFF", shadow: true, edge: {kind: torn}}
 
   `edge` is one edge for all, a slide's own wins. A panel shows its slide as large as it takes to fill it; `focus: [0.5, 0.5]` is the
-  part that is seen, `scale` above 1 comes closer. `in_panels: over` on a slide: it is no panel and lies over them.
+  part that is seen, `scale` above 1 comes closer. `aside: over` on a slide: it is no panel and lies over them.
   With a `route` they live: only the active one plays and the camera goes to it, see "Comics".
-  `in_panels: behind` on any layer: it is seen only through the panels, so it passes from one to the next under the edges.
+  `aside: behind` on any layer: it is seen only through the panels, so it passes from one to the next under the edges.
+- **Aside.** Whatever the behaviour of a slide is, what lies in it takes part, unless it says `aside: over` (it is just there, in its place in the
+  list) or `aside: behind` (the same, and panels cover it with their frames and dividers; elsewhere it is as `over`).
 - **Carousel.** `carousel:` makes the slides whole screens in a row that scrolls from one to the next, the neighbours smaller and darker:
 
       carousel: {time: 3.4, front: 0.66, side: 0.46, shade: 0.38, gap: 70, direction: across, fill: true, ring: true, begin: front}
 
   The middle of a change is the start of the next slide. `begin: front`: a screen stands still until its own start; `seen`: it plays as
   soon as it is seen. `fill: false`: the neighbours are always in view. `in`, `out` and `transition` of the screens are not used;
-  `in_carousel: over` on a slide keeps it out of the row. Both are part of the slide's content, shared slides included, and see one level down only.
+  `aside: over` on a slide keeps it out of the row. Both are part of the slide's content, shared slides included, and see one level down only.
 - **Relay.** `relay:` lets what is in the slide appear one after another, each in its own place, and go again:
 
       relay: {direction: right, every: beat, stay: 1.1, end: again}
@@ -428,7 +430,7 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `out`
   `direction`: right, left, down, up, layers (their order). `every`: half, beat, two, bar. `stay`: how many of these steps each one stays.
   `end`: again, together (all at once, then again), stay (all at once, and they stay).
   A layer with poses takes part once per pose: poses of a picture are spread over the frame, those of a video stand where the figure was
-  in the clip (`in_relay: spread | place`). `in_relay: still` on a layer: it is just there. What fills the frame takes no part.
+  in the clip (`pose_spots: spread | place` says it for one layer). `aside: over` on a layer: it is just there. What fills the frame takes no part.
   In and out of the layers are not used. Code: `motion/relay.py`.
 - **Places.** `place: {name: Panel 1, size: [600, 900]}` on a picture, video, svg, text or slide makes it a place of a template. A place
   with no `src` (a slide: no `layers`) is drawn as a dashed box with its name. A template itself is a scene with one slide, kept by the app.
@@ -442,8 +444,8 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `out`
         out: {preset: burst, params: {time: 1.5}}           # `at` (seconds from the slide's start) is optional in both
 
   The motion reads the collage: a layer that covers the frame is the base and stays, big elements come first, nothing lands before
-  what it lies on, landings fall on the beats (without a song a beat is 0.5 s). A layer inside can say `in_collage: last` or
-  `in_collage: still`. Elements keep their own in / out. The slide before is seen under a sheet that jumps in. It belongs to
+  what it lies on, landings fall on the beats (without a song a beat is 0.5 s). A layer inside can say `comes_last: true`,
+  or `aside: over`: it does not move, like the base. Elements keep their own in / out. The slide before is seen under a sheet that jumps in. It belongs to
   the place, so linked copies of one collage can move differently. Code: `motion/collage.py`; checks: `tests/test_collage.py`.
 - **Older files** with a `slides:` list still load and look the same: one slide becomes the project itself, several become
   slides in a row. The first save in the new form keeps the old file beside it as `scene (before nested slides).yaml`.
@@ -567,7 +569,7 @@ the carousel, it is seen between the pages. When the paper should stay and only 
 `{front: 1, side: 1, shade: 1, gap: 0, fill: false}`, and lay the paper under it as a layer of its own.
 
 **Somebody who shows the pictures.** A hostess who walks over the empty page and points at the frames needs no frame herself. Either she is a panel with `edge: {kind: none}` and
-`states: {inactive: {plays: true, bright: 1}}`, and is active together with the clip she shows, or she is a cut-out figure over the page, `in_panels: over`.
+`states: {inactive: {plays: true, bright: 1}}`, and is active together with the clip she shows, or she is a cut-out figure over the page, `aside: over`.
 
 **Several active panels** that open share the page: they stand side by side, each gets a part as large as what is in it needs, the others make room. With
 `states: {active: {open: 1, opens_to: page}}` in the visit two of them split the screen, a phone call. The camera shows both. One that is active is never pushed out by another one.
