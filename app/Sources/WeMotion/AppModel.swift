@@ -19,6 +19,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var savedProject = SceneDoc.blank()
     /// The slides around the open one, from the root down. Empty = the root itself is open.
     @Published private(set) var trail: [Opened] = []
+    /// The tree on the left (Outline.swift): the slides that are unfolded there, what was in each slide, and its rows.
+    @Published var unfolded: Set<Layer.ID> = []
+    var insides: [Layer.ID: (from: Layer, doc: SceneDoc)] = [:], outlineMemo: OutlineMemo?
     var zoneMemo: (scene: SceneDoc, trail: [Opened], sections: [SongSection], plan: ZonePlan)?     // see zonePlan
     struct Opened: Equatable { var doc: SceneDoc; var id: Layer.ID }   // id: the layer of `doc` that was opened
     /// Part of the timeline to focus on: Video mode renders only this part, Animate mode loops in it.
@@ -296,7 +299,7 @@ final class AppModel: ObservableObject {
         docOpen = true
         history = EditHistory()
         previewImage = nil; previewError = nil; warnings = []; forgetTroubles()
-        show(p, trail: [])
+        show(p, trail: []); insides = [:]; unfolded = []
         // several slides are seen in time; a single picture is composed at rest
         mode = p.layers.contains(where: \.isSlide) ? .animate : .edit
     }
@@ -315,9 +318,11 @@ final class AppModel: ObservableObject {
         previewRange = nil   // a range belongs to the timeline it was made on
         opened += 1; layout = []; insideMoments = nil; insideRoles = []
         if s.width != scene.width || s.height != scene.height { previewImage = nil }
+        rememberOpen()
         syncing = true
         put(s, trail: t)
         syncing = false
+        unfolded.formUnion(t.map(\.id))
         selected = []
         timelineZoom = 1; timelineScroll = 0; heldLength = nil; heldZone = nil; leaveClip()
     }

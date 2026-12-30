@@ -18,7 +18,7 @@ extension AppModel {
         playing = false
         let l = scene.layers[i]
         let local = time - (scene.starts[i] ?? 0) + l.slideFrom
-        let inside = scene.opened(l)
+        let inside = opened(l, of: scene)
         if mode == .video { mode = .animate }
         show(inside, trail: trail + [Opened(doc: scene, id: id)])
         time = (l.slideFrom...inside.duration).contains(local) ? local : max(thumbTime(inside), l.slideFrom)

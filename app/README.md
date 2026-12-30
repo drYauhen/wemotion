@@ -230,7 +230,10 @@ Dropping images on the Projects grid starts a new Image project with them.
 ## What it does (v0.5)
 - Open/save YAML scenes (⌘O / ⌘S / ⇧⌘S), new scene ⌘N.
 - Layers: text, image, shape. Drop a PNG on the window to add it as a layer.
-- The list on the left: search finds layers here, layers inside the slides and sung lines. What is on screen now is bright, the rest is paler.
+- The list on the left is the whole project as a tree, wherever you are. The small arrow after the name of a slide shows what is in it, the one after *Layers* folds the whole list.
+  The button on the right unfolds everything; when all is unfolded it folds everything but the way to the open slide, which is tinted. A click on a layer of the open slide selects it; a click on any other opens the slide it lies in, selects it there and goes to its start;
+  a click on the open slide shows its settings. Dragging changes the order in the open slide only. A chain marks linked slides: what is in them stands under each of their places (`Outline.swift`).
+- Search finds layers in the whole project and sung lines. Of the open slide, what is on screen now is bright, the rest is paler.
   A double click opens a slide or a clip; on anything else it moves the playhead to its start (for a slide: right click, Go to Its Start).
 - **Eye**: hides while you work, the video still has it; ⌥-click shows only this one. **Turn Off** (right click, several at once): gone from the video too, kept with its settings.
   **Padlock**: seen, but not grabbed, changed or deleted, a slide with all that is in it. In the list, and per track on the timeline (`Locks.swift`).
