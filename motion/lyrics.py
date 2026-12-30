@@ -108,18 +108,6 @@ def sticker_pop(p, k, ctx=None):
     return {"sx": sc, "sy": sc, "rot": 10 * math.sin(d * 14) * math.exp(-d * 4)}
 
 
-@presets.idle("beat_bob", params={"amp": P(1.0, 0, 4, "strength"), "strong": P(0.045, 0, 0.2, "kick on strong beats"),
-                                  "weak": P(0.02, 0, 0.2, "kick on weak beats"), "decay": P(0.09, 0.02, 0.5, "kick length", "s")})
-def beat_bob(t, i, k, ctx=None):
-    """Kicks a little on every beat of the project's music (stronger on downbeats). Needs `music:` with beats."""
-    clock = getattr(ctx, "clock", None)
-    if not clock: return {}
-    dt, strong = clock.since_beat(t)
-    if dt is None: return {}
-    s = 1 + k.get("amp", 1.0) * (k.get("strong", 0.045) if strong else k.get("weak", 0.02)) * math.exp(-dt / k.get("decay", 0.09))
-    return {"sx": s, "sy": s}
-
-
 @presets.enter("wing_open", easing="linear", params={
     "dur": P(0.9, 0.2, 3, "length (set to the duration)", "s"), "side": P(1, -1, 1, "1 = right wing, -1 = left"),
     "fold": P(95, 0, 180, "how far down it is folded at first", "deg"), "delay": P(0.12, 0, 1, "wait for the plate to land", "s")})
@@ -131,16 +119,13 @@ def wing_open(p, k, ctx=None):
     return {"rot": -k.get("side", 1) * k.get("fold", 95) * (1 - q), "sx": s, "sy": s}
 
 
-@presets.idle("wing_beat", params={"side": P(1, -1, 1, "1 = right wing, -1 = left"), "amp": P(9, 0, 60, "stroke on a beat", "deg"),
-                                   "sway": P(2.5, 0, 20, "slow sway between the beats", "deg")})
-def wing_beat(t, i, k, ctx=None):
-    """Wings dip on every beat (deeper on strong ones) and sway slowly in between."""
-    a = k.get("sway", 2.5) * math.sin(t * 2.2)
-    clock = getattr(ctx, "clock", None)
-    if clock:
-        dt, strong = clock.since_beat(t)
-        if dt is not None: a -= k.get("amp", 9) * (1.0 if strong else 0.5) * math.sin(_clamp(dt / 0.42) * math.pi)
-    return {"rot": k.get("side", 1) * a}
+def wing_beat(side, since):
+    """Wings dip on every beat (deeper on strong ones) and sway slowly in between. since: when they begin to open."""
+    def beat(t, ctx):
+        a = 2.5 * math.sin(t * 2.2); clock = getattr(ctx, "clock", None); dt, strong = clock.since_beat(t) if clock else (None, False)
+        if dt is not None: a -= 9 * (1.0 if strong else 0.5) * math.sin(_clamp(dt / 0.42) * math.pi)
+        return {"rot": side * a * _clamp((t - since) / 0.9)}
+    return beat
 
 
 @presets.react("soar", params={"g": P(2600, 0, 8000, "upward pull", "px/s²"), "spin": P(0, -200, 200, "spin", "deg/s")})
@@ -616,7 +601,6 @@ def build(layer, s, scene):
                 anims["in"] = {"preset": "fade_up", "duration": 0.6, "params": {"dur": 0.6}}
             else:
                 anims["in"] = {"preset": "plate_pop", "duration": 0.8, "params": {"dur": 0.8, "spin": it["spin"]}}
-            anims["idle"] = {}
             leaves = len(reactions)
             if L.get("fade"):
                 reactions.append((out, "fade_out", {"time": 0.6}))
@@ -647,12 +631,11 @@ def build(layer, s, scene):
                 for side, img in ((1, wing[0]), (-1, wing[1])):
                     root = (img.width * (0.2 if side > 0 else 0.8), img.height * 0.55)
                     at = (center[0] + side * (it["pw"] / 2 - it["ph"] * 0.12), center[1] - it["ph"] * 0.1)
-                    pre = {"in": {"preset": "wing_open", "duration": 0.9, "params": {"dur": 0.9, "side": side}},
-                           "idle": {"preset": "wing_beat", "params": {"side": side}}, "out": {}}
-                    tilt = Group(at, rest={"rot": side * wing[2]}, parent=body)
+                    pre = {"in": {"preset": "wing_open", "duration": 0.9, "params": {"dur": 0.9, "side": side}}, "out": {}}
+                    tilt = Group(at, rest={"rot": side * wing[2]}, fn=wing_beat(side, layer.start + t_in), parent=body)
                     wings.append(_quiet(Unit(Sprite(img, root, at), idx, pre, cues=dict(show, **{"in": t_in}), group=tilt, uid=f"{w['id']}.wing{side:+d}")))
                 u.rest_rot = 0
-                plate = Unit(sp, idx, {"in": {}, "idle": {}, "out": {}}, cues=show, group=body, uid=w["id"])
+                plate = Unit(sp, idx, {"in": {}, "out": {}}, cues=show, group=body, uid=w["id"])
                 plate.role, plate.section, plate.bob, plate.carried = u.role, u.section, u.bob, True
                 plate.marks = {**u.marks, "in": layer.coming(u).time - layer.start}
                 units.append(plate); continue
@@ -697,7 +680,7 @@ def _quiet(u): u.quiet = True; return u
 def _badge(text, look, size, pos, rot, t_in, t_out, uid, fade, role="backing"):
     from .scene import Unit
     img, pv, _ = looks.plate(look, role, text, size)
-    anims = {"in": {"preset": "sticker_pop", "duration": 0.6, "params": {"dur": 0.6}}, "idle": {}}
+    anims = {"in": {"preset": "sticker_pop", "duration": 0.6, "params": {"dur": 0.6}}}
     reactions = [(t_out, "fade_out", {"time": 0.6})] if fade else []
     if not fade: anims["out"] = {"preset": "pop", "duration": 0.35, "easing": "linear"}
     u = Unit(Sprite(img, pv, pos), 0, anims, cues={"in": t_in, "out": t_out, "show": t_in - 0.05, "gone": t_out + 0.7},

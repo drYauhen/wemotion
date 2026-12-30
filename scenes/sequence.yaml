@@ -19,7 +19,6 @@ slides:
         regions:
           - in: {style: band_from_right}
           - in: {preset: spring_pop, delay: 0.4, duration: 0.9}
-            idle: {preset: heartbeat, params: {period: 1.2, amp: 0.1}}
           - in: {style: band_from_left, delay: 0.2}
         out: {preset: zoom_out, at: 2.6, duration: 0.4, easing: inCubic}
   - name: Title

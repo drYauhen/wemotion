@@ -92,7 +92,7 @@ Everything is a piece on a track, a picture, a clip, words, a shape, a slide, an
   it while you drag. Pictures and clips go on the track under the pointer, sounds that come with them on the first sound track. Over the highest and under the lowest track: a new one. On the canvas: at the playhead, in Edit one on top of the other, in Animate in a row.
 - The inspector has the same as numbers (Time): starts at, ends after its duration, on a mark, or with the active zone.
 - Lyrics can only be trimmed, the song says when words come. Panels and screens of a behavior move in time, their order stays. Zones have a lane of their own.
-- The thin line at the bottom of a piece shows how it comes (blue), idles (green) and goes (orange). A selected picture that is cut into slices has a row for each region under the tracks.
+- The thin line at the bottom of a piece shows how it comes (blue) and goes (orange). A selected picture that is cut into slices has a row for each region under the tracks.
 
 ## Slides
 A project is a slide, and a slide can hold other slides, like compound clips in a video editor. The window is the same at
@@ -238,7 +238,7 @@ Dropping images on the Projects grid starts a new Image project with them.
   in one field without a pause. A step made inside another slide opens that slide. The steps are gone when the project is closed.
   In code nothing has to be done for a new kind of edit: whatever goes through `AppModel.scene` can be undone (`Undo.swift`).
 - Layer inspector: text, font, size, animate by characters/words/lines, color or gradient, stroke, shadow.
-- Animation: In, Idle and Out — a preset from the list, timing, easing and preset parameters
+- Animation: In and Out — a preset from the list, timing, easing and preset parameters
   (the list comes from `motion/presets.py`; a new preset shows up after Restart Engine).
 - **Effects** of a layer: Add Effect opens the library. Around the figure: Flash, Sparks. Moves the figure and brings it back: Bounce. Over the whole layer: Color (grey, brighter, one tint; the paper edge stays), Grain, Glitch, Wave, Depth
   and others. Each row has its own moment (it comes, goes, a new pose, on the beat, at times, always), ready kinds and its own settings;
@@ -246,11 +246,12 @@ Dropping images on the Projects grid starts a new Image project with them.
   no song is heard) keeps its settings and says so in its row. A slide and the project also have **Effects on Everything Inside**: one list for all layers in it, a layer can switch
   one off or take Its Own Settings. On lyrics every word is a figure: A word is sung / goes, A line begins / goes, and **Words** keeps an effect to some
   roles. The bobbing of the words is a Bounce in the same list. **Presets** lists the linked sets of the project and those of the library (they come into the project as a copy). A linked set changes in all its places at once; **Only here** inside an effect keeps a change to one place, **Detach** makes plain effects of it. Effects are seen in Animate, Edit shows everything at rest.
+- **Moves in its place** (Bounce, Sway, Spin, Flicker): in + Add with the other effects. On an SVG each of them has “Moves”: the whole drawing, or one of its parts
 - **Points**: Place Points… of a picture, a clip or an SVG shows the figure pose by pose. Name a point (hand, heel), click its place, drag to
   correct it; every pose can have its own. Sparks can Fly off a point, Bounce Moves around it. With a Bounce that jumps, effects also have the
   moment It lands after a jump.
 - Slices: select an image layer, add horizontal/vertical guides, drag them in Edit mode (right-click a guide to remove it).
-  Click a region to give it its own In / Idle / Out, or leave it on “Same as layer”.
+  Click a region to give it its own In / Out, or leave it on “Same as layer”.
 - Video layers: drop a clip or Add → Video…; from / to, speed, what happens at the end. The file is referenced, not copied.
 - A clip with several figures: Cut Out → Part of the clip → Choose… shows its whole frame with the figures found in it. Click one,
   or draw a frame by hand; the cutout and the poses look only inside it. Copies of the layer can each show another figure.

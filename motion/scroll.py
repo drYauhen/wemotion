@@ -264,7 +264,7 @@ def build(s, look, row, W, H, seed):
             face = (font, w["text"], size, letter_color(look, p, over.get(w["id"])), line, round(rng(seed, w["id"], "row").uniform(-1.8, 1.8), 2))
             show, gone = mv.window(a - pad, b + pad)
             sp = Word(face, (fw, fh), mv, a - pad + fw / 2, center)
-            u = Unit(sp, 0, {"in": {}, "idle": {}, "out": {}}, cues={"show": show, "gone": gone}, uid=w["id"]); out = row[-1]["out"] - 0.05
+            u = Unit(sp, 0, {"in": {}, "out": {}}, cues={"show": show, "gone": gone}, uid=w["id"]); out = row[-1]["out"] - 0.05
             _tell(u, L, p["role"], False, **{"in": w["start_s"] + 0.06}, line=w is L["plan"][0]["w"], **({"out": out, "line_out": out} if gone > out else {}))
             units.append(u)
     return units

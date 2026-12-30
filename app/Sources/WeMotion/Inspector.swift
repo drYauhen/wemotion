@@ -132,7 +132,7 @@ struct PositionSection: View {
     }
 }
 
-/// One region of a sliced image: its own In / Idle / Out.
+/// One region of a sliced image: its own In / Out.
 struct RegionInspector: View {
     let index: Int
     @Binding var d: Dict
@@ -156,7 +156,6 @@ struct RegionInspector: View {
         } header: { Text("Region") }
         let r = $d.region(index)
         Section("In") { AnimFields(key: "in", kind: .enter, d: r, inheritable: true) }
-        Section("Idle") { AnimFields(key: "idle", kind: .idle, d: r, inheritable: true) }
         Section("Out") { AnimFields(key: "out", kind: .out, d: r, inheritable: true) }
     }
 }
@@ -385,7 +384,7 @@ struct LetterShadowFields: View {
 // MARK: - Animation
 
 struct AnimFields: View {
-    enum Kind { case enter, idle, out, transition }
+    enum Kind { case enter, out, transition }
     let key: String
     let kind: Kind
     @Binding var d: Dict
@@ -394,7 +393,7 @@ struct AnimFields: View {
     @EnvironmentObject var model: AppModel
 
     private static let off = "__none__"
-    private static func presets(_ kind: Kind, _ model: AppModel) -> [PresetInfo] { kind == .transition ? model.catalog.transitions : kind == .idle ? model.catalog.idle : model.catalog.enter }
+    private static func presets(_ kind: Kind, _ model: AppModel) -> [PresetInfo] { kind == .transition ? model.catalog.transitions : model.catalog.enter }
     private var presets: [PresetInfo] { Self.presets(kind, model) }
     private var current: String {
         guard let a = d[key] else { return "" }
@@ -425,7 +424,7 @@ struct AnimFields: View {
             }
             if current == "appear" {   // a moment, not a motion: no duration, no easing
                 if !inheritable { NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05)) }
-            } else if kind != .idle {
+            } else {
                 NumField(label: "Duration, s", value: a.num("duration", info.duration ?? (kind == .out ? 0.4 : 0.6)))
                 if !inheritable && kind != .transition {
                     NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05))
@@ -477,7 +476,7 @@ struct AnimFields: View {
             ps = ps.filter { known.contains($0.key) }
             a["params"] = ps.isEmpty ? nil : .object(ps)
         }
-        if kind != .idle { a["easing"] = nil }
+        a["easing"] = nil
         d[key] = .object(a)
     }
 }

@@ -1,7 +1,7 @@
 """SVG layer: the animation lives in our model, not in the SVG.
 
     SVG file --parse--> node graph (elements addressed by #id, .class or tag)
-    tracks / behaviours --evaluate(t)--> per-element properties (x, y, rotate, scale, opacity, fill, ...)
+    tracks and effects --evaluate(t)--> per-element properties (x, y, rotate, scale, opacity, fill, ...)
     properties written into a copy of the graph --> SVG text --renderer--> RGBA image
 
 The renderer is swappable (see Renderer); resvg (resvg_py) is the default. SMIL/CSS animation inside the file is
@@ -11,14 +11,15 @@ Layer spec:
     - type: svg
       src: assets/shapes.svg
       width: 900                       # rendered size; vector, so it stays crisp
-      animate:
-        - {target: "#ball", behavior: bounce, params: {height: 260, period: 1.0}}
-        - {target: "#tri", behavior: spin, params: {speed: 120}}
+      animate:                         # what changes by keys, on the elements a selector matches
         - target: ".dot"
           prop: opacity                # keyframe track: [time, value, easing to this key]
           keys: [[0, 0], [0.4, 1, outCubic]]
           stagger: 0.1                 # each matched element starts a bit later
         - {target: "#title", prop: fill, keys: [[0, "#FFFFFF"], [1, "#FFD23F"]], loop: 2, yoyo: true}
+
+What moves in its place is an effect of the layer with a `part`: `effects: [{effect: spin, part: "#tri"}, {effect: bounce, part: "#ball"}]`,
+the same effects and settings as for a whole layer (motion/lights.py), pixels are those of the canvas.
 
 Transform props (x, y, rotate, scale, sx, sy) act around the element's own box (`origin: center|bottom|top|left|
 right` or `[x, y]` in SVG units). Any other numeric prop (r, stroke-width, ...) sets that attribute;
@@ -155,53 +156,8 @@ class SvgDoc:
 
 # ---------------------------------------------------------------- tracks and behaviours
 
-BEHAVIORS = {}
-
-def behavior(name):
-    def deco(fn): BEHAVIORS[name] = fn; return fn
-    return deco
-
-
-@behavior("bounce")
-def _bounce(t, k):
-    """Hops up and lands, like a ball. squash > 0 flattens it at each landing (use origin: bottom)."""
-    period = k.get("period", 1.0); h = k.get("height", 120); sq = k.get("squash", 0.0)
-    f = (t / period) % 1.0
-    out = {"y": -h * 4 * f * (1 - f)}
-    if sq:
-        near = max(0.0, 1 - min(f, 1 - f) / 0.12)    # 1 at the landing, 0 a bit after
-        out["sx"] = 1 + sq * near; out["sy"] = 1 - sq * near
-    return out
-
-@behavior("spin")
-def _spin(t, k):
-    """Turns at a steady speed, degrees per second."""
-    return {"rotate": k.get("speed", 90) * t}
-
-@behavior("swing")
-def _swing(t, k):
-    """Rocks back and forth (use origin: top for a pendulum)."""
-    return {"rotate": k.get("angle", 15) * math.sin(2 * math.pi * t / k.get("period", 1.6))}
-
-@behavior("pulse")
-def _pulse(t, k):
-    """Grows and shrinks."""
-    s = 1 + k.get("amount", 0.12) * (0.5 - 0.5 * math.cos(2 * math.pi * t / k.get("period", 1.0)))
-    return {"sx": s, "sy": s}
-
-@behavior("float")
-def _float(t, k):
-    """Drifts up and down."""
-    return {"y": k.get("distance", 12) * math.sin(2 * math.pi * t / k.get("period", 2.4))}
-
-@behavior("blink")
-def _blink(t, k):
-    """Fades in and out."""
-    lo = k.get("min", 0.2)
-    return {"opacity": lo + (1 - lo) * (0.5 + 0.5 * math.cos(2 * math.pi * t / k.get("period", 1.2)))}
-
 class Track:
-    """One `animate` entry: a behaviour or a keyframe track on the elements a selector matches."""
+    """One `animate` entry: a keyframe track on the elements a selector matches."""
     def __init__(self, spec, doc):
         self.spec = spec
         self.nodes = doc.select(spec.get("target", "*"))
@@ -210,10 +166,6 @@ class Track:
     def value(self, t, i):
         s = self.spec
         t = t - s.get("delay", 0) - i * s.get("stagger", 0)
-        if t < 0 and "keys" not in s: return {}
-        if "behavior" in s:
-            fn = BEHAVIORS.get(s["behavior"])
-            return fn(max(t, 0), s.get("params") or {}) if fn else {}
         if "keys" in s and s.get("prop"):
             loop = s.get("loop")
             if loop and t > 0:
@@ -245,11 +197,29 @@ class SvgSource:
         self.doc.measure({n for tr in self.tracks for n in tr.nodes
                           if any(p in TRANSFORM_PROPS for p in self._props(tr))})
         self._cache = {}
+        self.pushes = []      # (elements, fn(n, t) -> state of an effect or None, fn(element) -> its joint or None)
+
+    def push(self, part, fn, nodes=None, joint=lambda n: None):
+        """An effect of the layer moves a part: `#id`, `.class`, a tag, or an id or a class as a bare word. Whether there is such a part."""
+        nodes = nodes or self.doc.select(part) or self.doc.select(f"#{part}, .{part}")
+        if nodes: self.doc.measure(nodes); self.pushes.append((nodes, fn, joint)); self._cache.clear()
+        return bool(nodes)
+
+    def _pushed(self, n, t):
+        """(matrix, opacity) that effects give an element, or None. One after another, each around its point as it has come so far, so what floats and spins floats straight."""
+        m, a = None, 1.0; px = self.doc.view[2] / self.size[0]
+        for nodes, fn, joint in self.pushes:
+            if n not in nodes or not (s := fn(nodes.index(n), t)): continue
+            mv = s["move"]; c, sn = math.cos(math.radians(mv["rot"])), math.sin(math.radians(mv["rot"])); a *= mv.get("opacity", 1.0); m = m or (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+            point = s.get("point"); x, y = n.origin(point if point in ("left", "right", "top", "bottom") else "center" if s["middle"] or point else "bottom")
+            if (s["middle"] and not point) and joint(n): x, y = joint(n)
+            X, Y = m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]; k = (c * mv["sx"], sn * mv["sx"], -sn * mv["sy"], c * mv["sy"])
+            m = (k[0] * m[0] + k[2] * m[1], k[1] * m[0] + k[3] * m[1], k[0] * m[2] + k[2] * m[3], k[1] * m[2] + k[3] * m[3])
+            m = (*m, X + mv["x"] * px - m[0] * x - m[2] * y, Y + mv["y"] * px - m[1] * x - m[3] * y)
+        return None if m is None else (m, a)
 
     @staticmethod
-    def _props(tr):
-        if "behavior" in tr.spec: return TRANSFORM_PROPS | {"opacity"}
-        return {tr.spec.get("prop")}
+    def _props(tr): return {tr.spec.get("prop")}
 
     def evaluate(self, t):
         """{node: (props, origin)} for time t."""
@@ -280,6 +250,10 @@ class SvgSource:
             for k, v in p.items():
                 if k in TRANSFORM_PROPS or k == "opacity": continue
                 el.set(k, v if isinstance(v, str) else _fmt(float(v)))
+        for n in dict.fromkeys(n for nodes, *_ in self.pushes for n in nodes):
+            if not (got := self._pushed(n, t)): continue
+            m, a = got; el = n.el; el.set("transform", f"matrix({' '.join(f'{v:.5f}' for v in m)}) {el.get('transform', '')}".strip())
+            if a < 1: el.set("opacity", _fmt(max(0.0, a) * _num(el.get("opacity"), 1.0)))
         return ET.tostring(root, encoding="unicode")
 
     def frame(self, t):
@@ -289,9 +263,3 @@ class SvgSource:
             self._cache[key] = renderer().render(self.svg_at(t), self.size, fonts=self.doc.has_text)
         return self._cache[key]
 
-
-def catalog():
-    import inspect
-    from .tools import _params
-    return [{"name": n, "params": _params(fn), "doc": (inspect.getdoc(fn) or "").split("\n")[0]}
-            for n, fn in BEHAVIORS.items()]

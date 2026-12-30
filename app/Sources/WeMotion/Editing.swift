@@ -37,11 +37,10 @@ struct LayerBox: Equatable {
 /// The layer that ⌥-clicks have come to: the n-th from the top of those under the pointer.
 struct Reached: Equatable { var id: Layer.ID, n: Int, of: Int }
 
-/// When a layer (or one of its regions) enters, idles and exits, in seconds.
+/// When a layer (or one of its regions) enters and exits, in seconds.
 struct Spans {
     var visible: ClosedRange<Double>
     var enter: ClosedRange<Double>?
-    var idle: ClosedRange<Double>?
     var exit: ClosedRange<Double>?
 }
 
@@ -157,7 +156,7 @@ extension AppModel {
         }
         let visit = scene.visitSpan(d), start = (visit?.lowerBound ?? 0) + (d["start"]?.double ?? 0)      // the times of a visit's layer count from the visit
         let end = max(d["duration"]?.double.map { start + $0 } ?? visit?.upperBound ?? scene.duration, start)
-        var enter: ClosedRange<Double>?, exit: ClosedRange<Double>?, idle: ClosedRange<Double>?
+        var enter: ClosedRange<Double>?, exit: ClosedRange<Double>?
         let (a, ownIn) = anim("in")
         if let a {
             let n = ownIn ? 1 : max(units, 1)
@@ -172,12 +171,8 @@ extension AppModel {
             let t0 = o["at"]?.double.map { $0 + start } ?? max(end - long, start), t1 = t0 + long
             exit = t0...max(t1, t0)
         }
-        if anim("idle").0 != nil {
-            let a = enter?.upperBound ?? start, b = exit?.lowerBound ?? end
-            if b > a { idle = a...b }
-        }
         let vEnd = min(exit?.upperBound ?? end, end)
-        return Spans(visible: start...max(vEnd, start), enter: enter, idle: idle, exit: exit)
+        return Spans(visible: start...max(vEnd, start), enter: enter, exit: exit)
     }
 
     // MARK: video mode
@@ -735,7 +730,6 @@ struct TimelineStrip: View {
                 RoundedRectangle(cornerRadius: 3).fill(Color.secondary.opacity(0.18))
                     .frame(width: max(x(row.spans.visible.upperBound) - x(row.spans.visible.lowerBound), 2), height: rowHeight - 6)
                     .offset(x: x(row.spans.visible.lowerBound))
-                bar(row.spans.idle, Color.green.opacity(0.45))
                 bar(row.spans.enter, Color.blue.opacity(0.8))
                 bar(row.spans.exit, Color.orange.opacity(0.85))
             }

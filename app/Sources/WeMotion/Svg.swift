@@ -128,106 +128,26 @@ struct SvgSection: View {
                 }
             }
             NumField(label: "Width, px", value: $d.num("width", 800))
-            Text("Vector: any width stays sharp. In, Idle and Out move the whole SVG; Elements, under + Add, move parts inside it.")
+            Text("Vector: any width stays sharp. What moves in its place, a Bounce, a Sway, a Spin or a Flicker, can move the whole drawing or one of its parts: “Moves” in the effect.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
 }
 
-/// The `animate` list: each entry is a behaviour (bounce, spin...) or a keyframe track on the elements a selector matches.
+/// The `animate` list: values of elements that change by keys. They are written in the scene file.
 struct SvgTrackFields: View {
     @Binding var d: Dict
-    @EnvironmentObject var model: AppModel
-
-    private var tracks: [JSONValue] { d["animate"]?.array ?? [] }
 
     var body: some View {
-        let info = model.svgInfo(d["src"]?.string ?? "")
-        if tracks.isEmpty {
-            Text("No element animation yet. Add a track and pick an element by its id or class.")
-                .font(.caption).foregroundStyle(.secondary)
-        }
+        let tracks = d["animate"]?.array ?? []
         ForEach(tracks.indices, id: \.self) { i in
-            SvgTrackRow(index: i, track: track(i), targets: info.targets) { remove(i) }
-        }
-        Menu("Add Track") {
-            ForEach(model.catalog.svgBehaviors) { b in
-                Button(b.name) { add(b.name, target: info.targets.first ?? "*") }
-            }
-        }
-    }
-
-    private func track(_ i: Int) -> Binding<Dict> {
-        Binding(get: { tracks[safe: i]?.object ?? [:] },
-                set: { v in
-                    var a = tracks
-                    guard a.indices.contains(i) else { return }
-                    a[i] = .object(v); d["animate"] = .array(a)
-                })
-    }
-
-    private func add(_ behavior: String, target: String) {
-        d["animate"] = .array(tracks + [.object(["target": .string(target), "behavior": .string(behavior)])])
-    }
-
-    private func remove(_ i: Int) {
-        var a = tracks; a.remove(at: i); d["animate"] = .array(a)
-    }
-}
-
-struct SvgTrackRow: View {
-    let index: Int
-    @Binding var track: Dict
-    let targets: [String]
-    let onDelete: () -> Void
-    @EnvironmentObject var model: AppModel
-
-    private var behavior: String? { track["behavior"]?.string }
-    private var info: PresetInfo? { model.catalog.svgBehaviors.first { $0.name == behavior } }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+            let t = tracks[i].object ?? [:], n = t["keys"]?.array?.count ?? 0
             HStack {
-                TextField("Element", text: $track.str("target", "*"))
-                    .textFieldStyle(.roundedBorder)
-                Menu {
-                    ForEach(targets, id: \.self) { t in Button(t) { track["target"] = .string(t) } }
-                } label: { Image(systemName: "scope") }
-                .menuStyle(.borderlessButton).fixedSize()
-                .disabled(targets.isEmpty)
-                Button(role: .destructive, action: onDelete) { Image(systemName: "trash") }
-                    .buttonStyle(.borderless)
-            }
-            if behavior != nil {
-                Picker("Behaviour", selection: Binding(get: { behavior ?? "" }, set: setBehavior)) {
-                    ForEach(model.catalog.svgBehaviors) { Text($0.name).tag($0.name) }
-                }
-                if let info, !info.doc.isEmpty { Text(info.doc).font(.caption).foregroundStyle(.secondary) }
-                Picker("Origin", selection: $track.str("origin", "center")) {
-                    ForEach(["center", "bottom", "top", "left", "right"], id: \.self) { Text($0).tag($0) }
-                }
-                NumField(label: "Delay, s", value: $track.num("delay", 0))
-                NumField(label: "Stagger, s", value: $track.num("stagger", 0))
-                ForEach(info?.params ?? [], id: \.key) { p in
-                    ParamField(key: p.key, def: p.value, params: $track.obj("params"))
-                }
-            } else {
-                // keyframe tracks are edited in the scene file for now
-                let n = track["keys"]?.array?.count ?? 0
-                Text("Keyframes on “\(track["prop"]?.string ?? "?")”: \(n) keys"
-                     + (track["loop"] != nil ? ", looping" : ""))
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("\(t["target"]?.string ?? "?"): \(t["prop"]?.string ?? "?"), \(n) keys" + (t["loop"] != nil ? ", again and again" : ""))
+                Spacer()
+                Button(role: .destructive) { var a = tracks; a.remove(at: i); d["animate"] = a.isEmpty ? nil : .array(a) } label: { Image(systemName: "trash") }.buttonStyle(.borderless)
             }
         }
-        .padding(.vertical, 4)
-    }
-
-    private func setBehavior(_ name: String) {
-        track["behavior"] = .string(name)
-        let known = Set(model.catalog.svgBehaviors.first { $0.name == name }?.params.map { $0.key } ?? [])
-        if var ps = track["params"]?.object {
-            ps = ps.filter { known.contains($0.key) }
-            track["params"] = ps.isEmpty ? nil : .object(ps)
-        }
+        Text("Keys are changed in the scene file.").font(.caption).foregroundStyle(.secondary)
     }
 }

@@ -1,0 +1,15 @@
+description: The figure turns around itself, on and on, or once at a moment.
+draw: spin
+moves: true
+when: always
+fits: [always, beat, in, stops, pose]
+every: 4
+params:
+  time: {default: 4, min: 0.1, max: 60, label: "One turn takes, s", help: "At a moment: all its turns together, 6 s at most"}
+  turns: {default: 1, min: 1, max: 10, label: Turns at a moment, help: "Whole turns, so it stands afterwards as before. All the time it turns without a count"}
+  way: {default: 0, choices: [clockwise, the other way], label: Way}
+  anchor: {default: 0, choices: [the middle, the feet], points: true, label: Turns around, help: The point that stays in place}
+looks:
+  Slow: {}
+  Wheel: {time: 1.5}
+  Whirl: {time: 0.6}

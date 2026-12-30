@@ -3,7 +3,7 @@
 An enter preset is a function (p, params, ctx) -> transform dict, where p goes 0..1 (easing already applied).
 At p=1 the unit must be at rest (identity transform).
 An exit uses the same preset played backwards.
-An idle preset is a function (t_seconds, index, params, ctx) -> dict that runs while the unit is on screen.
+What moves while it is there is an effect (bounce, sway, spin: motion/effects/).
 A reaction is a function (dt, params, ctx) -> dict: a closed-form impulse that starts at an event
 (a unit's own cue or another unit's, e.g. "the next plate landed") and is added on top of the state.
 dt = seconds since the event, always >= 0. It should die out by itself.
@@ -11,14 +11,14 @@ dt = seconds since the event, always >= 0. It should die out by itself.
 `ctx` (a Ctx, may be None) tells a preset where it is: scene time, the unit (its id and cues) and the
 music clock once the project has music. Presets that don't need it just ignore it.
 
-To add a preset, decorate a function with @enter("name"), @idle("name") or @react("name").
+To add a preset, decorate a function with @enter("name") or @react("name").
 `params={...}` declares the parameter schema (see P); parameters it leaves out are still found from the
 k.get("name", default) calls in the code, with their default only.
 """
 import math
 from .easing import spring_curve, in_out_sine
 
-ENTER, IDLE, REACT = {}, {}, {}
+ENTER, REACT = {}, {}
 # default easing and pivot for each enter preset
 DEFAULTS = {}
 # declared parameter schemas: {preset name: {param: P}}
@@ -55,13 +55,6 @@ def enter(name, easing="outCubic", pivot="center", params=None, **more):
     """more: duration = its natural length, s; out_easing = its easing when it plays as an exit."""
     def deco(fn):
         ENTER[name] = fn; DEFAULTS[name] = {"easing": easing, "pivot": pivot, **more}
-        if params: SCHEMA[name] = params
-        return fn
-    return deco
-
-def idle(name, params=None):
-    def deco(fn):
-        IDLE[name] = fn
         if params: SCHEMA[name] = params
         return fn
     return deco
@@ -141,26 +134,6 @@ def drop(p, k, ctx=None):
 def rise(p, k, ctx=None):
     d = k.get("distance", 120)
     return {"y": d * (1 - p), "opacity": min(1, p * 2), "rot": k.get("tilt", 12) * (1 - p)}
-
-@idle("wave")
-def wave(t, i, k, ctx=None):
-    return {"y": math.sin(t * k.get("speed", 4) + i * k.get("phase", 0.5)) * k.get("amp", 12)}
-
-@idle("float")
-def float_(t, i, k, ctx=None):
-    return {"y": math.sin(t * k.get("speed", 2)) * k.get("amp", 8),
-            "rot": math.sin(t * k.get("speed", 2) * 0.7) * k.get("tilt", 2)}
-
-@idle("pulse")
-def pulse(t, i, k, ctx=None):
-    s = 1 + math.sin(t * k.get("speed", 5) + i * k.get("phase", 0.0)) * k.get("amp", 0.04)
-    return {"sx": s, "sy": s}
-
-@idle("shake")
-def shake(t, i, k, ctx=None):
-    a = k.get("amp", 4)
-    return {"x": math.sin(t * 53 + i * 7) * a, "y": math.cos(t * 47 + i * 3) * a,
-            "rot": math.sin(t * 41 + i) * k.get("tilt", 2)}
 
 
 # ---------- library presets (after Animate.css, anime.js and the usual motion-design staples) ----------
@@ -291,37 +264,6 @@ def put_back(p, k, ctx=None):
     sp = k.get("spread", 600); x, y, a = r.uniform(-1, 1) * sp, r.uniform(-1, 1) * sp * 0.6, r.uniform(-1, 1) * k.get("turn", 150)
     h = math.sin(math.pi * p) * k.get("lift", 0.12); s = 1 + 0.7 * h
     return {"x": (x - ox) * (1 - p), "y": (y - oy) * (1 - p), "rot": a * (1 - p), "sx": s, "sy": s, "h": h}
-
-@idle("heartbeat")
-def heartbeat(t, i, k, ctx=None):
-    """Double beat, then a pause (Animate.css heartBeat), repeating every `period` seconds."""
-    period = max(k.get("period", 1.3), 0.05); a = k.get("amp", 0.12)
-    q = ((t + i * k.get("phase", 0.0)) % period) / period
-    s = 1 + a * keyframes(q, [(0, 0), (0.14, 1), (0.28, 0), (0.42, 1), (0.7, 0), (1, 0)])
-    return {"sx": s, "sy": s}
-
-@idle("breathe")
-def breathe(t, i, k, ctx=None):
-    """Slow, calm swell in and out."""
-    s = 1 + math.sin(2 * math.pi * t / max(k.get("period", 4.0), 0.05) + i * k.get("phase", 0.0)) * k.get("amp", 0.03)
-    return {"sx": s, "sy": s}
-
-@idle("wobble")
-def wobble(t, i, k, ctx=None):
-    """Rocks gently side to side."""
-    return {"rot": math.sin(t * k.get("speed", 3) + i * k.get("phase", 0.4)) * k.get("angle", 3)}
-
-@idle("jelly")
-def jelly(t, i, k, ctx=None):
-    """Squash-and-stretch wobble, wider while shorter (rubber band)."""
-    v = math.sin(t * k.get("speed", 6) + i * k.get("phase", 0.5)) * k.get("amp", 0.05)
-    return {"sx": 1 + v, "sy": 1 - v}
-
-@idle("flicker")
-def flicker(t, i, k, ctx=None):
-    """Irregular light flicker, like a neon sign."""
-    n = math.sin(t * 37.0 + i * 3.1) * math.sin(t * 23.0 + i * 1.7) * math.sin(t * 11.0)
-    return {"opacity": 1 - k.get("amp", 0.5) * max(0.0, n)}
 
 
 # ---------- reactions: impulses started by an event ----------

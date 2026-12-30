@@ -89,7 +89,7 @@ def _pivot(mode, size):
 
 class Unit:
     """One animated piece of a layer: a glyph, a word, a whole image or one slice of it.
-    `anims` overrides the layer's in/idle/out for this unit (used by image slices).
+    `anims` overrides the layer's in/out for this unit (used by image slices).
     `cues` gives the unit its own times in layer time: {"in": 12.3, "out": 15.0} (a sung word); without them the
       layer's delay + order * stagger and out.at are used.
     `word` = (role, kinds and names of its section, whether it bobs by itself), `marks` = {"in", "out", "line", "line_out": when} for a sung
@@ -133,6 +133,7 @@ class Layer:
         self._until = scene.get("duration", 1e9)                        # when that is
         self.tail, self.next = 0.0, []   # a slide plays on under the transitions of the next ones (Scene._hand_over)
         self.stands = None               # it lies over the end of the active zone of its slide: from this moment on it stands still (slides.aside)
+        self.drawing = None              # the source of an svg layer: effects can move its parts
         self.stopped = False             # under those transitions it stands still at its last moment
         self.after_whom = []             # the layers it takes over from with its transition
         self.covered = None              # from then on they hide it; it is only followed to know where its figures are
@@ -141,7 +142,6 @@ class Layer:
         st = scene.get("styles") or {}
         self.anim_in = apply_style(spec.get("in"), st)
         self.anim_out = apply_style(spec.get("out"), st)
-        self.anim_idle = apply_style(spec.get("idle"), st)
         default_pivot = presets.DEFAULTS.get(self.anim_in["preset"], {}).get("pivot", "center") if self.anim_in else "center"
         self.pivot = spec.get("pivot", default_pivot)
         self._center = (scene["width"] / 2, scene["height"] / 2)
@@ -150,7 +150,7 @@ class Layer:
         self.stage = None   # fn(t) -> (matrix, brightness) or None: its place in a carousel (motion/arrange.py)
         self.clock = scene.get("_clock")
         self.beat_poses = poses.Timing(spec, self.clock, self.start) if poses.held(spec) and not slides.is_empty_place(spec) else None
-        self.fx, self.glows, self.events, self._touch = [], [], [], {}   # its effects, see take_effects; moments that come from what holds it
+        self.fx, self.glows, self.part_fx, self.events, self._touch = [], [], [], [], {}   # its effects, see take_effects; moments that come from what holds it
         self.lasting, self.cast = [], None   # what lasts (events.Span) and {role: fn(t) -> 0..1}, from what holds it, too
         held = figures.windows(spec.get("figures")) if spec["type"] == "image" else self.beat_poses or spec.get("poses") if spec["type"] == "video" else None
         self.pose_time = None if not held else self.beat_poses or poses.Timing(spec, None, self.start)
@@ -247,15 +247,32 @@ class Layer:
     # ---------- its effects and the moments they answer to (motion/lights.py) ----------
     def take_effects(self, inherited, scene):
         """The stack of the layer: what the slide gives everything inside it, then its own; an own one of the same name wins."""
-        own = [effects.later(e, self.start) for e in self.spec.get("effects") or [] if isinstance(e, dict)]; mine = {e.get("effect") for e in own}
-        self.fx = [e for e in [*(e for e in inherited if e.get("effect") not in mine), *own] if not e.get("off")]
+        own = [effects.later(e, self.start) for e in self.spec.get("effects") or [] if isinstance(e, dict)]; mine = {e.get("effect") for e in own if not e.get("part")}
+        self.fx = [e for e in [*(e for e in inherited if e.get("part") or e.get("effect") not in mine), *own] if not e.get("off")]
         self.fx = [effects.faded(e, self.start, self._until if self.end is None else self.end) for e in self.fx]
+        self.part_fx = [e for e in self.fx if e.get("part")]; self.fx = [e for e in self.fx if not e.get("part")]; self._move_parts(scene)
         self.implied = None       # words bob on the beat by themselves, until a Bounce of the layer says otherwise
         if self.spec["type"] == "lyrics" and "bounce" not in mine and any(u.bob for u in self.units):
             some = {u.section[0] for u in self.units if u.bob}; every = {u.section[0] for u in self.units if u.section}
             self.implied = {**lyrics.BOB, **({"sections": sorted(some)} if some != every else {})}
         self.glows = lights.ready(self.fx, self.clock, self.spec.get("seed", 1), lambda m: self._warn(scene, m), lyrics.BOB if self.implied else None)
+        if self.whole is not None and any((effects.get(e.get("effect", "")) or {}).get("moves") for e in self.fx): self.whole = None      # the pieces move, each for itself
         if self.glows and self.is_slide: self.units[0].sprite.play_on(self.after)   # it melts after its end
+
+    def _move_parts(self, scene):
+        """The effects that move parts of a drawing (`part`): they answer to the same moments as those of the layer."""
+        src = self.drawing
+        if src is None: return
+        for i, e in enumerate(self.part_fx):
+            if not (effects.get(e.get("effect", "")) or {}).get("moves"): self._warn(scene, f"Effect {e.get('effect')}: it moves nothing, so it has no `part`"); continue
+            got = lights.ready([e], self.clock, f"{self.spec.get('seed', 1)}:part{i}", lambda m: self._warn(scene, m))
+            if got and not src.push(e["part"], lambda n, lt, g=got[0]: self._part(g, n, lt + self.start)): self._warn(scene, f"Nothing in the drawing is `{e['part']}`")
+
+    def _part(self, glow, n, t):
+        """What an effect does to the n-th element it moves, or None."""
+        u = self.units[0]; came, gone = self.coming(u), self.going(u); spans, edges = self.ways(u)
+        s = lights.Stay(n, moments=[m for m in (came, gone, *self.events, *edges) if m]); s.spans, s.cast, s.begin, s.order = self.lasting + spans, self.cast, self.start, n
+        return glow.at(s, t)
 
     @property
     def before(self): return max([g.lead for g in self.glows] or [0.0]) if self._asks("in") else 0.0   # its light is there so long before it
@@ -263,7 +280,7 @@ class Layer:
     @property
     def after(self): return max([g.tail for g in self.glows] or [0.0]) if self._asks("out") or self.anim_out and self._asks_ways() else 0.0
 
-    def _whens(self): return {e.get("when") or (effects.get(e.get("effect", "")) or {}).get("when") for e in self.fx}
+    def _whens(self): return {e.get("when") or (effects.get(e.get("effect", "")) or {}).get("when") for e in [*self.fx, *self.part_fx]}
     def _asks(self, kind): return any(kind in events.kinds(w) for w in self._whens())
     def _asks_ways(self): return any(events.of_lasting(w) for w in self._whens())
 
@@ -317,14 +334,14 @@ class Layer:
         """The figures of a unit whose picture or light is seen at t, or was `back` seconds before."""
         if u.marks is not None:
             ms = self.word_moments(u); at = lambda k: min([m.time for m in ms if k in m.kinds], default=None)
-            s = lights.Stay(u.order, moments=ms); s.word, s.there = u, (at("in"), at("out")); return [s]
+            s = lights.Stay(u.order, moments=ms); s.word, s.there, s.order = u, (at("in"), at("out")), u.order; s.begin = self.start if s.there[0] is None else s.there[0]; return [s]
         came, gone = self.coming(u), self.going(u)
         if self.pose_time is not None: out = lights.poses(self, t, self.glows, came, gone, back)
         else:
             out = [lights.Stay(u.order, on=came.time if came and came.cut else None, off=gone.time if gone and gone.cut else None, moments=[m for m in (came, gone) if m])]
         spans, edges = self.ways(u) if self._asks_ways() else ([], [])
         for s in out:
-            s.spans, s.cast = self.lasting + spans, self.cast
+            s.spans, s.cast, s.begin, s.order = self.lasting + spans, self.cast, self.start, u.order
             s.moments += [m for m in self.events + edges if (s.on is None or m.time >= s.on - 0.02) and (s.off is None or m.time < s.off)]
         return out
 
@@ -528,7 +545,7 @@ class Layer:
                 g = Group(pos, {"x": (off[0] * 0.035 + r.uniform(-7, 7)) * loose, "y": (off[1] * 0.035 + r.uniform(-6, 6)) * loose,
                                 "rot": r.uniform(-2.6, 2.6) * loose})
             units.append(Unit(Sprite(im, (px - x, py - y), pos), 0, group=g, uid=f"P{i + 1}", offset=off))
-        if not o["seams"] and loose <= 0 and not self.anim_idle:
+        if not o["seams"] and loose <= 0:
             self.whole = Sprite(img, (w / 2, h / 2), (cx, cy))
         if "depth" in effects.needs(s.get("effects")): self._warn(scene, "The depth effect does not work on a picture in pieces")
         return units
@@ -571,7 +588,7 @@ class Layer:
 
     def _slices(self, img, s, scene, guides, pad=0):
         """Cut the image along guides (fractions 0..1 of its height/width) into a grid of regions.
-        Regions go row by row, top-left first; `regions[i]` may give region i its own in/idle/out/pivot."""
+        Regions go row by row, top-left first; `regions[i]` may give region i its own in/out/pivot."""
         w, h = img.size
         # guides are fractions of the picture, without the room for its edge
         ys = [0] + sorted(round(pad + min(max(g, 0), 1) * (h - 2 * pad)) for g in guides.get("h", [])) + [h]
@@ -586,7 +603,7 @@ class Layer:
                 i = r * (len(xs) - 1) + c
                 if x1 <= x0 or y1 <= y0: continue
                 ov = overrides[i] if i < len(overrides) and isinstance(overrides[i], dict) else {}
-                anims = {k: apply_style(ov[k], scene.get("styles") or {}) for k in ("in", "idle", "out") if k in ov}
+                anims = {k: apply_style(ov[k], scene.get("styles") or {}) for k in ("in", "out") if k in ov}
                 own_in = anims.get("in") or self.anim_in
                 pivot = ov.get("pivot") or (presets.DEFAULTS.get(own_in["preset"], {}).get("pivot", "center")
                                             if own_in and own_in.get("preset") else self.pivot)
@@ -601,7 +618,7 @@ class Layer:
             if not os.path.exists(p): raise OSError("file not found")
             with open(p, encoding="utf-8") as f: text = f.read()
             drawn = figure.parts(text)      # with named parts it can be dressed (motion/score.py)
-            src = (figure.Figure if drawn else SvgSource)(text, width=s.get("width"), scale=s.get("scale", 1.0), animate=s.get("animate"))
+            self.drawing = src = (figure.Figure if drawn else SvgSource)(text, width=s.get("width"), scale=s.get("scale", 1.0), animate=s.get("animate"))
             if drawn:
                 self.figure = src; src.rough = not edges.known(s.get("edge"))
                 if self.beat_poses: order = [int(k) for k in self.beat_poses.frames] or list(range(len(src.poses))); src.pose = lambda lt: order[self.beat_poses.at(lt + self.start)[0] % len(order)]
@@ -775,9 +792,6 @@ class Layer:
             if name != "appear": st = combine(st, presets.ENTER[name](ease(pin), a.get("params", {}), ctx))
             elif not self.glows and at < t0 - 1e-6: st["opacity"] = 0.0      # with drawn effects its stay says so
             if name == "shapes" and 0 < pin < 1: st["cut"] = [(a.get("params") or {}, ease(pin), False)]
-        i, own = self._anim(unit, "idle")
-        if i:
-            st = combine(st, presets.IDLE[i["preset"]](t, unit.order, i.get("params", {}), ctx), w=pin)
         o, own = self._anim(unit, "out")
         if o:
             name = o["preset"]; ease = easing.get(o.get("easing", presets.DEFAULTS[name].get("out_easing", "inCubic")))
@@ -1157,7 +1171,7 @@ class Scene:
         s = layer.spec
         if s.get("scale", 1) != 1 or "position" in s or s.get("strip") or s.get("edge") or s.get("outline") or s.get("_box") or not layer.full: return False
         if rest: return not any((effects.get(e.get("effect", "")) or {}).get("resting") for e in layer.fx)
-        return not any(s.get(k) for k in ("in", "idle", "out", "move", "ground_shadow")) and \
+        return not any(s.get(k) for k in ("in", "out", "move", "ground_shadow")) and \
             not layer.fx
 
     @staticmethod

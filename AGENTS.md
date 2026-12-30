@@ -14,7 +14,8 @@ Talk with Eugene in Russian. Everything written into the program, projects and d
 2. **Behaviour**: what a slide does with what is in it, one level down. One per slide: Panels (with a route: a comic), Carousel, Relay or Collage.
 3. **Look**: the edge and the shadow of a thing (torn paper, scissors, a line, film, flowers, color bands that move). It does not depend on the behaviour.
 4. **Template**: a saved slide with empty places. Some come in several styles and on the words of a line.
-5. **Effect**: an answer to a moment (it comes, a new pose, a beat): flash, sparks, bounce, blur, grain, color (grey, one tint)...
+5. **Effect**: an answer to a moment (it comes, a new pose, a beat): flash, sparks, bounce, blur, grain, color (grey, one tint)... What moves in its place
+   is an effect, too: bounce (a push at a moment), sway (floats, breathes, a wave through letters), spin, flicker; with `part: "#wheel"` it moves one part of a drawing.
 
 Every layer is a piece on the timeline: `start` and `duration`, seconds of the slide it lies in; without `duration` it stays until the end. Pictures and clips
 one after another are layers with their times. Do not wrap each one in a slide only to make a cut; a slide is for things that belong together.

@@ -1,0 +1,26 @@
+description: The figure goes to and fro in its place without a stop. It floats, breathes, rocks, trembles, or a wave runs through the letters.
+draw: sway
+moves: true
+when: always
+fits: [always, moves]
+answers: [always, moves, grows, shrinks]     # it lasts; one push at a moment is a Bounce
+params:
+  up: {default: 12, min: 0, max: 300, label: "Up and down, px"}
+  side: {default: 0, min: 0, max: 300, label: "To the sides, px"}
+  turn: {default: 0, min: 0, max: 90, label: "Rocks, °"}
+  grow: {default: 0, min: 0, max: 1, label: Grows, help: "0.04: 4% larger and smaller"}
+  stretch: {default: 0, min: 0, max: 0.6, label: Stretches, help: "Wider while it is lower, like jelly"}
+  time: {default: 1.6, min: 0.05, max: 20, label: "Once takes, s"}
+  later: {default: 0.08, min: 0, max: 1, label: Next one later, help: "Letters, words or parts of a drawing follow each other, by this part of one sway. 0: all together"}
+  form: {default: 0, choices: [evenly, like a heart, trembling], label: How}
+  anchor: {default: 0, choices: [the middle, the feet], points: true, label: Moves around, help: The point that stays in place when it rocks, grows or stretches}
+looks:
+  Wave: {}
+  Float: {up: 8, turn: 2, time: 3.1, later: 0}
+  Breathe: {up: 0, grow: 0.03, time: 4, later: 0}
+  Pulse: {up: 0, grow: 0.05, time: 1.25, later: 0}
+  Heartbeat: {up: 0, grow: 0.12, time: 1.3, later: 0, form: 1}
+  Rock: {up: 0, turn: 3, time: 2.1, later: 0.06}
+  Pendulum: {up: 0, turn: 15, time: 1.6, later: 0, anchor: top}
+  Jelly: {up: 0, stretch: 0.05, time: 1.05}
+  Tremble: {up: 4, side: 4, turn: 2, time: 0.12, later: 0, form: 2}

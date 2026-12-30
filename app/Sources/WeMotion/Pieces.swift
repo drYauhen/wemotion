@@ -377,12 +377,12 @@ struct PieceBlock: View {
         FadeCorners(d: layer.d, pps: pps).fill(Color.black.opacity(0.25)).frame(width: w, height: height).allowsHitTesting(false)
     }
 
-    /// How it comes, idles and goes, as a thin line at the bottom.
+    /// How it comes and goes, as a thin line at the bottom.
     private func bands(_ s: Spans, _ w: CGFloat) -> some View {
         func band(_ r: ClosedRange<Double>?, _ c: Color) -> some View {
             Group { if let r { Rectangle().fill(c).frame(width: max(CGFloat((r.upperBound - r.lowerBound) * pps), 2), height: 3).offset(x: CGFloat((r.lowerBound - span.lowerBound) * pps)) } }
         }
-        return ZStack(alignment: .leading) { band(s.idle, .green.opacity(0.6)); band(s.enter, .blue); band(s.exit, .orange) }
+        return ZStack(alignment: .leading) { band(s.enter, .blue); band(s.exit, .orange) }
             .frame(width: w, height: 3, alignment: .leading).allowsHitTesting(false)
     }
 

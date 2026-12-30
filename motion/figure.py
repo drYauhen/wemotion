@@ -177,6 +177,10 @@ class Figure:
         if self._last is None or self._last[0] != key: self._last = key, self._draw(self.poses[k], t, look, part)
         return self._last[1]
 
+    def push(self, part, fn):
+        """Like SvgSource.push, in every pose; a part goes by its name in the figure, too, and turns in its joint."""
+        return any([p.push(part, fn, None if str(part)[:1] in "#.*" else self._find(p, part), _pivot) for p in self.poses])
+
     def _find(self, src, asked, keep=()):
         """The nodes of a part, the outermost ones; those of `keep` stay out."""
         names = self._names[id(src)]; want = meant(asked, {x for n in names.values() for x in n})

@@ -122,7 +122,7 @@ class MovingSprite(Sprite):
 
 class LiveSprite(MovingSprite):
     """A sprite whose pixels come from a time-varying source: anything with .size and .frame(t) -> RGBA
-    (an animated SVG today; an HTML page or a Lottie file later). The layer's in/idle/out still move the
+    (an animated SVG today; an HTML page or a Lottie file later). The layer's in/out still move the
     whole sprite on top of what the source draws."""
     def __init__(self, source, pivot, pos):
         super().__init__(source.size, pivot, pos)

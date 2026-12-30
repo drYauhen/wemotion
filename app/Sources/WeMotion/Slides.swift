@@ -155,7 +155,7 @@ extension AppModel {
     func canUnpack(_ l: Layer) -> Bool {
         guard l.isSlide else { return false }
         return l.slideFrom < 0.0005 && scene.content(l).d["size"] == nil
-            && ["in", "idle", "out", "move", "effects", "position", "scale", "ground_shadow", "transition", "strip", "collage", "edge", "inset", "shape", "in_panels", "in_carousel", "in_relay", "place"].allSatisfy { l.d[$0] == nil }
+            && ["in", "out", "move", "effects", "position", "scale", "ground_shadow", "transition", "strip", "collage", "edge", "inset", "shape", "in_panels", "in_carousel", "in_relay", "place"].allSatisfy { l.d[$0] == nil }
             && scene.opened(l).behavior.isEmpty && scene.content(l).d["inside_effects"] == nil && !scene.isPanel(l) && scene.ownSong(l) == nil && scene.content(l).d["styles"] == nil
     }
 

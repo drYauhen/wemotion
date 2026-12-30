@@ -253,7 +253,7 @@ def _line(i, l, spec):
     if l.get("shape") and l.get("type") == "slide": out.append(f"form {l['shape']}")
     if l.get("visit"): out.append(f"visit “{l['visit']}”")
     out += [k for k in ("panels", "carousel", "relay", "collage", "strip", "edge", "move", "place", "music", "stripes", "colors") if l.get(k)]
-    for k in ("in", "idle", "out", "transition"):
+    for k in ("in", "out", "transition"):
         if isinstance(l.get(k), dict): out.append(f"{k} {l[k].get('preset', '')}".strip())
     fx = [str(e.get("effect") or e.get("set")) for e in l.get("effects") or [] if isinstance(e, dict)]
     if fx: out.append("effects " + " ".join(fx))
@@ -514,7 +514,7 @@ class Work:
         from motion import effects, form, shapes, tools
         c = tools.catalog(); every = []
         def put(kind, l): every.extend((kind, x["name"], x.get("doc") or x.get("description") or "", x) for x in l)
-        for k, kind in (("enter", "preset of in / out"), ("idle", "preset of idle"), ("react", "react"), ("transitions", "transition"), ("edges", "edge"), ("svg_behaviors", "svg behaviour")): put(kind, c[k])
+        for k, kind in (("enter", "preset of in / out"), ("react", "react"), ("transitions", "transition"), ("edges", "edge")): put(kind, c[k])
         for k, l in c["collage"].items(): put(f"collage {k}", l)
         put("frame of the library, `edge: <name>`", [{"name": f["name"], "doc": f["about"], **{k: f[k] for k in ("kind", "params", "views", "roles")}} for f in c["frames"] if not f["archived"]])
         put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())

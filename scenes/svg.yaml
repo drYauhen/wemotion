@@ -1,4 +1,4 @@
-# An SVG layer next to ordinary text: the SVG's elements are animated by our own tracks.
+# An SVG layer next to ordinary text: the SVG's elements are moved by effects and tracks of ours.
 width: 1920
 height: 1080
 fps: 30
@@ -11,10 +11,11 @@ layers:
     position: [960, 560]
     in: {preset: pop, duration: 0.6}
     out: {preset: fade, at: 3.6, duration: 0.4}
-    animate:
-      - {target: '#ball', behavior: bounce, origin: bottom, params: {height: 220, period: 1.0, squash: 0.18}}
-      - {target: '#tri', behavior: spin, params: {speed: 120}}
-      - {target: .dot, behavior: pulse, stagger: 0.15, params: {amount: 0.5, period: 0.9}}
+    effects:                       # each moves a part of the drawing
+      - {effect: bounce, part: '#ball', when: always, height: 220, time: 0.625, squash: 0.18}
+      - {effect: spin, part: '#tri', time: 3}
+      - {effect: sway, part: .dot, up: 0, grow: 0.25, time: 0.9, later: 0.17}
+    animate:                       # what changes by keys
       - target: '#label'
         prop: fill
         keys: [[0, '#FFFFFF'], [1, '#FFD23F']]

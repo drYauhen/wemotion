@@ -104,7 +104,7 @@ def test_trimmed_scaled_and_nested():
 
 
 def test_own_motion_goes_on():
-    ls = copy.deepcopy(LAYERS); ls[1]["idle"] = {"preset": "breathe", "params": {"amp": 0.2}}
+    ls = copy.deepcopy(LAYERS); ls[1]["effects"] = [{"effect": "sway", "up": 0, "grow": 0.2}]
     sc = scene(slide(ONE, ls)); assert not same(px(sc, 9), px(sc, 10))
 
 

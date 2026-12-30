@@ -4,7 +4,7 @@ import AppKit
 // Image slicing: guides cut an image layer into a grid of regions, each animated on its own.
 // Scene format (see motion/scene.py):
 //   guides:  {h: [0.33, 0.66], v: [0.5]}   fractions of the image height / width
-//   regions: [{in: {...}, idle: {...}, out: {...}}, ...]   row by row, top-left first; {} = same as layer
+//   regions: [{in: {...}, out: {...}}, ...]   row by row, top-left first; {} = same as layer
 
 enum GuideAxis: String { case h, v }
 

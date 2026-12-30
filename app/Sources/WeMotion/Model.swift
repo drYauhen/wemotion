@@ -157,7 +157,7 @@ struct SceneDoc: Equatable {
     /// Settings that are the same for every slide of a project.
     static let shared = ["width", "height", "fps", "preview_bg", "shared", "effect_sets", "script"]
     /// Settings that belong to the place where a slide stands, not to what is in it.
-    static let ofThePlace = ["use", "strip", "row", "track", "type", "start", "gap", "from", "scale", "position", "in", "idle", "out", "move", "effects", "ground_shadow",
+    static let ofThePlace = ["use", "strip", "row", "track", "type", "start", "gap", "from", "scale", "position", "in", "out", "move", "effects", "ground_shadow",
                              "pin", "transition", "sound", "collage", "in_collage", "seed", "edge", "focus", "states", "visit", "inset", "shape", "in_panels", "in_carousel", "in_relay", "place", "off", "hidden", "locked", AddOn.off]
 
     /// The slide layer `l` of this scene, opened.
@@ -216,7 +216,6 @@ struct PresetInfo: Identifiable {
 struct Catalog {
     var enter: [PresetInfo] = []
     var transitions: [PresetInfo] = []
-    var idle: [PresetInfo] = []
     var collage = CollageCatalog()
     var edges: [EdgeInfo] = []
     var frames: [FrameInfo] = []
@@ -226,7 +225,6 @@ struct Catalog {
     var easings: [String] = []
     var formats: [String] = ["mov", "webm", "png", "preview"]
     var fonts: [String] = []
-    var svgBehaviors: [PresetInfo] = []
 
     init() {}
 
@@ -242,7 +240,7 @@ struct Catalog {
                            settings: named ? (o["order"]?.array ?? []).compactMap(\.string).compactMap { k in schema[k]?.object.map { .init(k, $0) } } : [])
             }
         }
-        enter = presets("enter"); transitions = presets("transitions"); idle = presets("idle"); svgBehaviors = presets("svg_behaviors")
+        enter = presets("enter"); transitions = presets("transitions");
         edges = (json["edges"]?.array ?? []).compactMap { $0.object.flatMap(EdgeInfo.init) }
         frames = FrameInfo.parse(json["frames"])
         let fields = { (k: String) in (json["fields"]?.object?[k]?.array ?? []).compactMap(\.object).map { EffectInfo.Param($0["key"]?.string ?? "?", $0) } }

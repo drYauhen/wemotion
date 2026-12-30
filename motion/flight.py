@@ -108,6 +108,6 @@ def build(layer, s, scene):
             img = art.tinted(path, size, light, dark)
             sp = Sprite(img, (img.width / 2, img.height / 2), pos)
             g = Group(pos, fn=_motion(kind, a, b, i, n, s, scene["height"], scene["width"], r), parent=plane)
-            birds.append(Unit(sp, 0, {"in": {}, "idle": {}, "out": {}}, cues={"show": a, "gone": b}, group=g, uid=f"F{wi + 1}.{i + 1}"))
+            birds.append(Unit(sp, 0, {"in": {}, "out": {}}, cues={"show": a, "gone": b}, group=g, uid=f"F{wi + 1}.{i + 1}"))
         units += birds[::-1]   # the biggest one on top
     return units

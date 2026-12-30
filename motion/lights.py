@@ -1,5 +1,5 @@
 """Moments, and the effects that are drawn from them around a figure (flash, sparks),
-or push the figure itself for a moment and bring it back (bounce).
+or move the figure in its place (bounce, sway, spin, flicker).
 
 Behaviours, ways in and out, poses and the song make moments. An effect answers to them and knows nothing about what it
 lies on but its outline. In the stack of a layer (motion/effects.py):
@@ -41,30 +41,33 @@ An effect of this kind is a file of the library with `draw: <name>` instead of a
 In place of under / over / figure a state may have `move`: the figure is moved by it (bounce.moved) and nothing is drawn.
 A state with `melt` 0..1 mixes the figure with the one before it (motion/crossfade.py); with `since` too, with itself as it was before that time.
 WHOLE: beats and times count for the figure as a whole, not for the pose they fall on.
+SOFT: it lasts, and where its sections or its own start and end cut it, it dies away instead of breaking off.
+A Moment of the kind "always" has `begin` and `until` (None: no end is known), from when to when the effect goes on, and `n`, the place of the figure in its row.
+With `part` an entry moves a part of a drawing instead of the figure (motion/svg.py), any effect with `moves: true` can do it.
 Everything that sets an effect up is in its one entry of the stack."""
 import bisect, math
-from . import bounce, crossfade, effects, events, flash, sparks
+from . import bounce, crossfade, effects, events, flash, flicker, sparks, spin, sway
 
-DRAWN = {"crossfade": crossfade, "flash": flash, "sparks": sparks, "bounce": bounce}
+DRAWN = {"crossfade": crossfade, "flash": flash, "sparks": sparks, "bounce": bounce, "sway": sway, "spin": spin, "flicker": flicker}
 EARLY = 0.17     # s: a figure that melts begins to go before the next pose is there
 
 
 class Moment:
     """leaving: it ends something; cut: the figure is simply there or gone, no way in or out moves it; handed: something
     takes its place at once; k < 1: hurried, there is little time. n: its number, for what goes to and fro; weight < 1: a weak beat.
-    begin: when the way in that leads to it began, None = not known."""
-    __slots__ = ("time", "kinds", "leaving", "cut", "handed", "k", "n", "weight", "begin")
-    def __init__(self, time, kinds, leaving=False, cut=False, handed=False, k=1.0, n=0, weight=1.0, begin=None):
-        self.begin = begin; self.time, self.kinds, self.leaving, self.cut, self.handed, self.k, self.n, self.weight = time, set(kinds), leaving, cut, handed, k, n, weight
+    begin: when the way in that leads to it began, None = not known; until: when what goes on all the time is over."""
+    __slots__ = ("time", "kinds", "leaving", "cut", "handed", "k", "n", "weight", "begin", "until")
+    def __init__(self, time, kinds, leaving=False, cut=False, handed=False, k=1.0, n=0, weight=1.0, begin=None, until=None):
+        self.begin, self.until = begin, until; self.time, self.kinds, self.leaving, self.cut, self.handed, self.k, self.n, self.weight = time, set(kinds), leaving, cut, handed, k, n, weight
 
 
 class Stay:
     """One figure from its coming to its going: a unit of a layer, one pose of it, one turn in a relay. pic: its picture, None
     = the unit's own. on, off: where it appears and goes by a plain cut. there: (from, to), when it can be seen although nothing is cut;
-    word: the unit of a sung word (role, section, bob). spans: what lasts (events.Span); cast: {role: fn(t) -> 0..1} or None. pose: the number in the list of the layer's poses, None = it has none."""
-    __slots__ = ("n", "pic", "extra", "on", "off", "moments", "there", "word", "pose", "spans", "cast")
+    word: the unit of a sung word (role, section, bob). spans: what lasts (events.Span); cast: {role: fn(t) -> 0..1} or None. pose: the number in the list of the layer's poses, None = it has none. begin: when its layer does; order: its place among the units or parts."""
+    __slots__ = ("n", "pic", "extra", "on", "off", "moments", "there", "word", "pose", "spans", "cast", "begin", "order")
     def __init__(self, n, pic=None, extra=None, on=None, off=None, moments=(), pose=None):
-        self.pose, self.spans, self.cast = pose, [], None
+        self.pose, self.spans, self.cast, self.begin, self.order = pose, [], None, 0.0, 0
         self.n, self.pic, self.extra, self.on, self.off, self.moments = n, pic, extra or {}, on, off, list(moments); self.there, self.word = (None, None), None
 
     def has(self, t): return (self.on is None or t >= self.on - 1e-6) and (self.off is None or t < self.off - 1e-6)
@@ -101,18 +104,34 @@ class Glow:
     def _steady(self, stay, t):
         """The moments of an effect that goes on all the time, or as long as something lasts."""
         takes = getattr(self.how, "takes", None); need = takes(self.o) if takes else 0.0; out = []
-        def add(x, force):
-            share = effects.share(self.spec, stay.cast, x); w = (1.0 if share >= 0.5 else 0.0) if takes else force * share
-            if w > 0.004: out.append(Moment(x, {"always"}, weight=w))
+        def add(x, force, begin, until, soft=1.0):
+            share = effects.share(self.spec, stay.cast, x); w = (1.0 if share >= 0.5 else 0.0) if takes else force * share * effects.fade(self.spec, x) * soft
+            if w > 0.004: out.append(Moment(x, {"always"}, weight=w, begin=begin, until=until, n=stay.order))
         if self.when == "always":
+            begin, until = self._window(stay, t); spec = self.spec if stay.word is None else self.anywhere
             for x in self.how.steady(self.o, t):
-                if (stay.there[0] is None or x >= stay.there[0]) and (stay.there[1] is None or x < stay.there[1]): add(x, 1.0)
+                if (stay.there[0] is None or x >= stay.there[0]) and (stay.there[1] is None or x < stay.there[1]) and effects.allowed(spec, x, self.clock): add(x, 1.0, begin, until, self._soft(stay, x, begin, until))
             return out
         for s in stay.spans if effects.allowed(self.spec, t, self.clock) else ():
             if s.name != self.when: continue
             for x in (s.start + v for v in self.how.steady(self.o, t - s.start)):
-                if (now := s.at(x)) and (stay.on is None or x >= stay.on) and (stay.off is None or x < stay.off) and (x <= s.start + 1e-6 or x + need <= s.end): add(x, now[0])
+                if (now := s.at(x)) and (stay.on is None or x >= stay.on) and (stay.off is None or x < stay.off) and (x <= s.start + 1e-6 or x + need <= s.end): add(x, now[0], s.start, s.end)
         return out
+
+    def _window(self, stay, x):
+        """From when to when an effect that lasts goes on around x: as long as its layer, its own `start` and `end` and its section say. until: None = no end is known."""
+        spec = self.spec if stay.word is None else self.anywhere; begin, until = max(stay.begin, spec.get("start", stay.begin)), spec.get("end")
+        if spec.get("sections") and self.clock and (sec := self.clock.section(x)):
+            a, b = sec["start_s"] + self.clock.offset, sec["end_s"] + self.clock.offset
+            if not effects.allowed(spec, a - 0.01, self.clock): begin = max(begin, a)
+            if not effects.allowed(spec, b + 0.01, self.clock): until = b if until is None else min(until, b)
+        return begin, until
+
+    def _soft(self, stay, x, begin, until, over=0.4):
+        """What is SOFT does not begin or end at once where something else than its layer cuts it."""
+        if not getattr(self.how, "SOFT", False): return 1.0
+        near = min(x - begin if begin > stay.begin + 1e-6 else over, until - x if until is not None else over)
+        return effects._ease(min(max(near / over, 0.0), 1.0))
 
     def _tick(self, x):
         if self.when == "at": return Moment(x, {"at"}, n=bisect.bisect_left(sorted(self.spec["at"]), x))

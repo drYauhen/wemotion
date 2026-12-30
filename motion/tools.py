@@ -45,7 +45,6 @@ def catalog():
         "enter": [{"name": n, "easing": presets.DEFAULTS[n]["easing"], "pivot": presets.DEFAULTS[n]["pivot"],
                    "duration": presets.DEFAULTS[n].get("duration"), "out_easing": presets.DEFAULTS[n].get("out_easing", "inCubic"),
                    "params": _params(fn, n), "schema": _schema(fn, n), "doc": _doc(fn)} for n, fn in presets.ENTER.items()],
-        "idle": [{"name": n, "params": _params(fn, n), "schema": _schema(fn, n), "doc": _doc(fn)} for n, fn in presets.IDLE.items()],
         "react": [{"name": n, "params": _params(fn, "react:" + n), "schema": _schema(fn, "react:" + n), "doc": _doc(fn)}
                   for n, fn in presets.REACT.items()],
         "transitions": [{"name": n, "easing": transitions.DEFAULTS[n]["easing"], "duration": transitions.DEFAULTS[n]["duration"],
@@ -60,23 +59,14 @@ def catalog():
         "easings": list(easing.EASINGS),
         "formats": ["mov", "webm", "png", "preview"],
         "fonts": fonts(),
-        "svg_behaviors": _svg_behaviors(),
     }
-
-
-def _svg_behaviors():
-    try:
-        from . import svg
-        return svg.catalog()
-    except ImportError:   # resvg_py not installed: the editor just offers no SVG behaviours
-        return []
 
 
 # key order in saved YAML, so the file reads naturally
 _ORDER = ["type", "name", "role", "style", "template", "off", "hidden", "locked", "place", "line", "text", "kind", "to", "point", "reach", "paper", "padding", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "gradient_bands", "stripes", "ribbon", "stroke", "shadow", "outline", "edge", "pieces",
           "ground_shadow", "from", "to", "speed", "backwards", "hold_length", "full_length", "end", "sound", "volume", "fade_in", "fade_out", "poses", "pose_beats", "jitter", "split", "seed", "start",
-          "gap", "duration", "pin", "transition", "panels", "states", "visit", "inset", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "track", "in", "idle", "out", "move", "animate", "guides", "regions", "effects", "clip_sound", "music", "styles", "markers", "quick_marks", "switched_off", "inside_off", "styled", "use", "layers"]
+          "gap", "duration", "pin", "transition", "panels", "states", "visit", "inset", "carousel", "relay", "inside_effects", "in_panels", "in_relay", "focus", "collage", "in_collage", "strip", "track", "in", "out", "move", "animate", "guides", "regions", "effects", "clip_sound", "music", "styles", "markers", "quick_marks", "switched_off", "inside_off", "styled", "use", "layers"]
 _SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "colors", "style", "script", "tracks", "clip_sound", "music", "styles", "panels", "carousel", "relay", "inside_effects", "markers", "quick_marks", "inside_off", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
@@ -112,7 +102,7 @@ def _keep_old_format(path):
 def _order_layer(l):
     l = _ordered(l, _ORDER)
     if isinstance(l.get("layers"), list): l["layers"] = [_order_layer(x) for x in l["layers"]]
-    for k in ("in", "idle", "out", "transition"):
+    for k in ("in", "out", "transition"):
         if isinstance(l.get(k), dict): l[k] = _ordered(l[k], _ANIM_ORDER)
     for k in ("stroke", "shadow"):
         if isinstance(l.get(k), dict): l[k] = _ordered(l[k], _SUB_ORDER)
@@ -176,7 +166,7 @@ def _points(req):
     """[{pose, path, box}]: a picture of every pose of a layer to mark points on (motion/points.py)."""
     from . import points
     from .scene import Scene
-    l = {k: v for k, v in req["layer"].items() if k not in ("in", "out", "idle", "effects", "pieces", "guides", "regions", "start", "duration", "pin", "track", "end", "move")}
+    l = {k: v for k, v in req["layer"].items() if k not in ("in", "out", "effects", "pieces", "guides", "regions", "start", "duration", "pin", "track", "end", "move")}
     if req["layer"].get("type") == "video" and "end" in req["layer"]: l["end"] = req["layer"]["end"]
     sc = Scene({"width": 1920, "height": 1080, "fps": 24, "duration": 1, "layers": [l]}, req.get("base"))
     return {"pictures": points.pictures(sc.layers[0], req["dir"], int(req.get("height", 900))), "warnings": sc.warnings}

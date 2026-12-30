@@ -9,7 +9,7 @@
 
 The motion reads the collage itself: what the base is, how big every element is, where it lies and what it lies on. So one
 motion works on any design, and the design can change under it. Nothing lands before the things it lies on. Elements keep
-their own in / idle / out, poses and effects; the collage moves each layer as a whole on top of that.
+their own in / out, poses and effects; the collage moves each layer as a whole on top of that.
 
 A layer of the collage can say `in_collage: last` (it comes after the others) or `in_collage: still` (it is part of the base
 and does not move on its own). Lyrics and flights never take part. Landings fall on the beats of the song; without one the

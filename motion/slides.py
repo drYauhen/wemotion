@@ -31,7 +31,7 @@ One slide in several places: its content lies once in the project and every plac
 
 `size`, `layers`, `markers` and what is in CONTENT are shared; everything else belongs to the place. Each place hears the song where it stands.
 
-A slide draws like any other layer, so `position`, `scale`, `in`, `idle`, `out`, `move` and `effects` work on it.
+A slide draws like any other layer, so `position`, `scale`, `in`, `out`, `move` and `effects` work on it.
 It has two clocks: its own time starts at `from`, but the song is heard where the slide really stands, at any depth.
 
 Every slide listens to the nearest song above it: its own `music`, else the one of the slide it lies in, and so on up to the

@@ -54,10 +54,10 @@ def moved(st, state, sprite, frame=None, pivot=False, spot=None):
     if frame: ox, oy = sprite.pos[0] - sprite.pivot[0], sprite.pos[1] - sprite.pivot[1]; x0, y0, x1, y1 = frame[0] - ox, frame[1] - oy, frame[0] + frame[2] - ox, frame[1] + frame[3] - oy
     else: x0, y0, x1, y1 = _box(sprite)
     p = (x0 + x1) / 2, (y0 + y1) / 2 if state["middle"] else y1; mv = state["move"]
-    if state.get("grows_in"): c = st.get("pin", 1.0); mv = {k: 1 + (v - 1) * c if k in ("sx", "sy") else v * c for k, v in mv.items()}
+    if state.get("grows_in"): c = st.get("pin", 1.0); mv = {k: 1 + (v - 1) * c if k in ("sx", "sy", "opacity") else v * c for k, v in mv.items()}
     if pivot and state["middle"]: p = sprite.pivot
     if state.get("point") and spot: p = spot(state["point"], (x0, y0, x1, y1)) or p
-    out = {**st, "rot": st.get("rot", 0.0) + mv["rot"], "sx": st.get("sx", 1.0) * mv["sx"], "sy": st.get("sy", 1.0) * mv["sy"]}
+    out = {**st, "rot": st.get("rot", 0.0) + mv["rot"], "sx": st.get("sx", 1.0) * mv["sx"], "sy": st.get("sy", 1.0) * mv["sy"], "opacity": st.get("opacity", 1.0) * mv.get("opacity", 1.0)}
     a, b = transform(st, sprite.pivot, sprite.pos), transform(out, sprite.pivot, sprite.pos)
     at = lambda m: (m[0] * p[0] + m[1] * p[1] + m[2], m[3] * p[0] + m[4] * p[1] + m[5])
     (ax, ay), (bx, by) = at(a), at(b)

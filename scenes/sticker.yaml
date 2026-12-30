@@ -10,7 +10,7 @@ layers:
     width: 760
     position: [540, 540]
     in:  {preset: spin, duration: 0.7, params: {angle: -120}}
-    idle: {preset: pulse, params: {amp: 0.03, speed: 6}}
+    effects: [{effect: sway, up: 0, grow: 0.03, time: 1.05}]
     out: {preset: pop, at: 2.55, duration: 0.3, easing: inBack}
   - type: text
     text: "WOW\nNEW"
@@ -22,5 +22,5 @@ layers:
     split: chars
     start: 0.35
     in:  {preset: pop, duration: 0.5, stagger: 0.06, order: center}
-    idle: {preset: shake, params: {amp: 2, tilt: 2}}
+    effects: [{effect: sway, form: 2, up: 2, side: 2, turn: 2, time: 0.12, later: 0}]
     out: {preset: pop, at: 2.45, duration: 0.3, stagger: 0.02, easing: inBack}

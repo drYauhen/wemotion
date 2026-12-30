@@ -78,8 +78,7 @@ def _moves(sc, l, t):
     if not came and not d and 0 < l.start and 0 <= x < SOON: out.append(f"has been there for {x:.1f} s")
     if not left and l.end is not None and l.end < sc.duration - 0.01 and 0 <= l.end - t < SOON: out.append(f"is over in {l.end - t:.1f} s")
     if any(isinstance(ks, list) and len(ks) > 1 and ks[0][0] <= x <= ks[-1][0] for k, ks in (l.spec.get("move") or {}).items() if k != "origin"): out.append("on its path (`move`)")
-    if l.anim_idle: out.append(f"idle{name(l.anim_idle)}")
-    fx = [str(e.get("effect")) + (f" when {e['when']}" if e.get("when") not in (None, "always") else "") for e in l.fx if e.get("effect") and not e.get("off")]
+    fx = [str(e.get("effect")) + (f" of {e['part']}" if e.get("part") else "") + (f" when {e['when']}" if e.get("when") not in (None, "always") else "") for e in [*l.fx, *l.part_fx] if e.get("effect") and not e.get("off")]
     if fx: out.append("effects " + ", ".join(dict.fromkeys(fx)))
     return out
 

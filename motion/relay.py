@@ -12,7 +12,7 @@ one to all of them, `effects` of a layer to that layer.
 Every layer takes part, but not the base (what fills the frame), lyrics and flights. A layer can say `in_relay: still`: it is just
 there. A layer with poses, of a picture or of a video, takes part as many times as it has poses, so nothing has to be laid out
 by hand: the poses of a picture are spread evenly over the frame (`in_relay: spread`), those of a video stand where the figure
-was in the clip (`in_relay: place`). Either can be asked of both. In, idle and out of the layers are not used, the relay brings them."""
+was in the clip (`in_relay: place`). Either can be asked of both. In and out of the layers are not used, the relay brings them."""
 import math
 from . import collage, events, lights
 from .presets import P, SCHEMA
@@ -36,7 +36,7 @@ def _get(o, key):
 def strip(layers, scene):
     """The layers without the ways of their own that a relay replaces."""
     if not isinstance(scene.get("relay"), dict): return layers
-    return [l if l.get("type") in collage.APART or l.get("in_relay") == "still" else {k: v for k, v in l.items() if k not in ("in", "out", "idle")}
+    return [l if l.get("type") in collage.APART or l.get("in_relay") == "still" else {k: v for k, v in l.items() if k not in ("in", "out")}
             for l in layers]
 
 
@@ -113,7 +113,7 @@ class Relay:
     def moments(self, layer): return [m for s in self.spots if s.layer is layer for a, b, _ in s.turns for m in self._moments(s, a, b)]
 
     def _stay(self, s, n, a=None, b=None, moments=()):
-        return lights.Stay(n, None if s.pose is None else s.layer.pose_picture(s.pose), {"x": s.dx, "y": s.dy, "sx": s.k, "sy": s.k}, a, b, moments, s.pose)
+        out = lights.Stay(n, None if s.pose is None else s.layer.pose_picture(s.pose), {"x": s.dx, "y": s.dy, "sx": s.k, "sy": s.k}, a, b, moments, s.pose); out.begin = s.layer.start if a is None else a; return out
 
     def seen(self, layer, t):
         """The turns of a layer whose figure or light is seen at t, the older ones first."""

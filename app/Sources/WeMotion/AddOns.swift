@@ -188,7 +188,6 @@ extension AddOn {
               unused: { s in s.isScreen ? "Not used here: the carousel brings the screens." : s.type == "slide" || s.layer.map(s.model.canTakeOver) ?? false ? nil : "Nothing on its track ends where it starts." },
               start: { s in if let id = s.layer?.id { s.model.setTransition(id, "fade") } }, rows: { AnyView(AnimFields(key: "transition", kind: .transition, d: $0.place)) }),
         motion("in", "In", "How it comes", .enter, "fade", fits: \.isPlaced, unused: comesByItself),
-        motion("idle", "Idle", "What it does while it is there", .idle, "float", fits: \.isPlaced, unused: { $0.isInRelay ? comesByItself($0) : nil }),
         motion("out", "Out", "How it goes", .out, "fade", fits: \.isPlaced, unused: comesByItself),
         AddOn(id: "stop_motion", group: .motion, title: "Stop Motion", help: "It moves in steps, a few a second or on the beat, like a film shot by hand", keys: ["poses", "pose_beats"], along: { _ in ["jitter"] },
               fits: { $0.isOne(of: "image", "video") && FigureSheet.windows($0.full).isEmpty },      // else it stands with the poses
@@ -196,7 +195,7 @@ extension AddOn {
         AddOn(id: "strip", group: .motion, title: "Running Strip", help: "Repeated again and again in a row that never ends", keys: ["strip"], fits: { $0.isOne(of: "slide") },
               unused: { $0.isPanel ? "Not used in a panel." : $0.isScreen ? "Not used in a screen of the carousel." : nil },
               start: { StripFields.start($0) }, rows: { AnyView(StripFields(d: $0.place)) }),
-        AddOn(id: "animate", group: .motion, title: "Elements", help: "Parts inside the drawing move on their own", keys: ["animate"], fits: { $0.isOne(of: "svg") },
+        AddOn(id: "animate", group: .motion, title: "Keys in the Drawing", help: "Colors and other values of its parts change by keys from the scene file", keys: ["animate"], fits: { $0.isOne(of: "svg") && $0.d["animate"] != nil },
               start: put("animate", .array([])), rows: { AnyView(SvgTrackFields(d: $0.place)) }),
 
         // what happens to it

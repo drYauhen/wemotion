@@ -144,12 +144,11 @@ Without a `duration` it stays until the end (a slide: 3 s). Several pictures or 
 
 ## Layer animation
     in:   {preset: drop, duration: 0.9, stagger: 0.09, order: forward|reverse|center|random, easing: outBack, params: {...}}
-    idle: {preset: wave, params: {...}}     # while on screen
     out:  {preset: pop, duration: 0.35, easing: inBack}      # it is gone at its end; at: 2.9 = that long after its start
 
 Enter presets: appear, fade, slide, pop, blur_in, spin, typewriter, wipe, drop ("plop"), rise,
 zoom_in, zoom_out, stamp, flip, bounce_in, back_in, spring_in, spring_pop, fly, reveal_up, shapes.
-Idle: wave, float, pulse, shake, heartbeat, breathe, wobble, jelly, flicker.
+What it does while it is there is an effect: `sway` (wave, float, breathe, heartbeat, rock, jelly, tremble), `spin`, `flicker`, `bounce`, see [Effects](#effects).
 An exit (`out`) plays any enter preset backwards.
 `appear` moves nothing: the layer is simply there at `delay`, or gone at `at`. Light, sparks and the like around it are effects, see
 [Effects](#effects).
@@ -354,7 +353,7 @@ Any look can have them: `bands: {where: edges | under, width: 0.09, colors: [...
 
 ## Slides
 A project is a slide, and a slide can hold slides: `slide` is one more layer kind, with `layers` of its own. Everything
-works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle` / `out`, `move` and `effects` like any layer.
+works the same at any depth, and a slide takes `position`, `scale`, `in` / `out`, `move` and `effects` like any layer.
 
     width: 1920
     height: 1080
@@ -380,7 +379,7 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   What lies later is kept aside. It is never drawn or heard outside, however long the slide is there, also not under the transition of the next one; what lies over the end of the zone stands still from there on.
   Trimming is another thing: `from` and `duration` of a slide say which part of its zone is seen in this place, and a transition may show a little more of it. Linked copies share the zone.
 - Fps and the size of the finished video belong to the project alone. `music` and `styles` can lie on any slide, the nearest above
-  counts (see Music). `styles` are named animations; any in/idle/out can use one with `{style: name}` plus overrides.
+  counts (see Music). `styles` are named animations; any in/out can use one with `{style: name}` plus overrides.
 - **Pins.** Instead of numbers the start and / or end of a slide, or of any other layer, can stand on marks and move with them:
   `pin: {start: {section: Chorus, n: 2, plus: -0.3}, end: {section: Chorus, n: 2, edge: end}}`, or `{marker: Drop}` for a
   marker (`markers: [{t: 51.2, name: Drop}]`) of the slide around it. `n` counts sections of the same name. Song sections work
@@ -431,7 +430,7 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
   `end`: again, together (all at once, then again), stay (all at once, and they stay).
   A layer with poses takes part once per pose: poses of a picture are spread over the frame, those of a video stand where the figure was
   in the clip (`in_relay: spread | place`). `in_relay: still` on a layer: it is just there. What fills the frame takes no part.
-  In, idle and out of the layers are not used. Code: `motion/relay.py`.
+  In and out of the layers are not used. Code: `motion/relay.py`.
 - **Places.** `place: {name: Panel 1, size: [600, 900]}` on a picture, video, svg, text or slide makes it a place of a template. A place
   with no `src` (a slide: no `layers`) is drawn as a dashed box with its name. A template itself is a scene with one slide, kept by the app.
   Templates that come in a style and on the words of a song: "Roles, styles and templates".
@@ -445,7 +444,7 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
 
   The motion reads the collage: a layer that covers the frame is the base and stays, big elements come first, nothing lands before
   what it lies on, landings fall on the beats (without a song a beat is 0.5 s). A layer inside can say `in_collage: last` or
-  `in_collage: still`. Elements keep their own in / idle / out. The slide before is seen under a sheet that jumps in. It belongs to
+  `in_collage: still`. Elements keep their own in / out. The slide before is seen under a sheet that jumps in. It belongs to
   the place, so linked copies of one collage can move differently. Code: `motion/collage.py`; checks: `tests/test_collage.py`.
 - **Older files** with a `slides:` list still load and look the same: one slide becomes the project itself, several become
   slides in a row. The first save in the new form keeps the old file beside it as `scene (before nested slides).yaml`.
@@ -696,7 +695,7 @@ made active when it is not there, lines of the script that nobody says yet, a ta
 ends too early to say who speaks, a bubble that lies on the mouth, more numbers in `slant` than there are dividers.
 
 ## Slicing an image
-Guides cut a static image into a grid of regions; each region can have its own in/idle/out.
+Guides cut a static image into a grid of regions; each region can have its own in/out.
 Guides are fractions of the image height (`h`) and width (`v`). Regions are numbered row by row from the top left;
 an empty `{}` (or a missing entry) uses the layer's animation, `{in: {}}` turns that animation off for the region.
 
@@ -706,7 +705,6 @@ an empty `{}` (or a missing entry) uses the layer's animation, `{in: {}}` turns 
       regions:
         - in: {preset: back_in, params: {from: right}}        # top band
         - in: {preset: spring_pop, delay: 0.5}               # middle band
-          idle: {preset: heartbeat, params: {period: 1.2}}
         - in: {preset: back_in, delay: 0.2, params: {from: left}}   # bottom band
       out: {preset: zoom_out, at: 3.5}                       # shared by all regions
 
@@ -1005,16 +1003,19 @@ Begin the pictures of such a scene with lines of the song, not with seconds writ
 Errors in the page come as warnings, `--check` checks `asset.json` and the values, `--still` shows the page in the scene. `motion/page.py`, `motion/web/`, `tests/test_page.py`; how it was found out: `trials/webclip/README.md`.
 
 ## SVG layers
-The animation lives in the scene, not in the SVG: elements are picked by `#id`, `.class` or tag and driven by
-behaviours (`bounce`, `spin`, `swing`, `pulse`, `float`, `blink`) or keyframe tracks. The layer's own in/idle/out
-still move the whole SVG. Details in `motion/svg.py`; try `scenes/svg.yaml`.
+The animation lives in the scene, not in the SVG. The layer's own in / out move the whole drawing. What moves in its place is an
+effect, and with a `part` it moves only that part: an element by `#id`, `.class` or tag, or a part of a figure by its name (`hand-left`,
+it turns in its joint). Same effects, same settings and moments as for a whole layer, so a wheel can turn on every bar; pixels are those of the
+canvas. What goes over the edge of the drawing is cut off. Values that change by keys are tracks in `animate`. See `motion/svg.py`; try `scenes/svg.yaml`.
 
     - type: svg
       src: assets/shapes.svg
       width: 1200
+      effects:
+        - {effect: bounce, part: '#ball', height: 220, squash: 0.18}      # on the beat
+        - {effect: spin, part: '#tri', time: 3}
+        - {effect: sway, part: .dot, up: 0, grow: 0.25, later: 0.17}     # one after another
       animate:
-        - {target: '#ball', behavior: bounce, origin: bottom, params: {height: 220, squash: 0.18}}
-        - {target: '#tri', behavior: spin, params: {speed: 120}}
         - {target: '#label', prop: fill, keys: [[0, '#FFFFFF'], [1, '#FFD23F']], loop: 1, yoyo: true}
 
 A new preset is a decorated function in `motion/presets.py`. `params` declares its schema (range, unit, a short doc)
@@ -1088,10 +1089,13 @@ Three kinds, in one library:
   nothing shines through; a figure comes and goes by fading; on `active` a frame melts from what it showed before the visit into what it shows now, seen only
   where the picture jumps (a visit with `begin`). Where nothing becomes something else, on a beat, it does nothing: `answers` in its file lists its moments.
   Code: `motion/crossfade.py`; checks: `tests/test_crossfade.py`.
-- **moves the figure and brings it back**: `bounce` (jumps, squashes, grows, rocks, shakes; ready kinds Hop, Big Jump, Bob, Squash, Sway,
+- **moves the figure in its place**: `bounce` (jumps, squashes, grows, rocks, shakes; ready kinds Hop, Big Jump, Bob, Squash, Sway,
   Shake). `in` and `out` change whether the figure is there, an effect only pushes it for a moment. On the beat by default, weaker on weak
-  beats (`weak`); its halo and shadow go along, sparks that flew off do not. Code: `motion/bounce.py`. The older `idle: {preset: beat_bob}`
-  still works.
+  beats (`weak`); its halo and shadow go along, sparks that flew off do not. Code: `motion/bounce.py`.
+  `sway` lasts: up and down, to the sides, rocking, growing, stretching, evenly, like a heart or trembling; `later` lets letters follow each other
+  (kinds Wave, Float, Breathe, Pulse, Heartbeat, Rock, Pendulum, Jelly, Tremble). It begins at rest and dies away where a section, `start` or `end`
+  cuts it. `spin` turns on and on, or makes whole turns at a moment. `flicker` fades and comes back, like neon or evenly. All four take
+  a `part` of a drawing ("SVG layers"). Checks: `tests/test_in_place.py`.
 - **over the whole layer**, GPU shader passes (ModernGL): `grain`, `vignette_leak`, `wave`, `glitch`, `punch`, `blur` (out of focus, or smeared along a line or towards the middle), `depth` (2.5D parallax),
   `color`.
 - **`color`**: `saturation` (0 = grey), `brightness`, `contrast`, `tint` with `tint_color` (everything in one tone); kinds Grey, Faded, Brighter, Vivid, Old Photo,

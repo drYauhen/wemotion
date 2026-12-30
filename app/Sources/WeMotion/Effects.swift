@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 /// One effect of the library (motion/effects/*.yaml or <library>/Effects): its params, ready kinds and default timing.
-/// `draw`: drawn around the figure from its outline (flash, sparks) or, with `moves`, a push of the figure itself (bounce); the others are filters over the whole layer.
+/// `draw`: drawn around the figure from its outline (flash, sparks) or, with `moves`, a movement of the figure in its place (bounce, sway, spin, flicker), or of one part of a drawing; the others are filters over the whole layer.
 struct EffectInfo: Identifiable {
     struct Param { let key: String; let def: JSONValue; let min: Double?; let max: Double?; let help: String; let choices: [String]
         let label: String; let list: Bool
@@ -175,13 +175,16 @@ struct EffectRows: View {
     }
     private var words: Bool { !inside && d["type"] == .string("lyrics") }
 
+    /// What an effect can move by itself: the elements of a drawing.
+    private var parts: [String] { !inside && d["type"] == .string("svg") ? model.svgInfo(d["src"]?.string ?? "").targets : [] }
+
     private func entry(_ i: Int) -> Binding<Dict> {
         Binding(get: { stack[safe: i]?.object ?? [:] },
                 set: { v in var a = stack; if a.indices.contains(i) { a[i] = .object(v); d[key] = .array(a) } })
     }
 
     var body: some View {
-        ForEach((inside ? [] : Self.given(d, model)).filter { g in !all.contains { $0["effect"] == g["effect"] } }, id: \.self) { g in
+        ForEach((inside ? [] : Self.given(d, model)).filter { g in !all.contains { $0["effect"] == g["effect"] && $0["part"] == nil } }, id: \.self) { g in
             let n = g["effect"]?.string ?? "?"
             HStack {
                 Toggle("", isOn: Binding(get: { true }, set: { _ in put(["effect": .string(n), "off": .bool(true)]) })).labelsHidden().controlSize(.mini)
@@ -211,7 +214,7 @@ struct EffectRows: View {
                 let rows = EffectSets.effects(of: stack[i].object ?? [:], sets)
                 ForEach(Array(rows.indices), id: \.self) { j in
                     let at = 1000 * (i + 1) + j, here = list.onlyHere(i, j)
-                    EffectRow(e: list.entry(i, j), info: catalog.info(rows[j]["effect"]?.string ?? ""), has: has, inside: inside, roles: roles, words: words, points: points, only: here,
+                    EffectRow(e: list.entry(i, j), info: catalog.info(rows[j]["effect"]?.string ?? ""), has: has, inside: inside, roles: roles, words: words, points: points, parts: parts, only: here,
                               expanded: Binding(get: { open.contains(at) }, set: { if $0 { open.insert(at) } else { open.remove(at) } }),
                               up: j > 0 && !here.wrappedValue ? { change(n) { $0.swapAt(j, j - 1) } } : nil,
                               down: j < rows.count - 1 && !here.wrappedValue ? { change(n) { $0.swapAt(j, j + 1) } } : nil,
@@ -219,7 +222,7 @@ struct EffectRows: View {
                         .padding(.leading, 14)
                 }
             } else {
-            EffectRow(e: entry(i), info: catalog.info(stack[i].object?["effect"]?.string ?? ""), has: has, inside: inside, roles: roles, words: words, points: points,
+            EffectRow(e: entry(i), info: catalog.info(stack[i].object?["effect"]?.string ?? ""), has: has, inside: inside, roles: roles, words: words, points: points, parts: parts,
                       expanded: Binding(get: { open.contains(i) }, set: { if $0 { open.insert(i) } else { open.remove(i) } }),
                       up: i > 0 ? { move(i, -1) } : nil, down: i < stack.count - 1 ? { move(i, 1) } : nil,
                       remove: { remove(i) })
@@ -270,7 +273,7 @@ struct EffectRows: View {
     @ViewBuilder private func choose(_ add: @escaping (EffectInfo) -> Void) -> some View {
         let (fit, other) = Moments.sorted(catalog.effects, has)
         Section("Around the figure") { choices(add, fit.filter { $0.draw && !$0.moves }) }
-        Section("Moves the figure and brings it back") { choices(add, fit.filter(\.moves)) }
+        Section("Moves it in its place") { choices(add, fit.filter(\.moves)) }
         Section(inside ? "Over each layer" : "Over the whole layer") { choices(add, fit.filter { !$0.draw }) }
         if !other.isEmpty { Section("Nothing for them here yet") { choices(add, other) } }
     }
@@ -391,6 +394,7 @@ struct EffectRow: View {
     var roles: [String]? = nil    // the roles there are: of words, or in a behavior
     var words = false
     var points: [String] = []     // the named points of the figure
+    var parts: [String] = []      // the elements of a drawing, one of them can move alone
     var only: Binding<Bool>? = nil   // in a linked set: changes stay in this place
     @Binding var expanded: Bool
     let up: (() -> Void)?
@@ -402,6 +406,7 @@ struct EffectRow: View {
                         ("bridge", "Bridge"), ("outro", "Outro")]
 
     private var name: String { e["effect"]?.string ?? "?" }
+    private var part: String? { e["part"]?.string }
     private func def(_ k: String) -> JSONValue? { info?.timing[k] }
     private var strong: Bool { e["strong"].map { $0 == .bool(true) } ?? (def("strong") == .bool(true)) }
     private var when: Binding<String> { $e.str("when", def("when")?.string ?? "always") }
@@ -438,6 +443,13 @@ struct EffectRow: View {
                     .help("On: what you change stays in this place, everything else still comes from the set. Off: as in the set, and a change is a change in all its places.")
             }
             if info?.draw != true { slider("Amount", key: "amount", def: def("amount")?.double ?? 1, range: 0...1) }
+            if info?.moves == true, !parts.isEmpty || part != nil {
+                Picker("Moves", selection: Binding(get: { part ?? "" }, set: { e["part"] = $0.isEmpty ? nil : .string($0) })) {
+                    Text("the whole drawing").tag("")
+                    ForEach(parts + (part.map { parts.contains($0) ? [] : [$0] } ?? []), id: \.self) { Text($0).tag($0) }
+                }
+                .help("One part of the drawing, by its name in the file, or all of a kind: .dot, circle. What goes over the edge of the drawing is cut off.")
+            }
             Picker("When", selection: when) {
                 let can = info?.answers ?? [], l = Moments.list(info?.moves == true ? has?.subtracting(["land"]) : has, chosen: when.wrappedValue).filter { can.isEmpty || can.contains($0) || $0 == when.wrappedValue }, long = l.filter(Moments.lasts)
                 ForEach(l.filter { !long.contains($0) }, id: \.self) { Text(Moments.name($0, has)).tag($0) }
@@ -470,10 +482,12 @@ struct EffectRow: View {
                     e["at"] = .array(a.sorted().map { .number($0) })
                 }
             }
-            if when.wrappedValue == "always", info?.draw != true {
+            if when.wrappedValue == "always", info?.draw != true || info?.moves == true {
                 moment("From, s", "start", "its start"); moment("Until, s", "end", "its end")
-                NumField(label: "Comes over, s", value: $e.num("fade_in", 0)).help("It grows softly for so many seconds. 0: it is there at once.")
-                NumField(label: "Goes over, s", value: $e.num("fade_out", 0)).help("It goes away softly in its last seconds: a grey picture gets its colors back. 0: at once.")
+                if info?.draw != true || info?.answers.isEmpty == false {      // a push or a whole turn has no half
+                    NumField(label: "Comes over, s", value: $e.num("fade_in", 0)).help("It grows softly for so many seconds. 0: it is there at once.")
+                    NumField(label: "Goes over, s", value: $e.num("fade_out", 0)).help("It goes away softly in its last seconds: a grey picture gets its colors back. 0: at once.")
+                }
             }
             if when.wrappedValue != "always", !Moments.lasts(when.wrappedValue), info?.draw != true {
                 NumField(label: "Duration, s", value: $e.num("duration", def("duration")?.double ?? 0.5))
@@ -516,14 +530,14 @@ struct EffectRow: View {
                 Button { up?() } label: { Image(systemName: "arrow.up") }.disabled(up == nil)
                 Button { down?() } label: { Image(systemName: "arrow.down") }.disabled(down == nil)
                 Spacer()
-                Button("Reset") { e = ["effect": .string(name)] }
+                Button("Reset") { let p = e["part"]; e = ["effect": .string(name)]; e["part"] = p }
                 if let remove { Button(role: .destructive) { remove() } label: { Image(systemName: "trash") } }
             }
             .buttonStyle(.borderless)
         } label: {
             HStack {
                 Toggle("", isOn: on).labelsHidden().controlSize(.mini)
-                Text(info?.title ?? name)
+                Text((info?.title ?? name) + (part.map { " · " + $0 } ?? ""))
                 if only?.wrappedValue == true { Text("only here").font(.caption).foregroundStyle(Color.accentColor) }
                 Spacer()
                 if let missing { Label(missing, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.orange) }

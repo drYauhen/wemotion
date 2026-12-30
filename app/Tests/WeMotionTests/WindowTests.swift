@@ -719,7 +719,7 @@ final class WindowTests: XCTestCase {
         edge.turn(false, Subject(m, layer: id)); try await pause(2); try shot("addons-edge-off"); XCTAssertFalse(before === m.previewImage)
         m.undo(); try await pause(1)
         m.addText(); try await pause(1)
-        for k in ["stroke", "shadow", "idle", "effects"] { let a = AddOn.all.first { $0.id == k }!, s = Subject(m, layer: m.selection); a.add(a.offers(s)[0], to: s) }
+        for k in ["stroke", "shadow", "effects"] { let a = AddOn.all.first { $0.id == k }!, s = Subject(m, layer: m.selection); a.add(a.offers(s)[0], to: s) }
         try await pause(2); try shot("addons-text"); XCTAssertTrue(m.warnings.isEmpty); XCTAssertNil(m.previewError)
         m.closeSlides(to: 0); m.openSlide(m.scene.layers[1].id); m.selected = [try XCTUnwrap(m.scene.layers.first { $0.type == "video" }).id]; try await pause(2); try shot("addons-video")
         let video = m.selection
@@ -1057,6 +1057,22 @@ final class WindowTests: XCTestCase {
         let size = l().d["size"]!.double!; m.resizeSelected(by: 1.5); m.resizeOrigin = nil; XCTAssertEqual(l().d["size"]!.double!, (size * 1.5).rounded()); try await pause(2); try shot("nothing-bubble")
         XCTAssertGreaterThan(try XCTUnwrap(m.selectedBox).box.width, box.box.width * 1.2)
         m.duplicateSelected(); XCTAssertEqual(m.scene.layers.filter { $0.type == "bubble" }.count, 2); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
+        while m.canUndo { m.undo() }; XCTAssertEqual(m.project, start); try await until { !m.isDirty }
+    }
+
+    /// Needs "Moves in Place": one list of movements for a layer, its letters and the parts of a drawing.
+    func testMovesInPlace() async throws {
+        try await open("Moves in Place"); try await until(60) { self.model.waiting == nil }; let m = model!, start = m.project
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(m).frame(width: 1440, height: 1300)); window.setContentSize(NSSize(width: 1440, height: 1300))
+        try await until { !EffectCatalog.shared.effects.isEmpty }; XCTAssertEqual(Set(EffectCatalog.shared.effects.filter(\.moves).map(\.name)), ["bounce", "sway", "spin", "flicker"])
+        m.openSlide(m.scene.layers[2].id); try await until(60) { m.waiting == nil }; m.mode = .animate; let robot = try XCTUnwrap(m.scene.layers.first { $0.type == "svg" }).id
+        m.selected = [robot]; m.time = 1.15; try await pause(2); try shot("moves-parts"); XCTAssertTrue(m.svgInfo("assets/robot.svg").targets.contains("#record"))
+        let row = Binding<Dict>(get: { m.scene.layers.first { $0.id == robot }!.d["effects"]!.array![0].object! }, set: { v in let i = m.scene.layers.firstIndex { $0.id == robot }!; var a = m.scene.layers[i].d["effects"]!.array!; a[0] = .object(v); m.scene.layers[i].d["effects"] = .array(a) })
+        let bar = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 380, height: 620), styleMask: [.titled], backing: .buffered, defer: false); bar.isReleasedWhenClosed = false
+        bar.contentView = NSHostingView(rootView: Form { EffectRow(e: row, info: EffectCatalog.shared.info("spin"), has: ["beat", "in"], parts: ["#record", ".wheel"], expanded: .constant(true), up: nil, down: nil, remove: {}) }.formStyle(.grouped).environmentObject(m)); bar.orderFront(nil)
+        let whole = window; window = bar; try await pause(1); try shot("moves-settings"); window = whole; bar.close()
+        let before = m.previewImage; row.wrappedValue["part"] = nil; try await pause(2); XCTAssertFalse(before === m.previewImage); XCTAssertNil(m.previewError); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)"); try shot("moves-whole")
+        m.addText(); let a = AddOn.all.first { $0.id == "effects" }!, s = Subject(m, layer: m.selection), sway = try XCTUnwrap(a.offers(s).first { $0.title == "Sway" }); a.add(sway, to: s); try await pause(2); try shot("moves-text"); XCTAssertTrue(m.warnings.isEmpty)
         while m.canUndo { m.undo() }; XCTAssertEqual(m.project, start); try await until { !m.isDirty }
     }
 
