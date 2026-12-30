@@ -337,7 +337,7 @@ struct PiecesFields: View {
 
     var body: some View {
         let p = $d.obj("pieces")
-        Menu("Ready-made") {
+        Menu("Make It…") {
             Button("Burst away, like a mosaic") {
                 d["pieces"] = pieces(["count": 34, "style": "mosaic", "rim": 3])
                 d["out"] = .object(["preset": .string("shatter")])
@@ -353,7 +353,7 @@ struct PiecesFields: View {
                 d["poses"] = .number(12)
             }
         }
-        .help("Sets the pieces and the In or Out animation. Everything can be changed afterwards.")
+        .help("Something ready of this picture. It sets the pieces and also In or Out, everything can be changed afterwards")
         SliderField(label: "How many", value: Binding(get: { p.num("count", 26).wrappedValue }, set: { p.num("count", 26).wrappedValue = $0.rounded() }), range: 2...80)
         Picker("Cut", selection: p.str("style", "torn")) { Text("torn by hand").tag("torn"); Text("mosaic, straight").tag("mosaic") }
         EdgeFields(label: "Edge of a piece", none: "a white rim", d: p)

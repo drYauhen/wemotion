@@ -145,12 +145,12 @@ struct RouteFields: View {
         doc.layers.filter(doc.isPanel).flatMap { l -> [String] in let i = doc.opened(l); return [l.title] + (i.props["panels"] != nil ? targets(i) : []) }
     }
 
-    /// Everything set at once; each setting can be changed after that.
+    /// All of "How it lives" set at once; each setting can be changed after that.
     static let sets: [(String, String, (inout Dict) -> Void)] = [
         ("Comic", "Only the active panel lives, the camera goes to it", { o in
             o["states"] = nil; o["clip_end"] = nil; o["bubbles"] = nil; o["begin"] = nil; var c = o["camera"]?.object ?? [:]; c["follow"] = nil; o["camera"] = .object(c) }),
         ("Living Collage", "All of them play and are bright, the whole page is seen", { o in
-            o["states"] = .object(["inactive": .object(["plays": .bool(true), "bright": .number(1)])]); o["clip_end"] = .string("loop")
+            o["states"] = .object(["inactive": .object(["plays": .bool(true), "bright": .number(1)])]); o["clip_end"] = .string("loop"); o["bubbles"] = nil; o["begin"] = nil
             var c = o["camera"]?.object ?? [:]; c["follow"] = .bool(false); o["camera"] = .object(c) }),
     ]
 
@@ -160,7 +160,6 @@ struct RouteFields: View {
     var body: some View {
         let route = Route(o), names = Self.targets(doc), insets = doc.layers.filter(\.isInset).map(\.title), c = $o.obj("camera"), idle = state("inactive"), active = state("active")
         if route.visits.isEmpty { Text("Without a route all the panels play. With one only the active panel does, and the camera goes to it: a comic, or a living collage.").font(.caption).foregroundStyle(.secondary) }
-        else { Menu("The Route Moves Like…") { ForEach(Self.sets, id: \.0) { s in Button("\(s.0): \(s.1)") { var d = o; s.2(&d); o = d } } } }
         ForEach(route.visits.indices, id: \.self) { i in visit(i, route, names, insets) }
         Button("Add a Visit at the Playhead") {
             let last = route.index(at: now).flatMap { Route.active(route.visits[$0]).last?.last }, k = last.flatMap { names.firstIndex(of: $0) }
@@ -174,13 +173,12 @@ struct RouteFields: View {
 
     /// What the panels, their clips and the camera do on the way.
     @ViewBuilder private func alive(_ idle: Binding<Dict>, _ active: Binding<Dict>, _ c: Binding<Dict>) -> some View {
+        PartTitle("How it lives")
+        Menu("Ready Sets") { ForEach(Self.sets, id: \.0) { s in Button("\(s.0): \(s.1)") { var d = o; s.2(&d); o = d } } }
         Toggle("Clips stand still while not active", isOn: Binding(get: { idle.wrappedValue["plays"] != .bool(true) }, set: { idle.wrappedValue["plays"] = $0 ? nil : .bool(true) }))
             .help("Everything in a panel stands still until it is active, and goes on from there")
         SliderField(label: "Brightness while not active", value: idle.num("bright", 0.55), range: 0...1, help: "1: as it is")
         OpenFields(states: $o.obj("states"), page: true)
-        Picker("Neighbors of an open frame", selection: $o.str("neighbors", "shrink")) { Self.neighbors }
-            .help(Self.aboutNeighbors)
-        NumField(label: "Pictures get at most, × their pixels", value: $o.num("enlarge", 2)).help("How far a frame opens and how close the camera comes depends on what is in the frame: a small clip would get blurred, a large picture may fill the screen. 0: no limit")
         Picker("A clip that is over", selection: $o.str("clip_end", "hold")) { Text("holds its last frame").tag("hold"); Text("starts again").tag("loop"); Text("plays back and forth").tag("bounce") }
             .help("Unless the clip says something else itself")
         Picker("A panel that is active again", selection: $o.str("begin", "continue")) { Text("goes on where it stopped").tag("continue"); Text("starts again").tag("start") }
@@ -188,10 +186,14 @@ struct RouteFields: View {
         Picker("Camera", selection: Binding(get: { c.wrappedValue["follow"] != .bool(false) }, set: { c.wrappedValue["follow"] = $0 ? nil : .bool(false) })) {
             Text("goes to what is active").tag(true); Text("shows the whole page").tag(false)
         }
-        NumField(label: "A move takes, s", value: c.num("time", 0.9))
-        SliderField(label: "Room around a panel", value: c.num("room", 0.03), range: 0...0.5, help: "How much of its neighbours is seen")
         Toggle("Frame stays on the screen", isOn: Binding(get: { active.wrappedValue["frame"] != .string("own") }, set: { active.wrappedValue["frame"] = $0 ? nil : .string("own") }))
             .help("The sides of the active panel that would be cut off move in. Its picture stays where it is")
+        PartTitle("Neighbors and moves")
+        Picker("Neighbors of an open frame", selection: $o.str("neighbors", "shrink")) { Self.neighbors }
+            .help(Self.aboutNeighbors)
+        NumField(label: "Pictures get at most, × their pixels", value: $o.num("enlarge", 2)).help("How far a frame opens and how close the camera comes depends on what is in the frame: a small clip would get blurred, a large picture may fill the screen. 0: no limit")
+        NumField(label: "A move takes, s", value: c.num("time", 0.9))
+        SliderField(label: "Room around a panel", value: c.num("room", 0.03), range: 0...0.5, help: "How much of its neighbours is seen")
     }
 
     private func state(_ k: String) -> Binding<Dict> {

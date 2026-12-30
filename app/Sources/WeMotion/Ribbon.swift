@@ -76,13 +76,13 @@ struct RoleColorsFields: View {
 
     var body: some View {
         let own = $props.obj("colors")
-        ForEach(Roles.all, id: \.self) { r in
-            ColorPicker(r.capitalized, selection: Binding(get: { Color(hex: own.wrappedValue[r]?.string ?? Roles.hex(r)) }, set: { own.wrappedValue[r] = .string(String($0.hex.prefix(7))) }), supportsOpacity: false)
-        }
         if !model.catalog.colorSets.isEmpty {
             Menu("Ready Sets") {
                 ForEach(model.catalog.colorSets, id: \.name) { s in Button(s.name.capitalized) { props["colors"] = .object(s.colors) } }
             }
+        }
+        ForEach(Roles.all, id: \.self) { r in
+            ColorPicker(r.capitalized, selection: Binding(get: { Color(hex: own.wrappedValue[r]?.string ?? Roles.hex(r)) }, set: { own.wrappedValue[r] = .string(String($0.hex.prefix(7))) }), supportsOpacity: false)
         }
         Text("Ribbons, stripes, bands and any other color can take one of them by its name. It changes everywhere with it.").font(.caption).foregroundStyle(.secondary)
     }
@@ -102,9 +102,12 @@ struct RibbonSection: View {
             d["ribbon"] = .object(v)
         })
         Section("Ribbon") {
+            let all = model.catalog.ribbon.filter { $0.matters(r.wrappedValue, model.catalog.ribbon) }
+            ForEach(all.filter { BandPieces.stays.contains($0.key) }, id: \.key) { p in SettingField(p: p, params: r, def: p.def) }
+            PartTitle("Line and movement")
             Menu("Ready Looks") { ForEach(BandPieces.Ribbon.allCases, id: \.self) { k in Button(k.rawValue) { d = BandPieces.ribbon(k, model.scene.width, model.scene.height, from: d) } } }
-                .help("The same ribbon with other settings. Its colors and its width stay")
-            ForEach(model.catalog.ribbon.filter { $0.matters(r.wrappedValue, model.catalog.ribbon) }, id: \.key) { p in
+                .help("Sets everything below and where the ribbon lies. Its colors and its width stay")
+            ForEach(all.filter { !BandPieces.stays.contains($0.key) }, id: \.key) { p in
                 SettingField(p: p, params: r, def: p.def)
                 if p.key == "line", r.wrappedValue["line"]?.string == RibbonLine.through {
                     Text("Drag the points in Edit mode. Click a small dot to add a point, right-click a point to remove it. The ribbon ends where they end: put the outer ones outside of the frame.").font(.caption).foregroundStyle(.secondary)
@@ -190,14 +193,17 @@ enum BandPieces {
     enum Ribbon: String, CaseIterable { case wave = "Wave", straight = "Straight", floor = "Floor" }
     enum Shape: String, CaseIterable { case wheel = "Wheel", stripes = "Stripes over the Screen", figures = "Figures along an Empty Frame", over = "Figures over the Screen", clear = "Place to Keep Clear of Figures" }
 
+    /// What a ready look of a ribbon leaves as it is.
+    static let stays = ["colors", "width"]
+
     /// A ribbon as a wave, a straight one or a floor. Its colors and its width stay.
     static func ribbon(_ kind: Ribbon, _ w: Double, _ h: Double, from d: Dict = [:]) -> Dict {
         var d = d, r = d["ribbon"]?.object ?? [:]; let wide = r["width"]?.double ?? (min(w, h) * 0.2).rounded(), old = d["name"]?.string
-        for k in ["line", "runs", "comes", "goes", "swing", "below", "height", "length", "points"] { r[k] = nil }
+        r = r.filter { stays.contains($0.key) }
         switch kind {
         case .wave: r.merge(["line": .string("wave"), "runs": .string("left"), "comes": .string("from the side"), "goes": .string("from the side"), "height": .number((wide * 0.2).rounded()), "length": .number((w * 0.7).rounded())]) { $1 }
         case .straight: r.merge(["comes": .string("from the side"), "goes": .string("from the side")]) { $1 }
-        case .floor: r.merge(["below": .string("the last color"), "comes": .string("from below"), "swing": .number(0.3)]) { $1 }; r["tilt"] = nil
+        case .floor: r.merge(["below": .string("the last color"), "comes": .string("from below"), "swing": .number(0.3)]) { $1 }
         }
         r["width"] = .number(wide); let floor = kind == .floor
         d["type"] = .string("ribbon"); d["ribbon"] = .object(r); d["position"] = .array([.number((w / 2).rounded()), .number((floor ? h * 0.87 : h / 2).rounded())])

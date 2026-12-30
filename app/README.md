@@ -135,8 +135,10 @@ every level: layers, timeline, inspector.
   begin at any second or section of it. Everything inside follows that song. Such a slide has a note sign on the timeline.
 - **Edge** in the inspector of any layer but text: one list for pictures, clips, slides, all panels and the pieces of a torn picture. **Shadow** is apart from it.
   *Color bands* draw themselves, turn and fly apart; a click on a color changes it, its menu makes a band empty or moves it. A shape with *Fill → empty* and this edge is a frame with nothing in it, the transition *bands* takes it over into the next slide.
-- **Ribbon** (`Ribbon.swift`): bands of color across the frame. *Ready Looks*: a wave, straight, a floor; its colors and width stay. *Through points* gives points to drag on the canvas in Edit mode; one that lies outside of the frame waits at its border.
-  *Ready Looks* of a **Shape**: *Wheel* (a filled circle with a wide edge of bands) and *Stripes over the Screen* (a rectangle filled with stripes), *Figures along an Empty Frame*, *Figures over the Screen* and *Place to Keep Clear of Figures* (scattered figures). The rule of the + menu: only what cannot be made from something else in it; the kinds of one thing are inside it, everything put together or set to a taste is a template. *Stripes* is a fill of any shape, beside color and gradient.
+- **What a ready look sets.** A preset, kind or ready look sets what stands below it, down to the next title (`PartTitle`). What it does not set stands above it or under a title of its own, such as *When* of an animation.
+  A menu that reaches into other sections is called *Make It…* and says in its help what it sets (Shape, Pieces). Keep this rule for every new one.
+- **Ribbon** (`Ribbon.swift`): bands of color across the frame. *Ready Looks*: a wave, straight, a floor; its colors and width stay, they stand above it. *Through points* gives points to drag on the canvas in Edit mode; one that lies outside of the frame waits at its border.
+  *Make It…* of a **Shape**: *Wheel* (a filled circle with a wide edge of bands) and *Stripes over the Screen* (a rectangle filled with stripes), *Figures along an Empty Frame*, *Figures over the Screen* and *Place to Keep Clear of Figures* (scattered figures). The rule of the + menu: only what cannot be made from something else in it; the kinds of one thing are inside it, everything put together or set to a taste is a template. *Stripes* is a fill of any shape, beside color and gradient.
 - **Colors** (+ Add, on the project or a slide): six colors by what they do, and ready sets. The palette button beside a color, or the menu of a band, takes one by its name; then it changes with the project.
 - **Make Linked Copy** (right-click a slide): the same slide in one more place. Open any of them, and a change inside is seen in
   all; time, length, place, size and transition stay separate. Linked slides have a chain sign. *+ → Linked Slide* puts one at
@@ -186,7 +188,7 @@ Tests: `swift test` in `app/`, they make no sound (`Speakers` in `LiveSound.swif
   Frames* saves an edge with its settings as a new one and archives one: it leaves the list, *Show Archived* brings it back, projects that use it keep it.
 - **Panels with a route.** *Add a Visit at the Playhead* in the behavior Panels begins a route, a list of visits; *Ready Looks, Comic Page* gives paper and ink frames. A visit says which panels
   are active (one, several, all, nobody), how long it stays and what the camera shows. The others stand still and are darker; each of these things is a switch, and
-  *The Route Moves Like…* sets them all for a comic or a living collage. The active frame can open over
+  *Ready Sets* under *How it lives* sets that part for a comic or a living collage. The active frame can open over
   its neighbors, on the page or for one panel (*Role in the Panels*), as far as the pixels of its picture allow. Every divider can lean, neighbors of an open
   frame get smaller, leave over the border or lie under it, for the page or for one visit, *Paper between them* can be switched on and off, and *Form of its frame* makes a panel a circle, a cloud or a figure of the library. *Add an Inset* lays a window over the page that shows
   another panel in a circle, a cloud or another form, with the time of that panel or its own. A visit can
@@ -260,7 +262,7 @@ Dropping images on the Projects grid starts a new Image project with them.
   the edge around it is chosen below, in Edge. Poses: the 12-poses-a-second look. For a video, Poses change can
   be set to "on the beat": the figure's poses are found in the clip, shown as small pictures (click one to change it), and
   follow the music wherever the layer stands. Evenly, Choose Poses does the same without music; A new one every, s sets rhythms slower than one a second.
-- Pieces (image layers): Ready-made sets up a burst, pieces flying together, or a torn photo put back by hand.
+- Pieces (image layers): *Make It…* sets up a burst, pieces flying together, or a torn photo put back by hand.
 - Preview: time slider, ▶ (⌘P), transparency checkerboard or the scene background. Drag a layer in the preview to move it.
 - Render (⌘R): output folder, formats mov / webm / png / preview, progress, Show in Finder.
 

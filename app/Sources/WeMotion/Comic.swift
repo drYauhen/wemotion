@@ -88,7 +88,7 @@ struct BubbleFields: View {
 
     var body: some View {
         let b = $d, line = $d.obj("stroke"), all = Speaker.all(in: model.scene), to = Speaker.way(b.wrappedValue["to"]), who = all.first { $0.way == to || to.count == 1 && $0.way.last == to[0] }
-        Picker("Kind", selection: b.str("kind", "speech")) { ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) } }
+        Picker("Bubble", selection: b.str("kind", "speech")) { ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) } }
         if !Self.silent.contains(b.wrappedValue["kind"]?.string ?? "") {
             Picker("Points at", selection: Binding(get: { who?.id ?? to.joined(separator: " > ") }, set: { choose($0, all) })) {
                 Text("nobody").tag("")

@@ -249,12 +249,6 @@ struct LyricsSection: View {
         Section("Lyrics") {
             Text("Words, timing and sections come from the song (music in the project). Change the seed for another take of the random tilts and delays.")
                 .font(.caption).foregroundStyle(.secondary)
-            LabeledContent("Look") {
-                HStack {
-                    Text(d["look"]?.string ?? "Paper Pop").lineLimit(1)
-                    Button("Browse…") { LooksBrowser.open() }
-                }
-            }
             LabeledContent("Words") {
                 Button("Words & Roles…") { CastBrowser.open() }
                     .help("Which role each word plays (hero, name, backing…), and why")
@@ -263,6 +257,12 @@ struct LyricsSection: View {
             NumField(label: "Verse tilt, °", value: Binding(
                 get: { sectionValue("verse", "angle")?.double ?? 7 },
                 set: { setSection("verse", "angle", .number($0)) }))
+            LabeledContent("Look") {
+                HStack {
+                    Text(d["look"]?.string ?? "Paper Pop").lineLimit(1)
+                    Button("Browse…") { LooksBrowser.open() }
+                }
+            }
         }
         ScrollSection(d: $d)
         PlaceSection(d: $d)
@@ -307,8 +307,8 @@ struct ShapeSection: View {
 
     var body: some View {
         Section("Shape") {
-            Menu("Ready Looks") { ForEach(BandPieces.Shape.allCases, id: \.self) { k in Button(k.rawValue) { d = BandPieces.shape(k, model.scene.width, model.scene.height, from: d) } } }
-                .help("This shape as something ready, everything in it can be changed afterwards")
+            Menu("Make It…") { ForEach(BandPieces.Shape.allCases, id: \.self) { k in Button(k.rawValue) { d = BandPieces.shape(k, model.scene.width, model.scene.height, from: d) } } }
+                .help("Something ready of this shape. It sets the form, the fill, the edge and the place at once, everything can be changed afterwards")
             Picker("Form", selection: $d.str("shape", "rect")) {
                 Text("rectangle").tag("rect"); Text("ellipse").tag("ellipse"); Text("cloud").tag("cloud"); Text("burst").tag("burst")
                 let form = d["shape"]?.string ?? "rect", more = Set(library.shapes.map(\.name) + [form]).subtracting(["rect", "ellipse", "cloud", "burst", "circle"]).sorted()
@@ -383,6 +383,14 @@ struct LetterShadowFields: View {
 
 // MARK: - Animation
 
+/// The rule of the inspector: a ready look, kind or preset sets everything below it, down to the next title. What it does not set stands above it or under a title of its own.
+/// A menu that reaches further than that is called "Make It…".
+struct PartTitle: View {
+    let title: String, line: Bool      // the rows of a form have lines already, those of an effect have none
+    init(_ title: String, line: Bool = false) { self.title = title; self.line = line }
+    var body: some View { VStack(alignment: .leading, spacing: 6) { if line { Divider() }; Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary) }.padding(.top, line ? 4 : 14).accessibilityAddTraits(.isHeader) }
+}
+
 struct AnimFields: View {
     enum Kind { case enter, out, transition }
     let key: String
@@ -414,6 +422,22 @@ struct AnimFields: View {
         if let info {
             if !info.doc.isEmpty { Text(info.doc).font(.caption).foregroundStyle(.secondary) }
             let a = $d.obj(key)
+            if current == "shapes" { ShapesParams(info: info, params: a.obj("params")) }
+            else if current == "overgrow" { OvergrowParams(info: info, params: a.obj("params")) }
+            else if !info.settings.isEmpty {
+                let params = a.obj("params")
+                ForEach(info.settings.filter { $0.matters(params.wrappedValue, info.settings) }, id: \.key) { p in SettingField(p: p, params: params, def: p.def) }
+            } else {
+                ForEach(info.params, id: \.key) { p in
+                    ParamField(key: p.key, def: p.value, params: a.obj("params"), choices: info.choices[p.key] ?? [])
+                }
+            }
+            if current != "appear" {
+                Picker("Easing", selection: a.str("easing", kind == .out ? info.outEasing : info.easing)) {
+                    ForEach(model.catalog.easings, id: \.self) { Text($0).tag($0) }
+                }
+            }
+            PartTitle("When")
             if kind == .out && !isSlide {
                 Toggle("Leaves at its end", isOn: Binding(get: { a.wrappedValue["at"] == nil }, set: { on in
                     let long = model.selectedIndex.map { let s = model.scene.span($0); return s.upperBound - s.lowerBound } ?? 1
@@ -429,9 +453,6 @@ struct AnimFields: View {
                 if !inheritable && kind != .transition {
                     NumField(label: "Stagger, s", value: a.num("stagger", kind == .out ? 0 : 0.05))
                 }
-                Picker("Easing", selection: a.str("easing", kind == .out ? info.outEasing : info.easing)) {
-                    ForEach(model.catalog.easings, id: \.self) { Text($0).tag($0) }
-                }
             }
             if kind == .transition {
                 Toggle("Hold the last frame of the one before", isOn: Binding(get: { a.wrappedValue["before"]?.string == "hold" }, set: { a.wrappedValue["before"] = $0 ? .string("hold") : nil }))
@@ -444,16 +465,6 @@ struct AnimFields: View {
                 Picker("Order", selection: a.str("order", "forward")) {
                     Text("forward").tag("forward"); Text("reverse").tag("reverse")
                     Text("from center").tag("center"); Text("random").tag("random")
-                }
-            }
-            if current == "shapes" { ShapesParams(info: info, params: a.obj("params")) }
-            else if current == "overgrow" { OvergrowParams(info: info, params: a.obj("params")) }
-            else if !info.settings.isEmpty {
-                let params = a.obj("params")
-                ForEach(info.settings.filter { $0.matters(params.wrappedValue, info.settings) }, id: \.key) { p in SettingField(p: p, params: params, def: p.def) }
-            } else {
-                ForEach(info.params, id: \.key) { p in
-                    ParamField(key: p.key, def: p.value, params: a.obj("params"), choices: info.choices[p.key] ?? [])
                 }
             }
         }

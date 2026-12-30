@@ -166,6 +166,7 @@ struct LayerEdgeFields: View {
         EdgeFields(none: nil, bare: true, states: d["type"]?.string == "slide" && model.onRoute, d: $d)
         if followsFigure {
             let hold = FrameInfo.edge(d["edge"])["hold"], held = hold != nil && hold != .bool(false)
+            PartTitle("With the figure")
             Picker("When the figure moves", selection: Binding(get: { held }, set: { v in set("hold", v ? .bool(true) : nil) })) {
                 Text("cut anew in every frame").tag(false); Text("cut stays while it fits").tag(true)
             }

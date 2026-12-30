@@ -44,6 +44,7 @@ struct CollageFields: View {
                     CollageParams(part: part, info: info, length: length, motion: $d.obj("collage").obj(part))
                 }
             }
+            PartTitle("All of it")
             NumField(label: "Seed", value: $d.num("seed", 1)).help("Another number throws the elements differently")
         }
     }

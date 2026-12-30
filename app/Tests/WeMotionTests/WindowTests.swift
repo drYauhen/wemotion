@@ -1076,6 +1076,23 @@ final class WindowTests: XCTestCase {
         while m.canUndo { m.undo() }; XCTAssertEqual(m.project, start); try await until { !m.isDirty }
     }
 
+    /// Every preset, kind and ready look sets what stands below it, down to the next title.
+    func testTitlesInSettings() async throws {
+        try await open("Moves in Place"); try await until(60) { self.model.waiting == nil }; let m = model!, whole = window
+        func form(_ name: String, _ h: Double, _ v: some View) async throws {
+            let bar = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 400, height: h), styleMask: [.titled], backing: .buffered, defer: false); bar.isReleasedWhenClosed = false
+            bar.contentView = NSHostingView(rootView: Form { v }.formStyle(.grouped).environmentObject(m)); bar.orderFront(nil); window = bar; try await pause(1); try shot("titles-" + name); window = whole; bar.close()
+        }
+        var text: Dict = ["type": .string("text"), "in": .object(["preset": .string("drop")])], ribbon = BandPieces.ribbon(.wave, 1920, 1080)
+        var page: Dict = ["route": .array([.object(["at": .number(1), "active": .string("Sway")])])]
+        let t = Binding(get: { text }, set: { text = $0 }), r = Binding(get: { ribbon }, set: { ribbon = $0 }), o = Binding(get: { page }, set: { page = $0 })
+        try await form("in", 620, Section("In") { AnimFields(key: "in", kind: .enter, d: t) })
+        try await form("ribbon", 720, RibbonSection(d: r))
+        try await form("route", 900, Section("Behavior") { RouteFields(o: o, doc: m.scene, now: 0, change: { _ in }) })
+        r.wrappedValue["ribbon"] = .object(["colors": .string("main warm"), "width": .number(90), "tilt": .number(12), "beats": .number(8)])
+        XCTAssertEqual(Set(BandPieces.ribbon(.straight, 1920, 1080, from: ribbon)["ribbon"]!.object!.keys), ["colors", "width", "comes", "goes"])
+    }
+
     /// Needs "Opening Frames Demo" (out/comic/opening.py): frames that open, one of them in a row.
     func testOpening() async throws {
         try await open("Opening Frames Demo"); try await until(60) { self.model.waiting == nil }; let m = model!

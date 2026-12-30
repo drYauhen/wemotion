@@ -198,6 +198,7 @@ struct BehaviorFields: View {
             if kind == "panels" {
                 panels(o, doc)
                 EdgeFields(label: "Frames of the panels", none: isRow ? "as the page has" : "none", bare: isRow, states: layer == nil ? model.onRoute : doc.hasRoute, d: Binding(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } }))
+                PartTitle("Route")
                 RouteFields(o: o, doc: doc, now: layer.map { l in model.time - (model.scene.layers.firstIndex { $0.id == l.id }.flatMap { model.scene.starts[$0] } ?? 0) + l.slideFrom } ?? model.time, change: change)
             } else if kind == "relay" { relay(o) } else { carousel(o) }
         }
@@ -216,20 +217,21 @@ struct BehaviorFields: View {
     private struct Divider: Identifiable { let k: Int; var id: String { "divider \(k)" } }
 
     @ViewBuilder private func panels(_ o: Binding<Dict>, _ doc: SceneDoc) -> some View {
-        Menu("Ready Looks") { ForEach(Self.looks, id: \.0) { l in Button("\(l.0): \(l.1)") { var d = o.wrappedValue; l.2(&d); o.wrappedValue = d } } }
         LabeledContent("Panels", value: "\(doc.layers.filter(doc.isPanel).count)")
         Button("Add Panel") {
             change { s in s.addPanels([.slide("Panel \(s.layers.filter(s.isPanel).count + 1)", duration: s.duration)]) }
         }.help("One more slide beside the others. Open it to put a collage, a video or a picture in.")
         way(o)
-        NumField(label: "Between them, px", value: o.num("gap", 26))
-        NumField(label: "Around them, px", value: o.num("margin", 26))
         let n = doc.layers.filter(doc.isPanel).count - 1
         ForEach((0..<max(n, 0)).map { Divider(k: $0) }) { one in      // names of their own: the visits below are numbered, too
             let k = one.k
             NumField(label: n == 1 ? "The divider leans, °" : "Divider \(k + 1) leans, °", value: Binding(get: { self.doc.lean(k) }, set: { v in change { $0.setLean(k, v) } }))
                 .help("0: straight. More than 0: to the right, like /. Less: to the left. It keeps its angle when it moves. Up to 40")
         }
+        PartTitle("How the page looks")
+        Menu("Ready Looks") { ForEach(Self.looks, id: \.0) { l in Button("\(l.0): \(l.1)") { var d = o.wrappedValue; l.2(&d); o.wrappedValue = d } } }
+        NumField(label: "Between them, px", value: o.num("gap", 26))
+        NumField(label: "Around them, px", value: o.num("margin", 26))
         Toggle("Paper between them", isOn: o.has("color") { .string("#FFFFFF") }).help("Off: what lies under them is seen between the frames")
         if o.wrappedValue["color"] != nil { NamedColor("Color of the paper", o.str("color", "#FFFFFF")) }
         Toggle("Shadow", isOn: on(o, "shadow"))

@@ -513,6 +513,7 @@ struct EffectRow: View {
                 }
             }
             .help("Only in these sections. None selected = the whole song.")
+            if info?.params.isEmpty == false { PartTitle(info?.moves == true ? "How it moves" : "How it looks", line: true) }
             if let info, !info.looks.isEmpty {
                 let look = look(info)
                 Picker("Kind", selection: Binding(get: { look }, set: { n in
