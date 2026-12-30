@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The route of a Living Frame (motion/route.py): who is active and when, what the camera shows, what the others do meanwhile.
+// The route of panels (motion/route.py): who is active and when, what the camera shows, what the others do meanwhile.
 
 /// The visits of a page, one after another. A visit begins at its `at`, else when the one before it is over.
 struct Route {
@@ -54,7 +54,7 @@ struct Route {
 }
 
 extension SceneDoc {
-    var route: Route? { props["living_frame"]?.object.map(Route.init) }
+    var route: Route? { props["panels"]?.object.map(Route.init) }
 
     /// Changes the visits; `f` returns the old number of every one that is left. The layers of a visit stay with it, those of one that
     /// is gone keep the time they had.
@@ -65,7 +65,7 @@ extension SceneDoc {
             guard let n = layers[i].d["visit"]?.string, let k = was.index(of: n) else { continue }
             if let j = from.firstIndex(of: k) { layers[i].d["visit"] = .string(now.call(j)) } else { layers[i].leaveVisit(was.start(k)) }
         }
-        var o = props["living_frame"]?.object ?? [:]; o["route"] = .array(now.visits.map { .object($0) }); props["living_frame"] = .object(o)
+        var o = props["panels"]?.object ?? [:]; o["route"] = .array(now.visits.map { .object($0) }); props["panels"] = .object(o)
     }
 
     mutating func setVisit(_ i: Int, _ f: (inout Dict) -> Void) { editRoute { f(&$0.visits[i]); return $0.visits.indices.map { $0 } } }
@@ -106,13 +106,13 @@ extension SceneDoc {
         if let n = layers[layer].d["visit"]?.string, let old = r.index(of: n) { layers[layer].leaveVisit(r.start(old)) } else { layers[layer].d["visit"] = nil }
         guard let k, r.visits.indices.contains(k) else { return }
         let n = r.call(k); layers[layer].shift(-r.start(k)); layers[layer].d["visit"] = .string(n)
-        var o = props["living_frame"]?.object ?? [:]; o["route"] = .array(r.visits.map { .object($0) }); props["living_frame"] = .object(o)
+        var o = props["panels"]?.object ?? [:]; o["route"] = .array(r.visits.map { .object($0) }); props["panels"] = .object(o)
     }
 
     /// The visit a layer belongs to, on the time of this slide: from its beginning until its layers go.
     func visitSpan(_ d: Dict) -> ClosedRange<Double>? {
         guard let n = d["visit"]?.string, let r = route, let k = r.index(of: n) else { return nil }
-        let a = r.start(k), stay = props["living_frame"]?.object?["bubbles"]?.string == "stay" || k + 1 == r.visits.count
+        let a = r.start(k), stay = props["panels"]?.object?["bubbles"]?.string == "stay" || k + 1 == r.visits.count
         return a...max(a, stay ? duration : r.start(k + 1))
     }
 
@@ -132,7 +132,7 @@ extension Layer {
     mutating func leaveVisit(_ zero: Double) { d["visit"] = nil; shift(zero) }
 }
 
-/// The settings of a Living Frame besides its panels: the route, what the panels that are not active do, and the camera.
+/// The part of Panels that makes them live: the route, what the panels that are not active do, and the camera.
 struct RouteFields: View {
     @Binding var o: Dict            // the settings of the behaviour
     let doc: SceneDoc               // the slide with the panels
@@ -159,8 +159,8 @@ struct RouteFields: View {
 
     var body: some View {
         let route = Route(o), names = Self.targets(doc), insets = doc.layers.filter(\.isInset).map(\.title), c = $o.obj("camera"), idle = state("inactive"), active = state("active")
-        Menu("Set Everything Like…") { ForEach(Self.sets, id: \.0) { s in Button("\(s.0): \(s.1)") { var d = o; s.2(&d); o = d } } }
-        if route.visits.isEmpty { Text("Without a route all the panels play and are bright.").font(.caption).foregroundStyle(.secondary) }
+        if route.visits.isEmpty { Text("Without a route all the panels play. With one only the active panel does, and the camera goes to it: a comic, or a living collage.").font(.caption).foregroundStyle(.secondary) }
+        else { Menu("The Route Moves Like…") { ForEach(Self.sets, id: \.0) { s in Button("\(s.0): \(s.1)") { var d = o; s.2(&d); o = d } } } }
         ForEach(route.visits.indices, id: \.self) { i in visit(i, route, names, insets) }
         Button("Add a Visit at the Playhead") {
             let last = route.index(at: now).flatMap { Route.active(route.visits[$0]).last?.last }, k = last.flatMap { names.firstIndex(of: $0) }
@@ -169,6 +169,11 @@ struct RouteFields: View {
         .help("From this moment on another panel is active. The same panel can be visited again")
         Button("Add an Inset at the Playhead") { change { $0.addInset(at: now) } }
             .help("A window over the page that shows another panel, or a slide of its own: a face in a circle, a thought, a magnifying glass")
+        if !route.visits.isEmpty { alive(idle, active, c) }
+    }
+
+    /// What the panels, their clips and the camera do on the way.
+    @ViewBuilder private func alive(_ idle: Binding<Dict>, _ active: Binding<Dict>, _ c: Binding<Dict>) -> some View {
         Toggle("Clips stand still while not active", isOn: Binding(get: { idle.wrappedValue["plays"] != .bool(true) }, set: { idle.wrappedValue["plays"] = $0 ? nil : .bool(true) }))
             .help("Everything in a panel stands still until it is active, and goes on from there")
         SliderField(label: "Brightness while not active", value: idle.num("bright", 0.55), range: 0...1, help: "1: as it is")
@@ -254,9 +259,9 @@ struct RouteFields: View {
 }
 
 extension AppModel {
-    /// The open slide is a page with a Living Frame, or a row of panels on one.
-    var inLivingFrame: Bool {
-        for level in upwards { if level.doc.props["living_frame"] != nil { return true }; if level.doc.props["panels"] == nil { return false } }
+    /// The open slide has panels with a route, or is a row of such a page.
+    var onRoute: Bool {
+        for level in upwards { if level.doc.hasRoute { return true }; if !level.doc.hasPanels { return false } }
         return false
     }
 }

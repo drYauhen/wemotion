@@ -11,7 +11,7 @@ Talk with Eugene in Russian. Everything written into the program, projects and d
 
 ## Five words
 1. **Slide**: holds layers, also other slides, to any depth. The project itself is a slide.
-2. **Behaviour**: what a slide does with what is in it, one level down. One per slide: Panels, Living Frame, Carousel, Relay or Collage.
+2. **Behaviour**: what a slide does with what is in it, one level down. One per slide: Panels (with a route: a comic), Carousel, Relay or Collage.
 3. **Look**: the edge and the shadow of a thing (torn paper, scissors, a line, film, flowers, color bands that move). It does not depend on the behaviour.
 4. **Template**: a saved slide with empty places. Some come in several styles and on the words of a line.
 5. **Effect**: an answer to a moment (it comes, a new pose, a beat): flash, sparks, bounce, blur, grain, color (grey, one tint)...
@@ -23,7 +23,7 @@ Words that come when they are sung are tied to the song, not typed as seconds: `
 seconds: the tool `song_words`, or `--words` after the scene file. `start` and `duration` stay as the last known times (`README.md`, "Pins").
 The later one can take over with a `transition: {preset: fade, duration: 0.6}`: it starts where the other ends and stands after it in the list.
 
-Layers are `text`, `image`, `video`, `svg`, `shape`, `ribbon`, `lyrics`, `flight`, `zone`, `slide`, `sound`.
+Layers are `text`, `bubble`, `image`, `video`, `svg`, `shape`, `ribbon`, `lyrics`, `flight`, `zone`, `slide`, `sound`.
 
 ## The program or your own hands
 Eugene's view of the whole (2026-12-29), for design and for code. It is a direction, not a rule with numbers: weigh it anew each time.
@@ -87,11 +87,11 @@ A layer that is `locked` stays as it is, with everything in it: ask Eugene to un
 ## A comic, or somebody speaks
 A whole small one that works is at the end of `README.md`, "Comics" (`guide` with the topic `A whole small comic`). Copy its form, not its story.
 1. Write the **script** first, all of it, into `script:` of the project: scenes, what happens, lines with an `id`. Read it as a book before you draw.
-2. A page is a slide with the behaviour Living Frame (`living_frame: {route: [{active: Bar, at: 1, stay: 5}, ...]}`), a panel is a slide with a picture or a clip. Name the slides, the route and the bubbles go by names.
+2. A page is a slide with `panels: {gap: 22, color: "#F3EAD6", edge: Ink, shadow: false, route: [{active: Bar, at: 1, stay: 5}, ...]}`: the route makes panels live, paper and ink are only a look, a panel is a slide with a picture or a clip. Name the slides, the route and the bubbles go by names.
    A frame can open: `states: {inactive: {zoom: 2, focus: [0.5, 0.9]}, active: {open: 1}}`, on the page or on one panel: first a detail, then the whole scene.
    Dividers can lean: `slant: [10, -8]`, degrees. A panel can be a circle or another figure: `shape: circle`. While a frame is open its neighbors make room:
    `neighbors: leave` on the page is what a comic mostly wants, they keep their size and move out over the border. `shrink` (the usual one) keeps all frames whole, `under` moves nothing. A visit can say it for itself.
-   A frame with views shows who is active: `edge: Ink` on the page (`catalog` has the others, each says what its views are for). `edge: {kind: none}` is no frame at all.
+   A frame with views shows who is active: `edge: Ink` on the page (`catalog` has the others, each says what its views are for). Without `edge` there is no frame at all.
    Somebody who walks over the empty page and shows the frames needs none: `README.md`, "Somebody who shows the pictures". Pages that turn, with their paper or over it: "Pages that turn".
    Another panel can be seen in a circle, a cloud or a magnifying glass over the page: a slide with `inset: {of: Bar, shape: circle}`, `README.md`, "Insets".
    A visit that names the inset lets it grow into the whole picture. A visit with two panels (`active: [Bar, Office]`) shows both, open ones split the page.
@@ -100,9 +100,9 @@ A whole small one that works is at the end of `README.md`, "Comics" (`guide` wit
    Without the MCP tools: `--mouths Page Bar "Bar clip"` and `--bubble-spot Page d1` after the scene file.
    Too much moves to read a bubble, or somebody is introduced? Freeze it: visit the same panel again with `states: {active: {plays: false}}` and a `name`, give the text and bubbles `visit: <name>`, then visit it once more and it goes on.
    Outside of a comic a clip stands by itself: `speed: {points: [[2, 1, 1, 3]]}` = 3 s on its second 2 (`README.md`, "A freeze frame"); make its `duration` 3 s longer.
-4. A line is a text layer with `line: <id>` and `bubble: {to, point}`, never a copy of the words. Put it into the slide of the page, over the
+4. A line is a layer `type: bubble` with `line: <id>`, `to` and `point`, never a copy of the words. Put it into the slide of the page, over the
    panels (`to: [Bar, Nova]`, `visit: Bar`: its `start` counts from that visit), then `bubble_spot` and set what it gives, line by line in the order they are said, then `look`.
-   Leave the tail as long as it is by itself, it shows who speaks. A noise is `bubble: {kind: sound}`: no speaker, no tail, and it leaves after a moment (`duration: 3`).
+   Leave the tail as long as it is by itself, it shows who speaks. A noise is a bubble with `kind: sound`: no speaker, no tail, and it leaves after a moment (`duration: 3`).
 5. Look at every bubble while the camera is on it: is it whole, off the faces, and is the first line read first (higher, or more to the left)?
    Leave time to read: about 0.4 s a word, and never less than 1.5 s. The check says when a bubble is too short or never seen.
 6. Let it be a comic, not a row of slides. Give the whole page a moment, about 1.5 s, before the first visit, and end on it when it tells something (`{}` in the route).

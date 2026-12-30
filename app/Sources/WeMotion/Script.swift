@@ -71,8 +71,8 @@ enum Script {
 }
 
 extension Layer {
-    /// The line of the script this text says.
-    var line: String? { type == "text" ? Script.id(d["line"]) : nil }
+    /// The line of the script it says.
+    var line: String? { ["text", "bubble"].contains(type) ? Script.id(d["line"]) : nil }
 }
 
 extension AppModel {

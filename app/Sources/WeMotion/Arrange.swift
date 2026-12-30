@@ -4,14 +4,16 @@ import SwiftUI
 // `panels` and `carousel` are part of a slide's content, like its layers.
 
 extension SceneDoc {
-    var behavior: String { props["living_frame"] != nil ? "living_frame" : props["panels"] != nil ? "panels" : props["carousel"] != nil ? "carousel" : props["relay"] != nil ? "relay" : "" }
+    var behavior: String { props["panels"] != nil ? "panels" : props["carousel"] != nil ? "carousel" : props["relay"] != nil ? "relay" : "" }
 
-    static func title(_ behavior: String) -> String { ["panels": "Panels", "living_frame": "Living Frame", "carousel": "Carousel", "relay": "Relay", "collage": "Collage"][behavior] ?? "" }
-    static func icon(_ behavior: String) -> String { ["panels": "rectangle.split.3x1", "living_frame": "text.bubble", "carousel": "arrow.left.and.right.square", "relay": "sparkles"][behavior] ?? "square.on.square" }
+    static func title(_ behavior: String) -> String { ["panels": "Panels", "carousel": "Carousel", "relay": "Relay", "collage": "Collage"][behavior] ?? "" }
+    static func icon(_ behavior: String) -> String { ["panels": "rectangle.split.3x1", "carousel": "arrow.left.and.right.square", "relay": "sparkles"][behavior] ?? "square.on.square" }
 
-    /// What places slides side by side here: `panels`, or `living_frame`, a page with a route and a camera. They share their settings.
-    var panelsKey: String? { ["living_frame", "panels"].first { props[$0] != nil } }
-    private var panelSettings: Dict { panelsKey.flatMap { props[$0]?.object } ?? [:] }
+    /// The slides stand side by side here.
+    var hasPanels: Bool { props["panels"] != nil }
+    private var panelSettings: Dict { props["panels"]?.object ?? [:] }
+    /// A route leads from panel to panel: only the active one plays, a camera follows.
+    var hasRoute: Bool { !(route?.visits.isEmpty ?? true) }
 
     /// The slides the behaviour places: panels, or screens of the carousel.
     func isPlaced(_ l: Layer) -> Bool { isPanel(l) || (behavior == "carousel" && l.isSlide && l.d["in_carousel"] == nil && !l.isInset) }
@@ -20,34 +22,33 @@ extension SceneDoc {
     var behaviorSummary: String? {
         guard !behavior.isEmpty else { return nil }
         if behavior == "relay" { return "Relay" }
-        let n = layers.filter(isPlaced).count, one = panelsKey != nil ? "panel" : "screen"
-        return "\(Self.title(behavior)), \(n) \(n == 1 ? one : one + "s")"
+        let n = layers.filter(isPlaced).count, one = hasPanels ? "panel" : "screen", what = "\(n) \(n == 1 ? one : one + "s")"
+        return "\(Self.title(behavior)), \(what)" + (hasRoute ? ", a route" : "")
     }
 
     /// What a layer is to the behaviour around it, in a word or two; nil when there is nothing to tell.
     func role(_ l: Layer) -> String? {
         if l.isInset { return "inset" + (l.shown.isEmpty ? "" : " of " + l.shown.joined(separator: " > ")) }
         switch behavior {
-        case "panels", "living_frame": return isPanel(l) ? "panel" : l.d["in_panels"]?.string == "behind" ? "behind the frames" : l.isSlide ? "over the panels" : nil
+        case "panels": return isPanel(l) ? "panel" : l.d["in_panels"]?.string == "behind" ? "behind the frames" : l.isSlide ? "over the panels" : nil
         case "carousel": return !l.isSlide ? nil : isPlaced(l) ? "screen" : "over the row"
         case "relay": return l.d["in_relay"]?.string == "still" ? "just there" : nil
         default: return nil
         }
     }
 
-    func isPanel(_ l: Layer) -> Bool { panelsKey != nil && l.isSlide && l.d["in_panels"] == nil && !l.isInset }
+    func isPanel(_ l: Layer) -> Bool { hasPanels && l.isSlide && l.d["in_panels"] == nil && !l.isInset }
 
     /// Chooses how the slides in this one are placed, and gives them times that fit: panels are there all at once,
     /// screens of a carousel follow each other.
     mutating func arrange(_ kind: String) {
         let length = duration
         props["panels"] = kind == "panels" ? .object([:]) : nil
-        props["living_frame"] = kind == "living_frame" ? .object(["edge": .object(["kind": .string("comic")]), "route": .array([])]) : nil
         props["carousel"] = kind == "carousel" ? .object([:]) : nil
         props["relay"] = kind == "relay" ? .object([:]) : nil
         if kind == "relay" {   // everything is there all the time, the relay says when it is seen
             for i in layers.indices where layers[i].isSlide { stand(&layers[i], length) }
-        } else if panelsKey != nil {
+        } else if hasPanels {
             for i in layers.indices where isPanel(layers[i]) { stand(&layers[i], length) }
         } else if kind == "carousel" {
             let mine = layers.indices.filter { layers[$0].isSlide && layers[$0].d["in_carousel"] == nil && !layers[$0].isInset }
@@ -87,7 +88,7 @@ extension SceneDoc {
 
     /// Size of panel k of n, as motion/arrange.py counts it.
     func panelSize(_ k: Int, of n: Int) -> [Double] {
-        let o = panelSettings, gap = o["gap"]?.double ?? (panelsKey == "living_frame" ? 22 : 26), margin = o["margin"]?.double ?? 26
+        let o = panelSettings, gap = o["gap"]?.double ?? 26, margin = o["margin"]?.double ?? 26
         let down = o["direction"]?.string == "down", shares = (0..<n).map { share($0) }
         let room = max((down ? height : width) - 2 * margin - gap * Double(n - 1), 8 * Double(n))
         let long = (room * shares[k] / shares.reduce(0, +)).rounded(), across = max((down ? width : height) - 2 * margin, 8).rounded()
@@ -99,7 +100,7 @@ extension SceneDoc {
 
     mutating func setLean(_ k: Int, _ v: Double) {
         var o = panelSettings, all = (0..<max(layers.filter(isPanel).count - 1, k + 1)).map { lean($0) }
-        all[k] = v.clamped(-40, 40); o["slant"] = all.allSatisfy { $0 == 0 } ? nil : .array(all.map { .number($0) }); props[panelsKey ?? "panels"] = .object(o)
+        all[k] = v.clamped(-40, 40); o["slant"] = all.allSatisfy { $0 == 0 } ? nil : .array(all.map { .number($0) }); props["panels"] = .object(o)
     }
 
     func share(_ k: Int) -> Double { max(panelSettings["widths"]?.array?[safe: k]?.double ?? 1, 0.05) }
@@ -109,7 +110,7 @@ extension SceneDoc {
         var all = (0..<max(layers.filter(isPanel).count, k + 1)).map { share($0) }
         all[k] = max(v, 0.05)
         o["widths"] = all.allSatisfy { $0 == 1 } ? nil : .array(all.map { .number($0) })
-        props[panelsKey ?? "panels"] = .object(o)
+        props["panels"] = .object(o)
     }
 }
 
@@ -161,8 +162,7 @@ struct BehaviorFields: View {
 
     /// The project has no Collage: its slides follow each other, there is no moment when all of them come together.
     static func kinds(project: Bool) -> [(String, String)] {
-        [("collage", "All the layers come together and burst as one"), ("panels", "The slides stand side by side, all at once"),
-         ("living_frame", "Panels that live: a route says who is active, the camera follows. A comic, or a living collage"),
+        [("collage", "All the layers come together and burst as one"), ("panels", "The slides stand side by side, all at once. With a route they live: one is active after another, the camera follows. A comic, or a living collage"),
          ("carousel", "Whole screens in a row that scrolls from one to the next"), ("relay", "One after another appears in its place and goes again")]
             .filter { !project || $0.0 != "collage" }
     }
@@ -195,22 +195,34 @@ struct BehaviorFields: View {
                     .help("On: what you change stays in this place. Off: as in the set, and a change is a change in all its places.")
             }
             let o = list.settings(kind)
-            if kind == "panels" || kind == "living_frame" {
-                panels(o, doc, living: kind == "living_frame")
-                EdgeFields(label: kind == "living_frame" ? "Frames" : "Edge of the panels", none: kind == "living_frame" ? "the ink line of a comic" : "none", bare: kind == "living_frame", states: kind == "living_frame", d: Binding(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } }))
+            if kind == "panels" {
+                panels(o, doc)
+                EdgeFields(label: "Frames of the panels", none: isRow ? "as the page has" : "none", bare: isRow, states: layer == nil ? model.onRoute : doc.hasRoute, d: Binding(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } }))
+                RouteFields(o: o, doc: doc, now: layer.map { l in model.time - (model.scene.layers.firstIndex { $0.id == l.id }.flatMap { model.scene.starts[$0] } ?? 0) + l.slideFrom } ?? model.time, change: change)
             } else if kind == "relay" { relay(o) } else { carousel(o) }
         }
     }
 
+    /// The slide is itself a panel of a page: what it does not say comes from there.
+    private var isRow: Bool { if let layer { return model.scene.isPanel(layer) }; return model.trail.last.map { t in model.openLayer.map(t.doc.isPanel) ?? false } ?? false }
+
+    /// How a page looks, all at once; each setting can be changed after that. The route stays.
+    static let looks: [(String, String, (inout Dict) -> Void)] = [
+        ("Plain", "Only the slides and their shadows", { o in for k in ["gap", "margin", "color", "edge", "shadow"] { o[k] = nil } }),
+        ("Comic Page", "Paper, and ink lines around the panels", { o in
+            o["gap"] = .number(22); o["margin"] = nil; o["color"] = .string("#F3EAD6"); o["edge"] = .object(["kind": .string("comic")]); o["shadow"] = .bool(false) }),
+    ]
+
     private struct Divider: Identifiable { let k: Int; var id: String { "divider \(k)" } }
 
-    @ViewBuilder private func panels(_ o: Binding<Dict>, _ doc: SceneDoc, living: Bool) -> some View {
+    @ViewBuilder private func panels(_ o: Binding<Dict>, _ doc: SceneDoc) -> some View {
+        Menu("Ready Looks") { ForEach(Self.looks, id: \.0) { l in Button("\(l.0): \(l.1)") { var d = o.wrappedValue; l.2(&d); o.wrappedValue = d } } }
         LabeledContent("Panels", value: "\(doc.layers.filter(doc.isPanel).count)")
         Button("Add Panel") {
             change { s in s.addPanels([.slide("Panel \(s.layers.filter(s.isPanel).count + 1)", duration: s.duration)]) }
         }.help("One more slide beside the others. Open it to put a collage, a video or a picture in.")
         way(o)
-        NumField(label: "Between them, px", value: o.num("gap", living ? 22 : 26))
+        NumField(label: "Between them, px", value: o.num("gap", 26))
         NumField(label: "Around them, px", value: o.num("margin", 26))
         let n = doc.layers.filter(doc.isPanel).count - 1
         ForEach((0..<max(n, 0)).map { Divider(k: $0) }) { one in      // names of their own: the visits below are numbered, too
@@ -218,15 +230,9 @@ struct BehaviorFields: View {
             NumField(label: n == 1 ? "The divider leans, °" : "Divider \(k + 1) leans, °", value: Binding(get: { self.doc.lean(k) }, set: { v in change { $0.setLean(k, v) } }))
                 .help("0: straight. More than 0: to the right, like /. Less: to the left. It keeps its angle when it moves. Up to 40")
         }
-        if living {
-            Toggle("Paper", isOn: Binding(get: { o.wrappedValue["color"] != .null }, set: { o.wrappedValue["color"] = $0 ? nil : .null })).help("Off: what lies under the page is seen between the frames, also while the page moves in a carousel")
-            if o.wrappedValue["color"] != .null { NamedColor("Color of the paper", o.str("color", "#F3EAD6")) }
-        } else {
-        Toggle("Color between them", isOn: o.has("color") { .string("#FFFFFF") })
-        if o.wrappedValue["color"] != nil { NamedColor("Color", o.str("color", "#FFFFFF")) }
-        }
-        Toggle("Shadow", isOn: living ? Binding(get: { o.wrappedValue["shadow"] == .bool(true) }, set: { o.wrappedValue["shadow"] = $0 ? .bool(true) : nil }) : on(o, "shadow"))
-        if living { RouteFields(o: o, doc: doc, now: layer.map { l in model.time - (model.scene.layers.firstIndex { $0.id == l.id }.flatMap { model.scene.starts[$0] } ?? 0) + l.slideFrom } ?? model.time, change: change) }
+        Toggle("Paper between them", isOn: o.has("color") { .string("#FFFFFF") }).help("Off: what lies under them is seen between the frames")
+        if o.wrappedValue["color"] != nil { NamedColor("Color of the paper", o.str("color", "#FFFFFF")) }
+        Toggle("Shadow", isOn: on(o, "shadow"))
     }
 
     @ViewBuilder private func carousel(_ o: Binding<Dict>) -> some View {
@@ -301,7 +307,7 @@ struct InPanelsSection: View {
                 focus("Seen part: left to right, %", 0)
                 focus("Seen part: top to bottom, %", 1)
                 FormPicker(label: "Form of its frame", none: "as the lines around it", form: $d.str("shape", ""))
-                if model.inLivingFrame { OpenFields(states: Binding(get: { d["states"]?.object ?? [:] }, set: { d["states"] = $0.isEmpty ? nil : .object($0) })) }
+                if model.onRoute { OpenFields(states: Binding(get: { d["states"]?.object ?? [:] }, set: { d["states"] = $0.isEmpty ? nil : .object($0) })) }
             }
         }
     }

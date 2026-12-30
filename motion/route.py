@@ -1,7 +1,7 @@
 """The route over a page of panels: who is active and when, and what that means for every panel. It knows nothing of how a frame
 looks, nor of what is in it; the camera (motion/arrange.py) asks it where to look.
 
-    living_frame:
+    panels:
       begin: continue          # what a panel does when it is active again: continue (where it stopped) | start
       stay: 4                  # s, how long a visit is, when it does not say so itself and the next one has no `at`
       states:                  # what a panel does in each state. Only what differs from the usual has to be written
@@ -25,7 +25,7 @@ A panel may have `states` of its own, and a visit too, for as long as it lasts: 
 `plays` is the clock of a panel: while it is off the panel stands still, all of it, and goes on from there. It plays, too, while an inset shows it
 with the time of the scene (motion/inset.py). Its beats are those of the
 song at the time when it plays. While nobody is active all panels are equally bright.
-Without a route all panels are bright and play, as in `panels`."""
+Without a route all panels are bright and play."""
 from . import easing, frames
 
 STATES = ("waiting", "next", "active", "shown")

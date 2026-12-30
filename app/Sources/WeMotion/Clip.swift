@@ -89,7 +89,7 @@ extension AppModel {
     /// A clip that comes to be shorter than its piece keeps its last picture, unless it was told what to do. One that began again before goes on doing so.
     /// On a page the page says it (`clip_end`).
     func holdingLast(_ s: SceneDoc, since old: SceneDoc) -> SceneDoc {
-        guard s.panelsKey == nil, !trail.contains(where: { $0.doc.panelsKey != nil }) else { return s }
+        guard s.hasPanels == false, !trail.contains(where: { $0.doc.hasPanels }) else { return s }
         let was = Dictionary(old.layers.enumerated().map { ($1.id, $0) }) { a, _ in a }, keys = ["from", "to", "speed", "duration", "src"]; var out = s
         for (i, l) in s.layers.enumerated() where l.type == "video" && l.d["end"] == nil && !l.isOpen {
             guard let k = was[l.id], dance(l, start: 0) == nil else { continue }      // a dance goes round

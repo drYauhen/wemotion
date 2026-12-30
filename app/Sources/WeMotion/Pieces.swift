@@ -162,7 +162,7 @@ extension AppModel {
 
     /// Files dropped on the timeline.
     func drop(_ urls: [URL], at t: Double, track: Int?) {
-        if scene.panelsKey != nil || scene.behavior == "carousel" || allTheTime {
+        if scene.hasPanels || scene.behavior == "carousel" || allTheTime {
             let sounds = urls.filter(SoundFile.isSound), rest = urls.filter(ImageDrop.isImage)
             if !sounds.isEmpty { addRow(sounds, at: t, track: track) }
             if !rest.isEmpty { dropImages(rest) }
@@ -254,7 +254,7 @@ struct PieceBlock: View {
         case "slide": return .accentColor
         case "video": return .purple
         case "image", "svg": return .teal
-        case "text": return .orange
+        case "text", "bubble": return .orange
         case "lyrics": return .pink
         case "sound": return .green
         default: return .gray

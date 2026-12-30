@@ -46,7 +46,7 @@ def _all(slide):
         if l.get("type") == "slide" and not isinstance(l.get("place"), dict): yield from _all(l)
 
 
-def places(slide): return [l for l, _ in _all(slide) if isinstance(l.get("place"), dict) and l.get("type") != "text"]
+def places(slide): return [l for l, _ in _all(slide) if isinstance(l.get("place"), dict) and l.get("type") not in ("text", "bubble")]
 
 
 def _called(l): return str(l["place"].get("name") or l.get("name") or l["type"])

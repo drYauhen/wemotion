@@ -25,7 +25,7 @@ def panel(name, px=(1600, 900), size=(1600, 900), **k):
 
 def page(a=None, states=OPEN, route=None, **o):
     ps = [a or panel("A"), panel("B"), panel("C")]
-    return {"width": 960, "height": 540, "fps": 24, "duration": 12, "layers": ps, "living_frame": {"gap": 20, "margin": 20, "edge": {"kind": "line", "params": {"width": 2}}, "states": states,
+    return {"width": 960, "height": 540, "fps": 24, "duration": 12, "layers": ps, "panels": {"gap": 20, "margin": 20, "edge": {"kind": "line", "params": {"width": 2}}, "states": states,
             "route": route or [{"active": "A", "at": 1, "stay": 4}, {"active": "B", "stay": 3}, {}], "camera": {"time": 1, "follow": False}, **o}}
 
 
@@ -52,7 +52,7 @@ def test_the_picture_says_how_far():
     w, h = size((180, 320), (900, 1600), states=to_page); assert w == 360 and h == 500, (w, h)      # 180p: at most twice its pixels, not as wide as the page
     assert size((180, 320), (900, 1600), states=to_page, enlarge=0) == [920, 500] and size((180, 320), (900, 1600), states=to_page, enlarge=3)[0] == 540
     assert size((160, 90), (1600, 900))[0] <= 900 and size((160, 90), (1600, 900), enlarge=0)[0] > 880
-    s = page(panel("A", (180, 320), (900, 1600)), {}, camera={"time": 1, "close": 1}); near = built(s).camera.view(3)[0]; s["living_frame"]["enlarge"] = 0; far = built(s).camera.view(3)[0]
+    s = page(panel("A", (180, 320), (900, 1600)), {}, camera={"time": 1, "close": 1}); near = built(s).camera.view(3)[0]; s["panels"]["enlarge"] = 0; far = built(s).camera.view(3)[0]
     assert near < far, (near, far)      # neither does the camera come too close
 
 
@@ -66,7 +66,7 @@ def test_rows():
     """A panel in a row opens over the whole page, not only over its row."""
     s = page(route=[{"active": "Low", "at": 1, "stay": 4}, {"active": "B", "stay": 3}, {}]); s["layers"][0] = {"type": "slide", "name": "Row", "start": 0, "duration": 12, "panels": {"direction": "down"}, "layers": [panel("High"), panel("Low"), {"type": "shape", "name": "Dot", "size": [10, 10], "color": "#00FF00", "position": [50, 60]}]}
     sc = built(s); im = lambda sc, t: np.asarray(sc.render(t).convert("RGB")).astype(int); a = im(sc, 3); assert a[100, 60, 0] > 150 and a[100, 860, 2] > 150
-    closed = copy.deepcopy(s); closed["living_frame"]["states"] = {"inactive": {"bright": 1}}; b = built(closed); assert np.abs(im(sc, 0) - im(b, 0)).max() < 40 and im(b, 0)[80, 70, 1] > 200
+    closed = copy.deepcopy(s); closed["panels"]["states"] = {"inactive": {"bright": 1}}; b = built(closed); assert np.abs(im(sc, 0) - im(b, 0)).max() < 40 and im(b, 0)[80, 70, 1] > 200
     c = im(sc, 7); assert c[100, 100, 0] > 150 and c[100, 860, 2] > 150
 
 

@@ -1,6 +1,6 @@
 """The lines that divide a page into panels. They know nothing of what lies between them, nor of how a frame is drawn.
 
-    living_frame:              # or panels
+    panels:
       slant: [12, -8]          # degrees, one for every divider, or one number for all: 0 = straight, more than 0 leans like /, less like \\
       neighbors: shrink        # what the others do while a frame is open: shrink, the dividers move and make room | leave, they keep their size and go out over the border of the page | under, it lies over them
 

@@ -25,8 +25,8 @@ def behaviours():
     for n in events.BEHAVIOURS:
         if n == "collage": continue
         kids = [{"type": "slide", "start": 2 * i, "duration": 2, "layers": [rect(COLORS[i]), *seams()]} for i in range(3)] if n == "carousel" else [small(i) for i in range(3)]
-        out[n] = {n: {"route": [{"active": "S1", "at": 1, "stay": 2}, {"active": "S2"}]} if n == "living_frame" else {}, "layers": [BASE, *kids]}
-        if n == "living_frame":      # a clip that begins with something else is what melts there
+        out[n] = {n: {"route": [{"active": "S1", "at": 1, "stay": 2}, {"active": "S2"}]} if n == "panels" else {}, "layers": [BASE, *kids]}
+        if n == "panels":      # a clip that begins with something else is what melts there
             for i, l in enumerate(kids): l["name"] = f"S{i}"; l["layers"] = [{**x, "move": {"x": [[0, 0], [4, 40]]}} for x in l["layers"]]
             out[n][n]["begin"] = "start"; out[n][n]["states"] = {"inactive": {"plays": True}}
     for key, w in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT)):

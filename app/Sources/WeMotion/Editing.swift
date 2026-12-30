@@ -127,8 +127,8 @@ extension AppModel {
             d["scale"] = nil
         case "slide":
             d["scale"] = .number(((o["scale"]?.double ?? 1) * f * 1000).rounded() / 1000)
-        case "text":
-            d["size"] = .number(max(4, ((o["size"]?.double ?? 160) * f).rounded()))
+        case "text", "bubble":
+            d["size"] = .number(max(4, ((o["size"]?.double ?? (o["type"]?.string == "bubble" ? 48 : 160)) * f).rounded()))
         case "shape":
             let sz = o["size"]?.array?.compactMap { $0.double } ?? [400, 40]
             d["size"] = .array(sz.map { .number(max(1, ($0 * f).rounded())) })
@@ -692,7 +692,7 @@ struct TimelineStrip: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(ls.count == 1 ? ls[0].title : ls.isEmpty ? "Empty" : placed ? "\(SceneDoc.title(kind)) (\(ls.count))" : "\(slides ? "Slides" : sounds ? "Sounds" : "Pieces") (\(ls.count))")
                     .font(.caption).foregroundStyle(ls.isEmpty ? .secondary : .primary).lineLimit(1).truncationMode(.tail)
-                if placed, ls.count == 1 { Text(model.scene.panelsKey != nil ? "panel" : "Carousel").font(.system(size: 9)).foregroundStyle(.secondary) }
+                if placed, ls.count == 1 { Text(model.scene.hasPanels ? "panel" : "Carousel").font(.system(size: 9)).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 0)
             if model.canRemoveTrack(lane.n) {

@@ -66,7 +66,7 @@ extension AppModel {
             let i = s.layers.firstIndex { $0.id == id }!
             if s.layers[i].isZone { if let z = s.splitZone(id, at: t) { new.insert(z) }; continue }
             let span = s.span(i), zero = s.visitStart(s.layers[i]); var a = s.layers[i], b = a
-            b.id = UUID(); if b.type != "text" || b.d["name"] != nil { b.d["name"] = .string(Self.next(a.d["name"]?.string ?? a.title, s.layers.map(\.title))) }      // words are called by what they say
+            b.id = UUID(); if !["text", "bubble"].contains(b.type) || b.d["name"] != nil { b.d["name"] = .string(Self.next(a.d["name"]?.string ?? a.title, s.layers.map(\.title))) }      // words are called by what they say
             let ends = b.d["pin"]?.object?["end"]
             if !b.isInset { cutHead(&b, t - span.lowerBound, start: span.lowerBound) }
             b.d["pin"] = nil; b.setStart(t - zero); if !a.isOpen { b.setDuration(span.upperBound - t) }

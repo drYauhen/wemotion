@@ -1,12 +1,12 @@
 import XCTest
 @testable import WeMotion
 
-/// The route of a Living Frame (Route.swift).
+/// The route of panels (Route.swift).
 @MainActor final class RouteTests: XCTestCase {
     private func doc() -> SceneDoc {
-        var s = SceneDoc.blank(); s.props["duration"] = .number(30); s.layers = ["Bar", "Office"].map { .slide($0, duration: 30) }; s.arrange("living_frame")
+        var s = SceneDoc.blank(); s.props["duration"] = .number(30); s.layers = ["Bar", "Office"].map { .slide($0, duration: 30) }; s.arrange("panels")
         s.addVisit(at: 1, [["Bar"]]); s.addVisit(at: 5, [["Office"]]); s.addVisit(at: 8, [["Bar"]]); s.addVisit(at: 12, [])
-        s.layers.append(Layer(d: ["type": .string("text"), "text": .string("Hi"), "in": .object(["delay": .number(9)]), "out": .object(["at": .number(11)]), "bubble": .object([:])]))
+        s.layers.append(Layer(d: ["type": .string("bubble"), "text": .string("Hi"), "in": .object(["delay": .number(9)]), "out": .object(["at": .number(11)])]))
         return s
     }
     private func starts(_ s: SceneDoc) -> [Double] { s.route!.visits.indices.map(s.route!.start) }

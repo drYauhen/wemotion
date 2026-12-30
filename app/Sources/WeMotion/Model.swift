@@ -46,10 +46,10 @@ struct Layer: Identifiable, Equatable {
 
     var title: String {
         switch type {
-        case "text":
+        case "text", "bubble":
             if let line { return d["name"]?.string?.nonEmpty ?? Script.words[line]?.nonEmpty ?? "Line \(line)" }
             let t = (d["text"]?.string ?? "").split(separator: "\n").joined(separator: " ")
-            return t.isEmpty ? "Text" : t
+            return t.isEmpty ? type.capitalized : t
         case "image", "svg", "video", "sound":
             if let n = d["name"]?.string, !n.isEmpty { return n }
             if d["src"] == nil, let n = d["place"]?.object?["name"]?.string, !n.isEmpty { return n }
@@ -68,7 +68,8 @@ struct Layer: Identifiable, Equatable {
 
     var icon: String {
         switch type {
-        case "text": return d["bubble"] != nil ? "bubble.left" : "textformat"
+        case "text": return "textformat"
+        case "bubble": return "bubble.left"
         case "image": return d["outline"] != nil || d["edge"] != nil ? "scissors" : "photo"
         case "video": return "film"
         case "svg": return "scribble.variable"

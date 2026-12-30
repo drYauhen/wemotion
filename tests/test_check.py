@@ -67,11 +67,20 @@ def test_the_comic_of_the_manual():
     text = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read(); s = yaml.safe_load(re.search(r"\*\*A whole small comic\*\*.*?```yaml\n(.*?)```", text, re.S)[1])
     assert check.check(s, None) == []
     def said(change):
-        c = copy.deepcopy(s); p = c["layers"][0]; change(p, p["layers"], p["living_frame"], p["living_frame"]["route"]); return " ".join(x["text"] for x in check.check(c, None))
+        c = copy.deepcopy(s); p = c["layers"][0]; change(p, p["layers"], p["panels"], p["panels"]["route"]); return " ".join(x["text"] for x in check.check(c, None))
     assert "never seen" in said(lambda p, ls, o, r: ls[4]["in"].update(delay=9)) and "reading takes" in said(lambda p, ls, o, r: ls[5]["in"].update(delay=4))
     assert "2 visits are called `Tower`" in said(lambda p, ls, o, r: r.insert(3, {"active": "Tower", "stay": 1})) and "after the slide is over" in said(lambda p, ls, o, r: r[0].update(stay=90))
     assert "not on the page then" in said(lambda p, ls, o, r: ls[3].update(duration=1)) and "nobody says the line `d3`" in said(lambda p, ls, o, r: ls.pop())
     assert "there are 2 dividers" in said(lambda p, ls, o, r: o.update(slant=[1, 2, 3])) and "up to 40" in said(lambda p, ls, o, r: o.update(slant=60)) and "no `route`" in said(lambda p, ls, o, r: (o.pop("route"), o.update(states={"active": {"open": 1}})))
+
+
+def test_a_row_is_read_with_its_page():
+    """What opens in a row and which views its frames have goes with the page around it."""
+    pic = {"type": "shape", "size": [960, 540], "color": "#808080"}; slide = lambda n, **k: {"type": "slide", "name": n, "start": 0, "duration": 9, "layers": [pic], **k}
+    row = slide("Row", panels={"direction": "down"}); row["layers"] = [slide("High", states={"active": {"open": 1}}), slide("Low")]
+    s = {"width": 960, "height": 540, "duration": 9, "layers": [row, slide("B")], "panels": {"route": [{"active": "High", "at": 1, "stay": 3}]}}
+    said = [x["text"] for x in check.check(s, None)]; assert not said, said
+    alone = {"width": 960, "height": 540, "duration": 9, "panels": row["panels"], "layers": row["layers"]}; assert "no `route`" in " ".join(x["text"] for x in check.check(alone, None))
 
 
 def test_nothing_forgotten():

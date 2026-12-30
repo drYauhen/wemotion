@@ -21,7 +21,7 @@ struct TemplateInfo: Identifiable {
 
 extension Layer {
     var isMedia: Bool { ["image", "video", "svg"].contains(type) }
-    var canBePlace: Bool { isMedia || isSlide || type == "text" }
+    var canBePlace: Bool { isMedia || isSlide || ["text", "bubble"].contains(type) }
     var isPlace: Bool { d["place"]?.object != nil }
     var placeName: String {
         let n = d["place"]?.object?["name"]?.string ?? ""
@@ -145,7 +145,7 @@ extension SceneDoc {
                 if l.isSlide {
                     let c = doc.content(l); l.d["use"] = nil
                     l.d["size"] = c.d["size"]; l.d["layers"] = .array([])
-                    for k in ["markers", "quick_marks", "panels", "living_frame", "carousel", "relay", "inside_effects", "music", "collage"] { l.d[k] = nil }   // they moved what was inside
+                    for k in ["markers", "quick_marks", "panels", "carousel", "relay", "inside_effects", "music", "collage"] { l.d[k] = nil }   // they moved what was inside
                 } else if l.isMedia {
                     if o["size"] == nil, let s = size(l) { o["size"] = .array(s.map { .number($0.rounded()) }) }
                     PlaceFit.clear(&l.d); l.d["scale"] = nil
@@ -218,7 +218,7 @@ extension AppModel {
             var s = scene; let l = Layer(d: d)
             if trail.isEmpty, s.layers.isEmpty, s.song == nil { s.props["duration"] = nil }
             if let st = JSONValue(any: r["styles"]).object, !st.isEmpty { s.props["styles"] = .object(st.merging(s.props["styles"]?.object ?? [:]) { $1 }) }
-            if s.panelsKey != nil || s.behavior == "relay" { scene = s; insertSlides([l]); return }
+            if s.hasPanels || s.behavior == "relay" { scene = s; insertSlides([l]); return }
             s.layers.insert(l, at: s.layers.lastIndex(where: \.isSlide).map { $0 + 1 } ?? s.topOfSlides); scene = s
             selected = [l.id]; let a = l.d["start"]?.double ?? 0, b = a + (l.d["duration"]?.double ?? 0); tellAside(b)
             if !(a..<b).contains(time) { time = min(a + 0.01, timelineLength) }
@@ -358,7 +358,7 @@ extension AppModel {
                 var d: Dict = ["position": .array([.number((inside.width / 2).rounded()), .number((inside.height / 2).rounded())])]
                 PlaceFit.fill(&d, type: type, src: src, size: size, box: [inside.width, inside.height])
                 inside.layers = [Layer(d: d)]
-                for k in ["markers", "quick_marks", "panels", "living_frame", "carousel", "relay", "inside_effects"] { inside.props[k] = nil }
+                for k in ["markers", "quick_marks", "panels", "carousel", "relay", "inside_effects"] { inside.props[k] = nil }
                 doc.put(inside, into: l.id)
                 doc.layers[i].d["collage"] = nil   // one picture is no collage
             } else {
@@ -442,7 +442,7 @@ struct PlaceRow: View {
 
     var body: some View {
         let l = place.layer
-        if l.type == "text" {
+        if ["text", "bubble"].contains(l.type) {
             TextField(l.placeName, text: Binding(get: { l.d["text"]?.string ?? "" }, set: { v in
                 model.scene.change(at: place.path) { doc, i in doc.layers[i].d["text"] = .string(v) }
             }), axis: .vertical)
@@ -476,7 +476,7 @@ struct TemplateFields: View {
     var body: some View {
         TextField("Name", text: $d.obj("place").str("name", ""), prompt: Text(Layer(d: d).title))
             .help("In a template made from the slide around it this layer is empty, and another picture, video or text is put there")
-        if let i = model.selectedIndex, d["type"]?.string != "text" { PlaceRow(place: Place(path: [i], layer: Layer(d: d))) }
+        if let i = model.selectedIndex, !["text", "bubble"].contains(d["type"]?.string) { PlaceRow(place: Place(path: [i], layer: Layer(d: d))) }
         if d["type"]?.string == "slide", let id = model.selection { Button("Save as Template…") { model.askSaveTemplate(id) } }
     }
 }

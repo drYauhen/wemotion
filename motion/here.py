@@ -200,7 +200,7 @@ def tell(sc, t, folder=None, where="the project"):
     unseen = [p for p in ps if p.seen is not None and p.seen.mean() < 0.0005]; hidden = {id(p) for p in unseen}; ps_ = [p for p in ps if id(p) not in hidden and not any(id(q) in hidden for q in p.around)]
     out.append("On the picture, the uppermost first: name (the address `at` is the names from the left down to it, or the number), kind, how much of the frame is seen of it, its box in the picture, what it does")
     for p in ps_[:60]:
-        s = p.layer.spec; words = " ".join(str(s.get("text") or "").split()) if s["type"] == "text" else ""
+        s = p.layer.spec; words = " ".join(str(s.get("text") or "").split()) if s["type"] in ("text", "bubble") else ""
         out.append("  " * len(p.around) + "- " + " | ".join([_called(p), s["type"] + (f" “{words[:60]}{'...' if len(words) > 60 else ''}”" if words and words != title(s) else "") + (f", letters {s['size']:g}" if words and isinstance(s.get("size"), (int, float)) else ""),
                                                           *(() if troubled else ["; ".join(_size(p, sc, ps))]), *_moves(p.scene, p.layer, p.t)]))
     if not ps_: out.append("- nothing")

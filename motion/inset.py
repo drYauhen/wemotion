@@ -27,9 +27,9 @@ from .route import Route, Times
 
 SCHEMA["inset"] = {"shape": P("circle", doc="box, circle, cloud, burst or a figure of the library"), "clock": P("scene", doc="scene: the time of the panel it shows; own: a time of its own", choices=["scene", "own"]),
                    "clip_end": P("hold", doc="what a clip in it does when it is over", choices=["hold", "loop", "bounce"])}
-TAIL = ("color", "line", "line_color", "reach")      # settings that the small clouds share with a bubble
+TAIL = ("paper", "reach")      # settings that the small clouds share with a bubble, and `stroke`
 SIZE = (320, 320)
-CONTENT = ("use", "layers", "markers", "size", "styles", "colors", "panels", "living_frame", "carousel", "relay", "inside_effects", "music", "inside_off", "active_until")
+CONTENT = ("use", "layers", "markers", "size", "styles", "colors", "panels", "carousel", "relay", "inside_effects", "music", "inside_off", "active_until")
 
 
 def is_inset(layer): return isinstance(layer.get("inset"), dict)

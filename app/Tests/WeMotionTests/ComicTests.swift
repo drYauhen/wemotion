@@ -4,7 +4,7 @@ import XCTest
 /// The script, bubbles and the camera (Script.swift, Comic.swift).
 @MainActor final class ComicTests: XCTestCase {
     private func doc() -> SceneDoc {
-        let bubble = Layer(d: ["type": .string("text"), "line": .string("d1"), "in": .object(["delay": .number(2)]), "bubble": .object([:])])
+        let bubble = Layer(d: ["type": .string("bubble"), "line": .string("d1"), "in": .object(["delay": .number(2)])])
         let girl = Layer(d: ["type": .string("image"), "name": .string("Girl"), "src": .string("a.png"), "points": .object(["mouth": .array([.number(0.5), .number(0.2)])])])
         var left = Layer.slide("Left", duration: 8, layers: [girl, bubble]); left.setStart(1)
         var page = Layer.slide("Page", duration: 9, layers: [left, .slide("Right", duration: 8)]); page.d["panels"] = .object([:]); page.setStart(3)
@@ -43,9 +43,10 @@ import XCTest
         let rope = [Speaker(way: ["Nova on the rope"], points: ["mouth"])]; XCTAssertNil(Speaker.guess("Ada", rope, cast: ["Ada", "Nova"])); XCTAssertEqual(Speaker.guess("Nova", rope, cast: ["Ada", "Nova"])?.1, "mouth")
     }
 
-    func testBubbleIsAnAddOn() {
-        let m = model(); m.addText(); let id = m.selection!, s = Subject(m, layer: id), a = AddOn.all.first { $0.id == "bubble" }!
-        XCTAssertTrue(a.isOffered(s)); a.start(s); XCTAssertNotNil(m.scene.layers.last?.d["bubble"]); XCTAssertNil(m.scene.layers.last?.d["color"]); XCTAssertEqual(m.scene.layers.last?.d["size"], .number(48))
+    func testABubbleIsALayerOfItsOwn() {
+        let m = model(); try? m.agentShow([0, 0], time: 2, select: nil); m.findingSpot = true; m.addBubble("d1"); let d = m.scene.layers.last!.d
+        XCTAssertEqual(d["type"], .string("bubble")); XCTAssertEqual(d["kind"], .string("speech")); XCTAssertEqual(d["to"], .string("Girl")); XCTAssertEqual(d["point"], .string("mouth")); XCTAssertEqual(m.scene.layers.last?.title, "Smile."); XCTAssertEqual(m.scene.layers.last?.icon, "bubble.left")
+        let s = Subject(m, layer: m.scene.layers.last!.id); XCTAssertTrue(s.isPlaced); XCTAssertNil(AddOn.all.first { $0.id == "bubble" }); XCTAssertFalse(AddOn.all.first { $0.id == "stroke" }!.isOffered(s))
         XCTAssertEqual(RouteFields.targets(doc().opened(doc().layers[0])), ["Left", "Right"])
     }
 }

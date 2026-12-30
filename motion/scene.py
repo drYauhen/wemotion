@@ -413,8 +413,9 @@ class Layer:
         return t < max(last, v[1])
 
     # ---------- building units ----------
+    def build_bubble(self, s, scene): return [Unit(bubble.BubbleSprite(self, s, scene), 0)]
+
     def build_text(self, s, scene):
-        if isinstance(s.get("bubble"), dict): return [Unit(bubble.BubbleSprite(self, s, scene), 0)]
         style = {k: s[k] for k in ("font", "size", "color", "gradient", "gradient_bands", "stroke", "shadow") if k in s}
         style.setdefault("font", "Inter-ExtraBold"); style.setdefault("size", 160)
         font = load_font(style["font"], style["size"]); split = s.get("split", "chars")
@@ -642,7 +643,7 @@ class Layer:
             f = form.of(s); made = f.made(s["_box"], s["_form"].get("box")) if f else edges.around(edge, s["_box"]); view = slides.ViewSprite(sprite, made, window, edge=edge, form=f, box=f and s["_form"].get("box"))
             if not inset.is_inset(s): return [Unit(view, 0)]
             out = [Unit(view, 0)]; o = s["inset"].get("tail")
-            if isinstance(o, dict): out.append(Unit(bubble.BubbleSprite(self, {"text": "", "position": s.get("position", self._center), "seed": s.get("seed", 1), "bubble": {**o, "kind": "thought"}}, scene, s["_box"]), 0))
+            if isinstance(o, dict): out.append(Unit(bubble.BubbleSprite(self, {**o, "kind": "thought", "text": "", "position": s.get("position", self._center), "seed": s.get("seed", 1)}, scene, s["_box"]), 0))
             return out
         cut = isinstance(s.get("outline"), dict) and s["outline"].get("mask") == "form"
         if cut:
@@ -801,12 +802,12 @@ class Scene:
         self.clock = spec.get("_clock"); self.place = spec.get("_place") or slides.Place(cues=spec.get("cues"), own=spec)
         self.fps = spec.get("fps", 30)
         layers = effects.unfold_all(spec, lambda m: Layer._warn(spec, m)); spec["colors"] = colors = palette.of(spec)      # roles become colors before anything is built
-        spec.update({k: palette.painted({k: spec[k]}, colors)[k] for k in ("panels", "living_frame", "carousel", "relay", "inside_effects", "styles", "preview_bg") if spec.get(k)}); layers = [palette.layer(l, colors) for l in layers]
+        spec.update({k: palette.painted({k: spec[k]}, colors)[k] for k in ("panels", "carousel", "relay", "inside_effects", "styles", "preview_bg") if spec.get(k)}); layers = [palette.layer(l, colors) for l in layers]
         layers, warns = slides.settle(layers, spec)
         spec["_warnings"] += warns; until = spec.get("active_until"); spec["layers"] = layers = slides.aside(layers, until)
         self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)
         layers = relay.strip(arrange.panels(layers, spec, lambda m: Layer._warn(spec, m)), spec)
-        self.order = arrange.order(layers) if arrange.laid(spec) is not None else list(range(len(layers)))
+        self.order = arrange.order(layers) if isinstance(spec.get("panels"), dict) else list(range(len(layers)))
         self.carousel, row = arrange.row(layers, spec); self.ghosts = []
         for j, i in enumerate(row):   # its screens come and go with the row, not in ways of their own
             l = layers[i] = {**{k: v for k, v in layers[i].items() if k not in ("in", "out", "transition", "strip")}, "_row": True}
@@ -972,7 +973,7 @@ class Scene:
         canvas = Image.new("RGBA", (max(1, round(self.w * scale)), max(1, round(self.h * scale))))
         root = None if scale == 1.0 else scale_matrix(scale)
         if near: root = near if root is None else mul(root, near)
-        color = (arrange.laid(self.spec) or {}).get("color"); ghosts = [] if rest else [g for g in self.ghosts if not g.spec.get("off")]
+        color = (self.spec.get("panels") or {}).get("color"); ghosts = [] if rest else [g for g in self.ghosts if not g.spec.get("off")]
         made, before = {}, {}      # pictures of layers that take over, and how much there is of the one before them
         def alone(l):
             if id(l) not in made: made[id(l)] = Image.new("RGBA", canvas.size); self._draw(made[id(l)], l, t, rest, scale, root)
@@ -995,7 +996,7 @@ class Scene:
             if not self.on_screen(layer, t, rest) or near and layer.spec.get("_box") and self.camera.misses(layer, near): continue
             if not rest and layer.spec.get("_box") and layer.units[0].sprite.gone: continue
             if layer.covered is not None and not rest and t >= layer.covered - 1e-6: alone(layer); continue
-            if arrange.laid(self.spec) is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
+            if self.spec.get("panels") is not None and layer.spec.get("in_panels") == "behind": self._behind(canvas, layer, t, rest, scale, root); continue
             if not rest: arrange.clear(canvas, layer, root)
             fx = None if rest or not layer.is_slide and not layer.after_whom else self._taking_over(layer, t, canvas.size, scale)
             away = [] if rest else [(b, f) for b in layer.next if not b.spec.get("off") and (f := self._taking_over(b, t, canvas.size, scale)) and (f.get("old") or not b.is_slide)]

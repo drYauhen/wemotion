@@ -9,7 +9,7 @@ DIR = tempfile.mkdtemp()
 shape = lambda size, color, at, **k: {"type": "shape", "size": size, "color": color, "position": at, **k}
 def panel(name, color, **k): return {"type": "slide", "name": name, "start": 0, "duration": 20, "size": [400, 400], "layers": [shape([400, 400], color, [200, 200]), shape([40, 40], "#FFFFFF", [200, 80], name="face", move={"x": [[0, 0], [10, 100]]})], **k}
 def page(route, *insets, **more): return {"width": 800, "height": 400, "fps": 10, "duration": 20, "layers": [{"type": "slide", "name": "Page", "start": 0, "duration": 20,
-    "living_frame": {"edge": None, "camera": {"follow": False}, "route": route, **more}, "layers": [panel("A", "#FF0000"), panel("B", "#0000FF"), *insets]}]}
+    "panels": {"edge": None, "camera": {"follow": False}, "route": route, **more}, "layers": [panel("A", "#FF0000"), panel("B", "#0000FF"), *insets]}]}
 def boss(**k): o = {"of": "B", "size": [100, 100], **k.pop("inset", {})}; return {"type": "slide", "name": "Boss", "position": [200, 200], "layers": [], "inset": o, **k}
 def built(s): sc = Scene(copy.deepcopy(s)); assert not sc.warnings, sc.warnings; return sc.layers[0].units[0].sprite.scene
 def own(sc, i, t): l = sc.layers[i]; return round(l.units[0].sprite.time(t - l.start), 3)
@@ -56,7 +56,7 @@ def test_with_a_visit():
     sc = built(page(THERE, boss(visit="Back", inset={"tail": {"to": ["A", "face"], "point": "top"}}))); l = sc.layers[2]
     assert l.start == 8 and abs(l.end - 12.3) < 1e-6 and l._out_time(l.units[0])[0] == 12 and own(sc, 1, 12) == 8 and own(sc, 2, 10) == 6
     s = page(THERE, boss(visit="Back", start=1, duration=2)); l = built(s).layers[2]; assert (l.start, l.end) == (9, 11)
-    s["layers"][0]["living_frame"]["route"][1]["stay"] = 6; assert built(s).layers[2].start == 11      # it moves along
+    s["layers"][0]["panels"]["route"][1]["stay"] = 6; assert built(s).layers[2].start == 11      # it moves along
 
 
 def test_forms_and_edges():
@@ -65,7 +65,7 @@ def test_forms_and_edges():
     assert abs(ink(shape="box")[0] - 1) < 0.01 and abs(ink()[0] - np.pi / 4) < 0.02
     for s in ("cloud", "burst", "heart"): assert 0.4 < ink(shape=s)[0] < 0.95, s
     for k in ("comic", "torn", "line"): _, sp = ink(edge={"kind": k}); assert sp.pad >= 0 and sp.made.sheet, k
-    s = page(THERE, boss(start=0, duration=9)); s["layers"][0]["living_frame"]["edge"] = {"kind": "comic"}; assert built(s).layers[2].units[0].sprite.made.sheet      # the edge of the page
+    s = page(THERE, boss(start=0, duration=9)); s["layers"][0]["panels"]["edge"] = {"kind": "comic"}; assert built(s).layers[2].units[0].sprite.made.sheet      # the edge of the page
     sp = ink(size=[200, 80])[1]; assert (sp.size[0] - 2 * sp.pad, sp.size[1] - 2 * sp.pad) == (200, 80)
 
 
@@ -75,7 +75,7 @@ def test_closer_and_the_same_panel_twice():
 
 
 def test_a_bubble_of_the_one_in_it():
-    say = {"type": "text", "text": "Come home.", "size": 30, "position": [330, 60], "bubble": {"to": ["Boss", "face"], "point": "top"}, "in": {"preset": "pop", "delay": 2}}
+    say = {"type": "bubble", "text": "Come home.", "size": 30, "position": [330, 60], "to": ["Boss", "face"], "point": "top", "in": {"preset": "pop", "delay": 2}}
     sc = built(page(THERE, boss(start=1, duration=2.5), say)); x, y = sc.layers[3].units[0].sprite.aim(1, False); assert abs(x - 200) < 1 and abs(y - 165) < 1, (x, y)
     assert sc.layers[3].anim_out["at"] == 4      # it goes with the visit
 
@@ -102,7 +102,7 @@ def test_a_song_is_heard_once():
 
 
 def test_check():
-    good = page(THERE, boss(visit="Back", inset={"tail": {"to": ["A", "face"], "point": "top"}, "shape": "cloud"})); good["layers"][0]["living_frame"].pop("edge"); assert not errors(good), errors(good)
+    good = page(THERE, boss(visit="Back", inset={"tail": {"to": ["A", "face"], "point": "top"}, "shape": "cloud"})); good["layers"][0]["panels"].pop("edge"); assert not errors(good), errors(good)
     def said(**o): s = copy.deepcopy(good); s["layers"][0]["layers"][2]["inset"].update(o); return errors(s) + " ".join(f["text"] for f in check.check(s, DIR))
     assert "did you mean `cloud`" in said(shape="clowd") and "unknown setting `clok`" in said(clok="own") and "needs `clock: own`" in said(begin=3) and "no panel “C”" in said(of="C")
     assert "unknown setting `pont`" in said(tail={"to": "A", "pont": "x"})

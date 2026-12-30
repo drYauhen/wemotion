@@ -116,6 +116,7 @@ Nothing is drawn from them. A person presses a little late, so look at the small
 
 ## Layers
 - `text` — `split: chars | words | lines`, `font`, `size`, `color` or `gradient`, `stroke`, `shadow`, `tracking`, `align`
+- `bubble` — words in a speech bubble with a tail to the one who speaks ("Comics")
 - `image` — any PNG (for example from an image generator), `width`/`scale`, optional `guides` + `regions` (see below)
 - `shape` — `rect | ellipse`, cloud, burst or a figure of the library, `size`, `radius`, `color`/`gradient`, or `stripes` that can run ("Ribbon, stripes and the colors of a project")
 - `ribbon` — color bands across the frame: straight, a wave or through points, also as a floor (the same place)
@@ -412,6 +413,7 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
 
   `edge` is one edge for all, a slide's own wins. A panel shows its slide as large as it takes to fill it; `focus: [0.5, 0.5]` is the
   part that is seen, `scale` above 1 comes closer. `in_panels: over` on a slide: it is no panel and lies over them.
+  With a `route` they live: only the active one plays and the camera goes to it, see "Comics".
   `in_panels: behind` on any layer: it is seen only through the panels, so it passes from one to the next under the edges.
 - **Carousel.** `carousel:` makes the slides whole screens in a row that scrolls from one to the next, the neighbours smaller and darker:
 
@@ -450,8 +452,8 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `idle
 
 Try `scenes/sequence.yaml` (the older form). Code: `motion/slides.py`; checks: `tests/test_slides.py`.
 
-## Comics: script, speech bubbles, living frames
-A page is a slide with the behaviour Living Frame, a panel is a slide with a picture or a clip, a bubble is a text layer.
+## Comics: script, speech bubbles, a route through the panels
+A page is a slide with `panels` and a route, a panel is a slide with a picture or a clip, a bubble is a `bubble` layer.
 Bubbles work on any picture or clip, a page is not needed.
 
 **Script.** `script:` of the project holds what happens and who says what, read from top to bottom like a book. It is not drawn by itself:
@@ -469,24 +471,26 @@ script:
         - {id: c1, say: "One song later"}            # nobody says it: words of the storyteller
 ```
 
-A text layer with `line: d1` takes its words from there, so a line is written and corrected in one place. When it is said is the business of
+A bubble or a text with `line: d1` takes its words from there, so a line is written and corrected in one place. When it is said is the business of
 the layer (`in: {delay: 2.4}`), not of the script.
 
-**Speech bubble.** `bubble:` on a text layer puts its words into a shape that grows with them, with a tail to the one who speaks:
+**Speech bubble.** A layer of the type `bubble`: words in a shape that grows with them, with a tail to the one who speaks:
 
 ```yaml
-- type: text
+- type: bubble
   line: d1                             # or text: "..."
   position: [620, 240]                 # the middle of the bubble
-  size: 46
-  bubble: {kind: speech, to: Nova, point: mouth}
+  size: 46                             # of the letters; `font`, `color`, `align`, `line_height` as for a text
+  kind: speech
+  to: Nova
+  point: mouth
   in: {preset: pop, delay: 2.4, duration: 0.3}
 ```
 
 `kind`: speech, thought, shout, whisper, caption (a box of the storyteller), sound (KRAK!, a burst of its own). The last two have no tail, and their line in the script has no `who`.
 A bubble stays until its visit is over; what lasts a moment leaves by itself: `out: {preset: pop, at: 3, duration: 0.2}`, seconds of the visit. `to` is a layer of this slide, or a way into a slide in it
 (`[Bar, Nova]`); `point` is one of its Points (see Effects), or a place `[x, y]` on this canvas, without `to`. The tail follows the point through a
-clip, poses and moves. More: `width` (longest row, else it finds a good form itself), `color`, `line`, `line_color`, `padding`, `reach` (how far
+clip, poses and moves. More: `width` (longest row, else it finds a good form itself), `paper` (its color), `stroke: {width: 5, color: "#1B1714"}` (the line around it), `padding`, `reach` (how far
 the tail goes to the point).
 
 **Mouths and a free place** are found by macOS Vision, offline (`motion/faces.py`). Mouths become points `mouth`, `mouth 2`... from left to right, and in a
@@ -495,11 +499,14 @@ faces and other bubbles, inside what the panel shows, and free all the time that
 in the order in which the lines are said, and set each one before you ask for the next.
 Agents use `find_mouths` and `bubble_spot`; on the command line `--mouths Page Bar "Bar clip"` and `--bubble-spot Page d1`, the way to the layer; the engine has `{"cmd": "mouths"}` and `{"cmd": "bubble_spot"}` in `--serve`.
 
-**The page.** `living_frame:` is a behaviour of a slide, for a comic and for any panels that live one after another. It places slides like `panels` (same `gap`,
-`margin`, `direction`, `widths`, `color`, `edge`; `shadow` is off), but begins as paper with ink frames. A **route** says who is active and when:
+**The page.** Panels with a **route** live one after another: a comic, or a living collage. It says who is active and when. Paper and ink frames are only a look,
+in the app *Ready Looks, Comic Page*; the route works on any panels:
 
 ```yaml
-living_frame:
+panels:
+  gap: 22
+  color: "#F3EAD6"                     # the paper
+  shadow: false
   widths: [1, 1.5, 1]
   edge: {kind: comic, params: {width: 5, style: double, shadow: 0.35}}
   camera: {time: 1.0, room: 0.03}      # how long a move takes, how much is seen around the panel
@@ -533,7 +540,7 @@ Everything a panel does is a setting. The usual ones make a comic:
 | `states: {active: {opens_to: …}}` | picture: until the whole picture is seen, in the form the picture has / page: over the whole page, the picture is cut off to fit |
 | `neighbors`, of the page or of one visit | shrink: while a frame is open the dividers move, the others get smaller and stay whole / leave: they keep their size and move out, the border of the page cuts them / under: it lies over them |
 | `states: {active: {view: …}}` | which view of its frame, when the frame has several, see Frames with views |
-| `color` | the paper, `#F3EAD6` / null: none, what lies under the page is seen between the frames |
+| `color` | none: what lies under the page is seen between the frames / the color of the paper |
 | `states: {inactive: {zoom: …, focus: …}}` | 1 / 2 = twice as close, `focus: [0.5, 0.9]` = its lower part: first only the feet are seen, then the whole dance |
 | `enlarge` | 2: frames open and the camera comes close until a picture is twice as large as its own pixels / 0 = no limit |
 | `states: {active: {frame: …}}` | held: its whole frame stays on the screen, sides that would be cut off move in, the picture stays where it is / own |
@@ -571,7 +578,7 @@ the carousel, it is seen between the pages. When the paper should stay and only 
 around slanted panels and figures; only the cut corners of the comic frame are rounded there.
 
 A panel that stood still has a clock of its own. Its beats are those of the song at the time when it plays; lyrics, a Relay or a Collage in it hear the song of its first visit.
-Without a route all panels play. A row of the page is a slide with `panels: {direction: down}`: it takes the gap and the frames of the page.
+Without a route all panels play. A row of the page is a slide with `panels: {direction: down}`: it takes the gap, the shadow and the frames of the page. With a route of its own it is no row but a page by itself.
 
 **Insets.** A slide with `inset` is a window that lies over the page (`motion/inset.py`): the boss in a circle while the others talk, a thought with a clip in it, a magnifying glass.
 
@@ -593,9 +600,9 @@ Without a route all panels play. A row of the page is a slide with `panels: {dir
 | `clock` | scene: the time of the panel. Both show the same moment, and the panel goes on while the inset is there / own: the panel stands still |
 | `begin`, `plays` | only with a clock of its own: where it begins (start, seconds, a marker) and false = one still moment |
 | `clip_end` | as on the page / hold / loop / bounce |
-| `tail: {to, point}` | small clouds that lead to the one who thinks it; also `color`, `line`, `line_color`, `reach` |
+| `tail: {to, point}` | small clouds that lead to the one who thinks it; also `paper`, `stroke`, `reach` |
 
-It has the edge of the page, if it says nothing else. A bubble finds the one in it by its name: `bubble: {to: [Call, Office clip], point: mouth}`. The same panel as the active one
+It has the edge of the page, if it says nothing else. A bubble finds the one in it by its name: `to: [Call, Office clip], point: mouth`. The same panel as the active one
 with a larger `scale` is a magnifying glass. The place of an inset is on the page, so the camera moves over it. It works on slides without a page, too.
 
 **An inset grows.** A visit that names it, `{active: Call}`, makes it active: the window grows over the page and gets a straight frame, and goes back when the visit is over. In its slide
@@ -634,7 +641,11 @@ layers:
   name: Page
   start: 0
   duration: 25
-  living_frame:
+  panels:
+    gap: 22
+    color: "#F3EAD6"                     # paper, and the frames of a comic
+    edge: {kind: comic}
+    shadow: false
     widths: [1, 1.2, 1]
     slant: [9, -7]                       # the dividers lean
     route:
@@ -675,9 +686,9 @@ layers:
     in: {preset: pop, delay: 0.8, duration: 0.4}
     inset: {of: Office, size: [280, 280], shape: circle}
     states: {active: {opens_to: page}}
-  - {type: text, line: d1, visit: Tower, position: [880, 230], size: 30, bubble: {to: [Call, Ada], point: right}, in: {preset: pop, delay: 1.6, duration: 0.3}}
-  - {type: text, line: d2, visit: Answer, position: [600, 210], size: 30, bubble: {to: [Tower, Nova], point: right}, in: {preset: pop, delay: 1.2, duration: 0.3}}
-  - {type: text, line: d3, visit: Both, position: [1130, 180], size: 40, bubble: {to: [Office, Ada], point: left}, in: {preset: pop, delay: 1.3, duration: 0.3}}
+  - {type: bubble, line: d1, visit: Tower, position: [880, 230], size: 30, to: [Call, Ada], point: right, in: {preset: pop, delay: 1.6, duration: 0.3}}
+  - {type: bubble, line: d2, visit: Answer, position: [600, 210], size: 30, to: [Tower, Nova], point: right, in: {preset: pop, delay: 1.2, duration: 0.3}}
+  - {type: bubble, line: d3, visit: Both, position: [1130, 180], size: 40, to: [Office, Ada], point: left, in: {preset: pop, delay: 1.3, duration: 0.3}}
 ```
 
 **What the check says of a comic**: a bubble that comes when its visit is over, words that are seen for less time than reading takes, two visits with one name, an inset that is
@@ -780,7 +791,7 @@ roles: {inactive: thin, active: thick}     # also waiting, next, shown; rest = n
 ```
 
 A project names it wherever an `edge` can stand: `edge: Ink`, or with changes `edge: {extends: Ink, params: {color: "#1D3FBB"}, roles: {active: thin}}`. `view: thick` is always that view, on a
-picture for example. On a Living Frame `states: {active: {view: thick}}` gives the roles as well, for the page, one panel or one visit, the nearest wins; the frame goes smoothly from one view to
+picture for example. On panels with a route `states: {active: {view: thick}}` gives the roles as well, for the page, one panel or one visit, the nearest wins; the frame goes smoothly from one view to
 the next along with the change. `states: {rest: …}` and `{moving: …}` take only a `view`.
 
 It is a reference: a change of the file is seen in every project that names it. When the old projects should stay as they are, save the better one under a new name and archive the old one,
@@ -1047,7 +1058,7 @@ effects:
 
 `when`: always, beat, at, or a moment of the layer: `in` (it is there: a drop has landed, a collage put it down, a relay or a carousel has
 its turn), `out`, `pose`, `change` (all three), `land` (it is on the ground again after a jump of a `bounce` that lies on it, too). Without a way in, an effect on `in` or `change` lets the layer appear at its start.
-`active`: a panel or an inset of a living frame becomes active, at the beginning of its visit. The effect lies on the panel, or in `inside_effects` of the page or of the row.
+`active`: a panel or an inset of a page with a route becomes active, at the beginning of its visit. The effect lies on the panel, or in `inside_effects` of the page or of the row.
 Some things last, and an effect can go on just as long: `moves`, `grows`, `shrinks` (as strong as it goes on: the speed of a move). Where they
 begin and end there are moments, too: `starts`, `stops`, `grown`. A carousel, a collage and the ways in and out say these.
 `roles: [side]` keeps an effect to what the layer is at the time in its behaviour: in a carousel `front` (the center) or `side` (a neighbor).

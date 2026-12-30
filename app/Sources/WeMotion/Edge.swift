@@ -163,7 +163,7 @@ struct LayerEdgeFields: View {
     private func set(_ key: String, _ v: JSONValue?) { var e = FrameInfo.edge(d["edge"]); e[key] = v; d["edge"] = .object(e) }
 
     var body: some View {
-        EdgeFields(none: nil, bare: true, states: d["type"]?.string == "slide" && model.inLivingFrame, d: $d)
+        EdgeFields(none: nil, bare: true, states: d["type"]?.string == "slide" && model.onRoute, d: $d)
         if followsFigure {
             let hold = FrameInfo.edge(d["edge"])["hold"], held = hold != nil && hold != .bool(false)
             Picker("When the figure moves", selection: Binding(get: { held }, set: { v in set("hold", v ? .bool(true) : nil) })) {

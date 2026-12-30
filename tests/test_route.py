@@ -18,7 +18,7 @@ def panel(name, *layers, **k):
 
 
 def page(route, *more, **o):
-    return {"width": 800, "height": 400, "fps": 24, "duration": 20, "layers": [panel("A"), panel("B"), panel("C"), *more], "living_frame": {"route": route, "camera": {"time": 0.5}, **o}}
+    return {"width": 800, "height": 400, "fps": 24, "duration": 20, "layers": [panel("A"), panel("B"), panel("C"), *more], "panels": {"route": route, "camera": {"time": 0.5}, **o}}
 
 
 def errors(s): return [x["text"] for x in check.check(s, None) if x["level"] == "error"]
@@ -46,24 +46,24 @@ def test_a_visit_that_stands():
 
 
 def test_longer_visit_moves_the_rest():
-    s = page(copy.deepcopy(THERE[:3])); s["living_frame"]["route"][2]["name"] = "Back"
-    s["layers"].append({"type": "text", "text": "Hi", "size": 30, "position": [400, 60], "visit": "Back", "bubble": {"to": "A", "point": "top"}, "in": {"preset": "pop", "delay": 0.5, "duration": 0.2}})
-    s["layers"].append({"type": "text", "text": "Ho", "size": 30, "position": [600, 60], "visit": "B", "bubble": {"kind": "caption"}, "in": {"preset": "pop", "delay": 0.1, "duration": 0.2}})
+    s = page(copy.deepcopy(THERE[:3])); s["panels"]["route"][2]["name"] = "Back"
+    s["layers"].append({"type": "bubble", "text": "Hi", "size": 30, "position": [400, 60], "visit": "Back", "to": "A", "point": "top", "in": {"preset": "pop", "delay": 0.5, "duration": 0.2}})
+    s["layers"].append({"type": "bubble", "text": "Ho", "size": 30, "position": [600, 60], "visit": "B", "kind": "caption", "in": {"preset": "pop", "delay": 0.1, "duration": 0.2}})
     seen = lambda sc, i, t: sc.layers[i].state(sc.layers[i].units[0], t).get("opacity", 1) > 0.01 and sc.layers[i].start <= t
     sc = built(s); assert sc.layers[3].start == 6 and sc.layers[4].start == 4; assert sc.layers[4].anim_out["at"] == 2 and seen(sc, 4, 5.5) and seen(sc, 3, 9) and not seen(sc, 3, 6.3) and not seen(sc, 4, 6.5) and not sc.layers[3].anim_out
-    s["living_frame"]["route"][0]["stay"] = 4; assert built(s).layers[3].start == 7
-    s["living_frame"]["bubbles"] = "stay"; assert not built(s).layers[4].anim_out
+    s["panels"]["route"][0]["stay"] = 4; assert built(s).layers[3].start == 7
+    s["panels"]["bubbles"] = "stay"; assert not built(s).layers[4].anim_out
     s["layers"][3]["visit"] = "Bak"; assert any("Bak" in w for w in Scene(s).warnings)
 
 
 def test_begin():
     s = page([{"active": "A", "at": 0, "stay": 3}, {"active": "B", "stay": 2}, {"active": "A", "begin": "Act 2"}]); s["layers"][0]["markers"] = [{"name": "Act 2", "t": 10}]
     sc = built(s); assert [own(sc, 0, t) for t in (2, 4, 5, 7)] == [2, 3, 10, 12]
-    s["living_frame"]["route"][2]["begin"] = "start"; assert own(built(s), 0, 6) == 1
-    s["living_frame"]["route"][2]["begin"] = 4.5; assert own(built(s), 0, 6) == 5.5
-    del s["living_frame"]["route"][2]["begin"]; s["living_frame"]["begin"] = "start"; assert own(built(s), 0, 6) == 1
-    s["living_frame"]["route"][2]["begin"] = "Act 3"; assert any("Act 3" in w for w in Scene(s).warnings)
-    s["layers"][0]["duration"] = 6; s["living_frame"]["route"][2]["begin"] = "Act 2"; assert own(built({**s, "duration": 20}), 0, 5.9) == 10.9      # its own time may be longer than its place
+    s["panels"]["route"][2]["begin"] = "start"; assert own(built(s), 0, 6) == 1
+    s["panels"]["route"][2]["begin"] = 4.5; assert own(built(s), 0, 6) == 5.5
+    del s["panels"]["route"][2]["begin"]; s["panels"]["begin"] = "start"; assert own(built(s), 0, 6) == 1
+    s["panels"]["route"][2]["begin"] = "Act 3"; assert any("Act 3" in w for w in Scene(s).warnings)
+    s["layers"][0]["duration"] = 6; s["panels"]["route"][2]["begin"] = "Act 2"; assert own(built({**s, "duration": 20}), 0, 5.9) == 10.9      # its own time may be longer than its place
 
 
 def test_several_and_the_camera():
@@ -75,7 +75,7 @@ def test_several_and_the_camera():
 
 
 def test_the_nearer_setting_wins():
-    s = page(THERE, states={"inactive": {"plays": True, "bright": 0.8}, "shown": {"bright": 0.3}}); s["layers"][2]["states"] = {"waiting": {"plays": False}}; s["living_frame"]["route"][1]["states"] = {"next": {"bright": 0.1}}
+    s = page(THERE, states={"inactive": {"plays": True, "bright": 0.8}, "shown": {"bright": 0.3}}); s["layers"][2]["states"] = {"waiting": {"plays": False}}; s["panels"]["route"][1]["states"] = {"next": {"bright": 0.1}}
     sc = built(s); assert own(sc, 0, 5) == 5 and own(sc, 2, 5) == 0 and lit(sc, 3) == [1, 0.8, 0.8] and lit(sc, 5) == [0.1, 1, 0.8] and lit(sc, 9) == [1, 0.3, 0.8]
     alive = built(page([{"active": "A", "at": 1}], states={"inactive": {"plays": True, "bright": 1}}, camera={"follow": False}))      # a living collage
     assert [own(alive, i, 7) for i in range(3)] == [7, 7, 7] and lit(alive, 5) == [1, 1, 1] and alive.camera.view(5)[0] == 1
@@ -102,8 +102,8 @@ def test_clip_end():
     f = os.path.join(DIR, "clip.mp4"); subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x160:rate=10:duration=1", "-pix_fmt", "yuv420p", f], check=True)
     clip = {"type": "video", "src": f, "position": [200, 200]}; s = page([{"active": "A", "at": 0}]); s["layers"][0]["layers"].append(clip)
     end = lambda s: built(s).layers[0].units[0].sprite.scene.layers[2].source.end
-    assert end(s) == "hold"; clip["end"] = "loop"; assert end(s) == "loop"; del clip["end"]; s["living_frame"]["clip_end"] = "bounce"; assert end(s) == "bounce"
-    s["panels"] = s.pop("living_frame"); s["panels"] = {}; assert end(s) == "loop"
+    assert end(s) == "hold"; clip["end"] = "loop"; assert end(s) == "loop"; del clip["end"]; s["panels"]["clip_end"] = "bounce"; assert end(s) == "bounce"
+    s["panels"] = {}; assert end(s) == "loop"
 
 
 def test_song_of_a_panel():
@@ -114,10 +114,10 @@ def test_song_of_a_panel():
 
 
 def test_check_and_agent():
-    def broken(f): s = page(copy.deepcopy(THERE)); f(s, s["living_frame"]); return " ".join(errors(s))
+    def broken(f): s = page(copy.deepcopy(THERE)); f(s, s["panels"]); return " ".join(errors(s))
     assert "plais" in broken(lambda s, o: o.update(states={"inactive": {"plais": True}})) and "resting" in broken(lambda s, o: o.update(states={"resting": {}}))
     assert "staay" in broken(lambda s, o: o["route"][0].update(staay=2)) and "visit" in broken(lambda s, o: s["layers"][0].update(visit="B")) and broken(lambda s, o: o.update(clip_end="stop"))
-    s = page(THERE); s = {**s, "layers": [{**{k: v for k, v in s.items() if k in ("layers", "living_frame")}, "type": "slide", "name": "Page", "start": 2, "duration": 20}], "duration": 22}; del s["living_frame"]
+    s = page(THERE); s = {**s, "layers": [{**{k: v for k, v in s.items() if k in ("layers", "panels")}, "type": "slide", "name": "Page", "start": 2, "duration": 20}], "duration": 22}; del s["panels"]
     assert "route A, B, A, page" in agent.outline(s); outside, l = agent.Work._outside(built(s), [0, 0]); assert l.spec["name"] == "A" and outside(2) == 5 and outside(4) == 9
 
 

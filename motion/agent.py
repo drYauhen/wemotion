@@ -71,8 +71,8 @@ def ensure_app():
 def title(l):
     """The name the app shows for a layer (Layer.title in Model.swift)."""
     t = l.get("type")
-    if t == "text" and l.get("line") is not None: return l.get("name") or f"Line {l['line']}"
-    if t == "text": return " ".join((l.get("text") or "").split("\n")).strip() or "Text"
+    if t in ("text", "bubble") and l.get("line") is not None: return l.get("name") or f"Line {l['line']}"
+    if t in ("text", "bubble"): return " ".join((l.get("text") or "").split("\n")).strip() or t.capitalize()
     if t in ("image", "video", "svg", "sound"): return l.get("name") or (not l.get("src") and (l.get("place") or {}).get("name")) or os.path.basename(l.get("src") or (l.get("page") or {}).get("folder") or t)
     if t == "shape": return l.get("name") or ("Keep Clear" if l.get("clear") else "Empty Frame" if l.get("empty") else {"rect": "Rectangle"}.get(n := l.get("shape", "rect"), n.capitalize()))
     if t == "flight": return "Flight"
@@ -246,13 +246,13 @@ def _line(i, l, spec):
     elif l.get("sound") is False: out.append("muted")
     if l.get("backwards") is True: out.append("backwards")
     if l.get("line") is not None: said = script.find(spec.get("script"), l["line"]) or {}; out.append(f"{said.get('who') or 'says'}: “{said.get('say', '')}”")
-    if isinstance(l.get("bubble"), dict): to = l["bubble"].get("to"); out.append(f"bubble {l['bubble'].get('kind', 'speech')}" + (f" to {' > '.join(map(str, to)) if isinstance(to, list) else to}" if to else ""))
+    if l.get("type") == "bubble": to = l.get("to"); out.append(l.get("kind", "speech") + (f" to {' > '.join(map(str, to)) if isinstance(to, list) else to}" if to else ""))
     if l.get("points"): out.append("points " + ", ".join(l["points"]))
-    if (l.get("living_frame") or {}).get("route"): out.append("route " + ", ".join(str(v.get("name") or v.get("active") or "page") for v in l["living_frame"]["route"] if isinstance(v, dict)))
+    if (l.get("panels") or {}).get("route"): out.append("route " + ", ".join(str(v.get("name") or v.get("active") or "page") for v in l["panels"]["route"] if isinstance(v, dict)))
     if isinstance(l.get("inset"), dict): out.append("inset" + (f" of {' > '.join(of) if isinstance(of, list) else of}" if (of := l["inset"].get("of")) else ""))
     if l.get("shape") and l.get("type") == "slide": out.append(f"form {l['shape']}")
     if l.get("visit"): out.append(f"visit “{l['visit']}”")
-    out += [k for k in ("panels", "living_frame", "carousel", "relay", "collage", "strip", "edge", "move", "place", "music", "stripes", "colors") if l.get(k)]
+    out += [k for k in ("panels", "carousel", "relay", "collage", "strip", "edge", "move", "place", "music", "stripes", "colors") if l.get(k)]
     for k in ("in", "idle", "out", "transition"):
         if isinstance(l.get(k), dict): out.append(f"{k} {l[k].get('preset', '')}".strip())
     fx = [str(e.get("effect") or e.get("set")) for e in l.get("effects") or [] if isinstance(e, dict)]
@@ -520,8 +520,8 @@ class Work:
         put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())
         put("form of a panel or an inset", [{"name": n} for n in form.FORMS])
         put("style, for `change_style`", [{"name": x["name"], "doc": x["about"], "roles": restyle.get(x["name"]).get("roles")} for x in c["all_styles"]]); put("role of a layer, for styles", c["roles"])
-        more = {"panels": check.MORE_PANELS, "living_frame": check.MORE_LIVING, "carousel": check.MORE_CAROUSEL, "ribbon": {"points": ("a list of [x, y], px of the canvas, for `line: through points`", None)}}      # settings that are no single number or choice
-        for k in ("panels", "living_frame", "state", "camera", "bubble", "inset", "carousel", "relay", "ribbon", "stripes"): every.append(("settings of", k, "", {**c[k], **{n: what for n, (what, _) in more.get(k, {}).items() if n not in c[k]}}))
+        more = {"panels": check.MORE_PANELS, "bubble": {k: check.KINDS["bubble"][k] for k in ("text", "line", "to", "point", "stroke")}, "carousel": check.MORE_CAROUSEL, "ribbon": {"points": ("a list of [x, y], px of the canvas, for `line: through points`", None)}}      # settings that are no single number or choice
+        for k in ("panels", "state", "camera", "bubble", "inset", "carousel", "relay", "ribbon", "stripes"): every.append(("settings of", k, "", {**c[k], **{n: what for n, (what, _) in more.get(k, {}).items() if n not in c[k]}}))
         if not search:
             by = {}
             for kind, n, *_ in every: by.setdefault(kind, []).append(n)

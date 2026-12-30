@@ -39,7 +39,7 @@ extension SceneDoc {
     mutating func shorten(copiesOf name: String, to zone: Double) {
         func walk(_ d: Dict) -> Dict {
             guard let ls = d["layers"]?.array else { return d }
-            var d = d; let placed = ["panels", "living_frame", "carousel", "relay"].contains { d[$0] != nil }
+            var d = d; let placed = ["panels", "carousel", "relay"].contains { d[$0] != nil }
             d["layers"] = .array(ls.map { v in
                 guard var o = v.object else { return v }
                 let l = Layer(d: o)

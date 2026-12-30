@@ -81,7 +81,7 @@ def test_the_song_of_a_slide_fades_with_its_slide():
     for more in ({}, {"from": 3}): near(loud(project([slide(1, 5, music=m, **more)], duration=8), 440, 0.5, 1.5, 3, 5, 6.5), [0, full / 2, full, full / 2, 0])
     near(loud(project([slide(4, 9, music=m)], duration=8), 440, 5.5, 7), [full, full / 2])                                # it goes on after the end of the video
     page = {"route": [{"active": "One", "at": 1, "stay": 2}, {"active": "Two", "stay": 2}, {"active": "One", "stay": 3}]}
-    near(loud(project([slide(0, 8, music=m, name="One"), slide(0, 8, name="Two")], living_frame=page, duration=8), 440, 1.5, 2.8, 4, 5.3, 7), [full / 2, full, 0, full, full / 2])      # it stops and goes on
+    near(loud(project([slide(0, 8, music=m, name="One"), slide(0, 8, name="Two")], panels=page, duration=8), 440, 1.5, 2.8, 4, 5.3, 7), [full / 2, full, 0, full, full / 2])      # it stops and goes on
 
 
 def test_the_editor_plays_more_than_the_piece():
@@ -122,7 +122,7 @@ def test_the_sound_of_a_slide_goes_with_it():
     x = sounds(project([RED, slide(3, 2, [RED, noise(seconds=6)], **{"from": 1})], duration=8)); assert heard(x, 880, 2, 4, 5.5) == [0, 0.5, 0]
     page = {"route": [{"active": "One", "at": 2, "stay": 2}, {"active": "Two", "stay": 2}]}
     one, two = slide(0, 8, [RED, noise(seconds=6)], name="One"), slide(0, 8, [RED, noise(hz=1760, seconds=6)], name="Two")
-    x = sounds(project([one, two], living_frame=page, duration=8))
+    x = sounds(project([one, two], panels=page, duration=8))
     assert heard(x, 880, 1, 3, 5) == [0, 0.5, 0] and heard(x, 1760, 1, 3, 5, 7) == [0, 0, 0.5, 0.5]       # what stands still is silent
 
 

@@ -90,7 +90,8 @@ struct LayerInspector: View {
     /// What it cannot be without. Everything else is added (AddOns.swift).
     @ViewBuilder private var own: some View {
         switch type {
-        case "text": TextSection(d: $d); if d["bubble"] == nil { FillSection(d: $d) }
+        case "text": TextSection(d: $d); FillSection(d: $d)
+        case "bubble": TextSection(d: $d); Section("Bubble") { BubbleFields(d: $d) }
         case "image": ImageSection(d: $d)
         case "video": if d["page"] != nil { PageSection(d: $d, pages: model.pages) }; VideoSection(d: $d); ClipSoundSection(d: $d)
         case "sound": SoundSection(d: $d)
@@ -108,7 +109,7 @@ struct LayerInspector: View {
         if !["flight", "lyrics", "zone", "sound"].contains(type) {
             if !(model.scene.layers.first { $0.id == model.selection }.map(model.scene.isPanel) ?? false) { PositionSection(d: $d) }
             // its part in the behavior of the slide around it
-            if model.scene.panelsKey != nil, d["inset"] == nil { InPanelsSection(id: model.selection, d: $d) }
+            if model.scene.hasPanels, d["inset"] == nil { InPanelsSection(id: model.selection, d: $d) }
             if model.scene.behavior == "carousel", type == "slide", d["inset"] == nil { InCarouselSection(d: $d) }
             if model.scene.behavior == "relay" { InRelaySection(d: $d) }
             if model.insideCollage { ElementSection(d: $d) }
@@ -163,13 +164,14 @@ struct RegionInspector: View {
 struct TextSection: View {
     @Binding var d: Dict
     @EnvironmentObject var model: AppModel
+    private var bubble: Bool { d["type"]?.string == "bubble" }
 
     var body: some View {
-        Section("Text") {
+        Section(bubble ? "Words" : "Text") {
             if d["line"] != nil { ScriptLineFields(d: $d) }
             else { TextEditor(text: $d.str("text", "")).font(.body).frame(minHeight: 50, maxHeight: 90) }
             HStack {
-                TextField("Font", text: $d.str("font", d["bubble"] != nil ? BubbleFields.font(model.catalog.fonts) : "Inter-ExtraBold"))
+                TextField("Font", text: $d.str("font", bubble ? BubbleFields.font(model.catalog.fonts) : "Inter-ExtraBold"))
                 Menu {
                     let inter = model.catalog.fonts.filter { $0.hasPrefix("Inter") }
                     if !inter.isEmpty {
@@ -184,15 +186,15 @@ struct TextSection: View {
             if let f = d["font"]?.string, !model.catalog.fonts.isEmpty, !model.catalog.fonts.contains(f), !f.contains("/") {
                 Text("Font “\(f)” not found").font(.caption).foregroundStyle(.red)
             }
-            NumField(label: "Size", value: $d.num("size", 160))
-            if d["bubble"] == nil { Picker("Animate by", selection: $d.str("split", "chars")) {
+            NumField(label: "Size", value: $d.num("size", bubble ? 48 : 160))
+            if !bubble { Picker("Animate by", selection: $d.str("split", "chars")) {
                 Text("characters").tag("chars"); Text("words").tag("words"); Text("lines").tag("lines")
             } }
             Picker("Alignment", selection: $d.str("align", "center")) {
                 Text("left").tag("left"); Text("center").tag("center"); Text("right").tag("right")
             }
-            if d["bubble"] == nil { NumField(label: "Tracking", value: $d.num("tracking", 0)) }
-            NumField(label: "Line height", value: $d.num("line_height", d["bubble"] != nil ? 1.12 : 1.15))
+            if !bubble { NumField(label: "Tracking", value: $d.num("tracking", 0)) }
+            NumField(label: "Line height", value: $d.num("line_height", bubble ? 1.12 : 1.15))
         }
     }
 }

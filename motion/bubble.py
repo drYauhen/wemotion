@@ -1,19 +1,17 @@
-"""A speech bubble: a text layer whose words stand in a shape that grows with them, with a tail to the one who speaks.
+"""The `bubble` layer: words in a shape that grows with them, with a tail to the one who speaks.
 
-    - type: text
+    - type: bubble
       line: d1                         # its words from the script (motion/script.py), or `text`
       position: [620, 240]             # the middle of the bubble
-      size: 46
-      bubble:
-        kind: speech                   # speech | thought | shout | whisper | caption (a box of the storyteller) | sound (KRAK!); these two have no tail, `to` = the panel they go with
-        to: Nova                       # whose words: a layer of this slide or of one in it; [Bar, Nova] = the one in the slide Bar
-        point: mouth                   # a point of that layer (motion/points.py); [x, y] = a place on this canvas, without `to`
-        width: 420                     # the longest row, px; without it the bubble finds a good form by itself
-        color: "#FFFDF6"
-        line: 5
-        line_color: "#1B1714"
-        padding: 26
-        reach: 0.8                     # how far the tail goes towards the point, 1 = all the way; a long tail ends about a letter before it
+      size: 46                         # of the letters; `font`, `color`, `align` and `line_height` as for a text
+      kind: speech                     # speech | thought | shout | whisper | caption (a box of the storyteller) | sound (KRAK!); these two have no tail, `to` = the panel they go with
+      to: Nova                         # whose words: a layer of this slide or of one in it; [Bar, Nova] = the one in the slide Bar
+      point: mouth                     # a point of that layer (motion/points.py); [x, y] = a place on this canvas, without `to`
+      width: 420                       # the longest row, px; without it the bubble finds a good form by itself
+      paper: "#FFFDF6"
+      stroke: {width: 5, color: "#1B1714"}
+      padding: 26
+      reach: 0.8                       # how far the tail goes towards the point, 1 = all the way; a long tail ends about a letter before it
       in: {preset: pop, duration: 0.3}
 
 The end of the tail follows the point: through poses, a moving clip, a moving figure and slides around it. The bubble grows out of
@@ -28,9 +26,10 @@ from .rand import rng
 
 FINE = 2           # drawn this much finer than the canvas
 KINDS = ["speech", "thought", "shout", "whisper", "caption", "sound"]
+STROKE = {"width": 5, "color": "#1B1714"}      # the line around it
 SILENT = ("caption", "sound")      # nobody says them
-SCHEMA["bubble"] = {"kind": P("speech", choices=KINDS), "width": P(0, 0, 3000, "the longest row; 0 = by itself", "px"), "color": P("#FFFDF6"), "line": P(5, 0, 30, "how thick the line around it is", "px"),
-                    "line_color": P("#1B1714"), "padding": P(26, 0, 200, "between the words and the line", "px"), "reach": P(0.8, 0.1, 1, "how far the tail goes towards the point")}
+SCHEMA["bubble"] = {"kind": P("speech", choices=KINDS), "width": P(0, 0, 3000, "the longest row; 0 = by itself", "px"), "paper": P("#FFFDF6"),
+                    "padding": P(26, 0, 200, "between the words and the line", "px"), "reach": P(0.8, 0.1, 1, "how far the tail goes towards the point")}
 FONTS = ("Comic Neue Bold", "Comic Sans MS Bold", "ChalkboardSE", "Inter-ExtraBold")
 SPEAKS = {"speech": "says", "thought": "thinks", "shout": "shouts", "whisper": "whispers", "caption": "tells", "sound": "sounds"}
 
@@ -92,13 +91,14 @@ class BubbleSprite(MovingSprite):
     """body: [x, y, w, h] of the bubble itself on the canvas, without its tail. around: (width, height) of something else that stands
     where the bubble would (motion/inset.py); then only the tail is drawn."""
     def __init__(self, layer, s, scene, around=None):
-        o = s["bubble"]; self.only_tail = around is not None; ps = SCHEMA["bubble"]; self.layer, self.scene, self.o = layer, None, o
+        o = s; self.only_tail = around is not None; ps = SCHEMA["bubble"]; self.layer, self.scene, self.o = layer, None, o
         def get(k):
             d = ps[k]; v = o.get(k, d.default)
             if d.choices: return v if v in d.choices else d.default
             return min(max(float(v), d.min), d.max) if isinstance(d.default, (int, float)) else v
-        self.kind, self.line, self.pad, self.reach = get("kind"), get("line"), get("padding"), get("reach")
-        self.fill, self.ink, self.seed = rgba(get("color")), rgba(get("line_color")), s.get("seed", 1)
+        ink = {**STROKE, **(o["stroke"] if isinstance(o.get("stroke"), dict) else {})}
+        self.kind, self.line, self.pad, self.reach = get("kind"), min(max(float(ink["width"]), 0.0), 30.0), get("padding"), get("reach")
+        self.fill, self.ink, self.seed = rgba(get("paper")), rgba(ink["color"]), s.get("seed", 1)
         text = script.words(s, scene, lambda m: layer._warn(scene, m)); size = float(s.get("size", 46)); self.near = size * 0.75; lh = size * s.get("line_height", 1.12)
         name = s.get("font") or font_name(); one = load_font(name, 100)
         width = get("width"); rs = rows(text, _Scaled(one, size / 100), width, lh); fine = load_font(name, round(size * FINE)); asc, desc = fine.getmetrics()

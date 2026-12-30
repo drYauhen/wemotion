@@ -40,7 +40,7 @@ def page(fx=(), inside=(), row=False, begin="start"):
     ls = [panel("A", "#000000"), panel("B", "#000000")]
     if row: ls = [{"type": "slide", "name": "Row", "start": 0, "duration": 9, "panels": {}, "layers": ls}, panel("C", "#000000")]
     lf = {"begin": begin, "states": {"inactive": {"bright": 1, "plays": True}}, "camera": {"follow": False, "time": 0.2}, "route": [{"active": "A", "at": 3, "stay": 3}, {"active": ["A", "B"], "stay": 1}, {}]}
-    return {"width": 160, "height": 120, "fps": 30, "duration": 9, "living_frame": lf, "layers": ls, **({"inside_effects": list(inside)} if inside else {})}
+    return {"width": 160, "height": 120, "fps": 30, "duration": 9, "panels": lf, "layers": ls, **({"inside_effects": list(inside)} if inside else {})}
 
 
 def test_a_frame_becomes_active():
@@ -55,7 +55,7 @@ def test_a_frame_becomes_active():
 
 
 def test_in_a_row_of_the_page():
-    s = page(fade(when="active"), row=True); s["living_frame"]["route"][0]["active"] = "A"; sc = Scene(s, TMP); inner = sc.layers[0].units[0].sprite.scene
+    s = page(fade(when="active"), row=True); s["panels"]["route"][0]["active"] = "A"; sc = Scene(s, TMP); inner = sc.layers[0].units[0].sprite.scene
     assert [[m.time for m in l.events] for l in inner.layers] == [[3], [6]] and not sc.layers[0].events
 
 

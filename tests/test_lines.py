@@ -9,9 +9,9 @@ W, H = 960, 540
 RED, GREEN, BLUE, GOLD, PAPER = "#C81E1E", "#1E9650", "#1E3CC8", "#DCAA28", "#FFFFFF"
 def slide(name, color, **k): return {"type": "slide", "name": name, "start": 0, "duration": 12, "size": [1600, 900], "layers": [{"type": "shape", "size": [1600, 900], "color": color, "position": [800, 450]}], **k}
 def three(**k): return [slide("A", RED, **k), slide("B", GREEN), slide("C", BLUE)]
-def page(layers, route=(), **o): return {"width": W, "height": H, "fps": 24, "duration": 12, "layers": layers, "living_frame": {"gap": 20, "margin": 20, "color": PAPER, "edge": {"kind": "none"}, "states": {"inactive": {"bright": 1}}, "camera": {"time": 1, "follow": False}, "route": list(route), **o}}
+def page(layers, route=(), **o): return {"width": W, "height": H, "fps": 24, "duration": 12, "layers": layers, "panels": {"shadow": False, "gap": 20, "margin": 20, "color": PAPER, "edge": {"kind": "none"}, "states": {"inactive": {"bright": 1}}, "camera": {"time": 1, "follow": False}, "route": list(route), **o}}
 def built(s):
-    s = copy.deepcopy(s); o = s.get("living_frame") or s["panels"]
+    s = copy.deepcopy(s); o = s["panels"]
     if o.get("edge") == {"kind": "none"}: o["edge"] = {"kind": "comic", "params": {"width": 1, "style": "plain", "shadow": 0}}
     e = [x["text"] for x in check.check(s, None) if x["level"] == "error"]; assert not e, e; sc = Scene(s); assert not sc.warnings, sc.warnings; return sc
 def pic(sc, t): return np.asarray(sc.render(t).convert("RGB")).astype(int)
@@ -35,10 +35,10 @@ def test_lines():
 
 
 def test_slanted_panels():
-    for kind in ("living_frame", "panels"):
-        s = page(three(), slant=[12, -12]); s[kind] = {k: v for k, v in s.pop("living_frame").items() if kind == "living_frame" or k in ("gap", "margin", "color", "edge", "slant")}; s[kind]["shadow"] = False
+    for alive in (True, False):
+        s = page(three(), slant=[12, -12]); s["panels"] = {k: v for k, v in s["panels"].items() if alive or k in ("gap", "margin", "color", "edge", "slant")}; s["panels"]["shadow"] = False
         im = pic(built(s), 1); up, mid, low = (spans(im, y) for y in (40, 270, 500)); who = lambda r: [x[0] for x in r if x[0] != "-"]
-        assert who(up) == who(mid) == who(low) == ["A", "B", "C"], (kind, up, mid, low)
+        assert who(up) == who(mid) == who(low) == ["A", "B", "C"], (alive, up, mid, low)
         end = lambda r, n: next(x[2] for x in r if x[0] == n); assert abs(end(up, "A") - end(low, "A") - 460 * np.tan(np.radians(12))) < 4 and end(up, "B") < end(low, "B") - 80
         gap = lambda r: next(b[1] - a[2] for a, b in zip([x for x in r if x[0] != "-"], [x for x in r if x[0] != "-"][1:])); assert max(map(gap, (up, mid, low))) - min(map(gap, (up, mid, low))) <= 2      # as wide everywhere
     straight = page(three()); lean = page(three(), slant=0); assert np.array_equal(pic(built(straight), 1), pic(built(lean), 1))
@@ -59,7 +59,7 @@ def test_neighbors_make_room():
         assert size(after, "B") > size(half, "B") > size(before, "B") and size(after, "A") < size(half, "A") < size(before, "A") and size(after, "C") < size(before, "C")
         for r in (before, half, after): assert [x[0] for x in r if x[0] != "-"] == ["A", "B", "C"] and all(16 <= x[2] - x[1] <= 26 for x in r if x[0] == "-"), r      # they never touch, and the space stays the same
         assert spans(pic(sc, 11), 270) == before
-        s["living_frame"]["neighbors"] = "under"; under = spans(pic(built(s), 4), 270); assert size(under, "B") == size(after, "B") and size(under, "A") > 0
+        s["panels"]["neighbors"] = "under"; under = spans(pic(built(s), 4), 270); assert size(under, "B") == size(after, "B") and size(under, "A") > 0
         a = built(s).camera.windows; assert a[(0,)].spots[1][:4] == a[(0,)].rest[:4]
     wide["active"]["open"] = 1; sc = built(page(three(), go, states=wide)); assert [x[0] for x in spans(pic(sc, 4), 270) if x[0] != "-"] == ["B"] and sc.layers[0].units[0].sprite.gone      # no room is left
     assert [x[0] for x in spans(pic(sc, 11), 270) if x[0] != "-"] == ["A", "B", "C"]
@@ -84,7 +84,7 @@ def test_neighbors_leave():
 def test_neighbors_of_a_visit():
     go = [{"active": "B", "at": 1, "stay": 3}, {"active": "B", "stay": 3, "neighbors": "leave"}, {}]; s = page(three(), go, states={"active": {"open": 0.5, "frame": "own"}, "inactive": {"bright": 1}})
     a = built(s).camera.windows[(0,)]; w = lambda q: a.spots[q][2] - a.spots[q][0]; assert w(1) < w(0) and abs(w(2) - w(0)) < 2 and a.spots[2][0] < 0
-    s["living_frame"]["neighbors"] = "leave"; a = built(s).camera.windows[(0,)]; assert a.spots[1][:4] == a.spots[2][:4]
+    s["panels"]["neighbors"] = "leave"; a = built(s).camera.windows[(0,)]; assert a.spots[1][:4] == a.spots[2][:4]
 
 
 def test_room_in_rows():

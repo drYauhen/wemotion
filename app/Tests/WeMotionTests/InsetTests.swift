@@ -4,7 +4,7 @@ import XCTest
 /// Windows over a page (Inset.swift).
 @MainActor final class InsetTests: XCTestCase {
     private func doc() -> SceneDoc {
-        var s = SceneDoc.blank(); s.props["duration"] = .number(30); s.layers = ["Bar", "Office"].map { .slide($0, duration: 30) }; s.arrange("living_frame")
+        var s = SceneDoc.blank(); s.props["duration"] = .number(30); s.layers = ["Bar", "Office"].map { .slide($0, duration: 30) }; s.arrange("panels")
         s.addVisit(at: 1, [["Bar"]]); s.addVisit(at: 5, [["Office"]]); s.addVisit(at: 12, []); s.addInset(at: 2); return s
     }
 
@@ -24,8 +24,8 @@ import XCTest
     }
 
     func testLeaningDividers() {
-        var s = doc(); XCTAssertEqual(s.lean(0), 0); s.setLean(0, 60); XCTAssertEqual(s.props["living_frame"]?.object?["slant"], .array([.number(40)])); s.setLean(0, 0); XCTAssertNil(s.props["living_frame"]?.object?["slant"])
-        s.props["living_frame"] = .object(["slant": .number(12)]); s.layers.append(.slide("Yard", duration: 30)); XCTAssertEqual([s.lean(0), s.lean(1)], [12, 12]); s.setLean(1, -5); XCTAssertEqual([s.lean(0), s.lean(1)], [12, -5])
+        var s = doc(); XCTAssertEqual(s.lean(0), 0); s.setLean(0, 60); XCTAssertEqual(s.props["panels"]?.object?["slant"], .array([.number(40)])); s.setLean(0, 0); XCTAssertNil(s.props["panels"]?.object?["slant"])
+        s.props["panels"] = .object(["slant": .number(12)]); s.layers.append(.slide("Yard", duration: 30)); XCTAssertEqual([s.lean(0), s.lean(1)], [12, 12]); s.setLean(1, -5); XCTAssertEqual([s.lean(0), s.lean(1)], [12, -5])
     }
 
     func testRowsAndNoRoute() {

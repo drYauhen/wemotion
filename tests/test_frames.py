@@ -21,7 +21,7 @@ put.t = 1e9
 def page(edge="Lines", states=None, route=None, a=None, **o):
     panel = lambda n, **k: {"type": "slide", "name": n, "start": 0, "duration": 12, "layers": [{"type": "shape", "size": [960, 540], "color": "#808080"}], **k}
     return {"width": 960, "height": 540, "duration": 12, "layers": [panel("A", **(a or {})), panel("B")],
-            "living_frame": {"edge": edge, "gap": 40, "margin": 40, "camera": {"time": 1, "follow": False}, "states": {"inactive": {"bright": 1}, "active": {"frame": "own"}, **(states or {})}, "route": route or [{"active": "A", "at": 1, "stay": 4}, {"active": "B", "stay": 3}, {}], **o}}
+            "panels": {"color": "#F3EAD6", "shadow": False, "edge": edge, "gap": 40, "margin": 40, "camera": {"time": 1, "follow": False}, "states": {"inactive": {"bright": 1}, "active": {"frame": "own"}, **(states or {})}, "route": route or [{"active": "A", "at": 1, "stay": 4}, {"active": "B", "stay": 3}, {}], **o}}
 
 
 def errors(s): return [x["text"] for x in check.check(s, None) if x["level"] == "error"]
@@ -67,7 +67,7 @@ def test_none_and_shadow():
 
 
 def test_reference():
-    p = put(); s = page(); s["layers"][0]["edge"] = "Lines"; keep = repr(s); a = pic(built(s), 0); assert repr(s) == keep and slides.upgrade(s)["living_frame"]["edge"] == "Lines"      # the project keeps the name
+    p = put(); s = page(); s["layers"][0]["edge"] = "Lines"; keep = repr(s); a = pic(built(s), 0); assert repr(s) == keep and slides.upgrade(s)["panels"]["edge"] == "Lines"      # the project keeps the name
     put(params={"width": 16, "style": "plain", "shadow": 0}); assert np.abs(pic(built(s), 0) - a).max() > 100       # another file, another picture
     assert any("Lins" in e for e in errors(page(edge="Lins"))) and any("Lins" in w for w in Scene(page(edge="Lins")).warnings)
     assert any("thik" in e for e in errors(page(states={"active": {"view": "thik"}}))) and any("thik" in e for e in errors(page(edge={"extends": "Lines", "view": "thik"})))

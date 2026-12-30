@@ -43,7 +43,7 @@ def test_cue_in_a_panel():
         "cues": {"Boom": {"start": {"visit": "Again", "plus": 1}, "end": {"visit": "Again", "edge": "end"}}},
         "layers": [{"type": "shape", "size": [400, 400], "color": "#FFFFFF", "tone": "light"}, {"type": "shape", "name": "Night", "size": [400, 400], "color": "#000000", "tone": "dark", "pin": {"start": {"cue": "Boom"}}}, *inside["layers"]]}
     other = {"type": "slide", "name": "Other", "start": 0, "duration": 20, "size": [400, 400], "layers": [{"type": "shape", "size": [400, 400], "color": "#208080"}]}
-    page = {"width": 800, "height": 400, "fps": 24, "duration": 20, "outfits": OUT, "layers": [pan, other], "living_frame": {"route": [{"active": "Dolls", "at": 1, "stay": 4}, {"active": "Other", "stay": 3}, {"active": "Dolls", "stay": 5, "name": "Again"}, {"at": 13}]}}
+    page = {"width": 800, "height": 400, "fps": 24, "duration": 20, "outfits": OUT, "layers": [pan, other], "panels": {"route": [{"active": "Dolls", "at": 1, "stay": 4}, {"active": "Other", "stay": 3}, {"active": "Dolls", "stay": 5, "name": "Again"}, {"at": 13}]}}
     sp = built(page).layers[0].units[0].sprite.slide; dark = []
     for t in (4, 8.5, 9.5):
         own = sp.time(t); dark.append((sp.scene.tone(own), isinstance(wears(sp.scene, own)[0], dict)))

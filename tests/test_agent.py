@@ -86,7 +86,7 @@ def test_look_and_files():
     f = os.path.join(tempfile.mkdtemp(), "a.png"); open(f, "wb").write(b"1")
     assert a.add_files([f]) == a.add_files([f]) == "src: assets/a.png"; open(f, "wb").write(b"2"); assert a.add_files([f]) == "src: assets/a 2.png"
     assert "sparks" in a.catalog() and "color" in a.catalog("sparks") and "Slides" in a.guide() and a.guide("Slides").startswith("## Slides")
-    assert "clock" in a.catalog("inset") and "living_frame.slant" in a.catalog("slant") and "route" in a.catalog("living_frame") and "burst" in a.catalog() and "magnifying" in a.guide("insets") and "yaml" in a.guide("a whole small comic")
+    assert "clock" in a.catalog("inset") and "panels.slant" in a.catalog("slant") and "route" in a.catalog("panels") and "burst" in a.catalog() and "magnifying" in a.guide("insets") and "yaml" in a.guide("a whole small comic")
 
 
 def test_notes_of_clips():

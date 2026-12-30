@@ -4,7 +4,7 @@ import SwiftUI
 
 extension AppModel {
     /// Pictures dropped here become panels, screens or parts of a collage, they do not lie down on a track.
-    var dropsMakeSlides: Bool { scene.panelsKey != nil || scene.behavior == "carousel" || scene.behavior == "relay" || insideCollage }
+    var dropsMakeSlides: Bool { scene.hasPanels || scene.behavior == "carousel" || scene.behavior == "relay" || insideCollage }
 
     /// An empty track over `n`, else over the selected piece. With nothing selected: for pictures under the titles, for sounds at the bottom.
     func addTrack(sound: Bool, over n: Int? = nil) {

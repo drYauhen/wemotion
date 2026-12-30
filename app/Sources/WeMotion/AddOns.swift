@@ -37,7 +37,7 @@ struct Subject {
     var holds: Bool { layer == nil || type == "slide" }
     func isOne(of types: String...) -> Bool { types.contains(type) }
     /// It is put somewhere on the picture, moves and has a look.
-    var isPlaced: Bool { isOne(of: "text", "image", "video", "svg", "shape", "slide", "ribbon") }
+    var isPlaced: Bool { isOne(of: "text", "bubble", "image", "video", "svg", "shape", "slide", "ribbon") }
     var isPanel: Bool { layer.map(model.scene.isPanel) ?? false }
     var isScreen: Bool { model.scene.behavior == "carousel" && (layer.map(model.scene.isPlaced) ?? false) }
     var isInRelay: Bool { layer != nil && model.scene.behavior == "relay" && d["in_relay"]?.string != "still" }
@@ -142,7 +142,7 @@ extension AddOn {
               start: { $0.inside.wrappedValue["music"] = .object([:]) }, rows: { AnyView(SongFields(layer: $0.layer)) }),
         AddOn(id: "colors", group: .inside, title: "Colors", help: "Six colors by what they do: main, bright, warm, dark, cool, light. Whatever takes them by name changes with them", keys: ["colors"], fits: \.holds,
               start: { s in s.inside.wrappedValue["colors"] = .object(Roles.now.mapValues { .string($0) }) }, rows: { AnyView(RoleColorsFields(props: $0.inside)) }),
-        AddOn(id: "behavior", group: .inside, title: "Behavior", help: "", keys: ["panels", "living_frame", "carousel", "relay", "collage"], fits: \.holds,
+        AddOn(id: "behavior", group: .inside, title: "Behavior", help: "", keys: ["panels", "carousel", "relay", "collage"], fits: \.holds,
               heading: { $0.layer == nil ? "Behavior of \($0.model.openName)" : "Behavior" },
               choices: { s in BehaviorFields.kinds(project: s.isProject).map { kind, help in
                   Choice(title: SceneDoc.title(kind), help: help) { $0.model.setBehavior(kind, of: $0.layer?.id) }
@@ -172,12 +172,10 @@ extension AddOn {
               rows: { AnyView(InsetFields(id: $0.layer?.id, d: $0.place)) }),
 
         // how it looks
-        AddOn(id: "edge", group: .look, title: "Edge", help: "Torn paper, scissors, a line, film, flowers, any figures", keys: ["edge"], fits: { $0.isPlaced && !$0.isOne(of: "text", "ribbon") },
+        AddOn(id: "edge", group: .look, title: "Edge", help: "Torn paper, scissors, a line, film, flowers, any figures", keys: ["edge"], fits: { $0.isPlaced && !$0.isOne(of: "text", "bubble", "ribbon") },
               start: put("edge", .object(["kind": .string("torn")])), rows: { AnyView(LayerEdgeFields(d: $0.place)) }),
         AddOn(id: "ground_shadow", group: .look, title: "Shadow", help: "On what lies below it", keys: ["ground_shadow"], fits: \.isPlaced,
               usual: ShadowFields.usual, none: .bool(false), start: put("ground_shadow", .object([:])), rows: { AnyView(ShadowFields(d: $0.place)) }),
-        AddOn(id: "bubble", group: .look, title: "Speech Bubble", help: "The words stand in a bubble that grows with them, its tail points at the one who speaks", keys: ["bubble"], fits: { $0.isOne(of: "text") },
-              start: { s in var d = s.place.wrappedValue; AppModel.bubble(&d); s.place.wrappedValue = d }, rows: { AnyView(BubbleFields(d: $0.place)) }),
         AddOn(id: "stroke", group: .look, title: "Stroke", help: "A line around the letters", keys: ["stroke"], fits: { $0.isOne(of: "text") },
               start: put("stroke", .object(["width": .number(8), "color": .string("#1B1B2F")])), rows: { AnyView(StrokeFields(d: $0.place)) }),
         AddOn(id: "shadow", group: .look, title: "Letter Shadow", help: "Every letter has its own, close behind it", keys: ["shadow"], fits: { $0.isOne(of: "text") },

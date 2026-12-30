@@ -58,7 +58,7 @@ extension AppModel {
     /// They go under the lyrics, so the words stay on top.
     func insertSlides(_ new: [Layer]) {
         guard !new.isEmpty else { return }
-        if scene.panelsKey != nil {
+        if scene.hasPanels {
             scene.addPanels(new); selected = [new[0].id]
             if mode == .edit { mode = .animate }
             return
@@ -110,7 +110,7 @@ extension AppModel {
     @discardableResult
     func dropImages(_ urls: [URL]) -> Bool {
         if mode == .edit { return addImages(urls) }
-        if scene.panelsKey != nil || scene.behavior == "carousel" || scene.behavior == "relay" {
+        if scene.hasPanels || scene.behavior == "carousel" || scene.behavior == "relay" {
             let sounds = urls.filter(SoundFile.isSound), heard = !sounds.isEmpty && addRow(sounds, at: time)
             return addImageSlides(urls) || heard
         }

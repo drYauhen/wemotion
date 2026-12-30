@@ -35,25 +35,15 @@ struct Speaker: Identifiable, Hashable {
 }
 
 extension AppModel {
-    /// What a text needs to be a bubble: dark letters of a size that is read, and it stays one piece.
-    static func bubble(_ d: inout Dict, kind: String = "speech") {
-        d["bubble"] = .object(["kind": .string(kind)])
-        d["color"] = nil; d["gradient"] = nil; d["font"] = nil; d["split"] = nil; d["tracking"] = nil; d["line_height"] = nil
-        if d["size"]?.double ?? 0 > 90 { d["size"] = .number(48) }
-    }
-
     /// A new bubble at the playhead, with a line of the script or with words of its own.
     func addBubble(_ line: String? = nil) {
         let who = line.flatMap { Script.line(scene.props, $0)?["who"]?.string } ?? "", caption = line != nil && who.isEmpty
-        var d: Dict = ["type": .string("text"), "position": .array([.number((scene.width / 2).rounded()), .number((scene.height / 4).rounded())]),
+        var d: Dict = ["type": .string("bubble"), "kind": .string(caption ? "caption" : "speech"), "position": .array([.number((scene.width / 2).rounded()), .number((scene.height / 4).rounded())]),
                        "in": .object(["preset": .string("pop"), "duration": .number(0.3)])]
-        Self.bubble(&d, kind: caption ? "caption" : "speech")
         d["size"] = .number((min(scene.width, scene.height) * 0.046).rounded())
         if let line { d["line"] = .string(line) } else { d["text"] = .string("Say something") }
-        var b = d["bubble"]?.object ?? [:]
-        if !caption, let (s, p) = Speaker.guess(who, Speaker.all(in: scene), cast: Array(Script.cast(scene.props).keys)) { b["to"] = s.value; b["point"] = .string(p) }
-        if caption { b["color"] = .string("#F2C230") }
-        d["bubble"] = .object(b)
+        if !caption, let (s, p) = Speaker.guess(who, Speaker.all(in: scene), cast: Array(Script.cast(scene.props).keys)) { d["to"] = s.value; d["point"] = .string(p) }
+        if caption { d["paper"] = .string("#F2C230") }
         let l = Layer(d: d); add(l)
         if let k = scene.route?.index(at: time), let i = scene.layers.firstIndex(where: { $0.id == l.id }) { var s = scene; s.tie(i, to: k); s.layers[i].d["duration"] = nil; scene = s }      // it stays until the visit is over
         findSpot(l.id)
@@ -97,7 +87,7 @@ struct BubbleFields: View {
     static let silent = ["caption", "sound"]
 
     var body: some View {
-        let b = $d.obj("bubble"), all = Speaker.all(in: model.scene), to = Speaker.way(b.wrappedValue["to"]), who = all.first { $0.way == to || to.count == 1 && $0.way.last == to[0] }
+        let b = $d, line = $d.obj("stroke"), all = Speaker.all(in: model.scene), to = Speaker.way(b.wrappedValue["to"]), who = all.first { $0.way == to || to.count == 1 && $0.way.last == to[0] }
         Picker("Kind", selection: b.str("kind", "speech")) { ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) } }
         if !Self.silent.contains(b.wrappedValue["kind"]?.string ?? "") {
             Picker("Points at", selection: Binding(get: { who?.id ?? to.joined(separator: " > ") }, set: { choose($0, all) })) {
@@ -120,18 +110,17 @@ struct BubbleFields: View {
         NumField(label: "Longest row, px (0: by itself)", value: b.num("width", 0))
         NumField(label: "Room around the words, px", value: b.num("padding", 26))
         NamedColor("Color of the words", $d.str("color", "#1B1714"))
-        NamedColor("Color of the bubble", b.str("color", "#FFFDF6"))
-        NumField(label: "Line, px", value: b.num("line", 5))
-        NamedColor("Color of the line", b.str("line_color", "#1B1714"))
+        NamedColor("Color of the bubble", b.str("paper", "#FFFDF6"))
+        NumField(label: "Line, px", value: line.num("width", 5))
+        NamedColor("Color of the line", line.str("color", "#1B1714"))
         if who != nil { SliderField(label: "The tail reaches", value: b.num("reach", 0.8), range: 0.1...1, help: "1: all the way to the point") }
     }
 
     private func layer(_ s: Speaker) -> Layer? { model.scene.layers.first { $0.title == s.way[0] || $0.d["name"]?.string == s.way[0] } }
 
     private func choose(_ id: String, _ all: [Speaker]) {
-        var b = d["bubble"]?.object ?? [:]
-        guard let s = all.first(where: { $0.id == id }) else { b["to"] = nil; b["point"] = nil; d["bubble"] = .object(b); return }
-        b["to"] = s.value; b["point"] = .string(s.points.first { $0.hasPrefix("mouth") } ?? "top"); d["bubble"] = .object(b)
+        guard let s = all.first(where: { $0.id == id }) else { d["to"] = nil; d["point"] = nil; return }
+        d["to"] = s.value; d["point"] = .string(s.points.first { $0.hasPrefix("mouth") } ?? "top")
     }
 
     private func find(_ l: Layer) {
@@ -140,7 +129,7 @@ struct BubbleFields: View {
             let p = await model.findMouths(l.d); looking = false
             guard !p.isEmpty, model.scene.layers.contains(where: { $0.id == l.id }) else { return }
             model.layerBinding(l.id).obj("points").wrappedValue.merge(p) { a, _ in a }
-            d["bubble"] = .object((d["bubble"]?.object ?? [:]).merging(["point": .string("mouth")]) { $1 })
+            d["point"] = .string("mouth")
         }
     }
 }

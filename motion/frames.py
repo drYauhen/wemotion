@@ -79,7 +79,7 @@ def filled(d, warn):
     if isinstance(d, list): return [filled(x, warn) for x in d]
     if not isinstance(d, dict): return d
     d = dict(d)
-    for k in ("layers", "panels", "living_frame", "pieces"):
+    for k in ("layers", "panels", "pieces"):
         if isinstance(d.get(k), (dict, list)): d[k] = filled(d[k], warn)
     if isinstance(d.get("shared"), dict): d["shared"] = {n: filled(v, warn) for n, v in d["shared"].items()}
     if d.get("edge"):

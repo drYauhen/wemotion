@@ -18,7 +18,7 @@ def box(name, color, at, size=(120, 160), **k):
     from PIL import Image
     Image.new("RGBA", size, color).save(os.path.join(DIR, f"{name}.png"))
     return {"type": "image", "src": os.path.join(DIR, f"{name}.png"), "name": name, "position": at, "points": {"mouth": [0.5, 0.25]}, **k}
-def say(line, to, at=(300, 120), **k): return {"type": "text", "line": line, "size": 30, "position": list(at), "bubble": {"to": to, "point": "mouth", **k}}
+def say(line, to, at=(300, 120), **k): return {"type": "bubble", "line": line, "size": 30, "position": list(at), "to": to, "point": "mouth", **k}
 
 
 def page(route=None, camera=None, **more):
@@ -26,7 +26,7 @@ def page(route=None, camera=None, **more):
     slide = lambda name, *ls: {"type": "slide", "name": name, "start": 0, "duration": 6, "size": [600, 800], "layers": [{"type": "shape", "size": [600, 800], "color": "#208080"}, *ls]}
     return {"width": 960, "height": 540, "fps": 24, "duration": 6, "script": {"cast": {"Nova": {"color": "#C6453A"}, "Ada": {}}, "scenes": [
         {"name": "One", "lines": [{"what": "They stand."}, {"id": "d1", "who": "Nova", "say": "Smile. He is looking."}, {"id": "d2", "who": "Ada", "say": "I always smile."}]}]},
-        "layers": [{"type": "slide", "name": "Page", "start": 0, "duration": 6, "living_frame": {"gap": 20, "margin": 20, "color": PAPER, **({"route": route} if route else {}), **({"camera": camera} if camera else {}), **more},
+        "layers": [{"type": "slide", "name": "Page", "start": 0, "duration": 6, "panels": {"shadow": False, "edge": {"kind": "comic"}, "gap": 20, "margin": 20, "color": PAPER, **({"route": route} if route else {}), **({"camera": camera} if camera else {}), **more},
                     "layers": [slide("Left", box("Nova", "#C03030", [200, 500]), say("d1", "Nova")), slide("Middle"), slide("Right", box("Ada", "#30C030", [400, 500]))]}]}
 
 
@@ -48,17 +48,17 @@ def test_check():
         s = page(); f(s, s["script"]["scenes"][0]["lines"], s["layers"][0]["layers"][0]["layers"][2]); return " ".join(errors(s))
     assert "d9" in broken(lambda s, ls, b: b.update(line="d9"))
     assert broken(lambda s, ls, b: ls[2].update(id="d1")); assert broken(lambda s, ls, b: ls[1].update(who="Novva"))
-    assert broken(lambda s, ls, b: b["bubble"].update(kind="shoot")); assert broken(lambda s, ls, b: b["bubble"].update(colr="#fff"))
+    assert broken(lambda s, ls, b: b.update(kind="shoot")); assert broken(lambda s, ls, b: b.update(colr="#fff"))
     s = page([{"active": "Lefft", "at": 1}]); assert any("Lefft" in x["text"] for x in check.check(s, None))
 
 
 def test_tail_follows():
-    s = {"width": 600, "height": 400, "fps": 24, "duration": 4, "layers": [box("Nova", "#C03030", [100, 300], move={"x": [[0, 0], [4, 400]]}), {"type": "text", "text": "Hi", "size": 30, "position": [300, 80], "bubble": {"to": "Nova", "point": "mouth"}}]}
+    s = {"width": 600, "height": 400, "fps": 24, "duration": 4, "layers": [box("Nova", "#C03030", [100, 300], move={"x": [[0, 0], [4, 400]]}), {"type": "bubble", "text": "Hi", "size": 30, "position": [300, 80], "to": "Nova", "point": "mouth"}]}
     sc = Scene(s); a, b = where(sc, ["Nova"], "mouth", 0), where(sc, ["Nova"], "mouth", 4)
     assert abs(a[0] - 100) < 2 and abs(a[1] - 260) < 2 and abs(b[0] - 500) < 3, (a, b)
     white = lambda t: np.argwhere((np.asarray(sc.render(t))[150:, :, :3] > 235).all(2))[:, 1].mean()
     assert white(0.0) < 290 < 310 < white(3.9)       # the tail leans to where Nova is
-    assert Scene({**s, "layers": [{**s["layers"][1], "bubble": {"to": "Nobody"}}]}).warnings
+    assert Scene({**s, "layers": [{**s["layers"][1], "to": "Nobody"}]}).warnings
 
 
 def test_camera():
@@ -66,12 +66,12 @@ def test_camera():
     sc = Scene(s); assert not sc.warnings, sc.warnings
     green = lambda t: (np.abs(np.asarray(sc.render(t))[:, :, :3].astype(int) - (0x30, 0xC0, 0x30)).sum(2) < 40).sum()
     a, b, c = green(0), green(2.5), green(4.5); assert b > 1.05 * a and abs(c - a) < 0.02 * a, (a, b, c)
-    o = s["layers"][0]["living_frame"]; o["camera"]["close"] = 1; o["route"] = [{"active": "Right", "at": 1, "focus": [0.5, 0.7]}]; big = (np.abs(np.asarray(Scene(s).render(2.5))[:, :, :3].astype(int) - (0x30, 0xC0, 0x30)).sum(2) < 40).sum(); assert big > 1.5 * b, (big, b)      # the panel fills the frame
+    o = s["layers"][0]["panels"]; o["camera"]["close"] = 1; o["route"] = [{"active": "Right", "at": 1, "focus": [0.5, 0.7]}]; big = (np.abs(np.asarray(Scene(s).render(2.5))[:, :, :3].astype(int) - (0x30, 0xC0, 0x30)).sum(2) < 40).sum(); assert big > 1.5 * b, (big, b)      # the panel fills the frame
 
 
 def test_frame():
     """The panel the camera is on keeps its frame on the screen, its picture stays where it is, a bubble is pushed along and stays whole."""
-    s = page([{"active": "Right", "at": 1, "focus": [0.5, 0.5]}, {"at": 3}], {"time": 1, "close": 1}, states={"active": {"frame": "own"}}); o = s["layers"][0]["living_frame"]; o["edge"] = {"kind": "line", "params": {"width": 6, "color": "#0000FF"}}
+    s = page([{"active": "Right", "at": 1, "focus": [0.5, 0.5]}, {"at": 3}], {"time": 1, "close": 1}, states={"active": {"frame": "own"}}); o = s["layers"][0]["panels"]; o["edge"] = {"kind": "line", "params": {"width": 6, "color": "#0000FF"}}
     rim = lambda im: [(np.abs(np.asarray(x)[..., :3].astype(int) - (0, 0, 255)).sum(-1) < 60).any(1).mean() for x in (np.asarray(im)[:60], np.asarray(im)[-60:])]
     cut = Scene(s); o.pop("states"); assert errors(s) == [], errors(s); sc = Scene(s)
     blue = lambda sc, t: (np.abs(np.asarray(sc.render(t))[:, :, :3].astype(int) - (0, 0, 255)).sum(2) < 60)
@@ -98,7 +98,7 @@ def test_rows_and_frames():
 def test_bubble_of_the_page():
     """It lies over the panels, may cross a frame, and goes when the camera leaves its panel; the other panels are dimmed."""
     s = page([{"active": "Left", "at": 0.5}, {"active": "Right", "at": 3}], {"time": 1}, states={"inactive": {"bright": 0.5}}); ls = s["layers"][0]["layers"]; b = ls[0]["layers"].pop(); ls.append(b)
-    b.update(position=[330, 150], size=20, bubble={"to": ["Left", "Nova"], "point": "mouth", "color": "#FF00FF"}); assert errors(s) == [], errors(s)
+    b.update(position=[330, 150], size=20, to=["Left", "Nova"], point="mouth", paper="#FF00FF"); assert errors(s) == [], errors(s)
     sc = Scene(s); assert not sc.warnings, sc.warnings
     pink = lambda t: (np.abs(np.asarray(sc.render(t))[:, :, :3].astype(int) - (255, 0, 255)).sum(2) < 60).sum()
     assert pink(2.5) > 2000 and pink(3.5) == 0 and pink(5.5) == 0
@@ -116,7 +116,7 @@ def test_spot_in_order():
     """An answer is read after the line before it, and a place is free all the time that the bubble is there."""
     s = page(); ls = s["layers"][0]["layers"][0]["layers"]; ls.append(box("Ada", "#30C030", [430, 520]))
     ls[2].update(position=[150, 300]); ls[2]["in"] = {"preset": "pop", "delay": 0.2, "duration": 0.2}
-    ls.append(say("d2", "Ada", **{"in": 0})); ls[-1]["bubble"].pop("in"); ls[-1]["in"] = {"preset": "pop", "delay": 1.5, "duration": 0.2}
+    ls.append(say("d2", "Ada", **{"in": 0})); ls[-1]["in"] = {"preset": "pop", "delay": 1.5, "duration": 0.2}
     assert errors(s) == [], errors(s)
     x, y = tools.bubble_spot(s, [0, 0, 4]); b = Scene(s).layers[0].units[0].sprite.scene.layers[0].units[0].sprite.scene.layers[2].units[0].sprite.body; mid = b[1] + b[3] / 2
     assert y > mid + 10 or abs(y - mid) <= b[3] / 2 and x > 150, (x, y)
@@ -127,14 +127,14 @@ def test_spot_in_order():
 def test_sound():
     """KRAK! has no tail and nobody says it; a tail that stops too early is named by the check."""
     s = page(); l = s["layers"][0]["layers"][0]["layers"][2]; notes = lambda: " ".join(x["text"] for x in check.check(s, None))
-    assert "tail" not in notes(); l["bubble"]["reach"] = 0.1; l["position"] = [420, 90]; assert "its tail ends" in notes() and "`mouth`" in notes(), notes()
-    l["bubble"] = {"kind": "sound"}; assert errors(s) == [] and "tail" not in notes()
+    assert "tail" not in notes(); l["reach"] = 0.1; l["position"] = [420, 90]; assert "its tail ends" in notes() and "`mouth`" in notes(), notes()
+    l.pop("to"); l.pop("point"); l.pop("reach"); l["kind"] = "sound"; assert errors(s) == [] and "tail" not in notes()
     sp = Scene(s).layers[0].units[0].sprite.scene.layers[0].units[0].sprite.scene.layers[2].units[0].sprite; assert sp.aim(1, False) is None and len(sp.shape) >= 16
-    l["bubble"] = {"to": "Nova", "point": "mouth"}; l["position"] = [200, 460]; assert "lies on `mouth`" in notes(), notes()
+    l.pop("kind"); l.update(to="Nova", point="mouth"); l["position"] = [200, 460]; assert "lies on `mouth`" in notes(), notes()
 
 
 def test_agent():
-    s = page(); seen = agent.outline(s); assert "Nova: “Smile. He is looking.”" in seen and "bubble speech to Nova" in seen and "points mouth" in seen
+    s = page(); seen = agent.outline(s); assert "Nova: “Smile. He is looking.”" in seen and "speech to Nova" in seen and "points mouth" in seen
     assert agent.find(s, ["Page", "Left", "d1"])[2] == [0, 0, 2]
     agent.change(s, [{"op": "set", "at": [], "key": "script.scenes.0.lines.1.say", "value": "1984"}, {"op": "set", "at": [], "key": "script.scenes.0.lines.+", "value": {"id": "d3", "who": "Ada", "say": "Go"}}])
     assert script.find(s["script"], "d1")["say"] == "1984" and script.find(s["script"], "d3")
