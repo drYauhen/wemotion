@@ -129,7 +129,7 @@ def rooms(spec, layers, place=(0.0, 0.0, 1.0), clock=0.0, span=(float("-inf"), f
 def find(L, seen):
     """(the box of a line, when its zone goes), or (None, None): it stands as usual."""
     want = L["cfg"].get("zone")
-    if want is False or L["sec"] == "title": return None, None
+    if want is False: return None, None
     t = (L["start"] + min(L["end"], L["out"])) / 2; now = [r for r in reversed(seen) if r["from"] <= t < r["to"]]
     r = next((r for r in now if r["name"] == str(want)), None) or next((r for r in now if r["all"]), None)
     if r is None: return None, None

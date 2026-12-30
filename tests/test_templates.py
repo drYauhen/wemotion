@@ -39,6 +39,16 @@ def named(l, n): return next(x for x in l["layers"] if x.get("name") == n)
 
 whole, cut = girl("whole.png", 100), girl("cut.png", 0); keep = lambda p: p
 
+# --- the title of the song
+T0 = scene(); made, _, _ = templates.make("Song Title", T0, T, keep, start=1.0, text="Sunny | Afternoon"); w = named(made, "Title")
+ok("a title takes the text that is asked for, as large as its place", w["text"].split() == ["Sunny", "Afternoon"] and 100 < w["size"] <= 330 and "template" not in w and "place" not in w, w)
+ok("the badge comes later", named(made, "Badge")["start"] > 1 and named(made, "Badge")["pin"])
+with open(os.path.join(T, "music/song.json")) as f: so = json.load(f)
+with open(os.path.join(T, "music/song.json"), "w") as f: json.dump({**so, "title": "Wild Card"}, f)
+made, _, _ = templates.make("Song Title", T0, T, keep, start=1.0); ok("without a text the title of the song", named(made, "Title")["text"].split() == ["Wild", "Card"])
+T0["layers"] = [made]; ok("it passes the check", not [x for x in check.check(T0, T) if x["level"] == "error"], check.check(T0, T))
+made, _, _ = templates.make("Song Title", {"width": 1080, "height": 1920, "duration": 10, "layers": []}, T, keep); ok("without a song its own words", named(made, "Title")["text"].split() == ["Song", "Title"])
+
 # --- styles
 spec = scene(layers=[{"type": "slide", "name": "S", "start": 0, "duration": 4, "layers": [
     {"type": "shape", "name": "Wall", "role": "background", "size": [1080, 1920], "color": "#123456"},

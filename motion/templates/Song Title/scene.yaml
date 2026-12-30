@@ -1,0 +1,35 @@
+width: 1080
+height: 1080
+fps: 30
+layers:
+- type: slide
+  name: Song Title
+  template:
+    about: The title of the song slams down word by word, a badge with the name of the artist slaps on beside it. No background, it lies over a picture or a clip. The title comes from the song
+    suits: The first seconds of a video, and its last ones. 3-10 s
+    beats: 12
+    style: Color Bands
+  duration: 6
+  out: {preset: fade, duration: 0.6}
+  layers:
+  - type: text
+    name: Title
+    role: word
+    place: {name: Title, size: [980, 620]}
+    text: Song Title
+    size: 330
+    line_height: 1
+    split: words
+    position: [540, 420]
+    template: {title: true, beat: 0}
+    in: {preset: stamp, duration: 0.24, stagger: 0.5}
+  - type: slide
+    name: Badge
+    size: [640, 360]
+    position: [760, 880]
+    template: {beat: 5}
+    in: {preset: spring_pop, duration: 0.6}
+    move: {rot: [[0, 6]]}
+    layers:
+    - {type: shape, name: Badge shape, role: frame, shape: ellipse, size: [460, 200], position: [320, 180], color: main}
+    - {type: text, name: Artist, text: Artist, font: Titan One, size: 84, color: light, split: none, position: [320, 180]}

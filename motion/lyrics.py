@@ -24,7 +24,6 @@ The compositor learns nothing new: units carry cues, reactions and a group.
                                            # that name ("Chorus #2"), wins over the kind
         verse: {angle: 7, y: 690, small: true, exit: knock}
         bridge: {soft: true, enter: fade_up, exit: float, beat: false, y: 520}
-      title: {text: "Perfect, Perfect, Perfect", intro: [1.2, 10.9], outro: [207.6, 219.0], sticker: We Sang}
       lines:   {L14: {...}}                # per line overrides (stable ids from the song data)
       wings: auto                          # auto = no wings while a flight layer is on screen | always
       words:   {L24.W6: {role: hero}}      # per word overrides (set by hand; win over cast rules)
@@ -422,7 +421,7 @@ def role_samples(s, song, out_dir, k=0.42, text=None):
 
 
 def _plan(s, song, warn=None):
-    """Everything about the words that does not need pixels: lines in time order (with the song title added),
+    """Everything about the words that does not need pixels: lines in time order,
     each word's role, reason, size and color pair. build() draws from it; the app's word panel shows it."""
     look = _look(s)
     cycle, soft_pairs = looks.pairs(look), looks.pairs(look, soft=True)
@@ -447,28 +446,12 @@ def _plan(s, song, warn=None):
         if not ws: continue
         lines.append(dict(L, words=ws, start=ws[0]["start_s"], end=ws[-1]["end_s"], sec=kinds.get(L.get("section"), "other"),
                           sec_info=_section_at(secs, L, ws[0]["start_s"])))
-    t_cfg = s.get("title") or {}
-    if t_cfg.get("text"):
-        step = t_cfg.get("step", 0.7)
-        row = t_cfg.get("row") or {}            # {outro: 960}: this title stands in one row at that height, not as a staircase
-        spot = t_cfg.get("sticker_pos") or (1560, 900)      # one place, or {intro: [x, y], outro: [x, y]}
-        for key in ("intro", "outro"):
-            if key not in t_cfg: continue
-            a, b = t_cfg[key]
-            ws = [{"id": f"T{key}.W{i + 1}", "text": tx, "core": _core(tx), "start_s": a + i * step, "end_s": a + i * step + 0.4}
-                  for i, tx in enumerate(t_cfg["text"].split())]
-            lines.append({"id": f"T{key}", "kind": "lead", "words": ws, "start": a, "end": ws[-1]["end_s"], "sec": "title",
-                          "out_fixed": b, "fade": key == "outro", "stair": key not in row, "row_y": row.get(key), "sec_info": {"name": "Title", "kind": "title"}})
-            if t_cfg.get("sticker"):
-                lines.append({"id": f"T{key}S", "kind": "backing", "text": t_cfg["sticker"], "words": ws[:1], "start": a + 2.2,
-                              "end": a + 2.6, "sec": "title", "out_fixed": b - 0.3, "pos": (tuple(spot.get(key, (1560, 900)) if isinstance(spot, dict) else spot), 6), "big": True,
-                              "fade": key == "outro", "sec_info": {"name": "Title", "kind": "title"}})
     lines.sort(key=lambda L: L["start"])
     leads = [L for L in lines if L["kind"] == "lead"]
     for i, L in enumerate(leads):
         nxt = leads[i + 1]["start"] if i + 1 < len(leads) else L["end"] + 2.8
         # `hold`: a line leaves at most this long after its last word starts (aligners stretch it over a solo)
-        L["out"] = L.get("out_fixed", min(nxt, L["end"] + 2.8, L["words"][-1]["start_s"] + float(s.get("hold") or 1e9)))
+        L["out"] = min(nxt, L["end"] + 2.8, L["words"][-1]["start_s"] + float(s.get("hold") or 1e9))
 
     # colors: the look's shared cycle of [plate, text] pairs, given to words in time order; a role with its own
     # `pairs:` in the look cycles through those instead (e.g. every hero red)
@@ -485,19 +468,18 @@ def _plan(s, song, warn=None):
             L["text_clean"] = text
             L["role"], L["why"] = role_of(rules, word_over, {"id": L["id"], "text": text}, L, L.get("sec_info"), "backing")
             continue
-        c = cfg(L["sec"], L["sec_info"], L["id"]) if L["sec"] != "title" else _merge(
-            SECTION_DEFAULTS["default"], {"exit": "knock"}, {"y": L["row_y"], "alt": 0} if L.get("row_y") else None)
+        c = cfg(L["sec"], L["sec_info"], L["id"])
         L["cfg"] = c
         L["break"] = around.find_break(L["words"], c.get("break"))
         cores = [w.get("core") or _core(w["text"]) for w in L["words"]]
-        L["is_stair"] = is_stair = not around.on(L) and (L.get("stair") or stair and sum(1 for x in cores if x in stair) >= 2)
+        L["is_stair"] = is_stair = bool(not around.on(L) and stair and sum(1 for x in cores if x in stair) >= 2)
         k = c.get("size"); k = min(max(float(k), 0.05), 5.0) if isinstance(k, (int, float)) and not isinstance(k, bool) else 1.0
         plan = []
         for wi, w in enumerate(L["words"]):
             wo = word_over.get(w["id"], {})
             core = cores[wi]
             role, why = role_of(rules, word_over, w, L, L.get("sec_info"))
-            if role == "body" and not wo and is_stair and (core in stair or L["sec"] == "title"):
+            if role == "body" and not wo and is_stair and core in stair:
                 role, why = "hero", "staircase word"
             bg, fg = next_pair(role, c.get("soft"))
             bg, fg = wo.get("bg", bg), wo.get("fg", fg)
@@ -602,9 +584,7 @@ def build(layer, s, scene):
             else:
                 anims["in"] = {"preset": "plate_pop", "duration": 0.8, "params": {"dur": 0.8, "spin": it["spin"]}}
             leaves = len(reactions)
-            if L.get("fade"):
-                reactions.append((out, "fade_out", {"time": 0.6}))
-            elif apart:
+            if apart:
                 reactions.append((out, "part", {"side": it["side"]}))
             elif ends == "fall":
                 reactions.append((out + it["drop"], "fall", {"spin": it["spin"] * 3}))
@@ -649,17 +629,15 @@ def build(layer, s, scene):
     for L in lines:
         if L["kind"] == "lead": continue
         text, brole = L["text_clean"], L["role"]
-        t0 = L["start"]; t_out = L.get("out_fixed", t0 + 2.4)
-        big = looks.size_of(look, brole, "big" if L.get("big") else None)
+        t0 = L["start"]; t_out = t0 + 2.4
+        big = looks.size_of(look, brole)
         if _core(text).count("perfect") >= 3 or text.lower().count("perfect") >= 3:
             spots = [((360, 190), 8), ((960, 130), -5), ((1570, 200), -9)]
             for j, (pos, rot) in enumerate(spots):
-                units.append(_badge("Perfect!", look, looks.size_of(look, "backing", "badge"), pos, rot, t0 + j * 0.28, t_out, f"{L['id']}.S{j}",
-                                    L.get("fade"))); _tell(units[-1], L, "backing", True, out=t_out, line=j == 0, line_out=t_out)
+                units.append(_badge("Perfect!", look, looks.size_of(look, "backing", "badge"), pos, rot, t0 + j * 0.28, t_out, f"{L['id']}.S{j}")); _tell(units[-1], L, "backing", True, out=t_out, line=j == 0, line_out=t_out)
             continue
-        pos, rot = L.get("pos") or CORNERS[bi % 4]
-        if not L.get("pos"): bi += 1
-        units.append(_badge(text, look, big, pos, rot, t0, t_out, L["id"], L.get("fade"), brole)); _tell(units[-1], L, brole, True, out=t_out, line=True, line_out=t_out)
+        pos, rot = CORNERS[bi % 4]; bi += 1
+        units.append(_badge(text, look, big, pos, rot, t0, t_out, L["id"], brole)); _tell(units[-1], L, brole, True, out=t_out, line=True, line_out=t_out)
 
     # static tilt of each plate as its rest rotation (part of the layout, shown in the editor too)
     for u in units:
@@ -677,14 +655,12 @@ def _tell(u, L, role, bob, **marks):
 def _quiet(u): u.quiet = True; return u
 
 
-def _badge(text, look, size, pos, rot, t_in, t_out, uid, fade, role="backing"):
+def _badge(text, look, size, pos, rot, t_in, t_out, uid, role="backing"):
     from .scene import Unit
     img, pv, _ = looks.plate(look, role, text, size)
-    anims = {"in": {"preset": "sticker_pop", "duration": 0.6, "params": {"dur": 0.6}}}
-    reactions = [(t_out, "fade_out", {"time": 0.6})] if fade else []
-    if not fade: anims["out"] = {"preset": "pop", "duration": 0.35, "easing": "linear"}
+    anims = {"in": {"preset": "sticker_pop", "duration": 0.6, "params": {"dur": 0.6}}, "out": {"preset": "pop", "duration": 0.35, "easing": "linear"}}
     u = Unit(Sprite(img, pv, pos), 0, anims, cues={"in": t_in, "out": t_out, "show": t_in - 0.05, "gone": t_out + 0.7},
-             reactions=reactions, uid=uid)
+             uid=uid)
     u.rest_rot = rot
     return u
 

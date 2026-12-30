@@ -233,7 +233,6 @@ def plan(s, look, leads, W, H):
     line L["suggest"]; returns the rows: lists of lines that follow each other without a pause."""
     rows = []
     for i, L in enumerate(leads):
-        if L["sec"] == "title": continue
         L["scroll"] = mode_of(L["cfg"].get("scroll"))
         _, (xs,) = measure(look, [L], W, H, L["cfg"], s)
         L["suggest"] = suggest(L["words"], [(a + b) / 2 for a, b in xs], W); L["rushed"] = rushed(L["words"])

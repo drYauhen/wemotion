@@ -255,7 +255,6 @@ Settings cascade: defaults → `sections` by kind (`verse`, `pre`, `chorus`, `br
       sections:
         verse: {angle: 7, exit: knock}       # exits: knock, fall, float, fade_out (or any reaction)
         bridge: {exit: float, beat: false}
-      title: {text: "Perfect, Perfect, Perfect", intro: [1.2, 10.9], outro: [207.6, 219.0], sticker: We Sang}
       words: {L24.W6: {hero: true}}
 
 Layout positions are made for 1920×1080 for now. See `motion/lyrics.py`.
@@ -316,7 +315,7 @@ panels (a layer `in_panels: over` or `behind`, or one with a `move`) has left la
 a line takes the nearest panel it stays away from; without a figure the line stands as if no zone was named. Rows break to the width of the zone and the plates get smaller
 when they do not fit. A line goes away with its zone, unless words are still to be sung. In a zone `knock` drops the words down, not
 sideways. `size` works without zones too. A section is found by kind (`verse`), then name (`Verse 1`), then its number among those of the
-same name (`Chorus #2`). Scrolling lines, lines around a figure, titles and backing vocals do not use zones.
+same name (`Chorus #2`). Scrolling lines, lines around a figure and backing vocals do not use zones.
 In the app: + → Zone, the Zones lane of the timeline, Lyrics inspector → Where lines stand, Words & Roles. Code: `motion/zones.py`; checks: `tests/test_zones.py`.
 
 ### Words and roles
@@ -894,6 +893,8 @@ Changing the style (`--restyle`, `change_style` for agents, **Style** in the ins
 - `place: {name: Heroine, size: [860, 1300], fit: figure}`: the figure is found in the file and made as large as the place, standing on its lower edge. When its head is cut off by the file, the words go down over the cut.
 
 A slide saved in the app has no such timing: it is put in as it was saved, with its own length, and gets a style only when one is asked for.
+- on a text `{title: true}`: the title of the song (or the text that is asked for), as large as its `place`. The template `Song Title` makes one with a badge for the artist; use it at the beginning and again at the end.
+  The lyrics layer shows only what is sung.
 `use_template` makes an ordinary slide of it, with pins to the words (or beats), everything in it can be changed, no link stays. `Go` is made for 9:16; on another canvas it stands whole and smaller in the middle.
 Code: `motion/restyle.py`, `motion/templates.py`; checks: `tests/test_templates.py`.
 

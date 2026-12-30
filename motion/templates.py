@@ -7,6 +7,7 @@ app/Sources/WeMotion/Templates.swift). Its pictures: `thumb.png`, and for a styl
 
     template: {about: ..., suits: ..., beats: 8, style: Color Bands}      # on its slide: what happens, when to take it, how long without a song, the usual style
     template: {word: 3, beat: 2}                                          # on a layer: it comes with the third word that is sung, without words on beat 2 (0 = the first)
+    template: {title: true, beat: 0}                                      # on a text: the title of the song is written there, or the `text` that is asked for, as large as its place
     template: {words: 3, upper: true}                                     # on a text: the model for what is sung. One text for up to three words, each comes when it is sung
 
 A place of a person, `place: {name: Heroine, size: [900, 1290], fit: figure}`: the figure in the picture or clip is found and made as high as the
@@ -143,6 +144,9 @@ def _bind(slide, scene, start, ws, length, count):
         o = l.pop("template", None)
         if not isinstance(o, dict): continue
         if not o.get("words"):
+            if o.get("title"):
+                said = str(l.get("text") or "").split(); box = (l.pop("place", None) or {}).get("size") or [slide_width(slide) * 0.88, 500]
+                l["text"], l["size"] = fitted([w.upper() for w in said] if o.get("upper") else said, box, l.get("font") or "Inter-ExtraBold", float(l.get("size") or 300))
             n = o.get("word"); at = word(n - 1) if n and n <= len(ws) else None
             if at is None or at[1] > length - 0.4: at = beat(o.get("beat", 0))
             come(l, at if at[1] <= length - 0.4 else (None, max(0.0, length * 0.5))); continue
@@ -264,12 +268,14 @@ def make(name, spec, folder, bring, slide=(), line=None, to_line=None, start=Non
     if text and not ws:
         for l, _ in _all(made):
             if (l.get("template") or {}).get("words"): l["text"] = text
+    for l, _ in _all(made):
+        if (l.get("template") or {}).get("title"): l["text"] = " ".join((text or (sc.get("_song") or {}).get("title") or l.get("text") or "").replace("|", " ").split())
     # the style comes first: how large the words can be depends on its font
     use = style or about.get("style")
     if use and any(l.get("role") for l, _ in _all(made)): restyle.restyle({**spec, "layers": [made]}, made, use)
     _bind(made, sc, start, ws, length, count)
     if (W, H) != (w, h):      # made for another screen: whole, as large as it fits
-        made.setdefault("size", [W, H]); made["scale"] = round(min(w / W, h / H), 3); made.pop("position", None); say.append(f"It is made for {W}x{H}, the project is {w}x{h}: it stands there whole, smaller")
+        made.setdefault("size", [W, H]); made["scale"] = round(min(w / W, h / H), 3); made.pop("position", None); say.append(f"It is made for {W}x{H}, the project is {w}x{h}: it stands there whole" + (", smaller" if made["scale"] < 1 else ""))
     free = {_called(l): l for l in places(made)}; cuts = []
     for n, f in (files or {}).items():
         if n not in free: raise ValueError(f"there is no place “{n}”. There is: " + ", ".join(free))

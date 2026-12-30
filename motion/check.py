@@ -74,7 +74,7 @@ HOW = {"scroll": one("auto", "jump", "follow", "steady", "off", "plates", True, 
        "space": NUM, "break": TEXT, "zone": ("the name of a zone or false", lambda v: isinstance(v, str) or v is False), "size": NUM, "y": NUM, "alt": NUM,
        "angle": NUM, "small": YES, "soft": YES, "beat": YES, "balance": YES, "maxw": NUM, "enter": TEXT, "exit": TEXT, "exit_params": DICT}   # of a section or a line
 KINDS["lyrics"] = {"look": ("the name of a look or its changes", lambda v: isinstance(v, (str, dict))), "palette": DICT, "font": NAME, "hero_font": NAME, "hero": NAME, "cast": LIST,
-                   "sections": DICT, "lines": DICT, "words": DICT, "title": DICT, "stair_words": LIST, "hold": NUM, "wings": TEXT, "divider": TEXT, "space": NUM,
+                   "sections": DICT, "lines": DICT, "words": DICT, "stair_words": LIST, "hold": NUM, "wings": TEXT, "divider": TEXT, "space": NUM,
                    "scroll_size": NUM, "scroll_y": NUM}
 MUSIC = {"audio": TEXT, "song": TEXT, "beats": TEXT, "offset": NUM, "volume": NUM, "fade_in": NUM, "fade_out": NUM, "source": DICT}
 ANIM = {"preset": TEXT, "style": TEXT, "duration": NUM, "easing": TEXT, "params": DICT, "delay": NUM, "stagger": NUM, "order": one("forward", "reverse", "center", "random")}
@@ -85,7 +85,6 @@ BLOCKS = {     # small blocks: key of the layer -> its keys
     "pieces": {"count": NUM, "style": one("torn", "mosaic"), "rim": NUM, "loose": NUM, "seams": YES, "border": NUM, "edge": EDGE, "paper": COLOR, "seed": NUM},
     "pose_beats": {"every": one("beat", "half", "two", "bar", "even"), "quiet": one("bar", "hold", "keep"), "hits": NUM, "frames": LIST},
     "strip": {"direction": one("left", "right", "up", "down"), "speed": NUM, "gap": NUM, "rows": NUM, "row_gap": NUM, "counter": YES, "stagger": YES, "offset": NUM},
-    "title": {"text": TEXT, "intro": XY, "outro": XY, "step": NUM, "row": DICT, "sticker": TEXT, "sticker_pos": ANY},
 }
 MOVE = {"origin": XY, **dict.fromkeys(("x", "y", "scale", "rot", "opacity"), LIST)}
 PIN = {"cue": TEXT, "section": TEXT, "marker": TEXT, "word": TEXT, "line": TEXT, "beat": NUM, "n": NUM, "plus": NUM, "edge": one("start", "end", "line")}
@@ -99,7 +98,7 @@ MORE_CAROUSEL = {"fill": YES, "ring": YES}
 ENTRY = {"effect": TEXT, "part": TEXT, "off": YES, "roles": LIST, "id": ANY, "every": NUM, "strong": YES, "offset": NUM, "duration": NUM, "attack": NUM,
          "sections": LIST, "amount": NUM, "start": NUM, "end": NUM, "fade_in": NUM, "fade_out": NUM, "when": TEXT, "at": ("a list of times", lambda v: isinstance(v, list) and all(map(_n, v)))}
 TYPES = [*KINDS]
-GONE = {"idle": "what moves while it is there is an effect: `effects: [{effect: sway}]`, also spin, flicker, bounce", "behavior": "a part of a drawing is moved by an effect: `effects: [{effect: spin, part: \"#wheel\"}]`"}
+GONE = {"title": "the title of the song is a text of its own: the template “Song Title” makes one, at the beginning and at the end", "idle": "what moves while it is there is an effect: `effects: [{effect: sway}]`, also spin, flicker, bounce", "behavior": "a part of a drawing is moved by an effect: `effects: [{effect: spin, part: \"#wheel\"}]`"}
 MEANT = {"top": "up", "bottom": "down", "above": "up", "below": "down"}      # what the sides are called elsewhere, the app says top and bottom, too
 
 

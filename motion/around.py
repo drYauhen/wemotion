@@ -64,7 +64,7 @@ def find_break(words, asked=None):
     return min(places or range(1, len(words)), key=off)
 
 
-def on(L): return bool((L.get("cfg") or {}).get("around")) and L.get("sec") != "title"
+def on(L): return bool((L.get("cfg") or {}).get("around"))
 
 
 def leaves(L):
