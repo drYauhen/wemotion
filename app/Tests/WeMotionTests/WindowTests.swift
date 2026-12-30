@@ -1042,6 +1042,24 @@ final class WindowTests: XCTestCase {
         try await until { !m.isDirty }; w.close()      // the undo is in the file, too
     }
 
+    /// Needs "Comic Demo". A comic made by hand from plain panels: a look, visits, a bubble that is found, made larger and tied to its visit.
+    func testComicFromNothing() async throws {
+        try await open("Comic Demo"); try await until(60) { self.model.waiting == nil }; let m = model!, start = m.project, page = m.scene.layers[0].id
+        m.openSlide(page); try await until(60) { m.waiting == nil }
+        m.scene.layers.removeAll { !$0.isSlide }; m.setBehavior("", of: nil); m.setBehavior("panels", of: nil); m.mode = .animate
+        try await pause(2); XCTAssertFalse(m.scene.hasRoute); try shot("nothing-plain")
+        var o = m.scene.props["panels"]!.object!; BehaviorFields.looks[1].2(&o); m.scene.props["panels"] = .object(o)
+        let names = RouteFields.targets(m.scene); m.scene.addVisit(at: 1, [[names[0]]]); m.scene.addVisit(at: 5, [[names[1]]]); XCTAssertTrue(m.onRoute)
+        m.time = 3; try await pause(2); try shot("nothing-route")
+        m.addBubble(); try await until(60) { !m.findingSpot }; let id = m.scene.layers.last!.id, l = { m.scene.layers.first { $0.id == id }! }
+        XCTAssertEqual(l().type, "bubble"); XCTAssertNotNil(l().d["visit"]); m.time = 4; m.mode = .edit; try await pause(2)
+        let box = try XCTUnwrap(m.selectedBox), at = CGPoint(x: box.box.midX, y: box.box.midY); m.selection = nil; m.select(at: at); XCTAssertEqual(m.selection, id)      // a click finds it
+        let size = l().d["size"]!.double!; m.resizeSelected(by: 1.5); m.resizeOrigin = nil; XCTAssertEqual(l().d["size"]!.double!, (size * 1.5).rounded()); try await pause(2); try shot("nothing-bubble")
+        XCTAssertGreaterThan(try XCTUnwrap(m.selectedBox).box.width, box.box.width * 1.2)
+        m.duplicateSelected(); XCTAssertEqual(m.scene.layers.filter { $0.type == "bubble" }.count, 2); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
+        while m.canUndo { m.undo() }; XCTAssertEqual(m.project, start); try await until { !m.isDirty }
+    }
+
     /// Needs "Opening Frames Demo" (out/comic/opening.py): frames that open, one of them in a row.
     func testOpening() async throws {
         try await open("Opening Frames Demo"); try await until(60) { self.model.waiting == nil }; let m = model!
