@@ -40,7 +40,7 @@ struct Subject {
     var isPlaced: Bool { isOne(of: "text", "bubble", "image", "video", "svg", "shape", "slide", "ribbon") }
     var isPanel: Bool { layer.map(model.scene.isPanel) ?? false }
     var isScreen: Bool { model.scene.behavior == "carousel" && (layer.map(model.scene.isPlaced) ?? false) }
-    var isInRelay: Bool { layer != nil && model.scene.behavior == "relay" && d["in_relay"]?.string != "still" }
+    var isInRelay: Bool { layer != nil && model.scene.behavior == "relay" && d["aside"] == nil }
     var box: LayerBox? { layer == nil ? nil : model.selectedIndex.flatMap { model.layout[safe: $0] } }
 
     /// With what is switched off, as if it was on.
@@ -164,7 +164,7 @@ extension AddOn {
 
         AddOn(id: "inset", group: .shape, title: "Inset", help: "Seen through a window that lies over the others: a circle, a cloud, a magnifying glass. It can show another panel", keys: ["inset"], fits: { $0.isOne(of: "slide") },
               unused: { $0.d["strip"] != nil ? "Not used in a running strip." : nil },
-              start: { s in var d = s.place.wrappedValue; for k in ["in_panels", "in_carousel", "gap", "scale"] { d[k] = nil }; d["inset"] = .object([:]); s.place.wrappedValue = d },
+              start: { s in var d = s.place.wrappedValue; for k in ["aside", "gap", "scale"] { d[k] = nil }; d["inset"] = .object([:]); s.place.wrappedValue = d },
               rows: { AnyView(InsetFields(id: $0.layer?.id, d: $0.place)) }),
 
         // how it looks

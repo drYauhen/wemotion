@@ -95,10 +95,11 @@ struct ElementSection: View {
 
     var body: some View {
         Section("Role in the Collage of \(model.openName)") {
-            Picker("Comes", selection: Binding(get: { d["in_collage"]?.string ?? "" }, set: { d["in_collage"] = $0.isEmpty ? nil : .string($0) })) {
-                Text("with the others").tag(""); Text("last").tag("last"); Text("does not move").tag("still")
+            AsidePicker(d: $d, part: "in the collage", over: "just there")
+            if d["aside"] == nil {
+                Toggle("Comes last", isOn: Binding(get: { d["comes_last"] == .bool(true) }, set: { d["comes_last"] = $0 ? .bool(true) : nil }))
+                    .help("After all the others, with what lies on it")
             }
-            .help("Last: after all the others, with what lies on it. Does not move: it is there from the start, like the background.")
             ParentButton(kind: "collage")
         }
     }

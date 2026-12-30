@@ -11,7 +11,7 @@
 
 A page with rows of different panels is panels in panels: `direction: down` outside, a slide with `panels` of its own for every row. A row takes the
 gap, the shadow and the edges of the page, if it says nothing else, and is always as large as its place.
-A slide with `inset` is a window that lies over them (motion/inset.py). A slide in it can say `in_panels: over` (it is no panel but lies over them) or `in_panels: behind`: seen only through the
+A slide with `inset` is a window that lies over them (motion/inset.py). A slide in it can say `aside: over` (it is no panel but lies over them) or `aside: behind`: seen only through the
 panels, under their frames. Other layers are never panels, and can be `behind` too. A panel shows its slide as large as it
 takes to fill the panel; `focus: [0.5, 0.5]` is the part that is seen, `scale` more than 1 comes closer.
 
@@ -94,7 +94,7 @@ def _get(kind, o, key):
 
 # ---------- panels ----------
 
-def is_panel(layer): return layer.get("type") == "slide" and layer.get("in_panels") not in ("over", "behind") and not inset.is_inset(layer)
+def is_panel(layer): return layer.get("type") == "slide" and not layer.get("aside") and not inset.is_inset(layer)
 
 
 def divided(o, n):
@@ -195,7 +195,7 @@ def panels(layers, scene, warn=lambda m: None):
 def order(layers):
     """The order to draw in: what goes behind the frames comes right after the last panel."""
     last = max((i for i, l in enumerate(layers) if is_panel(l)), default=-1)
-    behind = [i for i, l in enumerate(layers) if l.get("in_panels") == "behind"]
+    behind = [i for i, l in enumerate(layers) if l.get("aside") == "behind"]
     return [i for i in range(last + 1) if i not in behind] + behind + [i for i in range(last + 1, len(layers)) if i not in behind]
 
 
@@ -452,6 +452,6 @@ def row(layers, scene):
     """The carousel of a scene and the indexes of its screens in the order they come, or (None, [])."""
     o = scene.get("carousel")
     if not isinstance(o, dict): return None, []
-    mine = sorted((i for i, l in enumerate(layers) if l.get("type") == "slide" and l.get("in_carousel") != "over" and not inset.is_inset(l)), key=lambda i: layers[i]["start"])
+    mine = sorted((i for i, l in enumerate(layers) if l.get("type") == "slide" and not l.get("aside") and not inset.is_inset(l)), key=lambda i: layers[i]["start"])
     if not mine: return None, []
     return Carousel(o, [(layers[i]["start"], layers[i]["start"] + layers[i]["duration"]) for i in mine], (scene["width"], scene["height"])), mine

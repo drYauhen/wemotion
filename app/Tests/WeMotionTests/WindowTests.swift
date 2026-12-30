@@ -671,7 +671,7 @@ final class WindowTests: XCTestCase {
         model.openSlide(l.id); XCTAssertTrue(model.insideCollage)
         model.selected = []; try await pause(1); try shot("collage-open-settings")
         model.selected = [try XCTUnwrap(model.scene.layers.last).id]; try await pause(3); try shot("collage-inside")
-        model.scene.layers[model.scene.layers.count - 1].d["in_collage"] = .string("last")
+        model.scene.layers[model.scene.layers.count - 1].d["comes_last"] = .bool(true)
         model.closeSlides(to: 0); try await until { !self.model.isDirty }
         let saved = model.project.json
         try await open("Collage Demo")
@@ -1099,6 +1099,18 @@ final class WindowTests: XCTestCase {
         let whole = window; window = bar; try await pause(1); try shot("moves-settings"); window = whole; bar.close()
         let before = m.previewImage; row.wrappedValue["part"] = nil; try await pause(2); XCTAssertFalse(before === m.previewImage); XCTAssertNil(m.previewError); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)"); try shot("moves-whole")
         m.addText(); let a = AddOn.all.first { $0.id == "effects" }!, s = Subject(m, layer: m.selection), sway = try XCTUnwrap(a.offers(s).first { $0.title == "Sway" }); a.add(sway, to: s); try await pause(2); try shot("moves-text"); XCTAssertTrue(m.warnings.isEmpty)
+        while m.canUndo { m.undo() }; XCTAssertEqual(m.project, start); try await until { !m.isDirty }
+    }
+
+    /// Needs "Takes Part Demo": the ball stays out of every behaviour with one setting.
+    func testTakesPart() async throws {
+        try await open("Takes Part Demo"); try await until(60) { self.model.waiting == nil }; let m = model!, start = m.project
+        window.contentView = NSHostingView(rootView: ContentView().environmentObject(m).frame(width: 1440, height: 2000)); window.setContentSize(NSSize(width: 1440, height: 2000))
+        let ball = try XCTUnwrap(m.scene.layers.last); m.mode = .animate; m.selected = [ball.id]; m.time = 2.9; try await pause(3); try shot("part-panels"); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
+        for (kind, word) in [("carousel", "over the row"), ("relay", "just there")] {
+            m.setBehavior(kind, of: nil); m.selected = [ball.id]; XCTAssertEqual(m.role(m.scene.layers.last!), word); try await pause(3); try shot("part-\(kind)")
+        }
+        XCTAssertNil(m.previewError)
         while m.canUndo { m.undo() }; XCTAssertEqual(m.project, start); try await until { !m.isDirty }
     }
 

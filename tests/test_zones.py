@@ -109,13 +109,13 @@ def test_the_free_panel_follows_the_figure():
     free = {"sections": {"default": {"zone": "free panel"}}}
     def where(sc): return [next((n for n, x in at.items() if inside(box(sc, k), (x, 30, 600, 1020))), None) for k in range(1, 6)]
     # she is in 1, 2, 3, 3 and 1 again: the panel she left, first the nearest one
-    for g in (girl, slide(0, 30, [{**dot, "position": [100, 300]}], size=[200, 600], position=[330, 540], in_panels="over", move=girl["move"])):
+    for g in (girl, slide(0, 30, [{**dot, "position": [100, 300]}], size=[200, 600], position=[330, 540], aside="over", move=girl["move"])):
         sc = scene(slide(0, 30, [*kids, g], panels=pn), lyr=free); assert where(sc) == [1, 0, 1, 1, 2], (where(sc), [(r.get("walk"), r["box"]) for r in sc.spec["_rooms"]])
         assert where(scene(*kids, g, panels=pn, lyr=free)) == [1, 0, 1, 1, 2]
     # in the time of the slide: it is trimmed and begins later
     assert where(scene(slide(2, 30, [*kids, girl], panels=pn, **{"from": 2}), lyr=free)) == [1, 0, 1, 1, 2]
     # a figure without a move: one layer for every place
-    stands = [slide(a, b, [dot], in_panels="over", size=[210, 610], position=[330 + 630 * n, 540]) for a, b, n in ((0, 5.5, 2), (5.5, 30, 0))]
+    stands = [slide(a, b, [dot], aside="over", size=[210, 610], position=[330 + 630 * n, 540]) for a, b, n in ((0, 5.5, 2), (5.5, 30, 0))]
     assert where(scene(*kids, *stands, panels=pn, lyr=free)) == [1, 2, 2, 2, 2]
     # she comes back while the line is still there: not under her
     back = {**girl, "move": {"x": [[0, 0], [5.2, 0], [6, 630], [8.4, 630], [8.6, 0]]}}

@@ -11,7 +11,7 @@ final class TemplatesTests: XCTestCase {
         var s = SceneDoc.blank(), deep = Layer.slide("Deep", duration: 3, layers: [image("a.png"), image("b.png", place: "Face")])
         deep.setStart(0)
         var panel = Layer.slide("Panel", duration: 3, layers: [image("c.png")]); panel.setStart(0); panel.d["place"] = .object([:])
-        var top = Layer.slide("Top", duration: 3, layers: [deep, panel]); top.d["gap"] = .number(2); top.d["in_panels"] = .string("over")
+        var top = Layer.slide("Top", duration: 3, layers: [deep, panel]); top.d["gap"] = .number(2); top.d["aside"] = .string("over")
         s.layers = [top]; return s
     }
 
@@ -24,7 +24,7 @@ final class TemplatesTests: XCTestCase {
 
     func testEmptying() {
         let s = nested(); var t = s.alone(s.layers[0]); t.emptyPlaces { _ in [200, 300] }
-        XCTAssertNil(t.layers[0].d["gap"]); XCTAssertNil(t.layers[0].d["in_panels"])
+        XCTAssertNil(t.layers[0].d["gap"]); XCTAssertNil(t.layers[0].d["aside"])
         let p = t.places(in: 0); XCTAssertTrue(p.allSatisfy(\.layer.isEmptyPlace))
         XCTAssertNil(p[0].layer.d["crop"]); XCTAssertEqual(p[0].layer.d["place"]?.object?["size"], .array([.number(200), .number(300)]))
         XCTAssertEqual(p[1].layer.d["place"]?.object?["name"], .string("Panel"))

@@ -46,7 +46,7 @@ SCENE = {**CONTENT, "style": TEXT, "width": NUM, "height": NUM, "fps": NUM, "dur
 SHARED = {**CONTENT, "size": XY}
 LAYER = {"type": TEXT, "role": one(*restyle.ROLES), "styled": DICT, "template": DICT, "tone": one("light", "dark"), "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
          "in": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
-         "in_collage": one("last", "still"), "in_panels": one("over", "behind"), "in_carousel": one("over"), "visit": TEXT, "in_relay": one("still", "spread", "place")}
+         "aside": one("over", "behind"), "comes_last": YES, "visit": TEXT, "pose_spots": one("spread", "place")}
 HOLD = ("true, or how many seconds one cut stays at least", lambda v: isinstance(v, bool) or _n(v) and v > 0)
 PACE = ("a number, or a curve: {points: [[second of the clip, speed, softness 0..1, seconds it stands there], ...]}", lambda v: _n(v) or isinstance(v, dict) and set(v) == {"points"} and isinstance(v["points"], list) and len(v["points"]) > 0
         and all(isinstance(p, list) and len(p) in (2, 3, 4) and all(map(_n, p)) and p[1] > 0 and (len(p) < 4 or p[3] >= 0) for p in v["points"]))
@@ -96,7 +96,7 @@ MORE_CAROUSEL = {"fill": YES, "ring": YES}
 ENTRY = {"effect": TEXT, "part": TEXT, "off": YES, "roles": LIST, "id": ANY, "every": NUM, "strong": YES, "offset": NUM, "duration": NUM, "attack": NUM,
          "sections": LIST, "amount": NUM, "start": NUM, "end": NUM, "fade_in": NUM, "fade_out": NUM, "when": TEXT, "at": ("a list of times", lambda v: isinstance(v, list) and all(map(_n, v)))}
 TYPES = [*KINDS]
-GONE = {"guides": "a picture is not sliced any more: the same picture several times, each with its own `crop`, place and `in` (scenes/slices.yaml)", "regions": "went with `guides`", "wings": "winged words always have their wings", "title": "the title of the song is a text of its own: the template “Song Title” makes one, at the beginning and at the end", "idle": "what moves while it is there is an effect: `effects: [{effect: sway}]`, also spin, flicker, bounce", "behavior": "a part of a drawing is moved by an effect: `effects: [{effect: spin, part: \"#wheel\"}]`"}
+GONE = {"in_panels": "one word for all behaviours now: `aside: over` or `aside: behind`", "in_carousel": "one word for all behaviours now: `aside: over`", "in_relay": "`still` is `aside: over` now, `spread` and `place` are `pose_spots`", "in_collage": "`still` is `aside: over` now, `last` is `comes_last: true`", "guides": "a picture is not sliced any more: the same picture several times, each with its own `crop`, place and `in` (scenes/slices.yaml)", "regions": "went with `guides`", "wings": "winged words always have their wings", "title": "the title of the song is a text of its own: the template “Song Title” makes one, at the beginning and at the end", "idle": "what moves while it is there is an effect: `effects: [{effect: sway}]`, also spin, flicker, bounce", "behavior": "a part of a drawing is moved by an effect: `effects: [{effect: spin, part: \"#wheel\"}]`"}
 MEANT = {"top": "up", "bottom": "down", "above": "up", "below": "down"}      # what the sides are called elsewhere, the app says top and bottom, too
 
 

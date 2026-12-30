@@ -11,7 +11,7 @@ The motion reads the collage itself: what the base is, how big every element is,
 motion works on any design, and the design can change under it. Nothing lands before the things it lies on. Elements keep
 their own in / out, poses and effects; the collage moves each layer as a whole on top of that.
 
-A layer of the collage can say `in_collage: last` (it comes after the others) or `in_collage: still` (it is part of the base
+A layer of the collage can say `comes_last: true` (it comes after the others) or `aside: over` (it is part of the base
 and does not move on its own). Lyrics never take part. Landings fall on the beats of the song; without one the
 beat is half a second."""
 import bisect, math
@@ -88,8 +88,8 @@ class Element:
         self.i, self.layer, self.area = i, layer, float(mask.mean())
         self.box = [v / q for v in (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)]
         self.center = ((self.box[0] + self.box[2]) / 2, (self.box[1] + self.box[3]) / 2)
-        self.role = layer.spec.get("in_collage"); self.under = set()
-        self.base = self.area > 0.9 or self.role == "still"
+        self.last = layer.spec.get("comes_last") is True; self.under = set()
+        self.base = self.area > 0.9 or bool(layer.spec.get("aside"))
         self.carry = []        # [fn(t) -> transform]: the first that is not at rest wins
 
 
@@ -134,7 +134,7 @@ def order(els, size):
     left, seq, far = {e.i: e for e in els}, [], 0.47 * max(size)
     while left:
         free = [e for e in left.values() if not e.under & left.keys()]
-        free = [e for e in free if e.role != "last"] or free
+        free = [e for e in free if not e.last] or free
         near = (lambda e: max(0.0, 1 - math.dist(e.center, seq[-1].center) / far)) if seq else (lambda e: 0.0)
         e = max(free, key=lambda e: (e.area ** 0.5 - 0.35 * near(e), -e.i)); seq.append(left.pop(e.i))
     return seq
@@ -142,7 +142,7 @@ def order(els, size):
 
 def missing(els, share, size):
     """The elements a collage can do without for a while: nothing that stays lies on them."""
-    out = {e.i for e in els if e.role == "last"}
+    out = {e.i for e in els if e.last}
     for e in els:   # what lies on a missing one is missing too; `els` goes from the lowest up
         if e.under & out: out.add(e.i)
     want = max(1, round(len(els) * share))

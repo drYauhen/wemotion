@@ -27,14 +27,14 @@ final class ArrangeTests: XCTestCase {
         XCTAssertEqual(s.layers[3].d["size"], .array([.number(605), .number(1028)]))   // (1920 - 2 * 26 - 2 * 26) / 3
         s.setShare(1, 2); XCTAssertEqual(s.props["panels"]?.object?["widths"], .array([.number(1), .number(2), .number(1)]))
         s.setShare(1, 1); XCTAssertNil(s.props["panels"]?.object?["widths"])
-        s.layers[3].d["in_panels"] = .string("over"); XCTAssertEqual(s.layers.filter(s.isPanel).count, 2)
+        s.layers[3].d["aside"] = .string("over"); XCTAssertEqual(s.layers.filter(s.isPanel).count, 2)
     }
 
     /// The behaviour is part of the content, the edge belongs to the place.
     func testOpeningPuttingBackAndLinks() {
         var s = SceneDoc.blank(), l = Layer.slide("P", duration: 8, layers: doc().layers)
-        l.d["edge"] = .object(["kind": .string("torn")]); l.d["in_panels"] = .string("over"); s.layers = [l]
-        var inside = s.opened(l); XCTAssertNil(inside.props["edge"]); XCTAssertNil(inside.props["in_panels"])
+        l.d["edge"] = .object(["kind": .string("torn")]); l.d["aside"] = .string("over"); s.layers = [l]
+        var inside = s.opened(l); XCTAssertNil(inside.props["edge"]); XCTAssertNil(inside.props["aside"])
         inside.arrange("panels"); s.put(inside, into: l.id)
         XCTAssertEqual(s.opened(s.layers[0]).behavior, "panels"); XCTAssertNotNil(s.layers[0].d["edge"])
         let c = s.layers[0].d
@@ -48,8 +48,8 @@ final class ArrangeTests: XCTestCase {
     func testRoles() {
         var s = doc(); XCTAssertNil(s.behaviorSummary); XCTAssertTrue(s.layers.allSatisfy { s.role($0) == nil })
         s.arrange("carousel"); XCTAssertEqual(s.behaviorSummary, "Carousel, 2 screens"); XCTAssertEqual(s.layers.map { s.role($0) }, [nil, "screen", "screen"])
-        s.layers[2].d["in_carousel"] = .string("over"); XCTAssertEqual(s.behaviorSummary, "Carousel, 1 screen"); XCTAssertEqual(s.role(s.layers[2]), "over the row")
-        s.arrange("panels"); s.layers[0].d["in_panels"] = .string("behind"); s.layers[2].d["in_panels"] = .string("over")
+        s.layers[2].d["aside"] = .string("over"); XCTAssertEqual(s.behaviorSummary, "Carousel, 1 screen"); XCTAssertEqual(s.role(s.layers[2]), "over the row")
+        s.arrange("panels"); s.layers[0].d["aside"] = .string("behind"); s.layers[2].d["aside"] = .string("over")
         XCTAssertEqual(s.layers.map { s.role($0) }, ["behind the frames", "panel", "over the panels"])
     }
 
@@ -63,5 +63,13 @@ final class ArrangeTests: XCTestCase {
         var p = SceneDoc.blank(); let l = Layer.slide("S", duration: 8, layers: doc().layers); p.layers = [l]
         for k in ["panels", "carousel", ""] { var i = p.opened(p.layers[0]); i.arrange(k); p.put(i, into: l.id); XCTAssertEqual(p.opened(p.layers[0]).behavior, k) }
         XCTAssertNil(p.layers[0].d["panels"]); XCTAssertNil(p.layers[0].d["carousel"])
+    }
+
+    /// Whether a layer takes part is one setting: it stays when the behaviour changes.
+    func testAsideStaysWithAnotherBehaviour() {
+        var s = SceneDoc(json: ["duration": .number(6)]); s.layers = [.slide("One", duration: 3, layers: []), .slide("Two", duration: 3, layers: []), .slide("Ball", duration: 3, layers: [])]
+        s.arrange("panels"); s.layers[2].d["aside"] = .string("behind"); XCTAssertEqual(s.role(s.layers[2]), "behind the frames"); XCTAssertEqual(s.behaviorSummary, "Panels, 2 panels")
+        s.arrange("carousel"); XCTAssertEqual(s.role(s.layers[2]), "over the row"); XCTAssertEqual(s.behaviorSummary, "Carousel, 2 screens")
+        s.arrange("relay"); XCTAssertEqual(s.role(s.layers[2]), "just there")
     }
 }

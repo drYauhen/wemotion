@@ -324,7 +324,7 @@ extension AppModel {
     /// A figure that passes over the panels, not a background with a slow camera.
     private func walks(_ l: Layer, _ doc: SceneDoc) -> Bool {
         guard !l.has(.off), !doc.isPanel(l), !["lyrics", "zone"].contains(l.type), l.d["strip"] == nil,
-              ["over", "behind"].contains(l.d["in_panels"]?.string ?? "") || l.d["move"]?.object != nil else { return false }
+              ["over", "behind"].contains(l.d["aside"]?.string ?? "") || l.d["move"]?.object != nil else { return false }
         let wide = l.isSlide ? (l.d["size"]?.array?.first?.double ?? doc.width) * (l.d["scale"]?.double ?? 1) : Double(imageFrame(l)?.width ?? 0)
         return wide < 0.7 * doc.width
     }
