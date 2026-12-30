@@ -39,34 +39,38 @@ struct LayerRow: View {
     var note: String?
     var badge: String?
     var tint: Color?
-    var tight = false       // deep in the tree: the buttons come under the pointer, or when they have something to say
-    @State private var over = false
+    var arrow: FoldArrow?
 
     var body: some View {
-        let off = layer.has(.off), on = model.isOn(layer), told = off || layer.isGone || layer.isLocked || model.canSound(layer) && layer.isMuted == (layer.type != "video")
-        HStack(spacing: 6) {
-            LayerLabel(layer: layer, note: [off ? "off" : nil, note, badge].compactMap({ $0 }).joined(separator: " · "), tint: tint).opacity(off ? 0.35 : on ? 1 : 0.55)
-            Spacer(minLength: 0)
-            if !tight || over || told { StateButtons(ids: [layer.id]) }
-        }
-        .contentShape(Rectangle()).onHover { over = $0 }
+        let off = layer.has(.off), on = model.isOn(layer)
+        LayerLabel(layer: layer, note: [off ? "off" : nil, note, badge].compactMap({ $0 }).joined(separator: " · "), tint: tint, faded: off ? 0.35 : on ? 1 : 0.55, arrow: arrow) { StateButtons(ids: [layer.id], size: 10) }
         .help(layer.title + (on ? "" : ", not on screen at this moment") + (layer.isSlide ? ". Double-click opens it." : ". Double-click goes to its start."))
     }
 }
 
-struct LayerLabel: View {
+/// The name has a line of its own, so it can be read in a narrow list; the buttons stand in the line under it.
+struct LayerLabel<Buttons: View>: View {
     let layer: Layer, note: String, tint: Color?
+    var faded = 1.0
+    var arrow: FoldArrow?
+    @ViewBuilder let buttons: Buttons
 
     var body: some View {
         Label {
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Text(layer.title)
-                    if let n = layer.use { Image(systemName: "link").font(.caption2).foregroundStyle(.secondary).help("Linked: “\(n)” is the same in all its places").accessibilityLabel("Linked") }
+                HStack(spacing: 0) {
+                    Text(layer.title).opacity(faded)
+                    if let n = layer.use { Image(systemName: "link").font(.caption2).foregroundStyle(.secondary).padding(.leading, 4).help("Linked: “\(n)” is the same in all its places").accessibilityLabel("Linked") }
+                    arrow
+                    Spacer(minLength: 0)
                 }
-                if !note.isEmpty { Text(note).font(.caption).monospacedDigit().foregroundStyle(.secondary) }
+                HStack(spacing: 4) {
+                    Text(note).font(.caption).monospacedDigit().foregroundStyle(.secondary).opacity(faded)
+                    Spacer(minLength: 0)
+                    buttons.fixedSize()
+                }
             }
-        } icon: { Image(systemName: layer.icon).foregroundStyle(tint ?? .accentColor) }
+        } icon: { Image(systemName: layer.icon).foregroundStyle(tint ?? .accentColor).opacity(faded) }
             .lineLimit(1)
     }
 }

@@ -161,6 +161,7 @@ struct EditorView: View {
 struct LayerList: View {
     @EnvironmentObject var model: AppModel
     @State private var words = ""
+    @State private var folded = false      // the whole list, only its name is left
 
     var body: some View {
         let looking = !words.trimmingCharacters(in: .whitespaces).isEmpty
@@ -183,9 +184,8 @@ struct LayerList: View {
                 } else {
                     Section { top }
                     Section {
-                        let arrows = rows.contains(where: \.holds)
-                        ForEach(rows) { r in
-                            OutlineLine(model: model, row: r, arrows: arrows).moveDisabled(!r.mine || r.layer.isLocked || r.layer.isSound)
+                        ForEach(folded ? [] : rows) { r in
+                            OutlineLine(model: model, row: r).moveDisabled(!r.mine || r.layer.isLocked || r.layer.isSound)
                                 .listRowBackground(ground(r))
                         }
                         .onInsert(of: ImageDrop.types) { _, providers in
@@ -193,16 +193,19 @@ struct LayerList: View {
                         }
                         .onMove { model.moveRows($0, to: $1) }
                     } header: {
-                        HStack(spacing: 8) {
-                            Text("Top is frontmost").lineLimit(1)
+                        HStack(spacing: 0) {
+                            Text("Layers").help("The top one is frontmost")
+                            FoldArrow(open: !folded) { folded.toggle() }
                             Spacer(minLength: 0)
-                            if rows.contains(where: \.holds) {
-                                Button { model.unfoldAll() } label: { Image(systemName: "rectangle.expand.vertical") }.help("Expand All: show what is in every slide").accessibilityLabel("Expand All")
-                                Button { model.foldAll() } label: { Image(systemName: "rectangle.compress.vertical") }.help("Collapse All, but the way to the open slide").accessibilityLabel("Collapse All")
+                            if !folded, rows.contains(where: \.holds) {
+                                let all = model.allUnfolded, way = Set(model.trail.map(\.id))
+                                Button { model.foldOrUnfoldAll() } label: { Image(systemName: all ? "rectangle.compress.vertical" : "rectangle.expand.vertical").frame(width: 22, height: 16).contentShape(Rectangle()) }
+                                    .buttonStyle(.plain).disabled(all && !rows.contains { $0.holds && !way.contains($0.id) })      // only the way to the open slide is there
+                                    .help(all ? "Collapse All, but the way to the open slide" : "Expand All: show what is in every slide").accessibilityLabel(all ? "Collapse All" : "Expand All")
                             }
                         }
-                        .buttonStyle(.plain)
                     }
+                    .collapsible(false)      // the arrow of the system comes only under the pointer and pushes the rest aside
                 }
             }
             .onChange(of: model.trail.last?.id) { _, open in if let id = model.selection ?? open { scroll.scrollTo(id) } }

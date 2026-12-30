@@ -24,6 +24,14 @@ final class OutlineTests: XCTestCase {
         XCTAssertFalse(row(m, "Top").holds); XCTAssertEqual(row(m, "Bottom").path, ["A", "Deep"])
     }
 
+    func testOneButtonForAll() {
+        let m = tree(); m.go(to: [0, 1, 0]); XCTAssertFalse(m.allUnfolded)      // B is still folded
+        m.foldOrUnfoldAll(); XCTAssertTrue(m.allUnfolded); m.foldOrUnfoldAll()
+        XCTAssertEqual(names(m), ["Top", "B", "A", ".Deep", "..Bottom", ".One"]); XCTAssertFalse(m.allUnfolded)      // the way stays, the button unfolds again
+        let c = model([slide("C", at: 0, [text("One", ["comes_last": .bool(true)]), text("Two", ["aside": .string("over")])])]); c.scene.layers[0].d["collage"] = .object([:]); c.unfoldAll()
+        XCTAssertEqual(c.outline().map(\.note), ["inside: Collage", "just there", "comes last"])
+    }
+
     func testAClickGoesDownSidewaysAndUp() {
         let m = tree()
         m.go(to: row(m, "Bottom").way); XCTAssertEqual(m.pathNames.suffix(2), ["A", "Deep"]); XCTAssertEqual(m.selection, row(m, "Bottom").id)

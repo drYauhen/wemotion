@@ -114,6 +114,10 @@ extension SceneDoc {
     }
 }
 
+extension Layer {
+    var roleInCollage: String? { d["aside"] != nil ? "just there" : d["comes_last"] == .bool(true) ? "comes last" : nil }
+}
+
 extension AppModel {
     /// The name of what is open: the project or a slide.
     var openName: String { openLayer.map { "“\($0.title)”" } ?? "the Project" }
@@ -124,13 +128,6 @@ extension AppModel {
     /// The behaviour of what is open.
     var openBehavior: String { scene.behavior.nonEmpty ?? (insideCollage ? "collage" : "") }
     var openBehaviorSummary: String? { scene.behaviorSummary ?? (insideCollage ? "Collage" : nil) }
-
-    /// What a layer of the open slide is to the behaviour around it.
-    func role(_ l: Layer) -> String? {
-        if let r = scene.role(l) { return r }
-        guard insideCollage else { return nil }
-        return l.d["aside"] != nil ? "just there" : l.d["comes_last"] == .bool(true) ? "comes last" : nil
-    }
 
     /// One behaviour at a time: choosing one takes the other away. `layer`: a slide on the open timeline; nil: what is open.
     func setBehavior(_ kind: String, of layer: Layer.ID?) {

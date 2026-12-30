@@ -35,7 +35,7 @@ extension AppModel {
             let seen = holds && (all || unfolded.contains(l.id))
 
             var role = doc.role(l), badge: String?
-            if role == nil, holder?.d["collage"] != nil, let c = l.d["in_collage"]?.string { role = c == "last" ? "comes last" : "does not move" }
+            if role == nil, holder?.d["collage"] != nil { role = l.roleInCollage }
             var does = l.isSlide ? SceneDoc.title(SceneDoc(props: c, layers: []).behavior.nonEmpty ?? (l.d["collage"] != nil ? "collage" : "")).nonEmpty.map { "inside: " + $0 } : nil
             if live != nil, k == trail.count - 1 { does = openBehaviorSummary }
             if l.isZone { let s = l.zoneSpan(long); role = l.zoneOnly ? "only lines sent to it" : nil; badge = "\(clock(s.start))–\(clock(s.end))" }
@@ -65,6 +65,9 @@ extension AppModel {
 
     // MARK: what is done in the tree
 
+    /// Expand All, and once everything is unfolded, Collapse All.
+    func foldOrUnfoldAll() { if allUnfolded { foldAll() } else { unfoldAll() } }
+    var allUnfolded: Bool { outline().allSatisfy { !$0.holds || $0.unfolded } }
     func fold(_ id: Layer.ID) { if unfolded.remove(id) == nil { unfolded.insert(id) } }
     func unfoldAll() { unfolded = Set(outline(all: true).filter(\.holds).map(\.id)) }
     /// All but the way to the open slide.
@@ -98,37 +101,43 @@ extension AppModel {
 
 // MARK: - One row
 
+/// The small arrow after a name. It is always there when something can be unfolded; it can be hit beside it, too.
+struct FoldArrow: View {
+    let open: Bool, act: () -> Void
+
+    var body: some View {
+        Button(action: act) {
+            Image(systemName: "chevron.right").font(.system(size: 7, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+                .foregroundStyle(.secondary).frame(width: 18, height: 16).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).fixedSize().help(open ? "Fold it" : "Show what is in it").accessibilityLabel(open ? "Fold" : "Unfold")
+    }
+}
+
 struct OutlineLine: View {
     let model: AppModel      // not observed: only the rows of the open slide follow the playhead
     let row: OutlineRow
-    var arrows = true, looking = false
+    var looking = false
 
     var body: some View {
-        HStack(spacing: 3) {
-            if arrows, !looking {
-                Button { model.fold(row.id) } label: {
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(row.unfolded ? 90 : 0))
-                        .foregroundStyle(.secondary).frame(width: 12, height: 20).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).opacity(row.holds ? 1 : 0).disabled(!row.holds)
-                .help(row.unfolded ? "Fold it" : "Show what is in it").accessibilityLabel(row.unfolded ? "Fold" : "Unfold")
-            }
-            if row.mine { LayerRow(layer: row.layer, note: row.note, badge: row.badge, tint: tint, tight: !looking && row.way.count > 1) }
-            else { FarRow(layer: row.layer, note: looking ? (["Project"] + row.path).joined(separator: " › ") : [row.note, row.badge].compactMap { $0 }.joined(separator: " · "), tint: tint) }
+        let arrow = row.holds && !looking ? FoldArrow(open: row.unfolded) { model.fold(row.id) } : nil
+        Group {
+            if row.mine { LayerRow(layer: row.layer, note: row.note, badge: row.badge, tint: tint, arrow: arrow) }
+            else { FarRow(layer: row.layer, note: looking ? (["Project"] + row.path).joined(separator: " › ") : [row.note, row.badge].compactMap { $0 }.joined(separator: " · "), tint: tint, arrow: arrow) }
         }
-        .padding(.leading, looking ? 0 : CGFloat(row.way.count - 1) * 10)
+        .padding(.leading, looking ? 0 : CGFloat(row.way.count - 1) * 12)
     }
     private var tint: Color? { row.layer.isZone ? .pink : row.layer.isSound ? .green : nil }
 }
 
 /// A layer that lies in another slide than the open one: it is only shown, a click goes there.
 struct FarRow: View {
-    let layer: Layer, note: String, tint: Color?
+    let layer: Layer, note: String, tint: Color?, arrow: FoldArrow?
 
     var body: some View {
         let off = layer.has(.off)
         HStack(spacing: 6) {
-            LayerLabel(layer: layer, note: [off ? "off" : nil, note.nonEmpty].compactMap { $0 }.joined(separator: " · "), tint: tint).opacity(off ? 0.35 : 0.8)
+            LayerLabel(layer: layer, note: [off ? "off" : nil, note.nonEmpty].compactMap { $0 }.joined(separator: " · "), tint: tint, arrow: arrow) { }.opacity(off ? 0.35 : 0.8)
             Spacer(minLength: 0)
             Group {
                 if layer.has(.hidden) { Image(systemName: "eye.slash") }

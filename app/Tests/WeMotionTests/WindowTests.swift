@@ -1108,7 +1108,7 @@ final class WindowTests: XCTestCase {
         window.contentView = NSHostingView(rootView: ContentView().environmentObject(m).frame(width: 1440, height: 2000)); window.setContentSize(NSSize(width: 1440, height: 2000))
         let ball = try XCTUnwrap(m.scene.layers.last); m.mode = .animate; m.selected = [ball.id]; m.time = 2.9; try await pause(3); try shot("part-panels"); XCTAssertTrue(m.warnings.isEmpty, "\(m.warnings)")
         for (kind, word) in [("carousel", "over the row"), ("relay", "just there")] {
-            m.setBehavior(kind, of: nil); m.selected = [ball.id]; XCTAssertEqual(m.role(m.scene.layers.last!), word); try await pause(3); try shot("part-\(kind)")
+            m.setBehavior(kind, of: nil); m.selected = [ball.id]; XCTAssertEqual(m.outline().first { $0.id == ball.id }?.note, word); try await pause(3); try shot("part-\(kind)")
         }
         XCTAssertNil(m.previewError)
         while m.canUndo { m.undo() }; XCTAssertEqual(m.project, start); try await until { !m.isDirty }
