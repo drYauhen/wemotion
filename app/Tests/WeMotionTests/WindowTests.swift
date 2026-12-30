@@ -453,14 +453,6 @@ final class WindowTests: XCTestCase {
         let saved = model.project.json
         try await open("Slides Demo")
         XCTAssertEqual(JSONValue.object(saved), .object(model.project.json))
-
-        try await open("Paper Demo")
-        let dir = try XCTUnwrap(model.projectDir), copy = dir.appendingPathComponent("scene (before nested slides).yaml")
-        let old = try String(contentsOf: dir.appendingPathComponent("scene.yaml"), encoding: .utf8)
-        model.scene.layers[0].d["name"] = .string("Renamed")
-        try await until { !self.model.isDirty }
-        if old.contains("\nslides:") { XCTAssertEqual(old, try String(contentsOf: copy, encoding: .utf8)) }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path))
     }
 
     /// Needs "Timeline Demo": pictures, clips, words and a slide on shared tracks, dragged in the real window.

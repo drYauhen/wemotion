@@ -126,7 +126,7 @@ extension SceneDoc {
     /// The slide alone, ready to be used elsewhere: without its time, its row, its song and its role in the slide around it.
     func alone(_ l: Layer) -> SceneDoc {
         var l = content(l); l.d["use"] = nil
-        for k in ["gap", "row", "track", "pin", "aside", "pose_spots", "comes_last", "focus", "shape", "music"] { l.d[k] = nil }
+        for k in ["row", "track", "pin", "aside", "pose_spots", "comes_last", "focus", "shape", "music"] { l.d[k] = nil }
         l.setStart(0)
         var s = SceneDoc(props: [:], layers: [l])
         for k in ["width", "height", "fps", "preview_bg", "styles"] { s.props[k] = props[k] }

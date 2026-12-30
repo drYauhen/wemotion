@@ -5,7 +5,7 @@ final class ArrangeTests: XCTestCase {
     func doc() -> SceneDoc {
         var s = SceneDoc.blank(); s.props["duration"] = nil
         var a = Layer.slide("A", duration: 3), b = Layer.slide("B", duration: 5)
-        a.setStart(0); b.d["gap"] = .number(0)
+        a.setStart(0); b.setStart(3)
         s.layers = [Layer(d: ["type": .string("shape")]), a, b]
         return s
     }

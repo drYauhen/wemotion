@@ -161,7 +161,7 @@ extension AppModel {
 
     func unpackSlide(_ id: Layer.ID) {
         guard let i = scene.layers.firstIndex(where: { $0.id == id }), canUnpack(scene.layers[i]) else { return }
-        let inner = scene.opened(scene.layers[i]).withoutGaps(), all = inner.pieces, zero = scene.starts[i] ?? 0, whole = zero < 0.0005 && inner.duration > scene.duration - 0.0005
+        let inner = scene.opened(scene.layers[i]), all = inner.pieces, zero = scene.starts[i] ?? 0, whole = zero < 0.0005 && inner.duration > scene.duration - 0.0005
         var out = inner.layers
         for k in out.indices {   // outside nothing lasts longer than the slide did
             if inner.onMutedTrack(out[k].id) || inner.clipsMuted && out[k].type == "video" { out[k].mute(true) }

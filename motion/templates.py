@@ -32,10 +32,10 @@ def folders():
 
 def read(name):
     from .scene import load
-    from .slides import upgrade
+    from .slides import refuse_old
     f = folders().get(name)
     if f is None: raise ValueError(f"there is no template “{name}”. There is: " + ", ".join(folders()))
-    spec = upgrade(load(os.path.join(f, "scene.yaml"))); slide = next((l for l in spec.get("layers") or [] if l.get("type") == "slide"), None)
+    spec = refuse_old(load(os.path.join(f, "scene.yaml"))); slide = next((l for l in spec.get("layers") or [] if l.get("type") == "slide"), None)
     if slide is None: raise ValueError(f"the template “{name}” has no slide")
     return spec, slide, f
 
@@ -244,7 +244,7 @@ def make(name, spec, folder, bring, slide=(), line=None, to_line=None, start=Non
     from . import music, slides
     t, made, home = read(name); made = copy.deepcopy(made); own = None if timed(made) else float(made.get("duration") or t.get("duration") or 4); about = made.pop("template", None) or {}; say = []
     if t.get("shared"): raise ValueError("a template with shared slides can only be used in the app")
-    sc = {**slides.upgrade(copy.deepcopy(spec)), "_base": folder}; music.tune(sc)
+    sc = {**copy.deepcopy(spec), "_base": folder}; music.tune(sc)
     for i in slide:
         l = slides.settle(sc.get("layers") or [], sc)[0][i]
         if l.get("type") != "slide": raise ValueError("it goes into a slide or into the project")

@@ -198,20 +198,6 @@ def test_a_cut_that_is_held():
     assert not [m for m in check.check(spec("clip", hold=0.5), TMP) if "hold" in str(m)] and [m for m in check.check(spec("picture", hold=True), TMP) if "hold" in str(m)]
 
 
-def test_old_files():
-    old = {"width": W, "height": H, "panels": {"frame": {"kind": "film"}}, "shared": {"A": {"layers": [{"type": "image", "cutout": {}}]}}, "layers": [
-        {"type": "image", "cutout": {"mask": "points", "points": POINTS, "edge": "mixed", "rim": 9, "torn_side": "top", "seed": 4}},
-        {"type": "slide", "frame": {"kind": "torn", "seed": 2, "params": {"rim": 6}}, "layers": [{"type": "video", "cutout": {"edge": "clean", "rim": 3}}]}]}
-    keep = repr(old); new = slides.upgrade(old); assert repr(old) == keep and slides.upgrade(new) == new
-    assert new["panels"] == {"edge": {"kind": "film"}} and new["shared"]["A"]["layers"][0] == {"type": "image", "outline": {"mask": "auto"}, "edge": {"kind": "scissors"}}
-    a, b = new["layers"]; assert a == {"type": "image", "outline": {"mask": "points", "points": POINTS}, "edge": {"kind": "mixed", "params": {"rim": 9, "side": "top"}, "seed": 4}}
-    assert b["edge"] == {"kind": "torn", "seed": 2, "params": {"rim": 6, "rough": 0.7, "paper": "#FBF5E6"}} and b["layers"] == [{"type": "video", "outline": {"mask": "auto"}}]
-    p = path("old.yaml")
-    with open(p, "w") as f: f.write("layers:\n- {type: image, src: a.png, cutout: {mask: auto}}\n")
-    from motion.scene import load
-    tools.save_yaml(load(p), p); assert os.path.exists(path("old (before edges).yaml")) and "cutout" not in open(p).read()
-
-
 files()
 if __name__ == "__main__":
     for n, f in list(globals().items()):

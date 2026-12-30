@@ -3,7 +3,6 @@
     - type: slide
       name: Dancers
       start: 44.1            # when it begins on the timeline of the slide it lies in
-      gap: 0                 # instead of start: right after the slide before it (+ pause, - overlap)
       duration: 7            # it is on screen for this long
       from: 0                # its own time at that moment (more than 0 = its beginning is trimmed off)
       pin:                   # instead of numbers: its start and / or end stand on marks and move with them
@@ -36,9 +35,7 @@ It has two clocks: its own time starts at `from`, but the song is heard where th
 
 Every slide listens to the nearest song above it: its own `music`, else the one of the slide it lies in, and so on up to the
 project. A song of its own runs on the slide's own time, so it moves with the slide. `styles` are found the same way.
-What is really heard when several songs meet is in motion/sound.py.
-
-Files written before nesting had a top-level `slides:` list; `upgrade` turns them into this form."""
+What is really heard when several songs meet is in motion/sound.py."""
 import copy, math
 from PIL import Image
 from . import edges, music, palette, words
@@ -49,43 +46,10 @@ CONTENT = ("panels", "carousel", "relay", "inside_effects", "music", "styles", "
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "colors", "shared", "effect_sets", "outfits", "script", "_base")   # a slide has them from the one around it
 
 
-def upgrade(spec):
-    """The scene as it is written now, from any older form."""
-    return _edges(_nested(spec))
-
-
-def _edges(d):
-    """A layer or scene from before the library of edges: `cutout` held the shape and the edge together, a slide had a `frame`."""
-    d = dict(d)
-    if isinstance(d.get("layers"), list): d["layers"] = [_edges(l) for l in d["layers"]]
-    if isinstance(d.get("shared"), dict): d["shared"] = {n: _edges(v) for n, v in d["shared"].items()}
-    if isinstance(d.get("panels"), dict): d["panels"] = _edges(d["panels"])
-    if "frame" in d:
-        o = d.pop("frame")
-        if isinstance(o, dict): d.setdefault("edge", {**o, "params": {"rim": 10, "rough": 0.7, "paper": "#FBF5E6", **(o.get("params") or {})}} if o.get("kind") == "torn" else o)
-    if "cutout" in d:
-        o = d.pop("cutout")
-        if isinstance(o, dict):
-            d["outline"] = {"mask": o.get("mask", "auto"), **({"points": o["points"]} if o.get("points") else {})}
-            kind = o.get("edge", "scissors"); kind = kind if kind in ("torn", "mixed", "clean") else "scissors"
-            names = {"torn_side": "side", "torn_part": "part"}; has = edges.EDGES[kind].params if kind != "clean" else ()
-            ps = {names.get(k, k): v for k, v in o.items() if names.get(k, k) in has}
-            if has: d["edge"] = {"kind": kind, **({"params": ps} if ps else {}), **({"seed": o["seed"]} if "seed" in o else {})}
-    return d
-
-
-def _nested(spec):
-    """One old slide becomes the root itself; several become slides in the root."""
-    if "slides" not in spec: return spec
-    out = {k: v for k, v in spec.items() if k not in ("slides", "duration", "layers")}
-    slides = spec["slides"] or []
-    if len(slides) == 1 and slides[0].get("gap", 0) <= 0:
-        one = {k: v for k, v in slides[0].items() if k != "gap"}
-        one.setdefault("duration", 3.0); one.setdefault("layers", [])
-        return {**out, **one}
-    # no duration: the project ends with its last slide
-    out["layers"] = [{"type": "slide", "name": f"Slide {i + 1}", "gap": 0, "duration": 3.0, "layers": [], **sl} for i, sl in enumerate(slides)]
-    return out
+def refuse_old(spec):
+    """A file from before slides could lie in slides is not read, and so never saved over: it would come out empty."""
+    if isinstance(spec, dict) and "slides" in spec: raise ValueError("this project was made before December 2026, with a list `slides:`. WeMotion does not read that form any more; the file stays as it is")
+    return spec
 
 
 def mark_time(mark, scene):
@@ -113,7 +77,7 @@ def mark_time(mark, scene):
 def settle(layers, scene):
     """Layers with the start and the duration of everything worked out: (layers, warnings). A slide without a duration lasts 3 s, any
     other thing until the scene is over. A pin whose mark is gone keeps the numbers the file has (the editor stores the last known ones)."""
-    out, warns, t = [], [], 0.0
+    out, warns = [], []
     for l in layers:
         slide = l.get("type") == "slide"; pin = l.get("pin") if isinstance(l.get("pin"), dict) else {}
         if not slide and not pin: out.append(l); continue
@@ -125,12 +89,12 @@ def settle(layers, scene):
             if at[side] is None: warns.append(f"{called}: the mark its {side} is pinned to is not found" + (f", {words.missing(pin[side], scene)}. It keeps its last known time" if isinstance(pin[side], dict) and ("word" in pin[side] or "beat" in pin[side]) else ""))
         dur = float(l["duration"]) if "duration" in l else 3.0 if slide else None
         if at.get("start") is not None: a = max(0.0, at["start"])
-        else: a = max(0.0, t + l["gap"]) if slide and "gap" in l else float(l.get("start", 0.0))
+        else: a = float(l.get("start", 0.0))
         if at.get("end") is not None:
             dur = at["end"] - a
             if dur < 0.1: warns.append(f"{called}: it ends before it starts, check its pins"); dur = 0.1
         if not slide: out.append({**l, "start": a, **({} if dur is None else {"duration": dur})}); continue
-        out.append({**{k: v for k, v in l.items() if k != "gap"}, "start": a, "duration": dur, **({"_open": True} if "inset" in l and "duration" not in l else {})}); t = a + dur
+        out.append({**l, "start": a, "duration": dur, **({"_open": True} if "inset" in l and "duration" not in l else {})})
     return out, warns
 
 

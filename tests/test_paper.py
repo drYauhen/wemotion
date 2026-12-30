@@ -89,7 +89,7 @@ def test_video_time():
 
 def test_video_in_a_torn_piece():
     sc = Scene({"width": W, "height": H, "fps": 30, "duration": 2, "layers": [
-        {"type": "video", "src": clip(), "width": 160, "cutout": {"mask": "points", "points": POINTS, "edge": "torn"}, "ground_shadow": False}]}, TMP)
+        {"type": "video", "src": clip(), "width": 160, "outline": {"mask": "points", "points": POINTS}, "edge": {"kind": "torn"}, "ground_shadow": False}]}, TMP)
     a, b = sc.render(0.05), sc.render(1.05)
     assert same(a.getchannel("A").convert("RGBA"), b.getchannel("A").convert("RGBA")) and not same(a, b)   # the edge stays, the film runs
     box = sc.layout()[0]; assert box["frame"][2:] == [160, 120] and box["box"][2] < 190
@@ -121,7 +121,7 @@ def test_one_figure_of_a_group():
     from motion.video import VideoSource, _alone, figures, part
     def shot(crop, **kw):
         sc = Scene({"width": W, "height": H, "fps": 30, "duration": 2, "layers": [
-            {"type": "video", "src": group_clip(), "width": 320, "cutout": {"edge": "clean"}, "ground_shadow": False, "crop": crop, **kw}]}, TMP)
+            {"type": "video", "src": group_clip(), "width": 320, "outline": {"mask": "auto"}, "ground_shadow": False, "crop": crop, **kw}]}, TMP)
         assert not sc.warnings, sc.warnings
         return sc
     with mock.patch.object(masks, "lift", fake_lift):
@@ -136,8 +136,8 @@ def test_one_figure_of_a_group():
         assert abs(a.layout()[0]["frame"][2] - aw * 320) <= 1
         s = VideoSource(group_clip(), {"width": 320, "crop": found[1], "outline": {}})
         assert len(poses.propose(s, 3)) == 3 and poses.thumbs(s, [0.1], os.path.join(TMP, "th"))
-    whole = shot(None, cutout=None).render(0.05)
-    assert same(shot([0, 0, 1, 1], cutout=None).render(0.05), whole)
+    whole = shot(None, outline=None, edge=None).render(0.05)
+    assert same(shot([0, 0, 1, 1], outline=None, edge=None).render(0.05), whole)
     assert part([0.9, 0, 0.5, 1])[2] < 0.11 and part("x") is None and part([2, 2, 0, 0])
     # a neighbour's hand that reaches into the frame is left out, the figure's own loose hand stays
     m = np.zeros((100, 100), np.uint8); m[10:90, 30:60] = 255; m[40:50, 0:8] = 255; m[40:50, 70:78] = 255
@@ -166,7 +166,7 @@ def test_edge_grows_with_the_figure():
 
 
 def test_missing_files_are_warnings():
-    for kw in ({"type": "video", "src": "nope.mp4"}, {"type": "video", "src": picture() + ".txt"}, {"cutout": {}, "src": "nope.png"}):
+    for kw in ({"type": "video", "src": "nope.mp4"}, {"type": "video", "src": picture() + ".txt"}, {"outline": {"mask": "auto"}, "edge": {"kind": "scissors"}, "src": "nope.png"}):
         sc = scene(**kw); assert sc.warnings and sc.render(0).size == (W, H)
 
 
@@ -176,8 +176,8 @@ def test_the_figure_is_found():
     from motion import masks
     p = os.path.join(TMP, "empty.png"); Image.new("RGB", (300, 200), (120, 120, 120)).save(p)
     assert masks.subject_mask(p) is None
-    sc = scene(src=p, cutout={}); assert any("no clear figure" in w for w in sc.warnings)
-    sc = scene(src=p, cutout={}); assert any("no clear figure" in w for w in sc.warnings)   # said again after a change
+    sc = scene(src=p, outline={"mask": "auto"}, edge={"kind": "scissors"}); assert any("no clear figure" in w for w in sc.warnings)
+    sc = scene(src=p, outline={"mask": "auto"}, edge={"kind": "scissors"}); assert any("no clear figure" in w for w in sc.warnings)   # said again after a change
     pts = masks.outline(paper.polygon((300, 200), POINTS)); assert 4 <= len(pts) <= 8
 
 

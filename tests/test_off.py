@@ -24,7 +24,7 @@ def test_off_is_not_drawn():
 def test_place_and_time_stay():
     p = scene(slide("L", RED), slide("R", BLUE), panels={"gap": 0, "margin": 0}); q = copy.deepcopy(p); q["layers"][0]["off"] = True
     assert at(p, xy=(60, 90))[2] == 0 and at(q, xy=(60, 90))[:3] != at(p, xy=(60, 90))[:3] and at(q, xy=(260, 90)) == at(p, xy=(260, 90))
-    row = scene(slide("A", RED, duration=1), {**slide("B", BLUE, duration=1), "gap": 0}, {**slide("C", RED, duration=1), "gap": 0}); del row["duration"]
+    row = scene(slide("A", RED, duration=1), {**slide("B", BLUE, duration=1), "start": 1}, {**slide("C", RED, duration=1), "start": 2}); del row["duration"]
     off = copy.deepcopy(row); off["layers"][1]["off"] = True
     assert Scene(off).slide_times() == Scene(row).slide_times() and Scene(off).duration == 3 and at(off, 1.5)[3] == 0 and at(off, 2.5)[0] == 255
 

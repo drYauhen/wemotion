@@ -1,5 +1,5 @@
-# A sequence of slides in one clip: each slide is its own little scene, played back to back.
-# `gap` pauses before a slide (negative = overlap the previous one). `styles` are reusable named animations.
+# A sequence of slides in one clip: each slide is its own little scene with a start of its own, the second one begins before the first is over.
+# `styles` are reusable named animations.
 width: 1920
 height: 1080
 fps: 30
@@ -7,8 +7,10 @@ preview_bg: "#2E4057"
 styles:
   band_from_right: {preset: back_in, duration: 0.8, params: {from: right}}
   band_from_left: {preset: back_in, duration: 0.8, params: {from: left}}
-slides:
-  - name: Poster
+layers:
+  - type: slide
+    name: Poster
+    start: 0
     duration: 3.0
     layers:
       - type: image
@@ -35,8 +37,9 @@ slides:
         position: [960, 799]
         in: {style: band_from_left, delay: 0.2}
         out: {preset: fade, at: 2.6, duration: 0.4}
-  - name: Title
-    gap: -0.2
+  - type: slide
+    name: Title
+    start: 2.8
     duration: 2.5
     layers:
       - type: text

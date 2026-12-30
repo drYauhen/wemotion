@@ -67,7 +67,7 @@ def test_none_and_shadow():
 
 
 def test_reference():
-    p = put(); s = page(); s["layers"][0]["edge"] = "Lines"; keep = repr(s); a = pic(built(s), 0); assert repr(s) == keep and slides.upgrade(s)["panels"]["edge"] == "Lines"      # the project keeps the name
+    p = put(); s = page(); s["layers"][0]["edge"] = "Lines"; keep = repr(s); a = pic(built(s), 0); assert repr(s) == keep and s["panels"]["edge"] == "Lines"      # the project keeps the name
     put(params={"width": 16, "style": "plain", "shadow": 0}); assert np.abs(pic(built(s), 0) - a).max() > 100       # another file, another picture
     assert any("Lins" in e for e in errors(page(edge="Lins"))) and any("Lins" in w for w in Scene(page(edge="Lins")).warnings)
     assert any("thik" in e for e in errors(page(states={"active": {"view": "thik"}}))) and any("thik" in e for e in errors(page(edge={"extends": "Lines", "view": "thik"})))

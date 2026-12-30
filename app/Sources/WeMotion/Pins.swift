@@ -52,7 +52,6 @@ extension Layer {
         var p = d["pin"]?.object ?? [:]
         p[side] = key.map { .object($0) }
         d["pin"] = p.isEmpty ? nil : .object(p)
-        if side == "start", key != nil { d["gap"] = nil }
     }
 
     mutating func dropMarkerPins() {
@@ -64,8 +63,7 @@ extension SceneDoc {
     /// The slides with their pins worked out, at every depth. `origin`: where time 0 of this slide is on the timeline of the
     /// song it hears; `own` reads a slide's own song.
     func settled(song: HeardSong, origin: Double, own: (Dict) -> HeardSong = { _ in HeardSong() }) -> SceneDoc {
-        let me = withoutGaps()
-        guard layers.contains(where: { Self.hasPins($0.d) }) else { return me }
+        guard layers.contains(where: { Self.hasPins($0.d) }) else { return self }
         let marks = TimeMark.all(sections: song.sections, origin: origin, markers: markers)
         func time(_ pin: Dict?) -> Double? {
             if let pin, TimeMark.isSung(pin) { return song.words?.time(TimeMark.key(pin)).map { $0 + song.offset - origin + (pin["plus"]?.double ?? 0) } }
@@ -73,7 +71,7 @@ extension SceneDoc {
             return m.time + (pin["plus"]?.double ?? 0)
         }
         func r(_ v: Double) -> JSONValue { .number((v * 1000).rounded() / 1000) }
-        var out = me
+        var out = self
         for i in out.layers.indices where !out.layers[i].isZone && Self.hasPins(out.layers[i].d) {
             if let a = time(out.layers[i].pin("start")) { out.layers[i].d["start"] = r(max(a, 0)) }
             let start = out.span(i).lowerBound

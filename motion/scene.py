@@ -781,7 +781,7 @@ class Scene:
     def __init__(self, spec, base=None):
         """base: folder that relative asset paths are resolved against (the scene's project folder)."""
         self.args = (spec, base)   # to rebuild the same scene in another process (parallel export)
-        said = []; spec = frames.filled(slides.upgrade(spec), said.append); spec["_base"] = base; spec["_warnings"] = said
+        said = []; spec = frames.filled(slides.refuse_old(spec), said.append); spec["_base"] = base; spec["_warnings"] = said
         self.spec = spec; self.w, self.h = spec["width"], spec["height"]
         self.audio = self._audio(spec)
         music.tune(spec); spec["_warnings"] += spec.pop("_heard", [])

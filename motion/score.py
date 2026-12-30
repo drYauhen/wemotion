@@ -145,7 +145,7 @@ class Score:
             except Bad as e: warn(f"Score, line {i + 1}: {e}")
         self.figures = [l for l in scene.layers if getattr(l, "figure", None)]
         # whoever has a place of their own on the stage takes part as a whole, a photograph too; only drawn figures have parts
-        self.all = [l for l in scene.layers if l.units and not l.spec.get("tone") and (l in self.figures or l.spec["type"] in ("image", "video") and (l.spec.get("cutout") or l.spec.get("edge") or l.spec.get("outline")))]
+        self.all = [l for l in scene.layers if l.units and not l.spec.get("tone") and (l in self.figures or l.spec["type"] in ("image", "video") and (l.spec.get("edge") or l.spec.get("outline")))]
         for l in self.figures: l.figure.keep = tuple(self.keep.get(l.spec.get("name")) or ())
         for l in self.figures: l.figure.dress = lambda lt, l=l: self.dress(l, lt + l.start)
         for l in self.all: l.spec = {**l.spec, "effects": [*(l.spec.get("effects") or []), *self.effects(l)]} if self.lines else l.spec

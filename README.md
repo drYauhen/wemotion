@@ -447,10 +447,9 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `out`
   what it lies on, landings fall on the beats (without a song a beat is 0.5 s). A layer inside can say `comes_last: true`,
   or `aside: over`: it does not move, like the base. Elements keep their own in / out. The slide before is seen under a sheet that jumps in. It belongs to
   the place, so linked copies of one collage can move differently. Code: `motion/collage.py`; checks: `tests/test_collage.py`.
-- **Older files** with a `slides:` list still load and look the same: one slide becomes the project itself, several become
-  slides in a row. The first save in the new form keeps the old file beside it as `scene (before nested slides).yaml`.
+- **Older forms** are not read any more (`slides:`, `cutout`, `frame` and `gap` of a slide): the check names what took their place. A project with a list `slides:` is not opened at all, so its file stays as it is.
 
-Try `scenes/sequence.yaml` (the older form). Code: `motion/slides.py`; checks: `tests/test_slides.py`.
+Try `scenes/sequence.yaml`. Code: `motion/slides.py`; checks: `tests/test_slides.py`.
 
 ## Comics: script, speech bubbles, a route through the panels
 A page is a slide with `panels` and a route, a panel is a slide with a picture or a clip, a bubble is a `bubble` layer.

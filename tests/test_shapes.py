@@ -60,8 +60,8 @@ def test_rim():
 
 
 def test_transition():
-    sl = lambda c, **k: {"type": "slide", "gap": 0, "duration": 2, "layers": [box(c)], **k}
-    s = scene(sl("#FF0000"), sl("#0000FF", transition={"preset": "shapes", "duration": 1, "params": {"figures": ["heart"], "count": 9, "rim": 6}}))
+    sl = lambda c, **k: {"type": "slide", "start": 0, "duration": 2, "layers": [box(c)], **k}
+    s = scene(sl("#FF0000"), sl("#0000FF", start=2, transition={"preset": "shapes", "duration": 1, "params": {"figures": ["heart"], "count": 9, "rim": 6}}))
     b = [np.asarray(s.render(t))[..., 2].astype(float).mean() / 255 for t in (1.9, 2.3, 2.6, 2.9, 3.1)]
     assert b[0] == 0 and b[4] == 1 and b == sorted(b) and 0 < b[1] < b[2] < 1, b
     assert alpha(s, 2.5).min() == 1, "no hole between the slides"

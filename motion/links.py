@@ -339,15 +339,14 @@ def saved(spec, path):
 def library(root, whole_disk=False):
     """All projects of the library: remember their files, find the lost ones. Leave the project that is open in the app closed for this."""
     from .scene import load as read
-    from .slides import upgrade
+    from .slides import refuse_old
     from .tools import save_yaml
     out, count = [], 0
     for path in sorted(glob.glob(os.path.join(glob.escape(root), "*", "scene.yaml"))):
         folder = os.path.dirname(path); name = os.path.basename(folder); count += 1
         try:
-            spec = read(path)
+            spec = refuse_old(read(path))
             if missing(spec, folder):
-                spec = upgrade(spec)
                 lines, left = heal(spec, folder, disk_roots() if whole_disk else None, by_name=True)
                 if any(x.startswith("Found") for x in lines): save_yaml(spec, path)
                 out += [f"{name}: {x}" for x in lines + [f"still missing: {r}" for r in left]]

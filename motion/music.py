@@ -237,7 +237,7 @@ def library(folder):
             b = {"audio": p, **{k: q for k in ("song", "beats") if m.get(k) and os.path.exists(q := os.path.join(base, m[k]))}}
             if "source" in m: b["source"] = m["source"]
             if p not in found or len(b) > len(found[p]): found[p] = b
-        for x in [*(d.get("layers") or []), *(d.get("slides") or []), *(d.get("shared") or {}).values()]:
+        for x in [*(d.get("layers") or []), *(d.get("shared") or {}).values()]:
             if isinstance(x, dict): look(x, base)
     for p in sorted(glob.glob(os.path.join(glob.escape(folder), "*", "scene.yaml"))):
         try: look(load(p), os.path.dirname(p))

@@ -71,14 +71,6 @@ extension SceneDoc {
 
     /// The end of the last piece that has one.
     var lastEnd: Double { let st = starts; return layers.indices.compactMap { i in let l = layers[i]; return l.isZone || l.isOpen ? nil : l.isSlide ? (st[i] ?? 0) + length(l) : visitStart(l) + (l.d["start"]?.double ?? 0) + l.d["duration"]!.double! }.max() ?? 0 }
-
-    /// Slides that stood "right after the one before" (`gap`) get the time they stand at: in the editor everything has its own start.
-    func withoutGaps() -> SceneDoc {
-        guard layers.contains(where: { $0.isSlide && $0.d["gap"] != nil }) else { return self }
-        let st = starts; var out = self
-        for i in layers.indices where layers[i].isSlide && layers[i].d["gap"] != nil { let end = layers[i].d["pin"]; out.layers[i].setStart((st[i] ?? 0) - visitStart(layers[i])); out.layers[i].d["pin"] = end }
-        return out
-    }
 }
 
 extension AppModel {

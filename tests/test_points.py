@@ -91,7 +91,7 @@ def test_pictures_for_the_app():
     for g, w in zip(got, WINS):
         x, y, bw, bh = g["box"]; assert np.allclose([x, y, bw, bh], w, atol=0.01) and Image.open(g["path"]).height == 200 and np.allclose(g["pose"], w)
     from motion import tools
-    one = tools._points({"layer": picture(cutout={"edge": "clean", "mask": "none"}), "base": TMP, "dir": os.path.join(TMP, "p1"), "height": 100})["pictures"]
+    one = tools._points({"layer": picture(outline={"mask": "full"}), "base": TMP, "dir": os.path.join(TMP, "p1"), "height": 100})["pictures"]
     assert len(one) == 1 and one[0]["pose"] is None and one[0]["box"] == [0, 0, 1, 1] and Image.open(one[0]["path"]).size == (100, 100)
 
 

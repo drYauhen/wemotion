@@ -164,7 +164,7 @@ extension AddOn {
 
         AddOn(id: "inset", group: .shape, title: "Inset", help: "Seen through a window that lies over the others: a circle, a cloud, a magnifying glass. It can show another panel", keys: ["inset"], fits: { $0.isOne(of: "slide") },
               unused: { $0.d["strip"] != nil ? "Not used in a running strip." : nil },
-              start: { s in var d = s.place.wrappedValue; for k in ["aside", "gap", "scale"] { d[k] = nil }; d["inset"] = .object([:]); s.place.wrappedValue = d },
+              start: { s in var d = s.place.wrappedValue; for k in ["aside", "scale"] { d[k] = nil }; d["inset"] = .object([:]); s.place.wrappedValue = d },
               rows: { AnyView(InsetFields(id: $0.layer?.id, d: $0.place)) }),
 
         // how it looks

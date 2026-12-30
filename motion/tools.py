@@ -66,7 +66,7 @@ def catalog():
 _ORDER = ["type", "name", "role", "style", "template", "off", "hidden", "locked", "place", "line", "text", "kind", "to", "point", "reach", "paper", "padding", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "gradient_bands", "stripes", "ribbon", "stroke", "shadow", "outline", "edge", "pieces",
           "ground_shadow", "from", "to", "speed", "backwards", "hold_length", "full_length", "end", "sound", "volume", "fade_in", "fade_out", "poses", "pose_beats", "jitter", "split", "seed", "start",
-          "gap", "duration", "pin", "transition", "panels", "states", "visit", "inset", "carousel", "relay", "inside_effects", "aside", "pose_spots", "focus", "collage", "comes_last", "strip", "track", "in", "out", "move", "animate", "effects", "clip_sound", "music", "styles", "markers", "quick_marks", "switched_off", "inside_off", "styled", "use", "layers"]
+          "duration", "pin", "transition", "panels", "states", "visit", "inset", "carousel", "relay", "inside_effects", "aside", "pose_spots", "focus", "collage", "comes_last", "strip", "track", "in", "out", "move", "animate", "effects", "clip_sound", "music", "styles", "markers", "quick_marks", "switched_off", "inside_off", "styled", "use", "layers"]
 _SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "colors", "style", "script", "tracks", "clip_sound", "music", "styles", "panels", "carousel", "relay", "inside_effects", "markers", "quick_marks", "inside_off", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
@@ -78,25 +78,14 @@ def _ordered(d, order):
 
 
 def save_yaml(spec, path):
-    from .slides import upgrade
-    spec = _ordered(upgrade(spec), _SCENE_ORDER)
+    spec = _ordered(spec, _SCENE_ORDER)
     if "layers" in spec: spec["layers"] = [_order_layer(l) for l in spec["layers"]]
     if isinstance(spec.get("shared"), dict):   # shared slides that stand nowhere any more are dropped
         from .slides import used
         keep = used(spec)
         spec["shared"] = {n: _order_layer(v) for n, v in spec["shared"].items() if n in keep}
         if not spec["shared"]: del spec["shared"]
-    _keep_old_format(path)
     _dump_yaml(spec, path)
-
-
-def _keep_old_format(path):
-    """Before a file of an older form is saved in the new one for the first time, keep a copy beside it."""
-    if not os.path.exists(path): return
-    with open(path, encoding="utf-8") as f: old = f.read()
-    for form, what in ((r"^slides:", "nested slides"), (r"(^|[-{,])\s*(cutout|frame):", "edges")):
-        keep = f"{os.path.splitext(path)[0]} (before {what}).yaml"
-        if re.search(form, old, re.M) and not os.path.exists(keep): shutil.copy2(path, keep)
 
 
 def _order_layer(l):
@@ -394,14 +383,14 @@ def serve():
             elif cmd == "load":
                 from . import links
                 from .scene import load
-                from .slides import upgrade
-                spec = upgrade(load(req["path"])); found = links.opened(spec, req["path"])   # files that were renamed or moved
+                from .slides import refuse_old
+                spec = refuse_old(load(req["path"])); found = links.opened(spec, req["path"])   # files that were renamed or moved
                 resp = {"ok": True, "scene": spec, "found": found}
             else:
                 resp = {"ok": False, "error": f"unknown command {cmd}"}
         except Exception as e:
             if tried is None or isinstance(e, OSError): scenes.clear()      # else it stays: the next frame may be a good one
-            resp = {"ok": False, "error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc(limit=3)}
+            resp = {"ok": False, "error": str(e) if cmd == "load" and isinstance(e, ValueError) else f"{type(e).__name__}: {e}", "trace": traceback.format_exc(limit=3)}
             if req.get("cmd") == "still":      # a frame of somebody's work: said in words, and written down when it is the canvas that asks (motion/trouble.py)
                 x = tried.tell(e) if tried else trouble.explain(e, req.get("scene"), req.get("base")); o = req.get("log")
                 resp["error"], resp["trouble"] = trouble.line(x), {"text": trouble.line(x), "key": x["key"]}

@@ -237,7 +237,7 @@ def _line(i, l, spec):
     if l.get("name") and l["name"] != title(l): out.append(f"name “{l['name']}”")
     out += [w for k, w in (("off", "turned off"), ("hidden", "hidden in the editor, still in the video"), ("locked", "locked, only the person unlocks it")) if l.get(k)]
     if l.get("type") == "slide":
-        out.append((f"gap {_num(l['gap'])}" if "gap" in l else f"start {_num(l.get('start', 0))}") + (", until its visit is over" if "duration" not in l and l.get("visit") and l.get("inset") else f", {_num(l.get('duration', 3))} s") + (f", from {_num(l['from'])}" if l.get("from") else ""))
+        out.append(f"start {_num(l.get('start', 0))}" + (", until its visit is over" if "duration" not in l and l.get("visit") and l.get("inset") else f", {_num(l.get('duration', 3))} s") + (f", from {_num(l['from'])}" if l.get("from") else ""))
         if l.get("active_until") is not None: out.append(f"active zone until {_num(l['active_until'])} s of its own time")
         if l.get("use") is not None: out.append(f"linked copy of “{l['use']}”")
     elif l.get("start") or "duration" in l: out.append(f"start {_num(l.get('start', 0))}" + (f", {_num(l['duration'])} s" if "duration" in l else ", until its visit is over" if l.get("visit") else ", to the end"))
@@ -346,7 +346,7 @@ class Work:
     def words(self, spec, folder, slide=None, search=None):
         """The words of the song that is heard in a slide, on its own time."""
         from motion import music, slides, words
-        way = find(spec, slide or [])[2]; sc = {**slides.upgrade(json.loads(json.dumps(spec))), "_base": folder}; music.tune(sc)
+        way = find(spec, slide or [])[2]; sc = {**json.loads(json.dumps(spec)), "_base": folder}; music.tune(sc)
         for i in way:
             l = slides.settle(sc.get("layers") or [], sc)[0][i]
             if l.get("type") != "slide": raise Say("`slide` leads to a layer that is not a slide")

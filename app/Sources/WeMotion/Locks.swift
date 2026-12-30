@@ -37,7 +37,7 @@ extension SceneDoc {
             var a = l, b = n; a.set(.hidden, false); b.set(.hidden, false)
             if !b.isLocked { b.set(.locked, true) }      // it was unlocked
             // written in another way, a slide can still stand where it stood
-            if l.isSlide, abs((was[i] ?? 0) - (now[k] ?? 0)) < 0.001 { for key in ["start", "gap"] { a.d[key] = nil; b.d[key] = nil } }
+            if l.isSlide, abs((was[i] ?? 0) - (now[k] ?? 0)) < 0.001 { a.d["start"] = nil; b.d["start"] = nil }
             for key in ["track", "row"] { a.d[key] = nil; b.d[key] = nil }      // where it is drawn on the timeline
             if a != b || content(l).d["layers"] != new.content(n).d["layers"] { return l.title }
         }

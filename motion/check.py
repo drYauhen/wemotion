@@ -63,7 +63,7 @@ KINDS = {
     "svg": {**FILE, "animate": LIST, "outfit": TEXT, "poses": NUM, "pose_beats": DICT},
     "shape": {"transition": DICT, "shape": TEXT, "empty": YES, "clear": YES, "line": ("a list of [x, y], parts of the size", lambda v: isinstance(v, list) and len(v) > 1 and all(map(_nums(2), v))), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "stripes": DICT, "edge": EDGE},
     "ribbon": {"transition": DICT, "ribbon": DICT},
-    "slide": {**CONTENT, "style": TEXT, "sound": YES, "outline": DICT, "gap": NUM, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
+    "slide": {**CONTENT, "style": TEXT, "sound": YES, "outline": DICT, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
               "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT, "shape": TEXT},
     "sound": {**HEARD, "end": one("loop", "hide")},
     "zone": {"box": BOX, "size": NUM, "only": YES},
@@ -96,7 +96,7 @@ MORE_CAROUSEL = {"fill": YES, "ring": YES}
 ENTRY = {"effect": TEXT, "part": TEXT, "off": YES, "roles": LIST, "id": ANY, "every": NUM, "strong": YES, "offset": NUM, "duration": NUM, "attack": NUM,
          "sections": LIST, "amount": NUM, "start": NUM, "end": NUM, "fade_in": NUM, "fade_out": NUM, "when": TEXT, "at": ("a list of times", lambda v: isinstance(v, list) and all(map(_n, v)))}
 TYPES = [*KINDS]
-GONE = {"in_panels": "one word for all behaviours now: `aside: over` or `aside: behind`", "in_carousel": "one word for all behaviours now: `aside: over`", "in_relay": "`still` is `aside: over` now, `spread` and `place` are `pose_spots`", "in_collage": "`still` is `aside: over` now, `last` is `comes_last: true`", "guides": "a picture is not sliced any more: the same picture several times, each with its own `crop`, place and `in` (scenes/slices.yaml)", "regions": "went with `guides`", "wings": "winged words always have their wings", "title": "the title of the song is a text of its own: the template “Song Title” makes one, at the beginning and at the end", "idle": "what moves while it is there is an effect: `effects: [{effect: sway}]`, also spin, flicker, bounce", "behavior": "a part of a drawing is moved by an effect: `effects: [{effect: spin, part: \"#wheel\"}]`"}
+GONE = {"slides": "the form before December 2026, it is not read any more: `layers`, with slides in them", "cutout": "it is two settings now: `outline` (the shape) and `edge`", "frame": "it is `edge` now", "gap": "every slide has its own `start`", "in_panels": "one word for all behaviours now: `aside: over` or `aside: behind`", "in_carousel": "one word for all behaviours now: `aside: over`", "in_relay": "`still` is `aside: over` now, `spread` and `place` are `pose_spots`", "in_collage": "`still` is `aside: over` now, `last` is `comes_last: true`", "guides": "a picture is not sliced any more: the same picture several times, each with its own `crop`, place and `in` (scenes/slices.yaml)", "regions": "went with `guides`", "wings": "winged words always have their wings", "title": "the title of the song is a text of its own: the template “Song Title” makes one, at the beginning and at the end", "idle": "what moves while it is there is an effect: `effects: [{effect: sway}]`, also spin, flicker, bounce", "behavior": "a part of a drawing is moved by an effect: `effects: [{effect: spin, part: \"#wheel\"}]`"}
 MEANT = {"top": "up", "bottom": "down", "above": "up", "below": "down"}      # what the sides are called elsewhere, the app says top and bottom, too
 
 
@@ -436,7 +436,7 @@ class Reader:
                 if isinstance(m, dict) and self.keys(m, PIN, [*at, "pin", str(e)]) and "marker" in m: self.named(m["marker"], markers, [*at, "pin", str(e)], "marker")
         a = l["start"] if _n(l.get("start")) else 0.0; long = l["duration"] if _n(l.get("duration")) else 3.0 if l["type"] == "slide" else None; o = l.get("out")
         if long is not None and long <= 0: self.error(at, f"`duration` should be more than 0, it is {long:g}"); return
-        if "gap" not in l and not l.get("pin") and l.get("visit") is None and _n(holder.get("duration")) and a >= holder["duration"] + (holder.get("from") or 0.0 if holder.get("type") == "slide" else 0.0) > 0:
+        if not l.get("pin") and l.get("visit") is None and _n(holder.get("duration")) and a >= holder["duration"] + (holder.get("from") or 0.0 if holder.get("type") == "slide" else 0.0) > 0:
             zone = holder.get("active_until") if holder.get("type") == "slide" else holder["duration"]
             if _n(zone) and a >= zone: self.note(at, f"is kept aside, not in the video: it starts at {a:g} s, after the end of the active zone ({zone:g} s). That is fine when it was put there on purpose, else give it an earlier `start` or a later `{'active_until' if holder.get('type') == 'slide' else 'duration'}`")
             else: self.note(at, f"is never seen: it starts at {a:g} s, and what it lies in is over by then")
@@ -448,7 +448,7 @@ class Reader:
             for x in holder.get("layers") or []:
                 if x is l: break
                 if isinstance(x, dict) and (_n(x.get("duration")) or x.get("type") == "slide"): before.append(x)
-            if not any(x.get("pin") or "gap" in x or abs((x["start"] if _n(x.get("start")) else 0.0) + (x["duration"] if _n(x.get("duration")) else 3.0) - a) <= 0.05 for x in before):
+            if not any(x.get("pin") or abs((x["start"] if _n(x.get("start")) else 0.0) + (x["duration"] if _n(x.get("duration")) else 3.0) - a) <= 0.05 for x in before):
                 self.note([*at, "transition"], f"does nothing: no layer below it in the list ends at {a:g} s, where it starts")
 
     def inset(self, o, l, where):
@@ -594,7 +594,7 @@ class Reader:
 
 def check(spec, base=None, build=True):
     """What is wrong in a scene, the first thing first. build: also put the scene together when it reads well."""
-    r = Reader(slides.upgrade(spec) if isinstance(spec, dict) else spec, base); found = r.read()
+    r = Reader(spec, base); found = r.read()
     if build and not any(x["level"] == "error" for x in found):
         from .scene import Scene
         try:

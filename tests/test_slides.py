@@ -40,7 +40,7 @@ def test_own_time_and_window():
 
 
 def test_row():
-    ls = [slide([], start=2, duration=3), RED, slide([], gap=0, duration=4), slide([], gap=-1, duration=2)]
+    ls = [slide([], start=2, duration=3), RED, slide([], start=5, duration=4), slide([], start=8, duration=2)]
     got, _ = slides.settle(ls, {})
     assert [l["start"] for l in got if l["type"] == "slide"] == [2, 5, 8] and slides.length(got) == 10
     assert Scene({**BASE, "layers": ls}).duration == 10
@@ -67,18 +67,13 @@ def test_transform_and_exit():
     assert px(fade, 2)[90, 90, 3] == 255 and 0 < px(fade, 3.5)[90, 90, 3] < 255
 
 
-def test_old_files():
-    one = {**BASE, "music": {"audio": "x"}, "slides": [{"name": "Song", "duration": 9, "markers": [{"t": 1, "name": "a"}], "layers": [RED]}]}
-    up = slides.upgrade(one)
-    assert "slides" not in up and up["layers"] == [RED] and up["duration"] == 9 and up["name"] == "Song" and up["markers"]
-    two = {**BASE, "slides": [{"duration": 2, "layers": [RED]}, {"gap": 1, "duration": 3, "layers": [BLUE]}]}
-    sc = Scene(two); assert sc.duration == 6 and sc.slide_times() == [(0, 2), (3, 3)] and px(sc, 2.5).max() == 0
-    assert px(sc, 6).max() > 0   # the last frame stays at the very end
+def test_an_old_file_is_refused():
+    old = {**BASE, "slides": [{"duration": 2, "layers": [RED]}]}
     with tempfile.TemporaryDirectory() as d:
-        p = os.path.join(d, "scene.yaml"); tools._dump_yaml(two, p); before = open(p).read()
-        tools.save_yaml(two, p); tools.save_yaml(load(p), p)
-        assert "slides:" not in open(p).read().split("layers:")[0] and open(os.path.join(d, "scene (before nested slides).yaml")).read() == before
-        assert same(px(Scene(load(p)), 4), px(sc, 4))
+        p = os.path.join(d, "scene.yaml"); tools._dump_yaml(old, p)
+        for read in (lambda: Scene(load(p)), lambda: slides.refuse_old(load(p))):
+            try: read(); assert False
+            except ValueError as e: assert "does not read that form" in str(e)
 
 
 def test_pins():
@@ -115,7 +110,7 @@ def test_words_and_beats():
 def test_transitions():
     from motion.transitions import TRANSITIONS
     full = lambda c: {"type": "shape", "size": [W, H], "color": c}
-    row = lambda tr, a=None: scene([slide([full("#FF0000")], gap=0, duration=3, **(a or {})), slide([full("#0000FF")], gap=0, duration=3, transition=tr)], duration=6)
+    row = lambda tr, a=None: scene([slide([full("#FF0000")], start=0, duration=3, **(a or {})), slide([full("#0000FF")], start=3, duration=3, transition=tr)], duration=6)
     cut = row(None)
     for n in TRANSITIONS:
         sc = row({"preset": n, "duration": 1}); assert not sc.warnings and sc.slide_times() == [(0, 3), (3, 3)]

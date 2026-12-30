@@ -120,13 +120,10 @@ struct SceneDoc: Equatable {
         }.max() ?? 3
     }
 
-    /// Start of every slide among the layers: {layer index: time}. Mirrors `place` in motion/slides.py.
+    /// Start of every slide among the layers: {layer index: time}. Mirrors `settle` in motion/slides.py.
     var starts: [Int: Double] {
-        var t = 0.0, out: [Int: Double] = [:]
-        for (i, l) in layers.enumerated() where l.isSlide {
-            out[i] = l.d["gap"]?.double.map { max(0, t + $0) } ?? (l.d["start"]?.double ?? 0) + visitStart(l)
-            t = out[i]! + l.slideDuration
-        }
+        var out: [Int: Double] = [:]
+        for (i, l) in layers.enumerated() where l.isSlide { out[i] = (l.d["start"]?.double ?? 0) + visitStart(l) }
         return out
     }
 
@@ -155,7 +152,7 @@ struct SceneDoc: Equatable {
     /// Settings that are the same for every slide of a project.
     static let shared = ["width", "height", "fps", "preview_bg", "shared", "effect_sets", "script"]
     /// Settings that belong to the place where a slide stands, not to what is in it.
-    static let ofThePlace = ["use", "strip", "row", "track", "type", "start", "gap", "from", "scale", "position", "in", "out", "move", "effects", "ground_shadow",
+    static let ofThePlace = ["use", "strip", "row", "track", "type", "start", "from", "scale", "position", "in", "out", "move", "effects", "ground_shadow",
                              "pin", "transition", "sound", "collage", "comes_last", "seed", "edge", "focus", "states", "visit", "inset", "shape", "aside", "pose_spots", "place", "off", "hidden", "locked", AddOn.off]
 
     /// The slide layer `l` of this scene, opened.
@@ -347,7 +344,7 @@ extension Layer {
     var slideFrom: Double { d["from"]?.double ?? 0 }
 
     mutating func setStart(_ t: Double) {
-        d["gap"] = nil; setPin("start", nil)
+        setPin("start", nil)
         d["start"] = .number((max(t, 0) * 1000).rounded() / 1000)
     }
 

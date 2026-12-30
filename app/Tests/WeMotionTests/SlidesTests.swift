@@ -15,7 +15,7 @@ final class SlidesTests: XCTestCase {
         var s = SceneDoc.blank(); s.props["duration"] = duration.map { .number($0) }; s.layers = layers
         m.loadDoc(s); return m
     }
-    private func row(_ name: String, _ d: Double) -> Layer { var l = Layer.slide(name, duration: d); l.d["gap"] = .number(0); return l }
+    private func row(_ name: String, _ d: Double, at t: Double = 0) -> Layer { var l = Layer.slide(name, duration: d); l.setStart(t); return l }
 
     func testEditDeepInsideReachesTheProject() {
         let m = model([shape(1), .slide("A", duration: 5, layers: [.slide("B", duration: 3, layers: [shape(2)])])])
@@ -30,7 +30,7 @@ final class SlidesTests: XCTestCase {
     }
 
     func testOpeningIsNotAnEdit() {
-        let m = model([row("A", 5), row("B", 3)], duration: nil)
+        let m = model([row("A", 5), row("B", 3, at: 5)], duration: nil)
         m.openSlide(m.scene.layers[1].id); m.closeSlides(to: 0)
         XCTAssertFalse(m.isDirty)
     }
@@ -116,7 +116,7 @@ final class SlidesTests: XCTestCase {
     }
 
     func testMakeSlideKeepsTimesAndCanBeUndone() {
-        let m = model([row("A", 5), row("B", 3), row("C", 4), shape(1)], duration: nil)
+        let m = model([row("A", 5), row("B", 3, at: 5), row("C", 4, at: 8), shape(1)], duration: nil)
         m.selected = [m.scene.layers[1].id, m.scene.layers[3].id]
         m.makeSlide()
         XCTAssertEqual(m.scene.layers.map(\.title).count, 3)
@@ -130,8 +130,8 @@ final class SlidesTests: XCTestCase {
     }
 
     func testTrimmingMovesNothingElse() {
-        let m = model([row("A", 5), row("B", 3)], duration: nil)
-        XCTAssertNil(m.scene.layers[1].d["gap"]); XCTAssertEqual(m.scene.starts, [0: 0, 1: 5])      // written with its own start
+        let m = model([row("A", 5), row("B", 3, at: 5)], duration: nil)
+        XCTAssertEqual(m.scene.starts, [0: 0, 1: 5])
         m.scene.layers[0].d["active_until"] = .number(9); let o = m.scene      // there is more in it than is seen
         m.dragPiece(o.layers[0].id, .trimEnd, by: 2, from: o, snap: 0)
         XCTAssertEqual(m.scene.starts[1], 5); XCTAssertEqual(m.scene.rows, [0: 0, 1: 1])

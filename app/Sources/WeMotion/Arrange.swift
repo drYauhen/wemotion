@@ -324,7 +324,7 @@ struct InPanelsSection: View {
                 NumField(label: "Closer, ×", value: Binding(get: { max(d["scale"]?.double ?? 1, 1) }, set: { d["scale"] = $0 <= 1 ? nil : .number($0) }))
                 focus("Seen part: left to right, %", 0)
                 focus("Seen part: top to bottom, %", 1)
-                FormPicker(label: "Form of its frame", none: "as the lines around it", form: $d.str("shape", ""))
+                FormPicker(label: "Form of its frame", none: "as the lines around it", form: Binding(get: { d["shape"]?.string ?? "" }, set: { d["shape"] = $0.isEmpty ? nil : .string($0) }))
                 if model.onRoute { OpenFields(states: Binding(get: { d["states"]?.object ?? [:] }, set: { d["states"] = $0.isEmpty ? nil : .object($0) })) }
             }
         }

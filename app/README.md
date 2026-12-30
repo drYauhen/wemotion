@@ -173,8 +173,7 @@ every level: layers, timeline, inspector.
 - **A frame that cannot be drawn** stops Play there. The red strip stays, with the second (click: go there), the place and what is wrong, until it is closed, played on or repaired. Play goes on past the same error, a new one
   stops again; after a change each counts anew. Red marks on the ruler lead back to them and are gone once the frame can be drawn. Agents read all of it with the tool `errors`.
 - **Markers** (⇧⌘M) belong to the slide that is open and keep their time inside it. They don't affect renders.
-- Projects made before nested slides open as they were. Nothing is written until you change something; the first save keeps
-  the old file as `scene (before nested slides).yaml`. To go back, rename it to `scene.yaml` while the project is closed.
+- Projects made before nested slides (a list `slides:` in the file) do not open any more, the app says so and leaves the file alone.
 
 Tests: `swift test` in `app/`, they make no sound (`Speakers` in `LiveSound.swift`; whatever plays something goes through it). `WindowTests` draw the real window off screen on a copy of a library (see the file).
 

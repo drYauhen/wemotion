@@ -12,7 +12,7 @@ def alpha(im): return np.asarray(im)[..., 3]
 
 def test_empty_places_are_seen():
     for kind in ("image", "video", "svg"):
-        s = scene({"type": kind, "place": {"name": "Face", "size": [200, 100]}, "position": [240, 135], "cutout": {"mask": "auto"}, "poses": 12,
+        s = scene({"type": kind, "place": {"name": "Face", "size": [200, 100]}, "position": [240, 135], "outline": {"mask": "auto"}, "edge": {"kind": "scissors"}, "poses": 12,
                    "pose_beats": {"every": "beat"}, "in": {"preset": "pop"}})
         a = alpha(s.render(2)); assert not s.warnings, s.warnings
         assert a[135, 145] > 100 and a[135, 100] == 0 and s.layout()
@@ -28,7 +28,7 @@ def test_crop_of_a_picture():
         l = {"type": "image", "src": "two.png", "width": 400, "crop": [0.5, 0, 0.5, 1], "position": [240, 135]}
         s = Scene({"width": W, "height": H, "fps": 24, "duration": 2, "layers": [l]}, d); r = np.asarray(s.render(1))
         assert tuple(r[135, 240]) == (0, 0, 255, 255) and r[135, 145, 2] == 255 and r[135, 130, 3] == 0
-        s = Scene({"width": W, "height": H, "fps": 24, "duration": 2, "layers": [{**l, "cutout": {"mask": "full", "edge": "clean", "rim": 0}, "ground_shadow": False}]}, d)
+        s = Scene({"width": W, "height": H, "fps": 24, "duration": 2, "layers": [{**l, "outline": {"mask": "full"}, "ground_shadow": False}]}, d)
         assert np.asarray(s.render(1))[135, 240, 2] > 240
 
 
