@@ -100,7 +100,7 @@ def _mask(scene, layer, q):
     if sc is not None and sc.masks is not None:      # a slide that the editor has kept looks as it did (motion/keep.py)
         key = json.dumps([{k: v for k, v in layer.spec.items() if k != "layers"}, scene.w, scene.h, q], sort_keys=True, default=repr)
         if key in sc.masks: return sc.masks[key]
-    elif scene.kept_by and layer.spec["type"] in keep.STILL:
+    elif scene.kept_by and layer.spec["type"] in keep.STILL and not layer.spec.get("outline") and not layer.spec.get("edge"):      # Scene.layout reads the picture of a cut-out one, that has to be drawn
         key = scene.kept_by.rest_key(layer, scene, q); m = scene.kept_by.rest(key)
         if m is not None: return m
     img = Image.new("RGBA", (max(1, round(scene.w * q)), max(1, round(scene.h * q)))); root = scale_matrix(q)
