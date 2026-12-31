@@ -27,7 +27,7 @@ final class AppModel: ObservableObject {
     /// Part of the timeline to focus on: Video mode renders only this part, Animate mode loops in it.
     /// Times are on the timeline of the open slide. Not saved.
     @Published var previewRange: ClosedRange<Double>? {
-        didSet { if previewRange != oldValue, mode == .video { ensureVideo() } }
+        didSet { if previewRange != oldValue, mode == .video { ensureVideo(asked: true) } }
     }
     /// Mark lanes above the layer rows: open (names) or collapsed (triangles on the ruler).
     @Published var marksExpanded = UserDefaults.standard.bool(forKey: "marksExpanded") {
@@ -54,7 +54,7 @@ final class AppModel: ObservableObject {
     @Published var videoPercent = AppModel.storedVideoPercent {
         didSet {
             UserDefaults.standard.set(videoPercent, forKey: "videoPercent")
-            if videoPercent != oldValue, mode == .video { ensureVideo() }
+            if videoPercent != oldValue, mode == .video { ensureVideo(asked: true) }
         }
     }
     /// Size of the picture while editing, percent of the canvas; everything in it is drawn at that size.
@@ -144,6 +144,10 @@ final class AppModel: ObservableObject {
     /// What the current preview video was rendered from.
     var videoScene: Dict?
     var videoJob: RenderJob?
+    /// The person has just asked for a video (Video mode, its size or range, the button): it plays when it is there. See `videoStarts`.
+    var videoAsked = false
+    /// Whether the person is in the app; tests set their own.
+    var inFront: () -> Bool = { NSApp?.isActive ?? false }
     @Published var fileURL: URL?
 
     // preview
@@ -166,7 +170,7 @@ final class AppModel: ObservableObject {
         let t = t + videoOffset
         if abs(t - time) > 0.0005 { time = min(max(t, 0), timelineLength) }
         timeFromVideo = false
-        if playing != isPlaying { playing = isPlaying }
+        if playing != isPlaying { playing = isPlaying; if !isPlaying { videoAsked = false } }      // paused while a new one is made: that one waits, too
     }
     @Published var previewImage: NSImage?
     @Published var previewError: String?

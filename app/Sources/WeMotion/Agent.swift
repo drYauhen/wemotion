@@ -194,7 +194,7 @@ extension AppModel {
 
     /// The caller records the step.
     func replaceProject(_ p: SceneDoc) {
-        playing = false; history.close()
+        history.close()
         let was = trail, chosen = selected
         var doc = p.keepingIDs(of: was.first?.doc ?? scene), way: [Opened] = []
         for (k, o) in was.enumerated() {
@@ -202,7 +202,7 @@ extension AppModel {
             way.append(Opened(doc: doc, id: o.id))
             doc = doc.opened(l).keepingIDs(of: k + 1 < was.count ? was[k + 1].doc : scene)
         }
-        if way.count == was.count { replaceOpen(doc, trail: way) } else { if mode == .video { mode = .animate }; show(doc, trail: way) }
+        if way.count == was.count { replaceOpen(doc, trail: way) } else { playing = false; if mode == .video { mode = .animate }; show(doc, trail: way) }
         if way.isEmpty { project = scene } else { var root = way[0].doc; if scene != doc { root = foldedUp() }; project = root }
         time = time.clamped(0, timelineLength)
         selected = chosen.intersection(scene.layers.map(\.id))

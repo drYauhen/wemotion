@@ -18,7 +18,7 @@ final class WindowTests: XCTestCase {
         UserDefaults.standard.set(lib, forKey: "libraryDir"); shots = out
         try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
         _ = NSApplication.shared
-        model = AppModel()
+        model = AppModel(); model.inFront = { true }      // the window is off screen, but the person sits in front of it
         window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1440, height: 900), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView().environmentObject(model).frame(width: 1440, height: 868))
@@ -324,6 +324,50 @@ final class WindowTests: XCTestCase {
         m.togglePlay(); XCTAssertNil(l.now); let stood = m.time; try await pause(0.3); XCTAssertEqual(m.time, stood)
         m.togglePlay(); try await until { l.now != nil }; m.mode = .video; XCTAssertNil(l.now)
         m.quiet = true; try await until(60) { m.videoPlayer != nil }; XCTAssertTrue(m.videoPlayer!.isMuted); m.quiet = false; XCTAssertFalse(m.videoPlayer!.isMuted)
+    }
+
+    /// A preview video that is made anew after an edit, also one of an agent, goes on when the one before it was playing and else stands still.
+    /// What the person asks for plays, when they are still in the app. Needs "Sound Demo".
+    func testMusicNeverStartsByItself() async throws {
+        let m = model!; var here = true; m.inFront = { here }; try await openShort("Sound Demo"); let i = m.scene.layers.firstIndex { $0.isSound }!
+        func loud(_ v: Double) { agent { $0.layers[i].d["volume"] = .number(v) } }
+        try await video("Video mode", plays: true) { m.mode = .video }
+        try await video("sound by an agent while it plays", plays: true) { loud(0.5) }
+        m.togglePlay(); try await pause(0.3); XCTAssertEqual(rate, 0); let stood = m.time
+        try await video("sound by an agent", plays: false) { loud(0.6) }; XCTAssertEqual(m.time, stood, accuracy: 0.05)
+        try await video("sound by the person", plays: false) { m.scene.layers[i].d["volume"] = .number(0.7) }
+        try await video("another size", plays: true) { m.videoPercent = 50 }
+        m.togglePlay(); try await pause(0.3); here = false
+        try await video("gone to another app", plays: false) { m.videoPercent = 25 }; here = true
+        m.time = 2; try await pause(0.7); XCTAssertEqual(rate, 0, "stands at the end"); m.time = 1.5
+        m.togglePlay(); try await until(5) { m.time > 1.9 }; try await until(5) { m.time < 1 }; XCTAssertGreaterThan(rate, 0, "Play, round and round")
+        try await until(5) { m.time > 1.98 }; m.togglePlay(); try await pause(0.7); XCTAssertEqual(rate, 0, "paused at the end")
+        m.mode = .animate; try await pause(1); loud(0.8); try await pause(3); XCTAssertNil(m.liveSound.now); XCTAssertFalse(m.playing)
+        m.togglePlay(); try await until { m.liveSound.now != nil }; let sound = m.liveSound.player
+        loud(0.9); try await until { m.liveSound.player !== sound }; try await pause(0.5); XCTAssertNotNil(m.liveSound.now, "goes on in Animate"); XCTAssertTrue(m.playing); m.togglePlay()
+    }
+    /// The same for the clip of a page, which makes a new video by itself when it is ready. Needs "Page Only", a project with one page as a layer (its many pictures make "Web Page Clip Demo" too slow for this).
+    func testAPageThatIsMadeStartsNoMusic() async throws {
+        let m = model!; guard m.projects.contains(where: { $0.name == "Page Only" }) else { throw XCTSkip("no such project") }
+        try await openShort("Page Only"); let k = try XCTUnwrap(m.project.layers.firstIndex { $0.pageFolder != nil }), c = try XCTUnwrap(m.pageAsset(m.project.layers[k])?.controls.first { $0.value.double != nil })
+        func made() -> Bool { m.pages.left == 0 && m.pages.making == nil }
+        try await pause(1); try await until(60) { made() }
+        func change(_ v: Double) { agent { var p = $0.layers[k].d["page"]!.object!; p["values"] = .object([c.id: .number(v)]); $0.layers[k].d["page"] = .object(p) } }
+        try await video("Video mode", plays: true) { m.mode = .video }; m.togglePlay(); try await pause(0.3); XCTAssertEqual(rate, 0)
+        try await video("clip of a page by an agent", plays: false) { change(Double.random(in: 0.1...0.9)) }
+        m.togglePlay(); try await pause(0.3); XCTAssertGreaterThan(rate, 0, "Play"); try await until(5) { m.time > 1.5 }; try await until(5) { m.time < 1 }
+        try await video("the same while it plays", plays: true) { change(Double.random(in: 0.1...0.9)) }
+    }
+    private var rate: Float { model.videoPlayer?.rate ?? 0 }
+    private func openShort(_ name: String) async throws {
+        let m = model!; m.joinsCommand = false; m.shiftsSound = false; m.quiet = false; m.previewPercent = 25; m.videoPercent = 25; try await open(name); m.previewRange = 0...2
+    }
+    private func agent(_ change: (inout SceneDoc) -> Void) { var p = model.project; change(&p); model.agentApply(p, by: "Claude", summary: "a try") }
+    /// `act` makes a new video; whether it plays then, or has played for a moment.
+    private func video(_ s: String, plays: Bool, _ act: () -> Void) async throws {
+        let m = model!, was = m.videoURL; act(); try await until(60) { m.videoURL != was && m.videoIsCurrent && !m.videoRendering }
+        let end = Date().addingTimeInterval(1); var heard = false; while Date() < end { if rate > 0 { heard = true }; try await pause(0.02) }
+        XCTAssertEqual(heard, plays, s); XCTAssertEqual(rate > 0, plays, s)
     }
 
     /// Needs "Sound Demo": empty tracks, a muted and a locked one, and the outline of files that are held over the tracks.

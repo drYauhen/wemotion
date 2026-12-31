@@ -47,11 +47,11 @@ extension AppModel {
     // MARK: modes
 
     func modeChanged() {
-        playing = false; leaveClip()
+        playing = false; leaveClip(); videoAsked = mode == .video
         switch mode {
         case .edit: schedulePreview()
         case .animate: schedulePreview(); readySoundSoon()
-        case .video: ensureVideo()
+        case .video: ensureVideo(asked: true)
         }
     }
 
@@ -194,10 +194,19 @@ extension AppModel {
         soundTask = Task { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled, mode == .video, pictureIsCurrent { ensureVideo() } }
     }
 
-    /// Renders a preview video for the current scene unless the last one is still current.
-    func ensureVideo() {
+    /// Whether a video that is loaded now begins to play. One that comes after an edit (new sound, clips of pages that are made, the work
+    /// of an agent) only goes on when the one before it was playing: music never starts by itself. One that the person has asked for
+    /// starts, but not when they have gone to another app meanwhile.
+    func videoStarts(after wasPlaying: Bool) -> Bool {
+        defer { videoAsked = false }
+        return wasPlaying || videoAsked && inFront()
+    }
+
+    /// Renders a preview video for the current scene unless the last one is still current. `asked`: by the person, not after an edit.
+    func ensureVideo(asked: Bool = false) {
         cancelVideo()
         guard !videoIsCurrent else { return }
+        if asked { videoAsked = true }
         let range = previewRange
         let percent = videoPercent
         do {
@@ -235,13 +244,14 @@ extension AppModel {
                                   self.videoOffset = range?.lowerBound ?? 0
                                   if let old = self.videoURL { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
                                   self.videoURL = URL(fileURLWithPath: p)
-                              } else if !err.isEmpty {
-                                  self.previewError = err
+                              } else {
+                                  self.videoAsked = false
+                                  if !err.isEmpty { self.previewError = err }
                               }
                           })
             videoJob = job
         } catch {
-            videoRendering = false
+            videoRendering = false; videoAsked = false
             previewError = error.localizedDescription
         }
     }
@@ -334,7 +344,7 @@ struct VideoPane: View {
             } else if model.videoURL != nil && !model.videoIsCurrent {
                 VStack {
                     Spacer()
-                    Button("Scene changed — re-render video") { model.ensureVideo() }
+                    Button("Scene changed — re-render video") { model.ensureVideo(asked: true) }
                         .buttonStyle(.borderedProminent).padding()
                 }
             }
@@ -417,17 +427,17 @@ struct LoopingPlayer: NSViewRepresentable {
         let v = AVPlayerView()
         v.controlsStyle = .floating
         v.showsFullScreenToggleButton = true
-        load(v, context)
+        load(v, context, playing: model.videoStarts(after: false))
         return v
     }
 
     func updateNSView(_ v: AVPlayerView, context: Context) {
         let c = context.coordinator, style: AVPlayerViewControlsStyle = bare ? .none : .floating
         if v.controlsStyle != style { v.controlsStyle = style }
-        if c.url != url { load(v, context) } else if c.ahead != ahead { load(v, context, playing: c.wantsPlay) }
+        if c.url != url { load(v, context, playing: model.videoStarts(after: c.wantsPlay)) } else if c.ahead != ahead { load(v, context, playing: c.wantsPlay) }
     }
 
-    private func load(_ v: AVPlayerView, _ context: Context, playing: Bool = true) {
+    private func load(_ v: AVPlayerView, _ context: Context, playing: Bool) {
         let c = context.coordinator
         c.teardown()
         c.url = url; c.ahead = ahead
@@ -443,10 +453,11 @@ struct LoopingPlayer: NSViewRepresentable {
     private func play(_ item: AVPlayerItem, _ v: AVPlayerView, _ c: Coordinator, _ playing: Bool) {
         c.shifting = nil
         let p = Speakers.player(item)
-        p.actionAtItemEnd = .pause; p.isMuted = model.quiet
+        p.actionAtItemEnd = .none; p.isMuted = model.quiet      // at the end it still counts as playing, so a pause there is seen as one
         c.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime,
                                                                object: item, queue: .main) { [weak p] _ in
-            p?.seek(to: .zero); p?.play()
+            guard let p, p.rate > 0 else { return }
+            p.seek(to: .zero)
         }
         let model = self.model
         c.timeObserver = p.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak p] t in

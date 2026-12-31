@@ -216,6 +216,8 @@ The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):
 - **Animate** — live preview from the engine with a time slider. Exact pixels, but playback may skip frames.
 - **Video** — renders a preview video in the background and plays it smoothly in the window. The bar above it shows
   the preview's size and switches it: Full, 75%, 50% (default), 25%. Smaller is faster. **Render Final Video** there, like Render below, always uses full size.
+  A video you asked for (the mode, a size, a range, the button) plays when it is ready, unless you have gone to another app meanwhile. One that is made anew after an edit, also an agent's,
+  goes on only when the one before it was playing: music never starts by itself.
 
 **Looking closer**: pinch over the picture (or ⌘-scroll), it grows around the pointer; two fingers move it; a double tap with two fingers is 1:1 and back.
 In its corner: **Fit** (⌥⌘0), **1:1** (⌥⌘1: one pixel of the video is one pixel of the screen) and how close it is; also ⌘= and ⌘-. Out ends at Fit;
