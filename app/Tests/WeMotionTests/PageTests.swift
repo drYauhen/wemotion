@@ -136,11 +136,19 @@ final class PageTests: XCTestCase {
         m.scene.layers[0].d["start"] = .number(1)
         func made() async throws -> URL { try await until("its clip") { await m.pages.look(m); return m.clipFile(m.scene.layers[0]).map { FileManager.default.fileExists(atPath: $0.path) } == true }; return m.clipFile(m.scene.layers[0])! }
         let a = try await made(); XCTAssertEqual(m.pages.heard.map(\.at), [11])
+        XCTAssertEqual(a.deletingPathExtension().lastPathComponent, m.pages.heard[0].wish.key)      // whole numbers on the way through the app: still the clip that the engine looks for
         m.openClip(id); try await until("alive, it hears the same") { await m.pages.look(m); guard m.clipPage?.shown != nil else { return false }; return try await box(m)[1] == 100 }; m.closeClip()
         m.scene.layers[0].d["start"] = .number(0.5); try await until("asked anew") { await m.pages.look(m); return m.pages.heard.map(\.at) == [10.5] }
         let b = try await made(); XCTAssertNotEqual(a, b)      // at another place in the song it is another clip
         m.scene.layers[0].d["start"] = .number(1); try await until("asked again") { await m.pages.look(m); return m.pages.heard.map(\.at) == [11] }
         let c = try await made(); XCTAssertEqual(a, c); XCTAssertTrue(m.pages.failed.isEmpty)
+    }
+
+    func testThePreviewVideoWaitsForAllClips() async throws {
+        let m = model(); m.addImages([page]); m.addImages([page]); m.scene.layers[1].d["page"] = .object(["folder": .string("assets/box"), "values": .object(["wide": .number(70)])])
+        var began = 0; let count = m.$videoRendering.filter { $0 }.sink { _ in began += 1 }; defer { count.cancel(); m.cancelVideo() }
+        m.mode = .video; XCTAssertEqual(began, 1)
+        try await until("both clips") { m.pages.made.count == 2 && m.pages.making == nil }; XCTAssertEqual(began, 2)      // once more for both of them, not once for each
     }
 
     func testWhatGoesWrongIsSaid() async throws {

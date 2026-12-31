@@ -154,9 +154,16 @@ def _hash(path, stamp):
     with open(path, "rb") as f: return hashlib.file_digest(f, "sha1").hexdigest()
 
 
+def _plain(v):
+    """The same with every number a float: a song that went through the app has 5 where the engine has 5.0, and it is the same song."""
+    if isinstance(v, dict): return {k: _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)): return [_plain(x) for x in v]
+    return float(v) if isinstance(v, int) and not isinstance(v, bool) else v
+
+
 def key(folder, a, vals, fps, song=None):
     """The name of the clip: the same page with the same values has the same one, also in a copy of the project."""
-    h = hashlib.sha1(json.dumps([1, vals, fps, a["size"], a["duration"], bool(a.get("transparent")), *([song] if a.get("song") else [])], sort_keys=True).encode())
+    h = hashlib.sha1(json.dumps([1, vals, fps, a["size"], a["duration"], bool(a.get("transparent")), *([_plain(song)] if a.get("song") else [])], sort_keys=True).encode())
     for f in _files(folder): h.update(f"{os.path.relpath(f, folder)}|{_hash(f, cache.stamp(f))}\n".encode())
     for f in ("page.swift", "driver.js"): h.update(_hash(p := os.path.join(HERE, f), cache.stamp(p)).encode())
     return h.hexdigest()[:16]

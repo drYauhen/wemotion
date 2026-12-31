@@ -115,6 +115,7 @@ struct PageWish: Hashable {
             made[w] = (w.folder.appendingPathComponent(r["file"] as? String ?? ""), r["notes"] as? [String] ?? [])
             m.pageIsMade()
         } catch { failed[w] = error.localizedDescription }
+        if missing.count == 1 { m.pagesAreMade() }
     }
 
     /// Asks anew what the pages hear when the project, one of these pages or the song has changed, and has come to rest.
@@ -194,8 +195,10 @@ extension AppModel {
     /// A clip has been made anew: all that shows it is drawn again.
     func pageIsMade() {
         slideThumbKeys = [:]; schedulePreview(); refreshSlideThumbs()
-        videoScene = nil; if mode == .video { ensureVideo() }
+        videoScene = nil
     }
+    /// It was the last one that was missing. The preview video begins again only now: once for all of them, not once for each.
+    func pagesAreMade() { videoScene = nil; if mode == .video { ensureVideo() } }
 
     func choosePage() {
         let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = true

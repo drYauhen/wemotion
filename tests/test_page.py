@@ -156,6 +156,9 @@ window.clip = {prepare(v, i) { s = i.song }, show(t) { a.style.width = (s ? s.li
     assert [g["at"] for g in got] == [13.0, 11.0] and got[1]["song"]["lines"][0] == {"id": "L1", "text": "One", "start": -6.0, "end": -5.0, "words": [{"text": "One", "start": -6.0, "end": -5.0}]} and "secret" not in json.dumps(got)
     assert got[1]["song"]["sections"] == [{"name": "Verse", "kind": "verse", "start": -1.0, "end": 9.0}] and got[1]["song"]["strong"] == [-1.0, 1.0, 3.0]
     p = page.clip(f, {}, 20, make=True, song=got[1]["song"])[0]; assert os.path.basename(p) == got[1]["key"] + ".mov" and clips() == n
+    def whole(v): return {k: whole(x) for k, x in v.items()} if isinstance(v, dict) else [whole(x) for x in v] if isinstance(v, list) else int(v) if isinstance(v, float) and v.is_integer() else v
+    sent = whole(got[1]["song"]); assert json.dumps(sent) != json.dumps(got[1]["song"])      # the app sends 5 for 5.0: the same clip, no second one
+    assert page.clip(f, {}, 20, make=True, song=sent)[0] == p and clips() == n
     # one that is not made yet is shown as the nearest place in the song; a layer without a scene around it takes any
     page.MAKES = False
     try: assert page.file({**ear, "start": 1.1}, {**at(ear).spec, "_base": d})[0] == p and page.file(ear, {"_base": d})[0]
