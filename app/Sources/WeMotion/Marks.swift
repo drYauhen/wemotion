@@ -228,7 +228,10 @@ struct MarkTicks: View {
             tick(model.zoneEnd, ZoneFlag.color, "The active zone ends here · \(clock(model.zoneEnd)). Open the mark lanes to move it")
             if !model.hiddenMarkLayers.contains(.app) {
                 ForEach(model.scene.markers) { m in tick(m.t, MarkLayer.app.color, "\(m.name) · \(clock(m.t))") }
-                ForEach(model.scene.quickMarks) { m in tick(m.t, QuickMark.color, "Quick mark \(m.n) · \(clock(m.t))") }
+                ForEach(model.scene.quickMarks) { m in
+                    Triangle().fill(m.color).frame(width: 8, height: 6).modifier(MarkWindow(mark: m))
+                        .offset(x: CGFloat(m.t / duration) * width - 4, y: height - 6).onTapGesture { model.time = m.t }
+                }
             }
         }
         .frame(width: width, height: height, alignment: .topLeading)

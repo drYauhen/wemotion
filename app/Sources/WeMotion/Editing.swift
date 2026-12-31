@@ -530,7 +530,7 @@ struct TimelineStrip: View {
                                     .offset(x: CGFloat(min(m.t, dur) / dur) * w)
                             }
                             ForEach(model.scene.quickMarks) { m in
-                                Rectangle().fill(QuickMark.color.opacity(0.7)).frame(width: 1)
+                                Rectangle().fill(m.color.opacity(0.7)).frame(width: 1)
                                     .offset(x: CGFloat(min(m.t, dur) / dur) * w)
                             }
                         }

@@ -2,7 +2,8 @@
 MCP server, `--here 12.5` and `--marks` after the scene file.
 
 A quick mark is a flag with a number and no name, set by a person who watches and goes on (key M in the app). It lies in the slide that
-was open: `quick_marks: [{n: 3, t: 12.4}]`, t in seconds of that slide; the numbers are of the whole project.
+was open: `quick_marks: [{n: 3, t: 12.4}]`, t in seconds of that slide; the numbers are of the whole project. It can have a comment, `text`.
+With `by` (a name) an agent set it, always with a comment: look here, I am not sure about this.
 
 How large a layer is, and what is seen of it, is measured and not calculated: the frame is drawn small with the layer and without it. So
 it is right at any depth, under any edge, camera or effect."""
@@ -17,11 +18,11 @@ SOON = 1.0
 
 
 def marks(spec):
-    """[(number, second of the slide it lies in, numbers of layers down to that slide)], by number. A linked copy counts once, where it stands first."""
+    """[(number, second of the slide it lies in, numbers of layers down to that slide, comment, name of the agent who set it or None)], by number. A linked copy counts once, where it stands first."""
     out, seen = [], set()
     def go(d, way):
         for m in d.get("quick_marks") or []:
-            if isinstance(m, dict) and isinstance(m.get("t"), (int, float)): out.append((m.get("n", 0), float(m["t"]), way))
+            if isinstance(m, dict) and isinstance(m.get("t"), (int, float)): out.append((m.get("n", 0), float(m["t"]), way, m.get("text") or "", m.get("by")))
         for i, l in enumerate(d.get("layers") or []):
             if not isinstance(l, dict) or l.get("type") != "slide": continue
             if l.get("use") is not None:

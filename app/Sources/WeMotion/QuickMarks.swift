@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 // Quick marks: a flag with a number and no name, set while the song goes on (the key M, or a double click in the lane of marks), to talk
-// about that moment later. An agent finds them by their numbers and gets what is on the picture there (motion/here.py).
+// about that moment later. It can get a comment. An agent sets its own, orange and always with a comment, where it is not sure (`by`). An agent finds them by their numbers and gets what is on the picture there (motion/here.py).
 //
 // They lie in the slide that is open, `quick_marks: [{n: 3, t: 12.4}]`, and are numbered through the whole project: when 2 is deleted, 3 stays 3.
 // The picture does not depend on them, so they never go to the engine: a mark interrupts nothing.
@@ -10,15 +10,23 @@ import AppKit
 struct QuickMark: Identifiable, Equatable {
     var n: Int
     var t: Double
+    var text: String? = nil
+    var by: String? = nil       // the agent who set it
     var id: Int { n }
-    static let color = Color.blue
+    var color: Color { by == nil ? .blue : .orange }
+    var json: JSONValue {
+        var o: Dict = ["n": .number(Double(n)), "t": .number((t * 1000).rounded() / 1000)]
+        if let text, !text.isEmpty { o["text"] = .string(text) }
+        if let by { o["by"] = .string(by) }
+        return .object(o)
+    }
     var label: String { "?\(n)" }
 }
 
 extension Dictionary where Key == String, Value == JSONValue {
     var quickMarks: [QuickMark] {
-        get { (self["quick_marks"]?.array ?? []).compactMap { v in v.object.flatMap { o in o["t"]?.double.map { QuickMark(n: Int(o["n"]?.double ?? 0), t: $0) } } } }
-        set { self["quick_marks"] = newValue.isEmpty ? nil : .array(newValue.map { .object(["n": .number(Double($0.n)), "t": .number(($0.t * 1000).rounded() / 1000)]) }) }
+        get { (self["quick_marks"]?.array ?? []).compactMap { v in v.object.flatMap { o in o["t"]?.double.map { QuickMark(n: Int(o["n"]?.double ?? 0), t: $0, text: o["text"]?.string, by: o["by"]?.string) } } } }
+        set { self["quick_marks"] = newValue.isEmpty ? nil : .array(newValue.map(\.json)) }
     }
     /// Without the quick marks, at any depth.
     var withoutQuickMarks: Dict {
@@ -55,6 +63,11 @@ extension AppModel {
     func moveQuickMark(_ n: Int, to t: Double) {
         changeQuickMarks { ms in if let i = ms.firstIndex(where: { $0.n == n }) { ms[i].t = t.clamped(0, timelineLength) } }
     }
+    /// An empty comment is none.
+    func setQuickMark(_ n: Int, text: String) {
+        let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        changeQuickMarks { ms in if let i = ms.firstIndex(where: { $0.n == n }) { ms[i].text = s.isEmpty ? nil : s } }
+    }
     func deleteQuickMark(_ n: Int) { changeQuickMarks { $0.removeAll { $0.n == n } } }
 
     /// Of the whole project, also those in other slides. The next one is number 1 again.
@@ -73,6 +86,71 @@ extension AppModel {
     }
 }
 
+/// Opens the window of a mark while the pointer is on it. It stays while the pointer is in the window, or somebody writes there.
+struct MarkWindow: ViewModifier {
+    @EnvironmentObject var model: AppModel
+    let mark: QuickMark
+    var closed = false          // it is being dragged
+    @State private var open = false
+    @State private var inside = false
+    @State private var writing = false
+    @State private var wait: Task<Void, Never>?
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { over(flag: $0) }
+            .onChange(of: closed) { if closed { wait?.cancel(); open = false } }
+            .onDisappear { wait?.cancel() }
+            .popover(isPresented: $open, arrowEdge: .bottom) {      // below, the picture stays free
+                MarkNote(mark: mark, writing: $writing) { open = false }.environmentObject(model).onHover { inside = $0; if !$0 { leave() } else { wait?.cancel() } }
+            }
+            .onChange(of: open) { if !open { inside = false; writing = false } }
+    }
+    private func over(flag: Bool) {
+        wait?.cancel(); guard flag else { return leave() }; guard !closed, !open else { return }
+        wait = Task { try? await Task.sleep(nanoseconds: 120_000_000); if !Task.isCancelled { open = true } }
+    }
+    private func leave() {
+        wait?.cancel()
+        wait = Task { try? await Task.sleep(nanoseconds: 350_000_000); if !Task.isCancelled, !inside, !writing { open = false } }
+    }
+}
+
+/// What is in that window: whose mark it is, the comment, and what can be done with it.
+struct MarkNote: View {
+    @EnvironmentObject var model: AppModel
+    let mark: QuickMark
+    @Binding var writing: Bool
+    var close: () -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(mark.label).font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 5).padding(.vertical, 1).background(mark.color, in: RoundedRectangle(cornerRadius: 4))
+                Text(clock(mark.t)).monospacedDigit()
+                if let by = mark.by { Text(by) }
+            }.font(.caption).foregroundStyle(.secondary)
+            if writing {
+                TextField("Comment", text: $text, axis: .vertical).lineLimit(1...8).textFieldStyle(.roundedBorder).focused($focused).onSubmit(save)
+            } else if let t = mark.text {
+                Text(t).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+            HStack {
+                if writing { Button("Save", action: save).keyboardShortcut(.defaultAction); Button("Cancel") { writing = false } }
+                else {
+                    Button { close(); model.deleteQuickMark(mark.n) } label: { Label("Checked", systemImage: "checkmark") }.help("Takes the mark away. ⌘Z brings it back")
+                    Spacer()
+                    Button(mark.text == nil ? "Add Comment" : "Edit") { text = mark.text ?? ""; writing = true; focused = true }
+                }
+            }.controlSize(.small)
+        }
+        .padding(12).frame(width: 280, alignment: .leading)
+    }
+    private func save() { model.setQuickMark(mark.n, text: text); writing = false }
+}
+
 /// A quick mark in the lane of marks: click to go there, drag to move.
 struct QuickFlag: View {
     @EnvironmentObject var model: AppModel
@@ -84,8 +162,9 @@ struct QuickFlag: View {
     var body: some View {
         Text(mark.label).font(.system(size: 9, weight: .bold)).monospacedDigit().fixedSize()
             .padding(.horizontal, 4).padding(.vertical, 1)
-            .background(QuickMark.color, in: UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 5, topTrailingRadius: 5))
+            .background(mark.color, in: UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 5, topTrailingRadius: 5))
             .foregroundStyle(.white)
+            .modifier(MarkWindow(mark: mark, closed: dragStart != nil))
             .offset(x: CGFloat(mark.t / duration) * width, y: 2)
             .gesture(DragGesture(minimumDistance: 2)
                 .onChanged { v in
@@ -102,6 +181,5 @@ struct QuickFlag: View {
                 Divider()
                 Button("Delete All Quick Marks", role: .destructive) { model.deleteAllQuickMarks() }
             }
-            .help("Quick mark \(mark.n) · \(clock(mark.t)). An agent finds it by its number. Drag to move, click to go there")
     }
 }

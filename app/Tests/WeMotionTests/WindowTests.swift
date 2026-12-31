@@ -55,6 +55,17 @@ final class WindowTests: XCTestCase {
         try await until { self.model.troublesHere.count == 1 }; XCTAssertNotNil(model.stuckHere); model.marksExpanded = false; try await pause(1); try shot("one-repaired")
     }
 
+    /// The flag of an agent beside one of the person, and what its window shows.
+    func testTheWindowOfAMark() async throws {
+        guard model.projects.contains(where: { $0.name == "Errors and Marks Demo" }) else { throw XCTSkip("no such project") }
+        try await open("Errors and Marks Demo"); model.marksExpanded = true; model.deleteAllQuickMarks()
+        let said = QuickMark(n: 1, t: 6, text: "The scooter is small for such a long piece. Look until 0:08", by: "Claude"), own = QuickMark(n: 2, t: 9); model.scene.quickMarks = [said, own]
+        try await pause(1.5); try shot("mark-flags"); model.marksExpanded = false; try await pause(0.5); try shot("mark-ticks")
+        window.contentView = NSHostingView(rootView: HStack(alignment: .top) { MarkNote(mark: said, writing: .constant(false)) {}; MarkNote(mark: said, writing: .constant(true)) {}; MarkNote(mark: own, writing: .constant(false)) {} }
+            .environmentObject(model).padding().background(Color(nsColor: .windowBackgroundColor)))
+        try await pause(0.5); try shot("mark-windows")
+    }
+
     /// A copy of “Go-Go Girl, Ribbon and Stripes”: the tree on the left, its rows chosen as with a click, in a wide and in a narrow list.
     func testTree() async throws {
         let name = "Go-Go Girl, Ribbon and Stripes"; guard model.projects.contains(where: { $0.name == name }) else { throw XCTSkip("no such project") }
