@@ -386,14 +386,14 @@ class Work:
         if mark is not None:
             got = here.marks(spec); hit = [m for m in got if m[0] == mark]
             if not hit: raise Say(f"There is no quick mark {mark}. " + ("There are: " + ", ".join(str(m[0]) for m in got) if got else "There are none: the person sets them with the key M in the app"))
-            _, time, way = hit[0]; called = f"quick mark {mark}, "
+            _, time, way, said, by = hit[0]; called = f"quick mark {mark}, "
         elif slide: way = find(spec, slide)[2]
         elif time is None and open: way, time = [o["index"] for o in open["slide"]], open["time"]
         else: way = []
         if time is None: raise Say("Give `time` or `mark`")
         try: own, t, seen = here.reach(sc, way, float(time))
         except ValueError as e: raise Say(str(e)) from None
-        note = "Set by the person while it played: what they mean can be up to a second earlier, look at the small frames too\n" if mark is not None else ""
+        note = "" if mark is None else (f"Set by the agent {by}" if by else "Set by the person while it played: what they mean can be up to a second earlier, look at the small frames too") + (f". The comment: {said}" if said else "") + "\n"
         if seen: return [{"type": "text", "text": called + note + here.tell(sc, t, folder)}, self._picture(here.moment(sc, t, f"{called}{t:.2f} s"))]
         name = f"“{title(find(spec, way)[0])}”" if way else "the project"
         note += f"This second of {name} is not in the video: it is trimmed off, turned off, or after the end of the active zone. Here {name} is shown by itself\n"
@@ -406,14 +406,14 @@ class Work:
         got = [m for m in here.marks(spec) if m[0] >= start]
         if not got: raise Say("There are no quick marks" + (f" from number {start} on" if start > 1 else "") + ". The person sets them while watching: the key M in the app, or a double click in the lane of marks")
         sc = self._broken(spec, folder); pics, said, lines = [], [], []; w = 960 if len(got) == 1 else 480 if sc.w >= sc.h else 300
-        for n, t, way in got[:12]:
+        for n, t, way, words, by in got[:12]:
             own, whole, seen = here.reach(sc, way, t); at = f"{t:.2f} s in “{title(find(spec, way)[0])}”" if way else ""
             sc1, t1 = (sc, whole) if seen else (own, t); f = here.frame(sc1, t1, w)
             if pics and f.size != pics[0].size: f = ImageOps.pad(f, pics[0].size, color="#111")      # a slide of another format
             pics.append(f); said.append(f"{n}   {whole:.2f} s" if seen else f"{n}   {t:.2f} s, not in the video")
-            lines.append(f"{n} | {f'{whole:.2f} s of the project' if seen else 'not in the video'}{', ' + at if at else ''} | {here.short(sc1, t1)}")
+            lines.append(f"{n} | {f'{whole:.2f} s of the project' if seen else 'not in the video'}{', ' + at if at else ''} | {f'set by the agent {by}: ' if by else 'the person: ' if words else ''}{words + ' | ' if words else ''}{here.short(sc1, t1)}")
         more = f"\n{len(got) - 12} more: call it again with `start: {got[12][0]}`" if len(got) > 12 else ""
-        return [{"type": "text", "text": "The person's quick marks, set while it played: what they mean can be up to a second earlier. The marks have no words, ask or listen what each is about; `here` with `mark` shows one with all that is on it\n" + "\n".join(lines) + more},
+        return [{"type": "text", "text": "Quick marks. The person's are set while it plays: what they mean can be up to a second earlier; one without a comment has no words, ask or listen what it is about. `here` with `mark` shows one with all that is on it\n" + "\n".join(lines) + more},
                 self._picture(here.sheet(pics, said, min(len(pics), 3 if sc.w >= sc.h else 4)))]
 
     def errors(self, spec, folder):
@@ -706,6 +706,42 @@ class Agent:
         return self.work("here", spec=spec, folder=folder, time=time, mark=mark, slide=slide, open=s and {"time": s["time"], "slide": s["slide"]})
 
     def quick_marks(self, start=1, project=None): spec, folder, s = self.scene(project); return self.work("quick_marks", spec=spec, folder=folder, start=start)
+    def mark(self, marks=(), remove=(), slide=None):
+        """The agent's own quick marks: numbered on from the last one of the project, always with a comment and its name."""
+        if not marks and not remove: raise Say("Give `marks`, `remove` or both")
+        got, spec = [], self.live()[0]
+        for m in marks:
+            t, words = (m.get("time"), str(m.get("text") or "").strip()) if isinstance(m, dict) else (None, "")
+            if isinstance(t, bool) or not isinstance(t, (int, float)) or not words: raise Say("each of `marks` needs `time` (seconds) and `text` (what the person should look at and why)")
+            got.append((float(t), words))
+        numbers = []
+        def work(after, folder):
+            from motion import here
+            whose = {m[0]: m[4] for m in here.marks(after)}; numbers.clear()
+            for n in remove:
+                if n not in whose: raise Say(f"There is no quick mark {n}")
+                if not whose[n]: raise Say(f"Quick mark {n} is the person's, it stays")
+            def clear(d):
+                if isinstance(d.get("quick_marks"), list):
+                    d["quick_marks"] = [m for m in d["quick_marks"] if not (isinstance(m, dict) and m.get("n") in remove)]
+                    if not d["quick_marks"]: d.pop("quick_marks")
+                for l in [*(d.get("layers") or []), *(d.get("shared") or {}).values()]:
+                    if isinstance(l, dict): clear(l)
+            if remove: clear(after)
+            if not got: return []
+            d, _, way = find(after, slide) if slide else (after, None, [])
+            if slide and d.get("type") != "slide": raise Say(f"“{title(d)}” is no slide")
+            if d.get("use") is not None: d = holder(d, after)
+            end = d.get("active_until") if slide else d.get("duration")
+            for t, _ in got:
+                if t < 0 or isinstance(end, (int, float)) and t > end: raise Say(f"{_num(t)} s is outside, it goes from 0 to {_num(end)} s")
+            n = max(whose, default=0)
+            for t, words in got: n += 1; numbers.append(n); d.setdefault("quick_marks", []).append({"n": n, "t": round(t, 3), "text": words, "by": self.name})
+            return way
+        said = "; ".join(x for x in (f"{len(got)} {'mark' if len(got) == 1 else 'marks'} to look at" if got else "", "marks removed: " + ", ".join(map(str, remove)) if remove else "") if x)
+        r = self._edit(said[0].upper() + said[1:], work)
+        return r.replace(" `look` at it.", f" The numbers: {', '.join(map(str, numbers))}. Name them when you write to the person." if numbers else "")
+
     def errors(self, project=None): spec, folder, s = self.scene(project); return self.work("errors", spec=spec, folder=folder)
     def check_frames(self, start=0.0, end=None, project=None): spec, folder, s = self.scene(project); return self.work("check_frames", spec=spec, folder=folder, start=start, end=end)
 
@@ -767,7 +803,10 @@ TOOLS = [
        "With `slide` the seconds are of that slide, the picture is still the whole one.", {"times": {"type": "array", "items": NUM_}, "start": NUM_, "end": NUM_, "count": INT, "slide": AT, "project": WHICH}),
     _t("here", "What is on the picture at one moment, worked out for you: the frame with small ones of the second before, the slide and its own second, the line that is sung, every layer that is seen with its `at`, its size and place, what covers it, what is just coming, going or in a transition, and what the person noted there. "
        "Take it before you search in the scene yourself. `mark`: a quick mark by its number; `time`: seconds of the project, or of `slide`; without anything where the playhead is.", {"mark": INT, "time": NUM_, "slide": AT, "project": WHICH}),
-    _t("quick_marks", "All quick marks: numbered flags without words that the person set while watching, where they want to talk about something. One sheet of frames and one line for each. Then `here` with `mark` for the one you talk about. They are the person's: leave them there unless they ask.", {"start": {**INT, "description": "From this number on, when there are more than 12"}, "project": WHICH}),
+    _t("quick_marks", "All quick marks: numbered flags that the person set while watching, where they want to talk about something, and those of agents (`mark`), with their comments. One sheet of frames and one line for each. Then `here` with `mark` for the one you talk about. The person's stay there unless they ask.", {"start": {**INT, "description": "From this number on, when there are more than 12"}, "project": WHICH}),
+    _t("mark", "Sets quick marks of your own where you are not sure and the person should look: orange flags on the timeline, the comment opens under the pointer. For the end of your work, instead of a list of seconds in the chat. Only real doubts, a few: what is there, why you are not sure, and until when to look if it is longer than a moment. "
+       "`text` in the person's language, one or two sentences. `time`: seconds of the project, or of `slide`. `remove`: numbers of marks of agents that are settled; the person's stay.",
+       {"marks": {"type": "array", "items": {"type": "object", "properties": {"time": NUM_, "text": STR}, "required": ["time", "text"]}}, "remove": {"type": "array", "items": INT}, "slide": AT}, (), False),
     _t("song_words", "The words of the song heard in the project or in a `slide`, line by line with their seconds there, and its beats. To let a layer come exactly on a word or a beat and stay with it when the song moves, "
        "set its `pin` instead of its times: {start: {word: Fine, line: <the whole line>, n: 1}, end: {the same, edge: end | line}} or {start: {beat: 34}, end: {beat: 36}}; `plus` = seconds later. `n` counts this word in such lines. "
        "Without `end` its `duration` counts.", {"slide": AT, "search": {**STR, "description": "Only lines with this in them"}, "project": WHICH}),

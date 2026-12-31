@@ -174,7 +174,7 @@ extension AppModel {
             out[k].d["pin"] = pin
             if p.lowerBound >= inner.duration - 0.0005, !open { out[k].setDuration(p.upperBound - p.lowerBound); out[k].set(.off, true) }      // it was not seen: kept, but turned off
         }
-        let quick = inner.quickMarks.map { QuickMark(n: $0.n, t: $0.t + zero) }
+        let quick = inner.quickMarks.map { m in var m = m; m.t += zero; return m }
         var s = scene; s.rearrange { $0.replaceSubrange(i...i, with: out) }; s.quickMarks += quick; scene = s
         selected = Set(out.map(\.id))
     }

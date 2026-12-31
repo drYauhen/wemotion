@@ -60,7 +60,7 @@ def nested():
 
 
 def test_marks_are_counted_over_the_whole_project():
-    assert [(n, t, way) for n, t, way in here.marks(nested())] == [(1, 2.0, [1]), (2, 1.0, []), (5, 0.5, [1])]
+    assert [m[:3] for m in here.marks(nested())] == [(1, 2.0, [1]), (2, 1.0, []), (5, 0.5, [1])]
     sc = Scene(nested(), TMP); own, t, seen = here.reach(sc, [1], 2.0)
     if nested()["layers"][1].get("from"): assert seen and abs(t - (2 + sc.layers[1].units[0].sprite.when(2.0))) < 1e-6
 

@@ -40,6 +40,17 @@ final class QuickMarksTests: XCTestCase {
         m.unpackSlide(a); XCTAssertEqual(m.scene.quickMarks, [QuickMark(n: 1, t: 1), QuickMark(n: 2, t: 3)])
     }
 
+    func testACommentAndAMarkOfAnAgent() {
+        let m = model(); var s = m.scene; s.quickMarks = [QuickMark(n: 1, t: 1, text: "The scooter is small", by: "Claude")]
+        m.agentApply(s, by: "Claude", summary: "1 mark to look at"); XCTAssertEqual(m.scene.quickMarks, s.quickMarks); XCTAssertEqual(m.scene.quickMarks[0].color, .orange)
+        m.addQuickMark(at: 2); XCTAssertEqual(m.scene.quickMarks[1], QuickMark(n: 2, t: 2)); XCTAssertEqual(m.scene.quickMarks[1].color, .blue)
+        m.setQuickMark(2, text: "  too dark \n"); m.moveQuickMark(1, to: 1.5)
+        XCTAssertEqual(m.scene.quickMarks, [QuickMark(n: 1, t: 1.5, text: "The scooter is small", by: "Claude"), QuickMark(n: 2, t: 2, text: "too dark")])
+        XCTAssertEqual(SceneDoc(json: m.project.json).quickMarks, m.scene.quickMarks)
+        m.setQuickMark(2, text: " "); XCTAssertNil(m.scene.quickMarks[1].text); m.undo(); XCTAssertEqual(m.scene.quickMarks[1].text, "too dark")
+        m.deleteQuickMark(1); XCTAssertEqual(m.scene.quickMarks.map(\.n), [2]); m.undo(); XCTAssertEqual(m.scene.quickMarks.count, 2)
+    }
+
     func testAnAgentSeesTheNumbers() async throws {
         let m = model(); m.addQuickMark(at: 1); m.addQuickMark(at: 2); let s = try await m.agentAnswer(["cmd": "state"]); XCTAssertEqual(s["quick_marks"] as? [Int], [1, 2])
     }

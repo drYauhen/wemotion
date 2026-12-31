@@ -104,7 +104,7 @@ Three things an agent need not search for, the program works them out (`motion/w
   and without it, so they are right under any camera, edge or effect. `quick_marks` (`--marks`) gives all quick marks on one sheet with a line for each.
 
 **Quick marks** are set by the person while they watch (the key M in the app): `quick_marks: [{n: 3, t: 12.4}]` in the project or in the slide that was open, `t` in its own seconds, `n` counted through the whole project.
-Nothing is drawn from them. A person presses a little late, so look at the small frames, too.
+`text` is a comment, if there is one. An agent sets its own with the tool `mark`, where it is not sure: `{n: 4, t: 136, text: "...", by: Claude}`, always with a comment; it removes only marks of agents. Nothing is drawn from them. A person presses a little late, so look at the small frames, too.
 
 ## Formats
 - `mov` — ProRes 4444 with alpha. The main format for CapCut (Mac), Final Cut, DaVinci, Premiere.

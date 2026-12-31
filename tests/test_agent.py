@@ -108,6 +108,18 @@ def test_protocol():
     assert r[2]["result"]["isError"] and "not open" in r[2]["result"]["content"][0]["text"] and "nope" in r[3]["result"]["content"][0]["text"] and r[4]["error"]["code"] == -32601
 
 
+def test_marks_of_an_agent():
+    app = agent.ask = App(); app.p["quick_marks"] = [{"n": 2, "t": 1.0}]; a = Agent(); a.name = "Codex"; a.read_scene()
+    fails(lambda: a.mark(), "remove"); fails(lambda: a.mark([{"time": 1, "text": " "}]), "text"); fails(lambda: a.mark([{"time": 7, "text": "x"}]), "outside")
+    got = a.mark([{"time": 3, "text": "Is it too small? Look until 0:05"}, {"time": 4, "text": "Dark"}]); assert "3, 4" in got, got
+    assert app.p["quick_marks"][1] == {"n": 3, "t": 3, "text": "Is it too small? Look until 0:05", "by": "Codex"} and app.p["quick_marks"][0] == {"n": 2, "t": 1.0}
+    assert "5" in a.mark([{"time": 0.5, "text": "Here"}], slide=["Trio"]) and app.p["layers"][1]["quick_marks"][0]["n"] == 5
+    text = a.quick_marks()[0]["text"]; assert "set by the agent Codex: Dark" in text, text
+    assert "Set by the agent Codex. The comment: Dark" in a.here(mark=4)[0]["text"]
+    fails(lambda: a.mark(remove=[2]), "person"); fails(lambda: a.mark(remove=[9]), "no quick mark 9")
+    a.mark(remove=[3, 5]); assert [m["n"] for m in app.p["quick_marks"]] == [2, 4] and "quick_marks" not in app.p["layers"][1]
+
+
 def test_every_tool_answers_by_its_name():
     """A thing kept under the name of a tool hides the tool: `here` was not callable over MCP once."""
     a = Agent()
