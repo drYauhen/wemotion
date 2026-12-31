@@ -246,9 +246,10 @@ def serve():
     {"id": 1, "cmd": "still", "scene": {...}, "t": 1.2, "path": "/tmp/f.png", "base": "/project", "bg": "#223344"}
     {"id": 2, "cmd": "catalog"}"""
     from .scene import Scene
-    from . import cache, graphics, page, trouble, video
+    from . import cache, graphics, keep, page, trouble, video
     page.MAKES = False; cache.prune(); video.keep(1024)   # a changed setting builds the scene again: its clips are ready then
     scenes = OrderedDict()   # the last two: going into a slide and back does not build the project again
+    ready = keep.Keep()      # and the slides in them: an edit builds only the one it was made in
     out = sys.stdout; helper = None
     for line in sys.stdin:
         line = line.strip()
@@ -260,7 +261,10 @@ def serve():
             if req.get("looks_dir"): os.environ["WEMOTION_LOOKS"] = req["looks_dir"]
             if cmd == "still":
                 key = json.dumps([req["scene"], req.get("base"), frames.stamp(), page.shown(req["scene"], {"_base": req.get("base"), "fps": req["scene"].get("fps")})], sort_keys=True)
-                if key not in scenes: scenes[key] = Scene(req["scene"], req.get("base")); scenes[key].tell = trouble.Teller(req["scene"], req.get("base"))
+                if key not in scenes:
+                    new = ready.build(lambda: Scene(req["scene"], req.get("base"))); new.tell = trouble.Teller(req["scene"], req.get("base"))
+                    for k in [k for k, s in scenes.items() if s.turn in ready.owners]: del scenes[k]
+                    scenes[key] = new
                 scenes.move_to_end(key); scene = tried = scenes[key]
                 while len(scenes) > 2: scenes.popitem(last=False)
                 at, rest = float(req.get("t", 0)), bool(req.get("rest"))
@@ -334,7 +338,7 @@ def serve():
             elif cmd in ("shapes", "add_shapes"):   # the figures that masks grow from; adding copies files into the library
                 from . import shapes
                 names = shapes.add(req["paths"]) if cmd == "add_shapes" else []
-                if names: scenes.clear()    # a figure that was missing may be there now
+                if names: scenes.clear(); ready.clear()    # a figure that was missing may be there now
                 resp = {"ok": True, "shapes": shapes.listing(), "dir": shapes.user_dir(), "added": names}
             elif cmd in ("save_frame", "archive_frame"):   # frames of the library (motion/frames.py)
                 if cmd == "save_frame": frames.save(req["name"], req["edge"], req.get("about", ""))
@@ -389,7 +393,7 @@ def serve():
             else:
                 resp = {"ok": False, "error": f"unknown command {cmd}"}
         except Exception as e:
-            if tried is None or isinstance(e, OSError): scenes.clear()      # else it stays: the next frame may be a good one
+            if tried is None or isinstance(e, OSError): scenes.clear(); ready.clear()      # else it stays: the next frame may be a good one
             resp = {"ok": False, "error": str(e) if cmd == "load" and isinstance(e, ValueError) else f"{type(e).__name__}: {e}", "trace": traceback.format_exc(limit=3)}
             if req.get("cmd") == "still":      # a frame of somebody's work: said in words, and written down when it is the canvas that asks (motion/trouble.py)
                 x = tried.tell(e) if tried else trouble.explain(e, req.get("scene"), req.get("base")); o = req.get("log")

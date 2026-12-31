@@ -1,7 +1,7 @@
 """Scene: loads YAML/JSON, splits layers into units and computes their transforms over time."""
 import collections, copy, json, math, os
 from PIL import Image, ImageChops, ImageDraw
-from . import easing, graphics, presets, keys
+from . import easing, graphics, keep, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, overhang, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
 from . import arrange, around, bands, bounce, bubble, script, collage, edges, effects, events, figure, filler, form, frames, inset, music, palette, paper, ribbon, cache, slides, transitions, poses, figures, lights, points, relay, score, shapes, zones
@@ -613,7 +613,8 @@ class Layer:
         bad = slides.content(s, scene)[1]
         if bad: self._warn(scene, f"{s.get('name', 'Slide')}: {bad}")
         lead = s.get("_lead", 0.0)   # a screen of a carousel that plays before its turn
-        sc = Scene(slides.inner({**s, "start": s["start"] - lead, "duration": s["duration"] + lead} if lead else s, scene), scene.get("_base"))
+        sub = slides.inner({**s, "start": s["start"] - lead, "duration": s["duration"] + lead} if lead else s, scene); make = lambda sub: Scene(sub, scene.get("_base"))
+        sc = keep.NOW.scene(s, sub, scene, make) if keep.NOW else make(sub)
         self.full = (sc.w, sc.h) == (scene["width"], scene["height"])
         for w in sc.warnings: self._warn(scene, f"{s.get('name', 'Slide')}: {w}")
         if isinstance(s.get("collage"), dict):
@@ -778,6 +779,9 @@ class Layer:
             if dt >= 0: st = combine(st, presets.REACT[name](dt, params or {}, ctx))
         return st
 
+def _slide_of(layer): sp = layer.units[0].sprite; return getattr(sp, "slide", sp)      # behind its frame
+
+
 class Scene:
     def __init__(self, spec, base=None):
         """base: folder that relative asset paths are resolved against (the scene's project folder)."""
@@ -821,6 +825,23 @@ class Scene:
         self.score = score.Score(self, lambda m: Layer._warn(spec, m)) if spec.get("score") or spec.get("outfits") else None
         self._share_effects(spec.get("inside_effects"))
         self.warnings = spec["_warnings"]
+
+    masks = None     # where it lies when it rests, for each place it had (collage._mask); only of a kept one
+    turn = None      # the build of the editor that it belongs to (motion/keep.py)
+
+    def keep_built(self):
+        """Remembers what the slide around it may change."""
+        self.masks = {}; self._built = [(l, l.tail, _slide_of(l).tail if l.is_slide else None, getattr(l.source, "over", None)) for l in self.layers]; self._said = list(self.warnings)
+
+    def as_built(self):
+        """Back to how it was before a slide around it took it."""
+        self.warnings[:] = self._said
+        for l, tail, inner, over in self._built:
+            l.tail = tail
+            if l.is_slide:
+                _slide_of(l).tail = inner; sc = _slide_of(l).scene
+                if hasattr(sc, "_built"): sc.as_built()
+            if hasattr(l.source, "over"): l.source.over = over
 
     def _share_effects(self, inside):
         """Gives every layer its effects. `inside_effects` of a slide go to everything in it but the base and lyrics; in

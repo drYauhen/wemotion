@@ -14,7 +14,7 @@ their own in / out, poses and effects; the collage moves each layer as a whole o
 A layer of the collage can say `comes_last: true` (it comes after the others) or `aside: over` (it is part of the base
 and does not move on its own). Lyrics never take part. Landings fall on the beats of the song; without one the
 beat is half a second."""
-import bisect, math
+import bisect, json, math
 import numpy as np
 from PIL import Image
 from .graphics import mul, place, scale_matrix, transform
@@ -95,13 +95,19 @@ class Element:
 
 def _mask(scene, layer, q):
     """Where the layer lies when it rests, in its own place and tilt."""
+    sc = getattr(layer.units[0].sprite, "scene", None) if layer.is_slide and layer.units else None; key = None
+    if sc is not None and sc.masks is not None:      # a slide that the editor has kept looks as it did (motion/keep.py)
+        key = json.dumps([{k: v for k, v in layer.spec.items() if k != "layers"}, scene.w, scene.h, q], sort_keys=True, default=repr)
+        if key in sc.masks: return sc.masks[key]
     img = Image.new("RGBA", (max(1, round(scene.w * q)), max(1, round(scene.h * q)))); root = scale_matrix(q)
     lm, _ = layer.move_matrix(layer.start); base = root if lm is None else mul(root, lm)
     for u in layer.units:
         u.sprite.at(0.0, True); m = base
         if u.group is not None: m = mul(base, u.group.matrix(0.0, None, True)[0])
         place(img, u.sprite, {}, m)
-    return np.asarray(img.getchannel("A")) > 100
+    m = np.asarray(img.getchannel("A")) > 100
+    if key: sc.masks[key] = m
+    return m
 
 
 def read(scene):
