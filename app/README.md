@@ -214,7 +214,9 @@ The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):
   **⌥-click** selects what lies under the selected layer, one deeper with each click, down to the last one and then from the top again, also what is fully covered: its frame is drawn over everything,
   with its name and *2 of 5*. **⌥-drag** moves the selected layer from under the others. Locked and hidden layers are passed over; what is inside a slide is reached when the slide is open.
 - **Animate** — live preview from the engine with a time slider. Exact pixels, but playback may skip frames.
-- **Video** — renders a preview video in the background and plays it smoothly in the window. The bar above it shows
+- **Video** — a player: it renders a preview video in the background when there is none, and then nothing is calculated any more. The last video of a project stays (`~/Library/Caches/WeMotion/previews`, the last 12 projects), also when
+  the app was closed. After an edit the old one is still shown, to watch and to mark; *Old, Make Anew* above it makes the next. ← → go one frame, with ⇧ a second, space plays (the arrows also in Animate).
+  *Only the Video* gives it the whole window of the app, on black: the buttons stand beside it, one bar under it is for the time and for the marks (M). Esc goes back. In code: `Watch.swift`. The bar above it shows
   the preview's size and switches it: Full, 75%, 50% (default), 25%. Smaller is faster. **Render Final Video** there, like Render below, always uses full size.
   A video you asked for (the mode, a size, a range, the button) plays when it is ready, unless you have gone to another app meanwhile. One that is made anew after an edit, also an agent's,
   goes on only when the one before it was playing: music never starts by itself.

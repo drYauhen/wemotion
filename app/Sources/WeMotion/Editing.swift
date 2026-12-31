@@ -47,11 +47,11 @@ extension AppModel {
     // MARK: modes
 
     func modeChanged() {
-        playing = false; leaveClip(); videoAsked = mode == .video
+        playing = false; leaveClip(); videoAsked = mode == .video; if mode != .video { watching = false }
         switch mode {
         case .edit: schedulePreview()
         case .animate: schedulePreview(); readySoundSoon()
-        case .video: ensureVideo(asked: true)
+        case .video: if canWatch, !pictureIsCurrent { videoAsked = true } else { ensureVideo(asked: true) }      // an old one is shown until a new one is asked for
         }
     }
 
@@ -164,7 +164,7 @@ extension AppModel {
 
     /// The preview video on screen matches the scene, the range and the chosen size.
     var videoIsCurrent: Bool {
-        videoURL != nil && videoScene == videoKey && videoRange == previewRange && videoRenderedPercent == videoPercent
+        videoURL != nil && film?.scene == videoKey && videoRange == previewRange && videoRenderedPercent == videoPercent
     }
 
     /// Pixel size of a preview at this percent; rounded like the engine does (even sizes for video).
@@ -183,7 +183,7 @@ extension AppModel {
 
     /// The same for what is seen in it.
     var pictureIsCurrent: Bool {
-        guard videoURL != nil, videoRange == previewRange, videoRenderedPercent == videoPercent, let was = videoScene else { return false }
+        guard videoURL != nil, videoRange == previewRange, videoRenderedPercent == videoPercent, let was = film?.scene else { return false }
         return Self.seen(was) == Self.seen(videoKey)
     }
 
@@ -216,7 +216,7 @@ extension AppModel {
                 .appendingPathComponent("wemotion-video-\(ProcessInfo.processInfo.processIdentifier)")
                 .appendingPathComponent(String(UUID().uuidString.prefix(8)))
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let snapshot = videoKey
+            let snapshot = videoKey, place = trail.map(\.id)
             let file = dir.appendingPathComponent("clip.json")
             try JSONSerialization.data(withJSONObject: JSONValue.object(snapshot).any).write(to: file)
             let job = RenderJob()
@@ -238,12 +238,10 @@ extension AppModel {
                               }
                               self.videoRendering = false; self.videoJob = nil
                               if ok, let p = outs.first(where: { $0.hasSuffix(".mp4") }) {
-                                  self.videoScene = snapshot
-                                  self.videoRange = range
-                                  self.videoRenderedPercent = percent
-                                  self.videoOffset = range?.lowerBound ?? 0
-                                  if let old = self.videoURL { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
-                                  self.videoURL = URL(fileURLWithPath: p)
+                                  let old = self.films[place]?.url; var film = Film(url: URL(fileURLWithPath: p), scene: snapshot, range: range, percent: percent)
+                                  if place.isEmpty, let project = self.projectDir { film = Films.save(film, of: project) }
+                                  self.films[place] = film
+                                  if let old, !old.path.hasPrefix(Films.folder.path) { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
                               } else {
                                   self.videoAsked = false
                                   if !err.isEmpty { self.previewError = err }
@@ -330,23 +328,16 @@ struct VideoPane: View {
             Color.black
             if let u = model.videoURL {
                 Stage(looking: model.looking, canvas: CGSize(width: model.scene.width, height: model.scene.height), margin: 0) { _, _ in
-                    LoopingPlayer(url: u, model: model, ahead: model.soundAhead, bare: model.looking.look.zoom != nil)
-                        .allowsHitTesting(model.looking.look.zoom == nil)
+                    if !model.watching { LoopingPlayer(url: u, model: model, ahead: model.soundAhead) }
                 }
             }
-            if model.videoRendering {
+            if model.videoRendering, model.videoURL == nil {
                 VStack(spacing: 8) {
                     ProgressView(value: model.videoProgress).frame(width: 220)
                     Text("Rendering preview · \(model.videoSize(model.videoPercent))…").font(.callout).foregroundStyle(.white)
                 }
                 .padding(16)
                 .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-            } else if model.videoURL != nil && !model.videoIsCurrent {
-                VStack {
-                    Spacer()
-                    Button("Scene changed — re-render video") { model.ensureVideo(asked: true) }
-                        .buttonStyle(.borderedProminent).padding()
-                }
             }
         }
     }
@@ -356,7 +347,9 @@ struct VideoPane: View {
 struct VideoSizeBar: View {
     @EnvironmentObject var model: AppModel
 
-    var body: some View {
+    var body: some View { Snug { row } }
+
+    private var row: some View {
         HStack(spacing: 10) {
             Text("Preview").font(.callout).fontWeight(.semibold)
             Picker("Preview size", selection: $model.videoPercent) {
@@ -368,7 +361,10 @@ struct VideoSizeBar: View {
             .help("Size of the preview video. Smaller is faster. The final render is always full size.")
             Text(status).font(.callout).monospacedDigit().foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.tail)
+            OldFilm().controlSize(.small)
             Spacer(minLength: 0)
+            Button { model.watch(true) } label: { Label("Only the Video", systemImage: "arrow.up.left.and.arrow.down.right") }.disabled(model.videoURL == nil)
+                .help("The video over the whole window of the app, on black, with one bar for the time and the marks. Esc goes back")
             if model.rendering { ProgressView(value: model.renderProgress).frame(width: 120) }
             Button { model.render() } label: { Label(model.rendering ? "Stop Final Render" : "Render Final Video", systemImage: model.rendering ? "stop.fill" : "film") }
                 .help("The whole project at full size, in the formats chosen below, into the folder \(model.renderDir.lastPathComponent). What plays here is only a preview.")
@@ -393,7 +389,6 @@ struct LoopingPlayer: NSViewRepresentable {
     let url: URL
     let model: AppModel
     var ahead = 0.0             // the sound before its picture, seconds (SoundShift.swift)
-    var bare = false            // enlarged: its own controls would lie somewhere outside, the ones of the timeline stay
 
     final class Coordinator {
         var url: URL?
@@ -425,15 +420,13 @@ struct LoopingPlayer: NSViewRepresentable {
 
     func makeNSView(context: Context) -> AVPlayerView {
         let v = AVPlayerView()
-        v.controlsStyle = .floating
-        v.showsFullScreenToggleButton = true
+        v.controlsStyle = .none         // nothing lies on the picture, the buttons are beside it or under it
         load(v, context, playing: model.videoStarts(after: false))
         return v
     }
 
     func updateNSView(_ v: AVPlayerView, context: Context) {
-        let c = context.coordinator, style: AVPlayerViewControlsStyle = bare ? .none : .floating
-        if v.controlsStyle != style { v.controlsStyle = style }
+        let c = context.coordinator
         if c.url != url { load(v, context, playing: model.videoStarts(after: c.wantsPlay)) } else if c.ahead != ahead { load(v, context, playing: c.wantsPlay) }
     }
 

@@ -61,18 +61,12 @@ final class AppModel: ObservableObject {
     @Published var previewPercent = AppModel.videoPercents.first { $0 == UserDefaults.standard.integer(forKey: "previewPercent") } ?? 50 {
         didSet { UserDefaults.standard.set(previewPercent, forKey: "previewPercent"); if previewPercent != oldValue { schedulePreview() } }
     }
-    /// The size the current preview video was rendered at.
-    @Published var videoRenderedPercent = 0
     private static var storedVideoPercent: Int {
         let d = UserDefaults.standard
         let p = d.integer(forKey: "videoPercent")
         if videoPercents.contains(p) { return p }
         return d.bool(forKey: "videoFullSize") ? 100 : 50   // the old "Full size" checkbox
     }
-    /// Where the current preview video starts on the timeline (its t = 0).
-    var videoOffset: Double = 0
-    /// The range the current preview video was rendered for.
-    var videoRange: ClosedRange<Double>?
     private var syncing = false
     /// The name of a locked thing that somebody just tried to change.
     @Published var lockNews: String?
@@ -138,11 +132,14 @@ final class AppModel: ObservableObject {
     @Published var insideRoles: [String] = []    // and what they can be there
 
     // video mode
-    @Published var videoURL: URL?
+    /// The preview videos of this project, by the way to the slide (Watch.swift).
+    @Published var films: [[Layer.ID]: Film] = [:]
+    /// Video mode: the video alone in the window.
+    @Published var watching = false
+    var seeking: AVPlayer?, seekAgain = false
     @Published var videoRendering = false
     @Published var videoProgress: Double = 0
     /// What the current preview video was rendered from.
-    var videoScene: Dict?
     var videoJob: RenderJob?
     /// The person has just asked for a video (Video mode, its size or range, the button): it plays when it is there. See `videoStarts`.
     var videoAsked = false
@@ -156,9 +153,7 @@ final class AppModel: ObservableObject {
     @Published var time: Double = 0 {
         didSet {
             // in Video mode the playhead and the video move together
-            if mode == .video, !timeFromVideo, let p = videoPlayer, time != oldValue {
-                p.seek(to: CMTime(seconds: max(time - videoOffset, 0), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-            }
+            if mode == .video, !timeFromVideo, time != oldValue { seekVideo() }
         }
     }
     weak var videoPlayer: AVPlayer?
@@ -168,7 +163,7 @@ final class AppModel: ObservableObject {
     func videoTick(_ t: Double, playing isPlaying: Bool) {
         timeFromVideo = true
         let t = t + videoOffset
-        if abs(t - time) > 0.0005 { time = min(max(t, 0), timelineLength) }
+        if abs(t - time) > 0.0005, seeking == nil { time = min(max(t, 0), timelineLength) }
         timeFromVideo = false
         if playing != isPlaying { playing = isPlaying; if !isPlaying { videoAsked = false } }      // paused while a new one is made: that one waits, too
     }
@@ -755,7 +750,7 @@ final class AppModel: ObservableObject {
     func togglePlay() {
         if clipOpen != nil { toggleClip(); return }
         if mode == .video, let p = videoPlayer {
-            if p.rate > 0 { p.pause() } else { p.play() }
+            if p.rate > 0 { p.pause() } else { p.play() }; playing = p.rate > 0
             return
         }
         if mode != .animate { mode = .animate }

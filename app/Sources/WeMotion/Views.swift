@@ -153,6 +153,8 @@ struct EditorView: View {
             model.sceneChanged(); model.recheckTroubles()
         }
         .onChange(of: model.time) { _, _ in if model.mode != .video { model.schedulePreview() } }
+        .overlay { if model.watching { WatchView().ignoresSafeArea() } }
+        .background(ToolbarHider(hidden: model.watching))
     }
 }
 
@@ -376,11 +378,14 @@ struct Checkerboard: View {
 struct TimelineBar: View {
     @EnvironmentObject var model: AppModel
 
-    var body: some View {
+    var body: some View { Snug { row } }
+
+    private var row: some View {
         HStack(spacing: 12) {
             Button { model.togglePlay() } label: {
                 Image(systemName: model.playing ? "pause.fill" : "play.fill").frame(width: 16)
             }
+            HStack(spacing: 4) { FrameButtons() }.buttonStyle(.borderless)
             if model.mode != .video {
                 Picker("Quality", selection: $model.previewPercent) {
                     ForEach(AppModel.videoPercents, id: \.self) { p in Text(p == 100 ? "Full" : "\(p)%").tag(p) }
@@ -388,7 +393,7 @@ struct TimelineBar: View {
                 .labelsHidden().fixedSize()
                 .help("Size of the picture while you edit and play. Smaller is faster. When nothing moves, the frame is drawn at full size. The final render is always full size.")
             }
-            Slider(value: $model.time, in: 0...max(model.timelineLength, 0.01))
+            Slider(value: $model.time, in: 0...max(model.timelineLength, 0.01)).frame(minWidth: 60)
             Text("\(fmt(model.time)) / \(fmt(model.zoneEnd)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
             if !model.trail.isEmpty {
                 Text("project \(clock(model.timelineOrigin + model.time))")

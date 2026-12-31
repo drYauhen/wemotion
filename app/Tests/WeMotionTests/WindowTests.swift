@@ -18,6 +18,7 @@ final class WindowTests: XCTestCase {
         UserDefaults.standard.set(lib, forKey: "libraryDir"); shots = out
         try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
         _ = NSApplication.shared
+        Films.folder = FileManager.default.temporaryDirectory.appendingPathComponent("films-\(UUID().uuidString)")      // not the ones of the person
         model = AppModel(); model.inFront = { true }      // the window is off screen, but the person sits in front of it
         window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 1440, height: 900), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -26,9 +27,9 @@ final class WindowTests: XCTestCase {
     }
     override func tearDown() async throws { model?.server.stop(); window?.close() }
 
-    func until(_ s: Double = 20, _ ok: @escaping () -> Bool) async throws {
+    func until(_ s: Double = 20, line: UInt = #line, _ ok: @escaping () -> Bool) async throws {
         let end = Date().addingTimeInterval(s)
-        while !ok() { if Date() > end { return XCTFail("timed out") }; try await Task.sleep(nanoseconds: 50_000_000) }
+        while !ok() { if Date() > end { return XCTFail("timed out", line: line) }; try await Task.sleep(nanoseconds: 50_000_000) }
     }
     func pause(_ s: Double) async throws { try await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
     func shot(_ name: String) throws {
@@ -364,8 +365,8 @@ final class WindowTests: XCTestCase {
     }
     private func agent(_ change: (inout SceneDoc) -> Void) { var p = model.project; change(&p); model.agentApply(p, by: "Claude", summary: "a try") }
     /// `act` makes a new video; whether it plays then, or has played for a moment.
-    private func video(_ s: String, plays: Bool, _ act: () -> Void) async throws {
-        let m = model!, was = m.videoURL; act(); try await until(60) { m.videoURL != was && m.videoIsCurrent && !m.videoRendering }
+    private func video(_ s: String, plays: Bool, line: UInt = #line, _ act: () -> Void) async throws {
+        let m = model!, was = m.videoURL; act(); try await until(60, line: line) { m.videoURL != was && m.videoIsCurrent && !m.videoRendering }
         let end = Date().addingTimeInterval(1); var heard = false; while Date() < end { if rate > 0 { heard = true }; try await pause(0.02) }
         XCTAssertEqual(heard, plays, s); XCTAssertEqual(rate > 0, plays, s)
     }

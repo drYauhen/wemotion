@@ -96,6 +96,8 @@ extension AppModel {
                 guard let self else { return e }
                 if e.type != .keyDown { self.history.close(); self.speedOrigin = nil; return e }
                 let plain = e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+                if e.modifierFlags.intersection([.command, .option, .control]).isEmpty, NSApp.modalWindow == nil, let w = e.window, w.sheetParent == nil, w.attachedSheet == nil,
+                   w.identifier?.rawValue.hasPrefix("script") != true, !(w.firstResponder is NSText), self.playerKey(e.keyCode, shift: e.modifierFlags.contains(.shift), again: e.isARepeat) { return nil }
                 if plain, e.keyCode == 46, !e.isARepeat, self.screen == .editor, self.clipOpen == nil, NSApp.modalWindow == nil,      // M, wherever it is on the keyboard
                    let w = e.window, w.sheetParent == nil, w.attachedSheet == nil, w.identifier?.rawValue.hasPrefix("script") != true, !(w.firstResponder is NSText) { self.addQuickMark(); return nil }
                 guard plain, e.keyCode == 51 || e.keyCode == 117, self.screen == .editor, !self.selected.isEmpty, NSApp.modalWindow == nil,

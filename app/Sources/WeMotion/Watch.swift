@@ -1,0 +1,229 @@
+import AVFoundation
+import CryptoKit
+import SwiftUI
+
+// Video mode is a player: nothing is calculated while somebody looks at the video, and it stays until a new one is asked for.
+// `Film` is a preview video that was made, `Films` keeps the last one of every project on the disk, `WatchView` shows it alone in the window.
+
+/// A preview video and what it was made of.
+struct Film {
+    var url: URL
+    var scene: Dict?                    // nil: something in it has changed that the scene does not say (the clip of a page)
+    var range: ClosedRange<Double>?     // the part of the timeline; its first second is second 0 of the video
+    var percent: Int
+}
+
+/// The last video of a whole project outlives the app: ~/Library/Caches/WeMotion/previews/<project>/. All of it can be thrown away.
+enum Films {
+    static let keep = 12        // projects
+    static var folder: URL = {
+        if let d = ProcessInfo.processInfo.environment["WEMOTION_CACHE"] { return URL(fileURLWithPath: d).appendingPathComponent("previews") }
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("WeMotion/previews")
+    }()
+
+    static func place(_ project: URL) -> URL {
+        folder.appendingPathComponent(SHA256.hash(data: Data(project.standardizedFileURL.path.utf8)).prefix(10).map { String(format: "%02x", $0) }.joined())
+    }
+
+    /// Moves the video there. When that fails it stays where it is, and only this session has it.
+    static func save(_ f: Film, of project: URL) -> Film {
+        guard let scene = f.scene else { return f }
+        let fm = FileManager.default, d = place(project); var out = f; out.url = d.appendingPathComponent(UUID().uuidString.prefix(8) + ".mp4")      // a new name: the player loads only another file
+        var about: [String: Any] = ["scene": JSONValue.object(scene).any, "percent": f.percent, "file": out.url.lastPathComponent]
+        if let r = f.range { about["range"] = [r.lowerBound, r.upperBound] }
+        do {
+            try fm.createDirectory(at: d, withIntermediateDirectories: true)
+            try fm.moveItem(at: f.url, to: out.url)
+            try JSONSerialization.data(withJSONObject: about).write(to: d.appendingPathComponent("film.json"), options: .atomic)
+        } catch { return fm.fileExists(atPath: out.url.path) ? out : f }
+        for u in (try? fm.contentsOfDirectory(at: d, includingPropertiesForKeys: nil)) ?? [] where u.pathExtension == "mp4" && u.lastPathComponent != out.url.lastPathComponent { try? fm.removeItem(at: u) }
+        prune(); return out
+    }
+
+    static func load(_ project: URL) -> Film? {
+        let d = place(project)
+        guard let data = try? Data(contentsOf: d.appendingPathComponent("film.json")), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let name = o["file"] as? String, let scene = JSONValue(any: o["scene"]).object, let percent = o["percent"] as? Int else { return nil }
+        let u = d.appendingPathComponent(name); guard FileManager.default.fileExists(atPath: u.path) else { return nil }
+        let r = o["range"] as? [Double]
+        return Film(url: u, scene: scene, range: r.flatMap { $0.count == 2 && $0[0] <= $0[1] ? $0[0]...$0[1] : nil }, percent: percent)
+    }
+
+    private static func prune() {
+        let fm = FileManager.default
+        func made(_ u: URL) -> Date { (try? fm.attributesOfItem(atPath: u.appendingPathComponent("film.json").path)[.modificationDate] as? Date) ?? .distantPast }
+        let all = ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).sorted { made($0) > made($1) }
+        for u in all.dropFirst(keep) { try? fm.removeItem(at: u) }
+    }
+}
+
+extension AppModel {
+    /// Every slide has a video of its own, the project too (no way at all).
+    private var filmPlace: [Layer.ID] { trail.map(\.id) }
+    var film: Film? { get { films[filmPlace] } set { films[filmPlace] = newValue } }
+    var videoURL: URL? { film?.url }
+    /// The size it was made at.
+    var videoRenderedPercent: Int { film?.percent ?? 0 }
+    var videoRange: ClosedRange<Double>? { film?.range }
+    /// Where it starts on the timeline (its t = 0).
+    var videoOffset: Double { film?.range?.lowerBound ?? 0 }
+
+    /// There is one of this part of the timeline, though the scene may have changed since: enough to watch and to set marks.
+    var canWatch: Bool { film != nil && videoRange == previewRange }
+
+    /// Other projects have other videos.
+    func forgetFilms() {
+        for f in films.values where !f.url.path.hasPrefix(Films.folder.path) { try? FileManager.default.removeItem(at: f.url.deletingLastPathComponent()) }
+        films = [:]; watching = false
+    }
+
+    /// Goes to the playhead. While the player is on its way the next place only waits, so a drag shows pictures and not only its end.
+    func seekVideo() {
+        guard let p = videoPlayer else { return }
+        if seeking === p { seekAgain = true; return }
+        seeking = p; seekAgain = false
+        p.seek(to: CMTime(seconds: max(time - videoOffset, 0), preferredTimescale: 60000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak p] _ in
+            DispatchQueue.main.async {
+                guard let self, self.seeking === p else { return }
+                self.seeking = nil
+                if self.seekAgain { self.seekVideo() }
+            }
+        }
+    }
+
+    /// So many frames on or back; what plays stands still then.
+    func step(frames n: Int) {
+        if mode == .video { videoPlayer?.pause() }
+        if playing { if mode == .video { playing = false } else { togglePlay() } }
+        let fps = max(scene.fps, 1), from = mode == .video ? videoOffset : 0, end = mode == .video ? previewRange?.upperBound ?? timelineLength : timelineLength
+        let last = max(((end - from) * fps).rounded(.up) - 1, 0)
+        time = from + (((time - from) * fps).rounded() + Double(n)).clamped(0, last) / fps
+    }
+
+    /// The keys of a player: ← → a frame, with ⇧ a second; in Video mode also the space bar, and Esc out of the view of the video alone.
+    func playerKey(_ code: UInt16, shift: Bool, again: Bool) -> Bool {
+        guard screen == .editor, clipOpen == nil, mode != .edit else { return false }
+        switch code {
+        case 123, 124: step(frames: (code == 123 ? -1 : 1) * (shift ? Int(scene.fps.rounded()) : 1)); return true
+        case 49 where mode == .video && !shift: if !again { togglePlay() }; return true
+        case 53 where watching: watch(false); return true
+        default: return false
+        }
+    }
+
+    /// The video alone in the window, and back. It goes on if it was playing.
+    func watch(_ on: Bool) {
+        guard watching != on, !on || mode == .video else { return }
+        videoAsked = playing; watching = on
+    }
+}
+
+/// Play and single frames.
+struct FrameButtons: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        Button { model.step(frames: -1) } label: { Image(systemName: "backward.frame.fill").frame(width: 16) }.help("One frame back (←, with ⇧ a second)")
+        Button { model.step(frames: 1) } label: { Image(systemName: "forward.frame.fill").frame(width: 16) }.help("One frame on (→, with ⇧ a second)")
+    }
+}
+
+/// The scene is not the one of the video any more. It goes on being shown, a new one is made only by this button.
+struct OldFilm: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        if model.videoRendering, model.videoURL != nil {
+            ProgressView(value: model.videoProgress).frame(width: 90).help("A new video is being made. The one before can be watched until then.")
+        } else if model.videoURL != nil, !model.videoIsCurrent {
+            Button { model.ensureVideo(asked: true) } label: { Label("Old, Make Anew", systemImage: "arrow.clockwise") }.tint(.orange)
+                .help("The scene has changed since this video was made. It can be watched and marked as it is; this makes a new one.")
+        }
+    }
+}
+
+/// Only the video, over the whole window of the app: nothing lies on the picture. Under it one bar as wide as the video, for the time and for the marks.
+struct WatchView: View {
+    @EnvironmentObject var model: AppModel
+    static let side: CGFloat = 76, below: CGFloat = 52, above: CGFloat = 14
+
+    /// As large as fits between the buttons, but not larger than the video is.
+    static func size(in room: CGSize, of video: CGSize) -> CGSize {
+        let k = max(min((room.width - 2 * side) / video.width, (room.height - above - below) / video.height, 1), 0.05)
+        return CGSize(width: video.width * k, height: video.height * k)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let s = Self.size(in: geo.size, of: CGSize(width: max(model.scene.width, 1), height: max(model.scene.height, 1)))
+            ZStack {
+                Color.black.contentShape(Rectangle())
+                HStack(spacing: 0) {
+                    VStack(spacing: 14) {
+                        Button { model.togglePlay() } label: { Image(systemName: model.playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 30, height: 30) }.help("Play or stop (space)")
+                        FrameButtons()
+                        Button { model.quiet.toggle() } label: { Image(systemName: model.quiet ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 20) }.help("Sound on or off")
+                    }
+                    .frame(width: Self.side)
+                    VStack(spacing: 8) {
+                        ZStack {
+                            if let u = model.videoURL { LoopingPlayer(url: u, model: model, ahead: model.soundAhead) }
+                            else if model.videoRendering { ProgressView(value: model.videoProgress).frame(width: 220) }
+                        }
+                        .frame(width: s.width, height: s.height)
+                        WatchBar(width: s.width)
+                    }
+                    VStack(spacing: 14) {
+                        Button { model.watch(false) } label: { Image(systemName: "arrow.down.right.and.arrow.up.left").frame(width: 30, height: 30) }.help("Back to the project (Esc)")
+                        Button { model.addQuickMark() } label: { Image(systemName: "flag.fill").frame(width: 20) }.help("Quick mark here (M)")
+                        OldFilm().labelStyle(.iconOnly).controlSize(.small).frame(width: Self.side - 16)
+                        Spacer()
+                        Text(clock(model.time)).font(.caption).monospacedDigit().foregroundStyle(.gray).padding(.bottom, 8)
+                    }
+                    .frame(width: Self.side, height: s.height + 34)
+                }
+            }
+            .buttonStyle(.plain).foregroundStyle(.white)
+        }
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// Click or drag to go there; the marks lie on it.
+struct WatchBar: View {
+    @EnvironmentObject var model: AppModel
+    let width: CGFloat
+    static let height: CGFloat = 20
+
+    var body: some View {
+        let dur = max(model.timelineLength, 0.01), x = CGFloat((model.time / dur).clamped(0, 1)) * width
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.16))
+            RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.34)).frame(width: x)
+            Rectangle().fill(.white).frame(width: 2).offset(x: x - 1)
+            Color.clear.contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in model.time = Double(v.location.x / max(width, 1)).clamped(0, 1) * dur })
+            ForEach(model.scene.markers) { m in MarkFlag(marker: m, width: width, duration: dur) }
+            ForEach(model.scene.quickMarks) { m in QuickFlag(mark: m, width: width, duration: dur) }
+        }
+        .frame(width: width, height: Self.height)
+    }
+}
+
+/// A bar of buttons that never asks the window for more room than there is: their names go when it gets narrow.
+/// (A row that wants more pushes the columns of the window about, and AppKit ends the app when that does not come to rest.)
+struct Snug<Row: View>: View {
+    @ViewBuilder let row: Row
+    var body: some View {
+        ViewThatFits(in: .horizontal) { row; row.labelStyle(.iconOnly) }.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).clipped()
+    }
+}
+
+/// Takes the toolbar of its window away and brings it back. (`toolbar(.hidden, for: .windowToolbar)` throws in a window without one.)
+struct ToolbarHider: NSViewRepresentable {
+    let hidden: Bool
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ v: NSView, context: Context) {
+        let show = !hidden
+        DispatchQueue.main.async { if let t = v.window?.toolbar, t.isVisible != show { t.isVisible = show } }
+    }
+    static func dismantleNSView(_ v: NSView, coordinator: ()) { v.window?.toolbar?.isVisible = true }
+}

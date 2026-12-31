@@ -1,0 +1,86 @@
+import AVFoundation
+import SwiftUI
+import XCTest
+@testable import WeMotion
+
+/// Video mode as a player: Watch.swift.
+@MainActor
+final class WatchTests: XCTestCase {
+    private var dir: URL!
+    override func setUp() async throws {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("watch-\(UUID().uuidString)"); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        Films.folder = dir.appendingPathComponent("previews")
+    }
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: dir) }
+
+    private func model() -> AppModel {
+        let m = AppModel(); var s = SceneDoc.blank(); s.props["fps"] = .number(24); s.layers = [.slide("A", duration: 4), .slide("B", duration: 4)]; s.layers[1].setStart(4)
+        m.loadDoc(s); m.screen = .editor; m.mouseDown = { false }; m.waiting = nil; return m
+    }
+    private func made(_ name: String) throws -> URL {
+        let d = dir.appendingPathComponent(name); try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        let u = d.appendingPathComponent("clip_preview.mp4"); try Data(name.utf8).write(to: u); return u
+    }
+
+    func testTheLastOneOfAProjectStays() throws {
+        let p = dir.appendingPathComponent("My Song"), m = model(), key = m.videoKey; XCTAssertNil(Films.load(p))
+        let a = Films.save(Film(url: try made("a"), scene: key, range: nil, percent: 50), of: p)
+        let got = try XCTUnwrap(Films.load(p)); XCTAssertEqual(got.url, a.url); XCTAssertEqual(got.scene, key); XCTAssertNil(got.range); XCTAssertEqual(got.percent, 50)
+        let b = Films.save(Film(url: try made("b"), scene: key, range: 1...2.5, percent: 100), of: p)
+        XCTAssertEqual(Films.load(p)?.range, 1...2.5); XCTAssertEqual(try String(contentsOf: b.url, encoding: .utf8), "b"); XCTAssertFalse(FileManager.default.fileExists(atPath: a.url.path))
+        XCTAssertNil(Films.load(dir.appendingPathComponent("Another")))
+        for i in 0..<Films.keep { _ = Films.save(Film(url: try made("x\(i)"), scene: key, range: nil, percent: 25), of: dir.appendingPathComponent("P\(i)")) }
+        XCTAssertNil(Films.load(p)); XCTAssertNotNil(Films.load(dir.appendingPathComponent("P0")))
+    }
+
+    func testAnOldOneIsShownUntilANewOneIsAskedFor() throws {
+        let m = model(); m.films[[]] = Film(url: try made("a"), scene: m.videoKey, range: nil, percent: m.videoPercent)
+        m.mode = .video; XCTAssertTrue(m.videoIsCurrent); XCTAssertFalse(m.videoRendering); m.addQuickMark(); XCTAssertTrue(m.videoIsCurrent)
+        m.mode = .animate; m.scene.layers[0].set(.locked, false); m.scene.layers[0].d["scale"] = .number(0.5); m.mode = .video
+        XCTAssertFalse(m.videoIsCurrent); XCTAssertTrue(m.canWatch); XCTAssertFalse(m.videoRendering)
+        m.watch(true); XCTAssertTrue(m.watching); m.mode = .animate; XCTAssertFalse(m.watching); m.watch(true); XCTAssertFalse(m.watching)
+        m.openSlide(m.scene.layers[0].id); XCTAssertNil(m.videoURL)       // a slide has its own
+        m.closeSlides(to: 0); XCTAssertNotNil(m.videoURL)
+    }
+
+    func testSingleFrames() {
+        let m = model(); m.mode = .animate; m.time = 1
+        m.step(frames: 1); XCTAssertEqual(m.time, 25 / 24, accuracy: 1e-9); m.step(frames: -3); XCTAssertEqual(m.time, 22 / 24, accuracy: 1e-9)
+        for _ in 0..<40 { m.step(frames: 1) }; XCTAssertEqual(m.time, 62 / 24, accuracy: 1e-9)
+        m.time = 0; m.step(frames: -1); XCTAssertEqual(m.time, 0); m.step(frames: 9999); XCTAssertEqual(m.time, m.timelineLength - 1 / 24, accuracy: 1e-6)
+        XCTAssertTrue(m.playerKey(123, shift: true, again: false)); XCTAssertEqual(m.time, m.timelineLength - 25 / 24, accuracy: 1e-6)
+        XCTAssertFalse(m.playerKey(49, shift: false, again: false)); m.mode = .edit; XCTAssertFalse(m.playerKey(124, shift: false, again: false))
+    }
+
+    func testAsLargeAsFits() {
+        let hd = CGSize(width: 1920, height: 1080)
+        let s = WatchView.size(in: CGSize(width: 1512, height: 900), of: hd); XCTAssertEqual(s.width / s.height, 16 / 9, accuracy: 0.001); XCTAssertEqual(s.width, 1512 - 2 * WatchView.side, accuracy: 0.5)
+        XCTAssertEqual(WatchView.size(in: CGSize(width: 4000, height: 3000), of: hd), hd)
+        XCTAssertLessThanOrEqual(WatchView.size(in: CGSize(width: 1512, height: 900), of: CGSize(width: 1080, height: 1920)).height, 900 - WatchView.below)
+    }
+}
+
+/// Needs "Sound Demo".
+extension WindowTests {
+    func testWatch() async throws {
+        let m = model!; guard m.projects.contains(where: { $0.name == "Sound Demo" }) else { throw XCTSkip("no such project") }
+        window.styleMask.insert([.fullSizeContentView, .closable]); window.toolbarStyle = .unified; window.contentView = nil      // as the app has it: the toolbar lies over the content
+        window.contentViewController = NSHostingController(rootView: ContentView().environmentObject(m)); window.setContentSize(NSSize(width: 1440, height: 900)); window.orderFront(nil)
+        func whole(_ name: String) throws {      // with the toolbar
+            let v = try XCTUnwrap(window.contentView?.superview), r = try XCTUnwrap(v.bitmapImageRepForCachingDisplay(in: v.bounds)); v.cacheDisplay(in: v.bounds, to: r)
+            try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/\(name).png"))
+        }
+        m.quiet = true; m.videoPercent = 50; try await open("Sound Demo")
+        m.mode = .video; try await until(60) { m.videoURL != nil && !m.videoRendering }; try await until { m.playing }
+        let small = m.videoPlayer; m.watch(true); try await until { m.videoPlayer !== small && (m.videoPlayer?.rate ?? 0) > 0 }; m.togglePlay(); try await pause(0.4); XCTAssertFalse(m.playing)
+        m.time = 1; try await pause(0.4); m.addQuickMark()
+        func at() -> Double { m.videoPlayer!.currentTime().seconds }
+        for _ in 0..<5 { m.step(frames: 1); try await pause(0.05) }; try await pause(0.3); XCTAssertEqual(m.time, 1 + 5 / m.scene.fps, accuracy: 0.002); XCTAssertEqual(at(), m.time, accuracy: 0.002)
+        for i in 0..<60 { m.time = Double(i) / 60; try await pause(0.004) }; try await pause(0.4); XCTAssertEqual(at(), 59.0 / 60, accuracy: 0.002)     // a quick drag ends where it ends
+        m.addQuickMark(); try await pause(0.5); try whole("watch"); m.watch(false); try await pause(0.8); try whole("watch-back"); XCTAssertNotNil(m.videoPlayer); XCTAssertEqual(at(), 59.0 / 60, accuracy: 0.05)
+        let url = m.videoURL; let k = try XCTUnwrap(m.scene.layers.firstIndex { !$0.isLocked && $0.type == "video" }); m.scene.layers[k].d["opacity"] = .number(0.7); try await pause(1); XCTAssertEqual(m.videoURL, url); XCTAssertFalse(m.videoIsCurrent); XCTAssertFalse(m.videoRendering); try whole("watch-old")
+        m.undo(); try await pause(1.5); let p = try XCTUnwrap(m.projectDir); m.showLibrary(); try await until { m.screen == .library }
+        m.openProject(try XCTUnwrap(m.projects.first { $0.url == p })); try await until { m.screen == .editor && m.waiting == nil }; XCTAssertEqual(m.videoURL, url)
+        m.mode = .video; try await pause(1); XCTAssertTrue(m.videoIsCurrent, "the same after it was closed"); XCTAssertFalse(m.videoRendering)
+    }
+}

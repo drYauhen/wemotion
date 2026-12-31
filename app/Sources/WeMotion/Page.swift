@@ -195,10 +195,10 @@ extension AppModel {
     /// A clip has been made anew: all that shows it is drawn again.
     func pageIsMade() {
         slideThumbKeys = [:]; schedulePreview(); refreshSlideThumbs()
-        videoScene = nil
+        for k in films.keys { films[k]?.scene = nil }
     }
     /// It was the last one that was missing. The preview video begins again only now: once for all of them, not once for each.
-    func pagesAreMade() { videoScene = nil; if mode == .video { ensureVideo() } }
+    func pagesAreMade() { for k in films.keys { films[k]?.scene = nil }; if mode == .video { ensureVideo() } }
 
     func choosePage() {
         let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = true
