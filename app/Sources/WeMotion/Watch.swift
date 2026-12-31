@@ -233,11 +233,11 @@ struct WatchBar: View {
                     .overlay(alignment: .trailing) { Rectangle().fill(.white).frame(width: 2).offset(x: 1) }
             }
             Color.clear.contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { v in model.time = from + Double(v.location.x / max(width, 1)).clamped(0, 1) * dur })
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in model.time = from + Double(v.location.x / max(width, 1)).clamped(0, 1) * dur; model.peek.hide() })
             ForEach(model.scene.markers.filter { span.contains($0.t) }) { m in MarkFlag(marker: m, width: width, duration: dur, from: from) }
             ForEach(model.scene.quickMarks.filter { span.contains($0.t) }) { m in QuickFlag(mark: m, width: width, duration: dur, from: from) }
         }
-        .frame(width: width, height: Self.height)
+        .frame(width: width, height: Self.height).modifier(Peeks())
     }
 }
 

@@ -62,8 +62,26 @@ final class WatchTests: XCTestCase {
     func testTheBarIsAsLongAsTheVideo() throws {
         let m = model(), end = m.zoneEnd; XCTAssertGreaterThan(m.timelineLength, end); m.films[[]] = Film(url: try made("a"), scene: m.videoKey, range: nil, percent: m.videoPercent); m.mode = .video
         XCTAssertEqual(m.videoSpan, 0...end); m.step(frames: 9999); XCTAssertEqual(m.time, end - 1 / 24, accuracy: 1e-6)
+        m.peek(x: 800, bar: CGRect(x: 0, y: 0, width: 800, height: 20)); XCTAssertEqual(try XCTUnwrap(m.peek.place).time, end, accuracy: 1e-9)
         m.setZone(end - 3); XCTAssertEqual(m.videoSpan, 0...end, "an old video keeps its length")
         m.films[[]]?.range = 2...4; XCTAssertEqual(m.videoSpan, 2...4)
+    }
+
+    func testTheSmallOneBesideIt() async throws {
+        let d = dir.appendingPathComponent("s"), film = d.appendingPathComponent("AB12.mp4"), p = Process(); try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/env"); p.environment = EnginePaths.environment; p.arguments = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=360x640:d=2:r=24", "-f", "lavfi", "-i", "color=blue:s=360x640:d=2:r=24", "-filter_complex", "concat=n=2:v=1", "-pix_fmt", "yuv420p", film.path]
+        try p.run(); p.waitUntilExit(); XCTAssertEqual(p.terminationStatus, 0)
+        let m = model(); m.films[[]] = Film(url: film, scene: m.videoKey, range: 1...5, percent: m.videoPercent); m.previewRange = 1...5; m.mode = .video; await m.peek.watch(film)
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: d.path)), ["AB12.mp4", "AB12.small.mp4"])
+        func color(_ x: CGFloat) async throws -> [CGFloat] {      // the bar is the film: seconds 1 to 5 of the timeline
+            m.peek(x: x, bar: CGRect(x: 0, y: 500, width: 800, height: 20)); try await Task.sleep(nanoseconds: 200_000_000)
+            let i = try XCTUnwrap(m.peek.image); XCTAssertGreaterThan(i.height, i.width); XCTAssertEqual(i.height, SmallFilm.side)
+            let c = try XCTUnwrap(NSBitmapImageRep(cgImage: i).colorAt(x: 20, y: 20)); return [c.redComponent, c.blueComponent]
+        }
+        let a = try await color(360); XCTAssertGreaterThan(a[0], a[1]); let b = try await color(440); XCTAssertGreaterThan(b[1], b[0]); let c = try await color(800); XCTAssertGreaterThan(c[1], c[0])
+        XCTAssertEqual(try XCTUnwrap(m.peek.place).time, 5, accuracy: 1e-9)
+        await m.peek.watch(nil); XCTAssertNil(m.peek.image); let none = await SmallFilm.make(d.appendingPathComponent("no.mp4")); XCTAssertNil(none)
+        let room = CGSize(width: 1000, height: 800), s = CGSize(width: 200, height: 112); XCTAssertEqual(PeekView.middle(CGPoint(x: 5, y: 700), size: s, in: room), CGPoint(x: 106, y: 636)); XCTAssertEqual(PeekView.middle(CGPoint(x: 990, y: 700), size: s, in: room).x, 894)
     }
 
     func testSingleFrames() {
@@ -100,8 +118,11 @@ extension WindowTests {
         func at() -> Double { m.videoPlayer!.currentTime().seconds }
         for _ in 0..<5 { m.step(frames: 1); try await pause(0.05) }; try await pause(0.3); XCTAssertEqual(m.time, 1 + 5 / m.scene.fps, accuracy: 0.002); XCTAssertEqual(at(), m.time, accuracy: 0.002)
         for i in 0..<60 { m.time = Double(i) / 60; try await pause(0.004) }; try await pause(0.4); XCTAssertEqual(at(), 59.0 / 60, accuracy: 0.002)     // a quick drag ends where it ends
+        try await until(20) { FileManager.default.fileExists(atPath: SmallFilm.url(of: m.videoURL!).path) }; try await pause(0.5)
+        // the pointer does not reach SwiftUI in a test: where it would be is said instead
+        m.peek(x: 700, bar: CGRect(x: 76, y: 840, width: 1288, height: 20)); XCTAssertEqual(m.videoSpan.upperBound, m.zoneEnd); try await pause(0.4); XCTAssertNotNil(m.peek.image); try whole("peek-watch"); m.peek.hide()
         m.addQuickMark(); try await pause(0.5); try whole("watch"); m.watch(false); try await pause(0.8); try whole("watch-back")
-        XCTAssertNotNil(m.videoPlayer); XCTAssertEqual(at(), 59.0 / 60, accuracy: 0.05)
+        m.peek(x: 200, bar: CGRect(x: 380, y: 600, width: 300, height: 20)); try await pause(0.4); try whole("peek-back"); m.peek.hide(); XCTAssertNotNil(m.videoPlayer); XCTAssertEqual(at(), 59.0 / 60, accuracy: 0.05)
         let url = m.videoURL; let k = try XCTUnwrap(m.scene.layers.firstIndex { !$0.isLocked && $0.type == "video" }); m.scene.layers[k].d["opacity"] = .number(0.7); try await pause(1); XCTAssertEqual(m.videoURL, url); XCTAssertFalse(m.videoIsCurrent); XCTAssertFalse(m.videoRendering); try whole("watch-old")
         m.undo(); try await pause(1.5); let p = try XCTUnwrap(m.projectDir); m.showLibrary(); try await until { m.screen == .library }
         m.openProject(try XCTUnwrap(m.projects.first { $0.url == p })); try await until { m.screen == .editor && m.waiting == nil }; XCTAssertEqual(m.videoURL, url)

@@ -154,6 +154,8 @@ struct EditorView: View {
         }
         .onChange(of: model.time) { _, _ in if model.mode != .video { model.schedulePreview() } }
         .overlay { if model.watching { WatchView().ignoresSafeArea() } }
+        .overlay { if model.mode == .video { PeekView(peek: model.peek).ignoresSafeArea() } }
+        .task(id: model.mode == .video ? model.videoURL : nil) { await model.peek.watch(model.mode == .video ? model.videoURL : nil) }
         .background(ToolbarHider(hidden: model.watching))
     }
 }
@@ -394,7 +396,7 @@ struct TimelineBar: View {
                 .help("Size of the picture while you edit and play. Smaller is faster. When nothing moves, the frame is drawn at full size. The final render is always full size.")
             }
             Timed(playhead: model.playhead) { t in
-                Slider(value: Binding(get: { model.mode == .video ? t.clamped(model.videoSpan.lowerBound, model.videoSpan.upperBound) : t }, set: { model.time = $0 }), in: model.mode == .video ? model.videoSpan : 0...max(model.timelineLength, 0.01)).frame(minWidth: 60)
+                Slider(value: Binding(get: { model.mode == .video ? t.clamped(model.videoSpan.lowerBound, model.videoSpan.upperBound) : t }, set: { model.time = $0; model.peek.hide() }), in: model.mode == .video ? model.videoSpan : 0...max(model.timelineLength, 0.01)).frame(minWidth: 60).modifier(Peeks(inset: 8))
                 Text("\(fmt(t)) / \(fmt(model.zoneEnd)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
             }
             if !model.trail.isEmpty {

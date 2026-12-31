@@ -152,6 +152,8 @@ final class AppModel: ObservableObject {
     @Published var heldZone: Double?        // where the end of the active zone is dragged to
     @Published var heldLength: Double?      // how long the timeline stays while a piece is dragged on it (Whole.swift)
     let playhead = Playhead()
+    /// The small picture above the time bar (Peek.swift).
+    let peek = Peek()
     /// Where the playhead is. In Video mode only what stands in `Timed` follows it at once: to draw the whole window anew takes longer than the player needs for a frame.
     var time: Double {
         get { playhead.time }
