@@ -130,7 +130,7 @@ extension AppModel {
                 time = scene.layers.contains(where: \.isSlide) ? 0 : thumbTime(scene)
                 refreshSlideThumbs()
                 lastOutputs = []; renderMessage = (r["found"] as? [String]).flatMap { $0.isEmpty ? nil : $0.joined(separator: " · ") }   // renamed or moved files
-                forgetFilms(); film = Films.load(p.url)
+                film = Films.load(p.url)
                 screen = .editor
                 schedulePreview()
                 if isTemplate(p.url), let l = scene.layers.first(where: \.isSlide) { openSlide(l.id) }      // what is beside its slide is not in the template

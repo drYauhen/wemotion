@@ -310,6 +310,7 @@ final class AppModel: ObservableObject {
         history = EditHistory()
         previewImage = nil; previewError = nil; warnings = []; forgetTroubles()
         show(p, trail: []); insides = [:]; unfolded = []
+        forgetFilms()      // every way into a project: opened, created, a loose file
         // several slides are seen in time; a single picture is composed at rest
         mode = p.layers.contains(where: \.isSlide) ? .animate : .edit
     }

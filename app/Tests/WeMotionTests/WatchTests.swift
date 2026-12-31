@@ -43,6 +43,15 @@ final class WatchTests: XCTestCase {
         m.closeSlides(to: 0); XCTAssertNotNil(m.videoURL)
     }
 
+    /// A project that is made while another is open begins without a video, so Video mode makes its own.
+    func testANewProjectDoesNotShowTheVideoOfTheOneBefore() async throws {
+        UserDefaults.standard.set(dir.path, forKey: "libraryDir"); UserDefaults.standard.set(true, forKey: "samplesImported")
+        let m = model(); XCTAssertEqual(m.libraryDir.path, dir.path); m.films[[]] = Film(url: try made("a"), scene: m.videoKey, range: nil, percent: m.videoPercent); XCTAssertTrue(m.canWatch)
+        m.createProject(name: "Vertical", kind: .blank, width: 1080, height: 1920)
+        for _ in 0..<100 where m.projectDir == nil { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertEqual(m.projectDir?.lastPathComponent, "Vertical"); XCTAssertNil(m.videoURL); XCTAssertFalse(m.canWatch); await m.leaveProject()
+    }
+
     func testOnlyItsOwnFilesAreTakenAway() throws {
         let m = model(), mine = try made("a"), own = Films.session.appendingPathComponent("b/clip.mp4")
         try FileManager.default.createDirectory(at: own.deletingLastPathComponent(), withIntermediateDirectories: true); try Data().write(to: own)
