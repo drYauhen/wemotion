@@ -178,6 +178,7 @@ struct MarkFlag: View {
     let marker: Marker
     let width: CGFloat
     let duration: Double
+    var from = 0.0      // the second at the left edge; `duration` of them are shown
     @State private var dragStart: Double?
 
     var body: some View {
@@ -188,19 +189,19 @@ struct MarkFlag: View {
         .padding(.horizontal, 3).padding(.vertical, 1)
         .background(Color.yellow.opacity(0.9), in: RoundedRectangle(cornerRadius: 3))
         .foregroundStyle(.black)
-        .offset(x: CGFloat(marker.t / duration) * width, y: 2)
+        .offset(x: CGFloat((marker.t - from) / duration) * width, y: 2)
         .gesture(DragGesture(minimumDistance: 2)
             .onChanged { v in
-                let from = dragStart ?? marker.t
-                dragStart = from
-                let t = from + Double(v.translation.width / width) * duration
+                let was = dragStart ?? marker.t
+                dragStart = was
+                let t = was + Double(v.translation.width / width) * duration
                 model.moveMarker(marker.id, to: t)
-                model.time = min(max(t, 0), duration)
+                model.time = t.clamped(from, from + duration)
             }
             .onEnded { _ in dragStart = nil })
-        .onTapGesture { model.time = min(marker.t, duration) }
+        .onTapGesture { model.time = min(marker.t, from + duration) }
         .contextMenu {
-            Button("Go to Marker") { model.time = min(marker.t, duration) }
+            Button("Go to Marker") { model.time = min(marker.t, from + duration) }
             Button("Move to Playhead") { model.moveMarker(marker.id, to: model.time) }
             Button("Rename…") { model.renameMarker(marker.id) }
             Button("Delete", role: .destructive) { model.deleteMarker(marker.id) }

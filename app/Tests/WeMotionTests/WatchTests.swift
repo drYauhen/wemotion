@@ -58,6 +58,14 @@ final class WatchTests: XCTestCase {
         m.mode = .animate; all = 0; m.time = 3; XCTAssertGreaterThan(all, 0); withExtendedLifetime((a, b)) {}
     }
 
+    /// The timeline keeps room after the last thing; the bar under the video does not, so its end is the last frame.
+    func testTheBarIsAsLongAsTheVideo() throws {
+        let m = model(), end = m.zoneEnd; XCTAssertGreaterThan(m.timelineLength, end); m.films[[]] = Film(url: try made("a"), scene: m.videoKey, range: nil, percent: m.videoPercent); m.mode = .video
+        XCTAssertEqual(m.videoSpan, 0...end); m.step(frames: 9999); XCTAssertEqual(m.time, end - 1 / 24, accuracy: 1e-6)
+        m.setZone(end - 3); XCTAssertEqual(m.videoSpan, 0...end, "an old video keeps its length")
+        m.films[[]]?.range = 2...4; XCTAssertEqual(m.videoSpan, 2...4)
+    }
+
     func testSingleFrames() {
         let m = model(); m.mode = .animate; m.time = 1
         m.step(frames: 1); XCTAssertEqual(m.time, 25 / 24, accuracy: 1e-9); m.step(frames: -3); XCTAssertEqual(m.time, 22 / 24, accuracy: 1e-9)
@@ -92,7 +100,8 @@ extension WindowTests {
         func at() -> Double { m.videoPlayer!.currentTime().seconds }
         for _ in 0..<5 { m.step(frames: 1); try await pause(0.05) }; try await pause(0.3); XCTAssertEqual(m.time, 1 + 5 / m.scene.fps, accuracy: 0.002); XCTAssertEqual(at(), m.time, accuracy: 0.002)
         for i in 0..<60 { m.time = Double(i) / 60; try await pause(0.004) }; try await pause(0.4); XCTAssertEqual(at(), 59.0 / 60, accuracy: 0.002)     // a quick drag ends where it ends
-        m.addQuickMark(); try await pause(0.5); try whole("watch"); m.watch(false); try await pause(0.8); try whole("watch-back"); XCTAssertNotNil(m.videoPlayer); XCTAssertEqual(at(), 59.0 / 60, accuracy: 0.05)
+        m.addQuickMark(); try await pause(0.5); try whole("watch"); m.watch(false); try await pause(0.8); try whole("watch-back")
+        XCTAssertNotNil(m.videoPlayer); XCTAssertEqual(at(), 59.0 / 60, accuracy: 0.05)
         let url = m.videoURL; let k = try XCTUnwrap(m.scene.layers.firstIndex { !$0.isLocked && $0.type == "video" }); m.scene.layers[k].d["opacity"] = .number(0.7); try await pause(1); XCTAssertEqual(m.videoURL, url); XCTAssertFalse(m.videoIsCurrent); XCTAssertFalse(m.videoRendering); try whole("watch-old")
         m.undo(); try await pause(1.5); let p = try XCTUnwrap(m.projectDir); m.showLibrary(); try await until { m.screen == .library }
         m.openProject(try XCTUnwrap(m.projects.first { $0.url == p })); try await until { m.screen == .editor && m.waiting == nil }; XCTAssertEqual(m.videoURL, url)

@@ -157,6 +157,7 @@ struct QuickFlag: View {
     let mark: QuickMark
     let width: CGFloat
     let duration: Double
+    var from = 0.0      // the second at the left edge; `duration` of them are shown
     @State private var dragStart: Double?
 
     var body: some View {
@@ -165,17 +166,17 @@ struct QuickFlag: View {
             .background(mark.color, in: UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 5, topTrailingRadius: 5))
             .foregroundStyle(.white)
             .modifier(MarkWindow(mark: mark, closed: dragStart != nil))
-            .offset(x: CGFloat(mark.t / duration) * width, y: 2)
+            .offset(x: CGFloat((mark.t - from) / duration) * width, y: 2)
             .gesture(DragGesture(minimumDistance: 2)
                 .onChanged { v in
-                    let from = dragStart ?? mark.t; dragStart = from
-                    let t = from + Double(v.translation.width / width) * duration
-                    model.moveQuickMark(mark.n, to: t); model.time = min(max(t, 0), duration)
+                    let was = dragStart ?? mark.t; dragStart = was
+                    let t = was + Double(v.translation.width / width) * duration
+                    model.moveQuickMark(mark.n, to: t); model.time = t.clamped(from, from + duration)
                 }
                 .onEnded { _ in dragStart = nil })
-            .onTapGesture { model.time = min(mark.t, duration) }
+            .onTapGesture { model.time = min(mark.t, from + duration) }
             .contextMenu {
-                Button("Go to Quick Mark \(mark.n)") { model.time = min(mark.t, duration) }
+                Button("Go to Quick Mark \(mark.n)") { model.time = min(mark.t, from + duration) }
                 Button("Move to Playhead") { model.moveQuickMark(mark.n, to: model.time) }
                 Button("Delete", role: .destructive) { model.deleteQuickMark(mark.n) }
                 Divider()

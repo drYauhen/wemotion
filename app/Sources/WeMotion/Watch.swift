@@ -92,6 +92,12 @@ extension AppModel {
     /// Where it starts on the timeline (its t = 0).
     var videoOffset: Double { film?.range?.lowerBound ?? 0 }
 
+    /// The seconds that the video shows, from its first frame to its last: what a time bar in Video mode is as long as. The timeline is longer, it keeps room after the last thing.
+    var videoSpan: ClosedRange<Double> {
+        if let r = videoRange ?? (film == nil ? previewRange : nil) { return r }
+        return 0...max(film?.scene?["duration"]?.double ?? zoneEnd, 0.01)
+    }
+
     /// There is one of this part of the timeline, though the scene may have changed since: enough to watch and to set marks.
     var canWatch: Bool { film != nil && videoRange == previewRange }
 
@@ -119,7 +125,7 @@ extension AppModel {
     func step(frames n: Int) {
         if mode == .video { videoPlayer?.pause() }
         if playing { if mode == .video { playing = false } else { togglePlay() } }
-        let fps = max(scene.fps, 1), from = mode == .video ? videoOffset : 0, end = mode == .video ? previewRange?.upperBound ?? timelineLength : timelineLength
+        let fps = max(scene.fps, 1), from = mode == .video ? videoOffset : 0, end = mode == .video ? videoSpan.upperBound : timelineLength
         let last = max(((end - from) * fps).rounded(.up) - 1, 0)
         time = from + (((time - from) * fps).rounded() + Double(n)).clamped(0, last) / fps
     }
@@ -218,18 +224,18 @@ struct WatchBar: View {
     static let height: CGFloat = 20
 
     var body: some View {
-        let dur = max(model.timelineLength, 0.01)
+        let span = model.videoSpan, from = span.lowerBound, dur = max(span.upperBound - from, 0.01)
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.16))
             Timed(playhead: model.playhead) { t in
-                let x = CGFloat((t / dur).clamped(0, 1)) * width
+                let x = CGFloat(((t - from) / dur).clamped(0, 1)) * width
                 RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.34)).frame(width: x)
                     .overlay(alignment: .trailing) { Rectangle().fill(.white).frame(width: 2).offset(x: 1) }
             }
             Color.clear.contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { v in model.time = Double(v.location.x / max(width, 1)).clamped(0, 1) * dur })
-            ForEach(model.scene.markers) { m in MarkFlag(marker: m, width: width, duration: dur) }
-            ForEach(model.scene.quickMarks) { m in QuickFlag(mark: m, width: width, duration: dur) }
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in model.time = from + Double(v.location.x / max(width, 1)).clamped(0, 1) * dur })
+            ForEach(model.scene.markers.filter { span.contains($0.t) }) { m in MarkFlag(marker: m, width: width, duration: dur, from: from) }
+            ForEach(model.scene.quickMarks.filter { span.contains($0.t) }) { m in QuickFlag(mark: m, width: width, duration: dur, from: from) }
         }
         .frame(width: width, height: Self.height)
     }
