@@ -163,6 +163,7 @@ from the start of the layer itself. An `out` without `at` ends with the layer.
 | a ribbon or a floor of color bands, stripes that run in any shape, the six colors of a project by role (`color: main`) | `README.md`, "Ribbon, stripes and the colors of a project" |
 | templates, another style for a slide or the whole project (`change_style`), roles of layers | `README.md`, "Roles, styles and templates" |
 | effects and their moments, points on a figure | `README.md`, "Effects", and the files in `motion/effects/` |
+| **a drawn heroine** who dances on the beat, in one of three styles (Thin Line, Paper Shapes, Color Bands), also one that resembles a real person; the same girl in several outfits | `guide` with the topic `Girls`, or `motion/pages/Girls/about.md` and the three pictures beside it; settings in `girl/asset.json` there |
 | **design moves**: ideas that worked, when to use them, what they are made of | `WeVault/Tools/WeMotion/Design Moves/WeMotion Design Moves.md`. Read the table, open only the moves that fit |
 | what the program can do, in short | `WeVault/Tools/WeMotion/WeMotion Capabilities.md` |
 

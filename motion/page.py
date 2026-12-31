@@ -30,10 +30,10 @@ be async: `prepare` when the values are new, `show` draws exactly second t. A pa
 
 The pictures are taken by the web view of macOS (motion/web/page.swift, built when it is needed first). What it can not do: 3D transforms of CSS come out flat
 and `backdrop-filter` is left out, so 3D is made with WebGL. It says so when a page has them."""
-import fcntl, functools, hashlib, json, os, re, shutil, subprocess, time
+import fcntl, functools, glob, hashlib, json, os, re, shutil, subprocess, time
 from . import cache, masks
 
-HERE = os.path.join(os.path.dirname(__file__), "web")
+HERE, PAGES = (os.path.join(os.path.dirname(__file__), d) for d in ("web", "pages"))
 KEEP = 8                # clips of one page that stay beside those that the project shows: the last used ones
 KINDS = {"number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool), "text": lambda v: isinstance(v, str),
          "color": lambda v: isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v) is not None, "check": lambda v: isinstance(v, bool), "choice": lambda v: isinstance(v, str)}
@@ -82,6 +82,33 @@ def values(a, given):
         if not KINDS[c["kind"]](v) or c["kind"] == "choice" and v not in c["options"]: v = c["value"]
         out[c["id"]] = float(min(max(v, c["min"]), c["max"])) if c["kind"] == "number" else v
     return out
+
+
+def unused(a, given):
+    """{id: {control: its value now}}: what is given, but changes nothing, because its control is there only with other values of these (`when`)."""
+    v = values(a, given); out = {}
+    for c in a["controls"]:
+        if c["id"] in (given or {}) and (off := {k: v[k] for k, w in c.get("when", {}).items() if v[k] not in (w if isinstance(w, list) else [w])}): out[c["id"]] = off
+    return out
+
+
+def ready():
+    """{name: folder} of the pages that come with WeMotion: motion/pages/<name>/ has about.md, pictures and the folder of the page itself."""
+    return {os.path.basename(os.path.dirname(p)): os.path.dirname(p) for p in sorted(glob.glob(os.path.join(glob.escape(PAGES), "*", "about.md")))}
+
+
+def about(name):
+    """(what an agent reads about a ready page, its pictures): about.md, and all settings as asset.json has them, by the values of the control that the others hang on."""
+    d = ready()[name]; folder = next(os.path.dirname(p) for p in glob.glob(os.path.join(glob.escape(d), "*", "asset.json"))); a = asset(folder)
+    with open(os.path.join(d, "about.md"), encoding="utf-8") as f: said = f.read().replace("{folder}", folder)
+    def one(c):
+        what = f"{c['min']:g} to {c['max']:g}" if c["kind"] == "number" else " | ".join(c["options"]) if c["kind"] == "choice" else {"check": "true | false", "color": '"#RRGGBB"', "text": "text"}[c["kind"]]
+        more = [f"{k}: {' | '.join(map(str, w if isinstance(w, list) else [w]))}" for k, w in c.get("when", {}).items() if k != (top and top["id"])]
+        return f"- `{c['id']}` ({c['name']}): {what}; usual {json.dumps(c['value'], ensure_ascii=False) if c['kind'] != 'number' else format(c['value'], 'g')}" + (f". Only with {', '.join(more)}" if more else "")
+    top = next((c for c in a["controls"] if c.get("shared") and c["kind"] == "choice"), None); own = lambda c: c.get("when", {}).get(top["id"]) if top else None
+    rows = ["", "## All settings (`values`)", *(one(c) for c in a["controls"] if own(c) is None)]
+    for o in top["options"] if top else (): rows += ["", f"**Only with `{top['id']}: {o}`**", *(one(c) for c in a["controls"] if own(c) is not None and o in (own(c) if isinstance(own(c), list) else [own(c)]))]
+    return said.rstrip() + "\n" + "\n".join(rows), sorted(glob.glob(os.path.join(glob.escape(d), "*.jpg")))
 
 
 def heard(a, layer, scene):

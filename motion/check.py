@@ -169,6 +169,9 @@ class Reader:
         for k, v in (o.get("values") or {}).items():
             if k not in there: self.error(at, f"the page has no control `{k}`{nearest(k, there)}")
             elif page.values({"controls": [there[k]]}, {k: v})[k] != v: self.error(at, f"`{k}` should be a {there[k]['kind']}" + (f" from {there[k]['min']:g} to {there[k]['max']:g}" if there[k]["kind"] == "number" else f", one of {', '.join(there[k]['options'])}" if there[k]["kind"] == "choice" else ""))
+        by = {}
+        for k, why in page.unused(a, o.get("values")).items(): by.setdefault(", ".join(f"`{x}: {v}`" for x, v in why.items()), []).append(f"`{k}`")
+        for why, ks in by.items(): self.note(at, f"{', '.join(ks)} change{'s' * (len(ks) == 1)} nothing with {why}: that has no such setting")
 
     def file(self, path, where):
         if isinstance(path, str) and not os.path.exists(resolve(path, {"_base": self.base})): self.error(where, f"file not found: {path}")

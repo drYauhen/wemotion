@@ -1,5 +1,5 @@
 """Web pages as clips. Run: .venv/bin/python tests/test_page.py"""
-import json, os, sys, tempfile
+import shutil, json, os, sys, tempfile
 os.environ["WEMOTION_CACHE"] = os.environ.get("WEMOTION_CACHE") or os.path.join(tempfile.gettempdir(), "wemotion-test-page")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
@@ -182,6 +182,15 @@ def test_what_the_project_shows_stays():
     assert all(map(os.path.exists, mine)) and len(page._clips(os.path.join(f, "clips"))) == n + page.KEEP
     with open(file, "w") as o: o.write("layers: [")          # half written: nothing is thrown away
     page.clip(f, {"wide": 90}, 4); assert len(page._clips(os.path.join(f, "clips"))) == n + page.KEEP + 1
+
+
+def test_a_setting_that_changes_nothing():
+    from motion import check
+    to = os.path.join(D, "assets", "girl"); shutil.copytree(os.path.join(page.ready()["Girls"], "girl"), to, ignore=shutil.ignore_patterns("clips"))
+    def said(**v): return [(x["level"], x["text"]) for x in check.check({"width": 320, "height": 180, "layers": [layer("assets/girl", **v)]}, D) if "nothing" in x["text"]]
+    got = said(style="thin line", wear="trousers", length=0.1, hair="flip"); assert len(got) == 1 and got[0][0] == "note" and all(w in got[0][1] for w in ("`wear`", "`length`", "`style: thin line`")) and "hair" not in got[0][1], got
+    assert not said(style="color bands", wear="trousers", length=0.1) and not said(style="thin line", dress="long", holds="heart") and not said()
+    assert "`holds`" in said(holds="heart")[0][1]      # without `style` she is of the usual one
 
 
 if __name__ == "__main__":

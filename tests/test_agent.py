@@ -118,6 +118,16 @@ def test_every_tool_answers_by_its_name():
         assert not r.get("isError") or name == "quick_marks", r
 
 
+def test_ready_pages():
+    from motion import page
+    w = agent.Work(); got = w.guide("Girls"); said = got[0]["text"]; folder = os.path.join(page.ready()["Girls"], "girl")
+    assert sum(x["type"] == "image" for x in got) == 3 and folder in said and "{folder}" not in said and w.guide("girl")[0]["text"] == said
+    a = page.asset(folder); assert all(f"- `{c['id']}` (" in said for c in a["controls"])
+    thin = said.split("**Only with `style: thin line`**")[1].split("**Only with")[0]; assert "`dress`" in thin and "`holds`" in thin and "`wear`" not in thin
+    assert "Girls" in w.guide() and "Girls" in w.catalog() and all("Girls" in w.catalog(q) for q in ("thin line", "ponytail", "girl"))
+    d = tempfile.mkdtemp(); assert w.add_files([folder], d) == "page: {folder: assets/girl}" and sorted(os.listdir(os.path.join(d, "assets", "girl"))) == sorted(x for x in os.listdir(folder) if x != "clips")
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"): f(); print("ok", n)

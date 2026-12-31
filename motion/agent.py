@@ -11,7 +11,7 @@ from collections import Counter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if not __package__: sys.path[0] = ROOT      # started as a file: `motion` is found, and its modules do not hide others
-from motion import check, looks, restyle, reviews, script, templates, workspaces    # noqa: E402
+from motion import check, looks, page, restyle, reviews, script, templates, workspaces    # noqa: E402
 from motion.scene import load, resolve      # noqa: E402
 
 SOCKET = os.environ.get("WEMOTION_SOCKET") or os.path.expanduser("~/Library/Application Support/WeMotion/agent.sock")
@@ -19,7 +19,7 @@ APP = os.path.join(ROOT, "app/build/WeMotion.app")
 INSTRUCTIONS = """WeMotion makes animated visuals for songs: a project is layers on a timeline, each with a start and an end; a slide is a layer that holds others. These tools work in the project that is open in the \
 app, in front of the person: they see each change with your `summary` and can undo it. Start with `status`. New to WeMotion: `guide` first (one page). \
 Then `read_scene`, `edit_scene`, and `look` after every change, judging the frames as a designer. Names of presets, effects, edges, fonts: `catalog`, \
-never guess. Do not switch to another project than the open one unless the person asked for it."""
+never guess. Drawn heroines that dance on the beat are ready: `guide` “Girls”, with pictures. Do not switch to another project than the open one unless the person asked for it."""
 
 
 class Say(Exception): """Something the agent is told instead of an answer."""
@@ -519,6 +519,7 @@ class Work:
         put("effect", effects.listing()); put("shape", [{"name": x["name"]} for x in shapes.listing()]); put("look of lyrics", looks.listing())
         put("form of a panel or an inset", [{"name": n} for n in form.FORMS])
         put("style, for `change_style`", [{"name": x["name"], "doc": x["about"], "roles": restyle.get(x["name"]).get("roles")} for x in c["all_styles"]]); put("role of a layer, for styles", c["roles"])
+        ready = {n: page.about(n)[0] for n in page.ready()}; put("ready page, a clip with settings: `guide` with its name", [{"name": n, "doc": s.split("\n")[0].lstrip("# ")} for n, s in ready.items()])
         more = {"panels": check.MORE_PANELS, "bubble": {k: check.KINDS["bubble"][k] for k in ("text", "line", "to", "point", "stroke")}, "carousel": check.MORE_CAROUSEL, "ribbon": {"points": ("a list of [x, y], px of the canvas, for `line: through points`", None)}}      # settings that are no single number or choice
         for k in ("panels", "state", "camera", "bubble", "inset", "carousel", "relay", "ribbon", "stripes"): every.append(("settings of", k, "", {**c[k], **{n: what for n, (what, _) in more.get(k, {}).items() if n not in c[k]}}))
         if not search:
@@ -528,9 +529,10 @@ class Work:
                               "`search` with a name gives its settings"])
         q = search.lower().strip(); hits = [e for e in every if q == e[1].lower()] or [(kind, f"{n}.{q}", "", x[q] if isinstance(x[q], dict) else {"value": x[q]}) for kind, n, _, x in every if kind == "settings of" and q in x] or [e for e in every if q in f"{e[0]} {e[1]} {e[2]}".lower()]
         fonts = [f for f in c["fonts"] if q in f.lower()]
-        if not hits and not fonts: raise Say(f"Nothing is called “{search}”. Without `search` you get all names")
+        inside = [n for n, s in ready.items() if q in s.lower() and not any(e[1] == n for e in hits)]      # "thin line", "ponytail": said in the page itself
+        if not hits and not fonts and not inside: raise Say(f"Nothing is called “{search}”. Without `search` you get all names")
         out = [f"{kind} {n}: {doc}\n{json.dumps({k: v for k, v in x.items() if k not in ('name', 'doc', 'description', 'path', 'builtin', 'label')}, ensure_ascii=False)}" if len(hits) <= 8 else f"{kind} {n}: {doc}" for kind, n, doc, x in hits[:60]]
-        return "\n".join(out + (["fonts: " + ", ".join(fonts[:60])] if fonts else []))
+        return "\n".join(out + (["fonts: " + ", ".join(fonts[:60])] if fonts else []) + [f"also in the ready page {n}: `guide` “{n}” has pictures and all its settings" for n in inside])
 
     def guide(self, topic=None):
         def read(p):
@@ -541,8 +543,11 @@ class Work:
         for line in read(os.path.join(ROOT, "README.md")).split("\n"):
             if line.startswith(("## ", "### ")): at = line.lstrip("# "); parts[at] = []
             if at: parts[at].append(line)
-        if not topic: return read(os.path.join(ROOT, "AGENTS.md")) + "\n\n## More, by `topic`\nManual: " + "; ".join(parts) + "\nDesign moves (ideas that worked): " + ("; ".join(sorted(notes)) or "the knowledge base is not on this computer")
+        if not topic: return read(os.path.join(ROOT, "AGENTS.md")) + "\n\n## More, by `topic`\nManual: " + "; ".join(parts) + "\nReady pages, with pictures: " + "; ".join(page.ready()) + "\nDesign moves (ideas that worked): " + ("; ".join(sorted(notes)) or "the knowledge base is not on this computer")
         q = topic.lower().strip()
+        if own := next((n for n in page.ready() if q in (n.lower(), n.lower().rstrip("s"))), None):
+            from PIL import Image
+            said, pics = page.about(own); return [{"type": "text", "text": said}, *(x for p in pics for x in ({"type": "text", "text": os.path.splitext(os.path.basename(p))[0]}, self._picture(Image.open(p))))]
         for pool in (notes, parts):
             hit = next((k for k in pool if k.lower() == q), None) or next((k for k in pool if q in k.lower()), None)
             if hit: return read(pool[hit]) if pool is notes else "\n".join(pool[hit])
@@ -741,7 +746,7 @@ WHICH = {**STR, "description": "Another project of the library, read from its fi
 WITHOUT = {"type": "array", "items": STR, "description": "Workspaces to leave out, e.g. [\"Tests\"]"}
 TOOLS = [
     _t("status", "What is open in WeMotion right now: project, slide, selected layers, playhead, marked range. Ask it when the person says “this”, “here”, “selected”."),
-    _t("guide", "How to work in WeMotion: one page without `topic`; with it a chapter of the manual or a design move, by the names on that page.", {"topic": STR}),
+    _t("guide", "How to work in WeMotion: one page without `topic`; with it a chapter of the manual, a design move or a ready page, by the names on that page. “Girls”: ready drawn heroines, with pictures of their styles and all settings.", {"topic": STR}),
     _t("list_projects", "Names of the projects in the library, by workspaces (folders of the list).", {"without": WITHOUT}),
     _t("open_project", "Opens a project in the app (starts the app when needed). It takes the person away from what they have open: only when they asked for this project.", {"name": STR}, ["name"], False),
     _t("create_project", "Makes an empty project in the library and opens it in the app.", {"name": STR, "width": INT, "height": INT, "workspace": {**STR, "description": "Folder of the project list; Tests for experiments"}}, ["name"], False),
