@@ -18,16 +18,16 @@ enum Speakers {
 @MainActor
 final class LiveSound {
     private(set) var key: Dict?, player: AVAudioPlayer?
-    private var file: URL?
     var volume = Speakers.volume, mixing: Task<Void, Never>?
     var quiet = false { didSet { if quiet { stop() } } }
 
     func isMade(from k: Dict) -> Bool { key == k }
-    /// `f` is nil when nothing is heard.
+    /// `f` is nil when nothing is heard. The player keeps it open, so it loses its name at once: nothing stays behind, however the app ends.
     func take(_ f: URL?, from k: Dict) throws {
-        let was = file; stop(); player = nil; key = k; file = f
-        if let was { try? FileManager.default.removeItem(at: was) }
-        if let f { player = try AVAudioPlayer(contentsOf: f); player?.volume = volume; player?.prepareToPlay() }
+        stop(); player = nil; key = k
+        guard let f else { return }
+        defer { try? FileManager.default.removeItem(at: f) }
+        player = try AVAudioPlayer(contentsOf: f); player?.volume = volume; player?.prepareToPlay()
     }
     func stop() { player?.pause() }
 

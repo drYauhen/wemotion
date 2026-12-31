@@ -23,9 +23,7 @@ def video(hz=1320, **k): return {"type": "video", "src": clip(f"v{hz}", hz), "wi
 def sounds(sc, t0=0.0, t1=8.0):
     args, tmp = sound.source(sc, t0, t1)
     if not args: return np.zeros(int((t1 - t0) * 8000))
-    x = pcm(args)
-    if tmp: os.remove(tmp)
-    return x
+    return pcm(args, tmp)
 
 
 def heard(x, hz, *times): return [round(level(x, hz, t - 0.1, t + 0.1), 1) for t in times]
@@ -71,7 +69,7 @@ def test_the_song_fades_and_stays_the_song():
     full = loud(project([RED], music={**A, "offset": -10}, duration=8), 440, 4)[0]
     near(loud(sc, 440, 0.5, 1, 4, 7, 7.5), [full * k for k in (0.25, 0.5, 1, 0.5, 0.25)])
     assert sc.clock.beat(3) == project([RED], music={**A, "offset": -10}, duration=8).clock.beat(3) and len(sc.spec["_song"]["sections"]) == 2
-    args, tmp = sound.source(sc, 6, 8); x = pcm(args); os.remove(tmp); near([level(x, 440, 0.95, 1.05)], [full / 2])      # a part is as loud as it is in the whole
+    args, tmp = sound.source(sc, 6, 8); x = pcm(args, tmp); near([level(x, 440, 0.95, 1.05)], [full / 2])      # a part is as loud as it is in the whole
     near(loud(project([RED], music={**m, "offset": -24}, duration=8), 440, 5, 5.5, 7), [full / 2, full / 4, 0])           # the file is over at 6
     near(loud(project([RED], music={**m, "offset": 2}, duration=8), 440, 1, 3), [0, full / 2])                             # it begins at 2
 

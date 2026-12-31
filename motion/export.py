@@ -73,7 +73,7 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
             outputs.append(p)
         else:
             raise ValueError(f"Unknown format {f}")
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE); _NOW[:] = [(proc, outputs)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, pass_fds=[mixed.fileno()] if mixed else ()); _NOW[:] = [(proc, outputs)]
     times = [t0 + i / fps for i in range(n)]
     workers = max(1, (os.cpu_count() or 2) // 2)
     if n < 90 or workers == 1 or not getattr(scene, "args", None):
@@ -93,7 +93,7 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
     finally:
         _NOW.clear()
         if pool: pool.terminate()
-        if mixed: os.remove(mixed)
+        if mixed: mixed.close()
     return outputs
 
 
@@ -101,9 +101,9 @@ def new_sound(scene, old, path, t0=0.0, t1=None):
     """The preview `old` with the sound the scene has now. Its picture is copied, so this takes a second and not minutes."""
     t0 = max(0.0, t0); audio, mixed = sound.source(scene, t0, scene.duration if t1 is None else min(t1, scene.duration))
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", old, *(audio or []), "-map", "0:v", "-c:v", "copy", *(["-map", "1:a", "-af", "apad", "-c:a", "aac", "-b:a", "192k", "-shortest"] if audio else []), "-movflags", "+faststart", path]
-    try: subprocess.run(cmd, check=True)
+    try: subprocess.run(cmd, check=True, pass_fds=[mixed.fileno()] if mixed else ())
     finally:
-        if mixed: os.remove(mixed)
+        if mixed: mixed.close()
     return path
 
 

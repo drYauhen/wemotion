@@ -137,8 +137,9 @@ def test_bringing_a_song_into_a_project():
     assert music.bring({"audio": other}, two)["beats"] == "music/a-2/beats.json"
 
 
-def pcm(args):
-    raw = subprocess.run(["ffmpeg", "-v", "error", *args, "-ac", "1", "-ar", "8000", "-f", "f32le", "-"], capture_output=True, check=True).stdout
+def pcm(args, f=None):
+    raw = subprocess.run(["ffmpeg", "-v", "error", *args, "-ac", "1", "-ar", "8000", "-f", "f32le", "-"], capture_output=True, check=True, pass_fds=[f.fileno()] if f else ()).stdout
+    if f: f.close()
     return np.frombuffer(raw, np.float32)
 
 
@@ -150,7 +151,7 @@ def level(x, hz, a, b):
 def test_the_real_sound():
     t = {"preset": "wipe", "duration": 1}
     sc = project([slide(0, 3, music=A), slide(3, 3, music=B, transition=t)])
-    args, tmp = sound.source(sc, 1, 6); x = pcm(args); os.remove(tmp)
+    args, tmp = sound.source(sc, 1, 6); x = pcm(args, tmp)
     assert abs(len(x) / 8000 - 5) < 0.01
     assert level(x, 440, 0.5, 1.5) > 0.4 and level(x, 880, 0.5, 1.5) < 0.01
     assert level(x, 880, 3.5, 4.5) > 0.4 and level(x, 440, 3.5, 4.5) < 0.01

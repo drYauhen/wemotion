@@ -174,15 +174,15 @@ def wav(scene, path):
 
 
 def source(scene, t0, t1):
-    """(ffmpeg input arguments, temporary file to remove) for the sound of [t0, t1), or (None, None) when it is silent."""
+    """(ffmpeg input arguments, open file or None) for the sound of [t0, t1), or (None, None) when it is silent.
+    The file has no name any more: ffmpeg gets it by its number (`pass_fds`), and it is gone with the last who has it open, also when the render is stopped in the middle."""
     ts, tracks, more = _all(scene, t0, t1)
     if not tracks and not more: return None, None
     if len(tracks) == 1 and not more and abs(tracks[0][2] - 1).max() < 1e-9:   # one song all the way: the file itself
         path, at, _ = tracks[0]; d = float(at[0])
         return (["-ss", f"{d:.3f}"] if d >= 0 else ["-itsoffset", f"{-d:.3f}"]) + ["-t", f"{t1 - t0:.3f}", "-i", path], None
-    fd, tmp = tempfile.mkstemp(suffix=".f32", prefix="wemotion-sound-")
-    with os.fdopen(fd, "wb") as f: f.write(mix(tracks, ts, t1 - t0, more).tobytes())
-    return ["-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", tmp], tmp
+    f = tempfile.TemporaryFile(prefix="wemotion-sound-"); f.write(mix(tracks, ts, t1 - t0, more).tobytes()); f.seek(0)
+    return ["-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", f"/dev/fd/{f.fileno()}"], f
 
 
 def mix(tracks, ts, seconds, more=()):
