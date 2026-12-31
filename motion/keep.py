@@ -10,22 +10,37 @@ from collections import OrderedDict
 
 NOW = None        # the Keep of the build that is going on, or None
 SPARE = 64        # finished slides that no open scene uses: for undo, and for the way back into the project
+MASKS = 800       # where things lie at rest, small black and white pictures of 30 KB
+STILL = ("text", "image", "video", "shape")      # what lies there by its own settings alone
 OWN = ("_box", "_times", "_row", "_route", "_area", "_sides", "_lead", "collage", "cues", "score", "outfits")      # such a slide is moved about from outside, it is built each time
 
 
 class Keep:
-    def __init__(self): self.made, self.turn, self.owners, self.memo = OrderedDict(), None, set(), {}
+    def __init__(self): self.masks = OrderedDict(); self.made, self.turn, self.owners, self.memo = OrderedDict(), None, set(), {}
 
     def build(self, make):
         """make() -> a Scene, with the finished slides that fit. `owners`: the scenes that have lost some of theirs to it."""
         global NOW
-        self.turn, self.owners, self.memo = object(), set(), {"libs": _libraries()}; NOW = self
+        self.turn, self.owners, self.memo = object(), set(), {}; self.libs = _libraries(); NOW = self
         try: root = make()
         finally: NOW = None; self.memo = {}
-        for s in _whole(root): s.turn = self.turn
+        for s in _whole(root): s.turn, s.kept_by = self.turn, self
         self._trim(); return root
 
-    def clear(self): self.made.clear()
+    def clear(self): self.made.clear(); self.masks.clear()
+
+    def rest_key(self, layer, scene, q):
+        """All that says where a thing that is no slide lies at rest."""
+        said = {k: v for k, v in layer.spec.items() if k[0] != "_"}; self.memo = {}
+        return json.dumps([said, layer.pivot, scene.w, scene.h, scene.fps, q, self._files(said, scene.spec), self.libs], sort_keys=True, default=repr)
+
+    def rest(self, key, mask=None):
+        """The mask that was found for it, or puts one there."""
+        if mask is not None: self.masks[key] = mask
+        if key not in self.masks: return None
+        self.masks.move_to_end(key)
+        while len(self.masks) > MASKS: self.masks.popitem(last=False)
+        return self.masks[key]
 
     def _trim(self):
         free = [(k, s) for k, ss in self.made.items() for s in ss if s.turn is not self.turn]
@@ -56,7 +71,7 @@ class Keep:
             said["shared"] = {n: sub["shared"].get(n) for n in sorted(used(sub))}
         if sub.get("script") and '"line"' in json.dumps(said["layers"]): said["script"] = sub["script"]
         own = bool(layer.get("music")); song = None if own else (self._song(around), sub["_place"].by if clock is not None else 0)
-        return json.dumps([said, song, use, sub.get("_clip_end"), sub.get("_base"), self._files(said, sub), self.memo["libs"]], sort_keys=True, default=repr)
+        return json.dumps([said, song, use, sub.get("_clip_end"), sub.get("_base"), self._files(said, sub), self.libs], sort_keys=True, default=repr)
 
     def _song(self, spec):
         """What is heard around, the same for the same song at the same place."""

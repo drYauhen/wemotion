@@ -16,6 +16,7 @@ and does not move on its own). Lyrics never take part. Landings fall on the beat
 beat is half a second."""
 import bisect, json, math
 import numpy as np
+from . import keep
 from PIL import Image
 from .graphics import mul, place, scale_matrix, transform
 from . import events
@@ -99,6 +100,9 @@ def _mask(scene, layer, q):
     if sc is not None and sc.masks is not None:      # a slide that the editor has kept looks as it did (motion/keep.py)
         key = json.dumps([{k: v for k, v in layer.spec.items() if k != "layers"}, scene.w, scene.h, q], sort_keys=True, default=repr)
         if key in sc.masks: return sc.masks[key]
+    elif scene.kept_by and layer.spec["type"] in keep.STILL:
+        key = scene.kept_by.rest_key(layer, scene, q); m = scene.kept_by.rest(key)
+        if m is not None: return m
     img = Image.new("RGBA", (max(1, round(scene.w * q)), max(1, round(scene.h * q)))); root = scale_matrix(q)
     lm, _ = layer.move_matrix(layer.start); base = root if lm is None else mul(root, lm)
     for u in layer.units:
@@ -106,7 +110,8 @@ def _mask(scene, layer, q):
         if u.group is not None: m = mul(base, u.group.matrix(0.0, None, True)[0])
         place(img, u.sprite, {}, m)
     m = np.asarray(img.getchannel("A")) > 100
-    if key: sc.masks[key] = m
+    if key and layer.is_slide: sc.masks[key] = m
+    elif key: scene.kept_by.rest(key, m)
     return m
 
 

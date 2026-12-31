@@ -827,6 +827,7 @@ class Scene:
         self.warnings = spec["_warnings"]
 
     masks = None     # where it lies when it rests, for each place it had (collage._mask); only of a kept one
+    kept_by = None   # the Keep of the editor
     turn = None      # the build of the editor that it belongs to (motion/keep.py)
 
     def keep_built(self):
