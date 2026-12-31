@@ -30,6 +30,17 @@ def _tried(scene, t, scale, w, h):
         raise Broken(trouble.explain(e, *(getattr(scene, "args", None) or (None, None))), t) from e
 
 
+_NOW = []       # [ffmpeg, its files] of the export that runs
+
+
+def give_up():
+    """Half a video is none: stops the export that runs and takes its files away. Does no harm when it is done twice."""
+    for proc, outputs in _NOW:
+        proc.kill(); proc.wait()
+        for p in outputs:
+            if os.path.isfile(p): os.remove(p)
+
+
 def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t1=None, scale=1.0, fps=None):
     """Render [t0, t1) of the scene (default: all of it). scale < 1 and a lower fps make quick drafts.
     The preview mp4 gets the sound of the same range (motion/sound.py)."""
@@ -62,7 +73,7 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
             outputs.append(p)
         else:
             raise ValueError(f"Unknown format {f}")
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE); _NOW[:] = [(proc, outputs)]
     times = [t0 + i / fps for i in range(n)]
     workers = max(1, (os.cpu_count() or 2) // 2)
     if n < 90 or workers == 1 or not getattr(scene, "args", None):
@@ -78,11 +89,9 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
         proc.stdin.close()
         if proc.wait() != 0: raise RuntimeError("ffmpeg failed")
     except BaseException:
-        proc.kill(); proc.wait()      # half a video is none
-        for p in outputs:
-            if os.path.isfile(p): os.remove(p)
-        raise
+        give_up(); raise
     finally:
+        _NOW.clear()
         if pool: pool.terminate()
         if mixed: os.remove(mixed)
     return outputs

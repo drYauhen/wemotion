@@ -15,10 +15,18 @@ Helper modes for the GUI shell (app/):
          python -m motion scene.yaml --to-json     # the scene as JSON on stdout
          python -m motion scene.json --save-yaml out.yaml
          python -m motion --serve                  # JSON lines on stdin -> replies on stdout (preview)"""
-import argparse, json, os, re, sys, time
+import argparse, json, multiprocessing, os, re, sys, threading, time
 from .scene import Scene, load
-from .export import Broken, export, new_sound
+from .export import Broken, export, give_up, new_sound
 from . import looks, tools
+
+
+def _ends_with(parent):
+    """A render for the app ends when the app does, also when that crashes: nobody waits for it any more."""
+    while os.getppid() == parent: time.sleep(0.5)
+    give_up()
+    for p in multiprocessing.active_children(): p.kill()    # to stop the pool in good order can hang: a process that was stopped keeps the lock of the others
+    os._exit(1)
 
 
 def main():
@@ -62,6 +70,7 @@ def main():
     ap.add_argument("--serve", action="store_true")
     ap.add_argument("--base", help="folder for relative asset paths (default: the scene file's folder)")
     a = ap.parse_args()
+    if a.progress: threading.Thread(target=_ends_with, args=(os.getppid(),), daemon=True).start()
 
     if a.catalog: print(json.dumps(tools.catalog(), ensure_ascii=False)); return
     if a.serve: tools.serve(); return
