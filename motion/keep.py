@@ -22,25 +22,27 @@ class Keep:
         self.turn, self.owners, self.memo = object(), set(), {"libs": _libraries()}; NOW = self
         try: root = make()
         finally: NOW = None; self.memo = {}
-        for s in _inside(root): s.turn = self.turn
+        for s in _whole(root): s.turn = self.turn
         self._trim(); return root
 
     def clear(self): self.made.clear()
 
     def _trim(self):
-        free = [k for k, s in self.made.items() if s.turn is not self.turn]
-        for k in free[:max(0, len(free) - SPARE)]: del self.made[k]
+        free = [(k, s) for k, ss in self.made.items() for s in ss if s.turn is not self.turn]
+        for k, s in free[:max(0, len(free) - SPARE)]:
+            self.made[k].remove(s)
+            if not self.made[k]: del self.made[k]
 
     def scene(self, layer, sub, around, make):
         """The scene of a slide: a finished one, or make(sub)."""
-        key = self._key(layer, sub, around); old = self.made.get(key) if key else None
-        if old is not None and all(s.turn is not self.turn for s in _whole(old)):
+        key = self._key(layer, sub, around); old = next((o for o in self.made.get(key, ()) if all(s.turn is not self.turn for s in _whole(o))), None) if key else None      # two alike need two
+        if old is not None:
             for s in _whole(old): self.owners.add(s.turn); s.turn = self.turn
             fresh = old.place, sub["_place"]; fresh[0].up, fresh[0].by = fresh[1].up, fresh[1].by
             if old.clock and sub.get("_clock"): old.clock.up = sub["_clock"].up
             old.as_built(); self.made.move_to_end(key); return old
         new = make(sub); new.turn = self.turn; new.keep_built()
-        if key: self.made[key] = new; self.made.move_to_end(key)
+        if key: self.made.setdefault(key, []).append(new); self.made.move_to_end(key)
         return new
 
     def _key(self, layer, sub, around):
@@ -93,8 +95,6 @@ def _slides(scene): return [l.units[0].sprite.scene for l in scene.layers if l.i
 
 def _whole(scene): return [scene, *(x for s in _slides(scene) for x in _whole(s))]
 
-
-def _inside(root): return _whole(root)
 
 
 def _libraries():

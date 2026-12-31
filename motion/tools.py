@@ -250,6 +250,10 @@ def serve():
     page.MAKES = False; cache.prune(); video.keep(1024)   # a changed setting builds the scene again: its clips are ready then
     scenes = OrderedDict()   # the last two: going into a slide and back does not build the project again
     ready = keep.Keep()      # and the slides in them: an edit builds only the one it was made in
+    def built(req):
+        new = ready.build(lambda: Scene(req["scene"], req.get("base")))
+        for k in [k for k, s in scenes.items() if s.turn in ready.owners]: del scenes[k]      # they have lost slides to it; when they are asked for again, the slides go back
+        return new
     out = sys.stdout; helper = None
     for line in sys.stdin:
         line = line.strip()
@@ -262,9 +266,7 @@ def serve():
             if cmd == "still":
                 key = json.dumps([req["scene"], req.get("base"), frames.stamp(), page.shown(req["scene"], {"_base": req.get("base"), "fps": req["scene"].get("fps")})], sort_keys=True)
                 if key not in scenes:
-                    new = ready.build(lambda: Scene(req["scene"], req.get("base"))); new.tell = trouble.Teller(req["scene"], req.get("base"))
-                    for k in [k for k, s in scenes.items() if s.turn in ready.owners]: del scenes[k]
-                    scenes[key] = new
+                    scenes[key] = new = built(req); new.tell = trouble.Teller(req["scene"], req.get("base"))
                 scenes.move_to_end(key); scene = tried = scenes[key]
                 while len(scenes) > 2: scenes.popitem(last=False)
                 at, rest = float(req.get("t", 0)), bool(req.get("rest"))
@@ -285,7 +287,7 @@ def serve():
                         "layout": boxes, "inside_moments": None if m is None else sorted(m), "inside_roles": roles, "duration": scene.duration, "slides": scene.slide_times()}
             elif cmd == "sound":     # what is heard in all of the scene, for the editor; nothing is drawn
                 from . import sound
-                resp = {"ok": True, "heard": sound.wav(Scene(req["scene"], req.get("base")), req["path"])}
+                resp = {"ok": True, "heard": sound.wav(built(req), req["path"])}
             elif cmd == "agent":     # the part of the MCP server that needs the files (motion/agent.py)
                 from . import agent
                 helper = helper or agent.Work(); resp = {"ok": True, "result": getattr(helper, req["do"])(**req["args"])}
