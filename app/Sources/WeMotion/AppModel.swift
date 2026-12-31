@@ -138,7 +138,8 @@ final class AppModel: ObservableObject {
     @Published var watching = false
     var seeking: AVPlayer?, seekAgain = false
     @Published var videoRendering = false
-    @Published var videoProgress: Double = 0
+    /// How far the video is that is being made, 0...1. Apart from the model like the playhead: it changes with every frame, the window does not.
+    let videoProgress = Playhead()
     /// What the current preview video was rendered from.
     var videoJob: RenderJob?
     /// The person has just asked for a video (Video mode, its size or range, the button): it plays when it is there. See `videoStarts`.
@@ -150,12 +151,20 @@ final class AppModel: ObservableObject {
     // preview
     @Published var heldZone: Double?        // where the end of the active zone is dragged to
     @Published var heldLength: Double?      // how long the timeline stays while a piece is dragged on it (Whole.swift)
-    @Published var time: Double = 0 {
-        didSet {
-            // in Video mode the playhead and the video move together
-            if mode == .video, !timeFromVideo, time != oldValue { seekVideo() }
+    let playhead = Playhead()
+    /// Where the playhead is. In Video mode only what stands in `Timed` follows it at once: to draw the whole window anew takes longer than the player needs for a frame.
+    var time: Double {
+        get { playhead.time }
+        set {
+            let old = playhead.time
+            if mode != .video { objectWillChange.send() }
+            playhead.time = newValue
+            guard mode == .video, newValue != old else { return }
+            if !timeFromVideo { seekVideo() }       // the playhead and the video move together
+            settle()
         }
     }
+    var settling: Task<Void, Never>?
     weak var videoPlayer: AVPlayer?
     private var timeFromVideo = false
 
@@ -197,7 +206,7 @@ final class AppModel: ObservableObject {
     @Published var outputDir: URL
     @Published var formats: Set<String>
     @Published var rendering = false
-    @Published var renderProgress: Double = 0
+    let renderProgress = Playhead()
     @Published var renderMessage: String?
     @Published var lastOutputs: [URL] = []
     @Published var useProjectRenders: Bool
@@ -788,9 +797,9 @@ final class AppModel: ObservableObject {
             let file = dir.appendingPathComponent(sceneName + ".json")
             try JSONSerialization.data(withJSONObject: JSONValue.object(project.json).any).write(to: file)
             let job = RenderJob()
-            rendering = true; renderProgress = 0; renderMessage = "Rendering…"; lastOutputs = []
+            rendering = true; renderProgress.time = 0; renderMessage = "Rendering…"; lastOutputs = []
             try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: outDir, formats: fmts,
-                          onProgress: { [weak self] done, total in self?.renderProgress = Double(done) / Double(max(total, 1)) },
+                          onProgress: { [weak self] done, total in self?.renderProgress.time = Double(done) / Double(max(total, 1)) },
                           onFinish: { [weak self] ok, outs, err in
                               guard let self else { return }
                               self.rendering = false; self.renderJob = nil

@@ -118,8 +118,15 @@ extension AppModel {
         }
     }
 
-    /// A picture that is transparent at its corners.
-    private static func isCutOut(_ u: URL) -> Bool {
+    /// A picture that is transparent at its corners. Asked with every redraw of the inspector, so a file is opened once, and again only when it was changed.
+    static func isCutOut(_ u: URL) -> Bool {
+        let made = (try? FileManager.default.attributesOfItem(atPath: u.path)[.modificationDate]) as? Date
+        if let k = cutOuts[u.path], k.made == made { return k.yes }
+        let yes = looksCutOut(u); cutOuts[u.path] = (made, yes); return yes
+    }
+    private static var cutOuts: [String: (made: Date?, yes: Bool)] = [:]
+
+    private static func looksCutOut(_ u: URL) -> Bool {
         guard let s = CGImageSourceCreateWithURL(u as CFURL, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any], p[kCGImagePropertyHasAlpha] as? Bool == true,
               let im = CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 24] as CFDictionary) else { return false }
         let r = NSBitmapImageRep(cgImage: im), x = r.pixelsWide - 1, y = r.pixelsHigh - 1

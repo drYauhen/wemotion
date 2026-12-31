@@ -43,6 +43,21 @@ final class WatchTests: XCTestCase {
         m.closeSlides(to: 0); XCTAssertNotNil(m.videoURL)
     }
 
+    func testOnlyItsOwnFilesAreTakenAway() throws {
+        let m = model(), mine = try made("a"), own = Films.session.appendingPathComponent("b/clip.mp4")
+        try FileManager.default.createDirectory(at: own.deletingLastPathComponent(), withIntermediateDirectories: true); try Data().write(to: own)
+        m.films = [[]: Film(url: mine, scene: nil, range: nil, percent: 50), [UUID()]: Film(url: own, scene: nil, range: nil, percent: 50)]; m.forgetFilms()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: mine.path)); XCTAssertFalse(FileManager.default.fileExists(atPath: own.deletingLastPathComponent().path))
+    }
+
+    /// In Video mode a click on the bar draws the playhead and not the whole window; that follows at rest.
+    func testThePlayheadMovesAlone() async throws {
+        let m = model(); m.films[[]] = Film(url: try made("a"), scene: m.videoKey, range: nil, percent: m.videoPercent); m.mode = .video; try await Task.sleep(nanoseconds: 500_000_000)
+        var all = 0, head = 0; let a = m.objectWillChange.sink { all += 1 }, b = m.playhead.$time.dropFirst().sink { _ in head += 1 }
+        for i in 1...10 { m.time = Double(i) / 10 }; XCTAssertEqual(head, 10); XCTAssertEqual(all, 0); try await Task.sleep(nanoseconds: 600_000_000); XCTAssertEqual(all, 1)
+        m.mode = .animate; all = 0; m.time = 3; XCTAssertGreaterThan(all, 0); withExtendedLifetime((a, b)) {}
+    }
+
     func testSingleFrames() {
         let m = model(); m.mode = .animate; m.time = 1
         m.step(frames: 1); XCTAssertEqual(m.time, 25 / 24, accuracy: 1e-9); m.step(frames: -3); XCTAssertEqual(m.time, 22 / 24, accuracy: 1e-9)

@@ -17,6 +17,7 @@ struct Film {
 enum Films {
     static let keep = 12        // projects
     static var folder: URL = {
+        if NSClassFromString("XCTestCase") != nil { return FileManager.default.temporaryDirectory.appendingPathComponent("films-\(UUID().uuidString)") }      // a test never touches the ones of the person
         if let d = ProcessInfo.processInfo.environment["WEMOTION_CACHE"] { return URL(fileURLWithPath: d).appendingPathComponent("previews") }
         return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("WeMotion/previews")
     }()
@@ -40,6 +41,13 @@ enum Films {
         prune(); return out
     }
 
+    /// Takes a video of this session away, with the folder that was made for it alone (`ensureVideo`). Nothing else is ever touched.
+    static func drop(_ u: URL) {
+        let d = u.deletingLastPathComponent()
+        if d.deletingLastPathComponent().lastPathComponent == session.lastPathComponent { try? FileManager.default.removeItem(at: d) }
+    }
+    static let session = FileManager.default.temporaryDirectory.appendingPathComponent("wemotion-video-\(ProcessInfo.processInfo.processIdentifier)")
+
     static func load(_ project: URL) -> Film? {
         let d = place(project)
         guard let data = try? Data(contentsOf: d.appendingPathComponent("film.json")), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -57,7 +65,23 @@ enum Films {
     }
 }
 
+/// The moment that is shown, apart from the rest of the model, so that it can move without drawing the window anew.
+final class Playhead: ObservableObject { @Published var time = 0.0 }
+
+/// What follows the playhead at once, also in Video mode.
+struct Timed<V: View>: View {
+    @ObservedObject var playhead: Playhead
+    @ViewBuilder let content: (Double) -> V
+    var body: some View { content(playhead.time) }
+}
+
 extension AppModel {
+    /// The rest of the window follows when the playhead has come to rest; behind the video alone nobody sees it.
+    func settle() {
+        settling?.cancel(); guard !watching else { return }
+        settling = Task { try? await Task.sleep(nanoseconds: 300_000_000); if !Task.isCancelled { objectWillChange.send() } }
+    }
+
     /// Every slide has a video of its own, the project too (no way at all).
     private var filmPlace: [Layer.ID] { trail.map(\.id) }
     var film: Film? { get { films[filmPlace] } set { films[filmPlace] = newValue } }
@@ -73,7 +97,7 @@ extension AppModel {
 
     /// Other projects have other videos.
     func forgetFilms() {
-        for f in films.values where !f.url.path.hasPrefix(Films.folder.path) { try? FileManager.default.removeItem(at: f.url.deletingLastPathComponent()) }
+        for f in films.values { Films.drop(f.url) }
         films = [:]; watching = false
     }
 
@@ -132,7 +156,7 @@ struct OldFilm: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         if model.videoRendering, model.videoURL != nil {
-            ProgressView(value: model.videoProgress).frame(width: 90).help("A new video is being made. The one before can be watched until then.")
+            Timed(playhead: model.videoProgress) { ProgressView(value: $0) }.frame(width: 90).help("A new video is being made. The one before can be watched until then.")
         } else if model.videoURL != nil, !model.videoIsCurrent {
             Button { model.ensureVideo(asked: true) } label: { Label("Old, Make Anew", systemImage: "arrow.clockwise") }.tint(.orange)
                 .help("The scene has changed since this video was made. It can be watched and marked as it is; this makes a new one.")
@@ -166,7 +190,7 @@ struct WatchView: View {
                     VStack(spacing: 8) {
                         ZStack {
                             if let u = model.videoURL { LoopingPlayer(url: u, model: model, ahead: model.soundAhead) }
-                            else if model.videoRendering { ProgressView(value: model.videoProgress).frame(width: 220) }
+                            else if model.videoRendering { Timed(playhead: model.videoProgress) { ProgressView(value: $0) }.frame(width: 220) }
                         }
                         .frame(width: s.width, height: s.height)
                         WatchBar(width: s.width)
@@ -176,7 +200,7 @@ struct WatchView: View {
                         Button { model.addQuickMark() } label: { Image(systemName: "flag.fill").frame(width: 20) }.help("Quick mark here (M)")
                         OldFilm().labelStyle(.iconOnly).controlSize(.small).frame(width: Self.side - 16)
                         Spacer()
-                        Text(clock(model.time)).font(.caption).monospacedDigit().foregroundStyle(.gray).padding(.bottom, 8)
+                        Timed(playhead: model.playhead) { Text(clock($0)) }.font(.caption).monospacedDigit().foregroundStyle(.gray).padding(.bottom, 8)
                     }
                     .frame(width: Self.side, height: s.height + 34)
                 }
@@ -194,11 +218,14 @@ struct WatchBar: View {
     static let height: CGFloat = 20
 
     var body: some View {
-        let dur = max(model.timelineLength, 0.01), x = CGFloat((model.time / dur).clamped(0, 1)) * width
+        let dur = max(model.timelineLength, 0.01)
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.16))
-            RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.34)).frame(width: x)
-            Rectangle().fill(.white).frame(width: 2).offset(x: x - 1)
+            Timed(playhead: model.playhead) { t in
+                let x = CGFloat((t / dur).clamped(0, 1)) * width
+                RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.34)).frame(width: x)
+                    .overlay(alignment: .trailing) { Rectangle().fill(.white).frame(width: 2).offset(x: 1) }
+            }
             Color.clear.contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { v in model.time = Double(v.location.x / max(width, 1)).clamped(0, 1) * dur })
             ForEach(model.scene.markers) { m in MarkFlag(marker: m, width: width, duration: dur) }

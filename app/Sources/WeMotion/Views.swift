@@ -393,10 +393,12 @@ struct TimelineBar: View {
                 .labelsHidden().fixedSize()
                 .help("Size of the picture while you edit and play. Smaller is faster. When nothing moves, the frame is drawn at full size. The final render is always full size.")
             }
-            Slider(value: $model.time, in: 0...max(model.timelineLength, 0.01)).frame(minWidth: 60)
-            Text("\(fmt(model.time)) / \(fmt(model.zoneEnd)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
+            Timed(playhead: model.playhead) { t in
+                Slider(value: Binding(get: { t }, set: { model.time = $0 }), in: 0...max(model.timelineLength, 0.01)).frame(minWidth: 60)
+                Text("\(fmt(t)) / \(fmt(model.zoneEnd)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
+            }
             if !model.trail.isEmpty {
-                Text("project \(clock(model.timelineOrigin + model.time))")
+                Timed(playhead: model.playhead) { Text("project \(clock(model.timelineOrigin + $0))") }
                     .font(.callout).monospacedDigit().foregroundStyle(.secondary)
                     .help("Where the playhead is in the whole project")
             }
@@ -459,7 +461,7 @@ struct RenderBar: View {
             }
             Spacer()
             if model.rendering {
-                ProgressView(value: model.renderProgress).frame(width: 140)
+                Timed(playhead: model.renderProgress) { ProgressView(value: $0) }.frame(width: 140)
             } else if let m = model.renderMessage {
                 Text(m).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }

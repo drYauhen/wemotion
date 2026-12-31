@@ -212,15 +212,13 @@ extension AppModel {
         do {
             // a folder of its own for every render: a cancelled one may still be writing its file,
             // and the player only loads a file with a new name
-            let dir = FileManager.default.temporaryDirectory
-                .appendingPathComponent("wemotion-video-\(ProcessInfo.processInfo.processIdentifier)")
-                .appendingPathComponent(String(UUID().uuidString.prefix(8)))
+            let dir = Films.session.appendingPathComponent(String(UUID().uuidString.prefix(8)))
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let snapshot = videoKey, place = trail.map(\.id)
             let file = dir.appendingPathComponent("clip.json")
             try JSONSerialization.data(withJSONObject: JSONValue.object(snapshot).any).write(to: file)
             let job = RenderJob()
-            videoRendering = true; videoProgress = 0
+            videoRendering = true; videoProgress.time = 0
             var extra = percent == 100 ? [] : ["--scale", String(Double(percent) / 100)]
             if !trail.isEmpty, let o = try? JSONSerialization.data(withJSONObject: ["slide": Array(pathNames.dropFirst().prefix(trail.count)), "origin": timelineOrigin] as [String: Any]) { extra += ["--opened", String(decoding: o, as: UTF8.self)] }      // for the log of errors
             if let r = range { extra += ["--range", String(format: "%.3f-%.3f", r.lowerBound, r.upperBound)] }
@@ -229,7 +227,7 @@ extension AppModel {
             try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: dir, formats: ["preview"], extraArgs: extra,
                           onProgress: { [weak self, weak job] a, b in
                               guard let self, let job, self.videoJob === job else { return }
-                              self.videoProgress = Double(a) / Double(max(b, 1))
+                              self.videoProgress.time = Double(a) / Double(max(b, 1))
                           },
                           onFinish: { [weak self, weak job] ok, outs, err in
                               guard let self, let job, self.videoJob === job else {
@@ -241,7 +239,7 @@ extension AppModel {
                                   let old = self.films[place]?.url; var film = Film(url: URL(fileURLWithPath: p), scene: snapshot, range: range, percent: percent)
                                   if place.isEmpty, let project = self.projectDir { film = Films.save(film, of: project) }
                                   self.films[place] = film
-                                  if let old, !old.path.hasPrefix(Films.folder.path) { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
+                                  if let old { Films.drop(old) }
                               } else {
                                   self.videoAsked = false
                                   if !err.isEmpty { self.previewError = err }
@@ -333,7 +331,7 @@ struct VideoPane: View {
             }
             if model.videoRendering, model.videoURL == nil {
                 VStack(spacing: 8) {
-                    ProgressView(value: model.videoProgress).frame(width: 220)
+                    Timed(playhead: model.videoProgress) { ProgressView(value: $0) }.frame(width: 220)
                     Text("Rendering preview · \(model.videoSize(model.videoPercent))…").font(.callout).foregroundStyle(.white)
                 }
                 .padding(16)
@@ -365,7 +363,7 @@ struct VideoSizeBar: View {
             Spacer(minLength: 0)
             Button { model.watch(true) } label: { Label("Only the Video", systemImage: "arrow.up.left.and.arrow.down.right") }.disabled(model.videoURL == nil)
                 .help("The video over the whole window of the app, on black, with one bar for the time and the marks. Esc goes back")
-            if model.rendering { ProgressView(value: model.renderProgress).frame(width: 120) }
+            if model.rendering { Timed(playhead: model.renderProgress) { ProgressView(value: $0) }.frame(width: 120) }
             Button { model.render() } label: { Label(model.rendering ? "Stop Final Render" : "Render Final Video", systemImage: model.rendering ? "stop.fill" : "film") }
                 .help("The whole project at full size, in the formats chosen below, into the folder \(model.renderDir.lastPathComponent). What plays here is only a preview.")
         }
@@ -551,7 +549,7 @@ struct TimelineStrip: View {
                + (model.marksExpanded ? CGFloat(model.markLayers.count) * (MarkLanes.laneHeight + 1) + 3 : 0)
                + (laneOfZones > 0 ? laneOfZones + 1 : 0) + (model.timelineZoom > 1.001 ? TimelineScroller.height : 0))
         .background(Color(nsColor: .controlBackgroundColor))
-        .onChange(of: model.time) { _, _ in model.followPlayhead() }
+        .background(Timed(playhead: model.playhead) { t in Color.clear.onChange(of: t) { _, _ in model.followPlayhead() } })
         .onChange(of: model.timelineLength) { was, now in      // zoomed in, a second stays as wide as it was
             if model.timelineZoom > 1.001, was > 0 { model.timelineZoom = (model.timelineZoom * now / was).clamped(1, AppModel.maxZoom) }
             model.scrollTimeline(to: model.timelineScroll)
@@ -559,11 +557,13 @@ struct TimelineStrip: View {
     }
 
     private func playhead(_ w: CGFloat, _ view: CGFloat, _ shift: CGFloat, _ dur: Double) -> some View {
-        let x = CGFloat(model.time / dur) * w - shift
-        return Rectangle().fill(Color.red).frame(width: 1.5)
-            .offset(x: labelWidth + x)
-            .opacity(x >= -1 && x <= view + 1 ? 1 : 0)
-            .allowsHitTesting(false)
+        Timed(playhead: model.playhead) { t in
+            let x = CGFloat(t / dur) * w - shift
+            Rectangle().fill(Color.red).frame(width: 1.5)
+                .offset(x: labelWidth + x)
+                .opacity(x >= -1 && x <= view + 1 ? 1 : 0)
+        }
+        .allowsHitTesting(false)
     }
 
     /// What is not seen outside, and what lies after the active zone.
