@@ -821,7 +821,7 @@ A still picture with the same figure in several poses side by side can dance: th
 
 In the editor: + Add → Poses in the Picture. The windows are placed by the middle of the body (head and feet) with the feet on
 one line, so a raised knee does not push the figure aside; faint haze in the transparent background is dropped. The figures must
-not touch each other. An `edge` goes around every pose. Code: `motion/figures.py`; checks: `tests/test_figures.py`.
+not touch each other. A window that cuts a tip off a transparent picture (a hand, a heel) is named by `--check`, the same for `crop`. An `edge` goes around every pose. Code: `motion/figures.py`; checks: `tests/test_figures.py`.
 
 `pieces: {count: 26, style: torn | mosaic, rim, loose, seams, border, seed}` tears an image into pieces and every piece
 follows the layer's in / out: `out: {preset: shatter, at: 1}` bursts it, `in: {preset: paper_fall, stagger: 0.09,

@@ -2,7 +2,7 @@
 import collections, copy, json, math, os
 from PIL import Image, ImageChops, ImageDraw
 from . import easing, graphics, presets, keys
-from .graphics import Sprite, LiveSprite, text_sprite, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
+from .graphics import Sprite, LiveSprite, text_sprite, overhang, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
 from . import arrange, around, bands, bounce, bubble, script, collage, edges, effects, events, figure, filler, form, frames, inset, music, palette, paper, ribbon, cache, slides, transitions, poses, figures, lights, points, relay, score, shapes, zones
 from . import lyrics   # registers the lyric presets
@@ -452,9 +452,10 @@ class Layer:
             y = top + li * lh
             for i, piece in pieces:
                 if not piece.strip(): continue
-                img, pv, pad, _ = text_sprite(piece, style, self.pivot)
+                img, pv, pad, _, two = text_sprite(piece, style, self.pivot)
                 x = x0 + font.getlength(line[:i]) + track * i
-                units.append(Unit(Sprite(img, pv, (x - pad + pv[0], y - pad + pv[1])), 0))
+                sp = Sprite(img, pv, (x - pad + pv[0], y - pad + pv[1])); sp.pad = overhang(font, piece); units.append(Unit(sp, 0))
+                if two and len(pieces) > 1: sp.two = [Sprite(p, sp.pivot, sp.pos) for p in two]
         return units
 
     def build_place(self, s, scene):
@@ -1103,6 +1104,10 @@ class Scene:
             ready = True; layer._shown = (t, scale)
         page, mixed = canvas, None      # poses that melt into each other are mixed first, then laid down as one
         melt = part != "light" and any("melt" in d[1] for d in drawn)
+        apart = lambda u, st, pic, looks: None if melt or bare or pic or looks or st.get("cut") else getattr(u.sprite, "two", None)      # letters whose edge and shadow lie under all letters
+        if part != "light":
+            for u, st, parent, alpha, lu, pic, looks in drawn:
+                if two := apart(u, st, pic, looks): place(canvas, two[0], st, parent, alpha)
         for u, st, parent, alpha, lu, pic, looks in drawn if part != "light" else ():
             if pic is None and not ready: show(u, lu)
             if st.get("opacity", 1.0) * alpha <= 0.003: continue
@@ -1113,7 +1118,7 @@ class Scene:
             if shadow is not None:
                 ground_shadow(canvas, sprite, {**st, "h": st.get("h", 0.0) + lift} if lift else st, shadow, parent, alpha, scale, st.get("age", 1e9))
             for g, l in looks: sprite = g.how.figure(lights.Look(sprite, *(getattr(l, k) for k in lights.Look.__slots__[1:])))
-            place(canvas, sprite, st, parent, alpha)
+            two = apart(u, st, pic, looks); place(canvas, two[1] if two else sprite, st, parent, alpha)
             for g, l in looks: g.how.over(canvas, l)
             if dcanvas is not None and getattr(u, "depth", None): place(dcanvas, u.depth, st, parent, alpha)
             if pcanvas is not None: place(pcanvas, graphics.part_twin(sprite), st, parent, alpha)

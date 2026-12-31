@@ -13,7 +13,7 @@ Presets, effects, edges, looks and their settings come from the engine's own lis
 fixed keys of a scene are written down below; `tests/test_check.py` holds them against the scenes there are."""
 import difflib, os
 from . import script as scripts
-from . import arrange, collage, easing, edges, effects, events, figure, form, frames, graphics, inset, looks, pace, palette, presets, restyle, ribbon, route, score, shapes, slides, transitions
+from . import arrange, collage, easing, edges, effects, events, figure, figures, form, frames, graphics, inset, looks, pace, palette, presets, restyle, ribbon, route, score, shapes, slides, transitions
 from .scene import resolve
 
 # ---------- kinds of values: each is (what it is called, a test) ----------
@@ -376,6 +376,10 @@ class Reader:
             if not l.get(k) and not waiting: self.error(at, f"needs `{k}`")
         if kind == "video" and isinstance(l.get("page"), dict): self.page(l["page"], [*at, "page"], l)
         elif kind in ("image", "video", "svg", "sound"): self.file(l.get("src"), at)
+        if kind == "image" and isinstance(l.get("src"), str) and (l.get("figures") or l.get("crop")):
+            boxes = figures.windows(l.get("figures")) or figures.windows([l.get("crop")]); cut = {}
+            for i, side in figures.cut_off(resolve(l["src"], {"_base": self.base}), boxes): cut.setdefault(side, []).append(i + 1)
+            for side, ns in cut.items(): self.note(at, f"`{'figures' if l.get('figures') else 'crop'}` cuts a tip off on the {side}{' in window ' + ', '.join(map(str, ns)) if l.get('figures') else ''}: make the box larger there")
         if kind == "video" and l.get("sound") is True and PACE[1](l.get("speed")) and isinstance(l.get("speed"), dict) and pace.steady(pace.curve(l["speed"])) is None: self.note(at, "a clip whose speed changes is silent")
         if kind == "sound": self.silent(l, at)
         if kind == "bubble" and l.get("font") or kind == "text" and (l.get("font") or isinstance(l.get("text"), str)): self.font(l.get("font", "Inter-ExtraBold"), at)

@@ -131,11 +131,18 @@ class LiveSprite(MovingSprite):
     def at(self, t, rest=False):
         self.show(self.source.frame(0.0 if rest else max(t, 0.0)))
 
+def overhang(font, text, stroke=0):
+    """How far the ink of a text goes out over its own space (its length, its ascent and descent): px on the widest side. Letters of slanted fonts do."""
+    l, t, r, b = font.getbbox(text, stroke_width=stroke); return math.ceil(max(0, -l, r - font.getlength(text), -t, b - sum(font.getmetrics())))
+
 def text_sprite(text, style, pivot_mode):
+    """-> (picture, its pivot, room around the letters' own space, base line, (what lies under the letters, only the letters) or None).
+    A letter reaches into the space of its neighbors, so the edges and shadows of all have to lie under the letters of all."""
     font = load_font(style["font"], style["size"])
     sw = style.get("stroke", {}).get("width", 0)
     sh = style.get("shadow")
     pad = sw + 4 + (int(sh.get("blur", 0) * 3 + max(map(abs, sh.get("offset", [0, 0])))) if sh else 0)
+    pad += overhang(font, text)
     asc, desc = font.getmetrics()
     w = int(font.getlength(text)) + 2 * pad; h = asc + desc + 2 * pad
     img = Image.new("RGBA", (w, h))
@@ -156,11 +163,12 @@ def text_sprite(text, style, pivot_mode):
     if sw:
         img.alpha_composite(_fill(smask, style["stroke"].get("color", "#000000")))
     baseline = pad + asc
-    if style.get("gradient_bands") and style.get("gradient"): img.alpha_composite(_banded(mask, style["gradient"], baseline + font.getbbox("H", anchor="ls")[1], baseline))
-    else: img.alpha_composite(_fill(mask, style.get("gradient") or style.get("color", "#FFFFFF")))
+    if style.get("gradient_bands") and style.get("gradient"): face = _banded(mask, style["gradient"], baseline + font.getbbox("H", anchor="ls")[1], baseline)
+    else: face = _fill(mask, style.get("gradient") or style.get("color", "#FFFFFF"))
+    under = img.copy() if sw or sh else None; img.alpha_composite(face)
     px = {"center": (w / 2, pad + (asc + desc) / 2), "bottom": (w / 2, baseline),
           "left": (pad, pad + (asc + desc) / 2), "top": (w / 2, pad)}[pivot_mode]
-    return img, px, pad, baseline
+    return img, px, pad, baseline, (under, face) if under else None
 
 def _banded(mask, colors, top, foot):
     """The colors as flat bands, one under another over the height of the capitals: they meet from letter to letter."""
@@ -314,7 +322,7 @@ def place(canvas, sprite, st, parent=None, alpha=1.0):
     if op <= 0.003: return
     img, (w0, h0) = sprite.pixels()
     if st.get("blur", 0) > 0.5:
-        img = sprite.img; b = int(st["blur"]) + 2
+        img = sprite.img; b = math.ceil(st["blur"] * 3) + 2      # a blur is seen three times as far as its number
         big = Image.new("RGBA", (img.width + 2 * b, img.height + 2 * b)); big.paste(img, (b, b))
         img = big.filter(ImageFilter.GaussianBlur(st["blur"])); pv = (sprite.pivot[0] + b, sprite.pivot[1] + b); w0, h0 = img.size
     else:

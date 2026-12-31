@@ -15,6 +15,7 @@ or a stretched arm does not push the figure aside. A window may reach over a nei
 own figure is drawn. The faint haze that background removers leave in a "transparent" picture is dropped."""
 import math, os
 from collections import OrderedDict
+from functools import lru_cache
 import numpy as np
 from PIL import Image
 from . import cache, edges, masks
@@ -87,6 +88,31 @@ def find(path):
     half = max(max(c - x0, x1 - c) for c, _, _, x0, x1 in bodies) + room
     up = max(g - b[1] for g, b in zip(low, bodies)) + room
     return [[round(float(v), 4) for v in ((b[0] - half) / w, (g - up) / h, 2 * half / w, (up + room) / h)] for b, g in zip(bodies, low)]
+
+
+@lru_cache(256)
+def _cut_off(stamp, path, boxes):
+    import cv2
+    with Image.open(path) as im:
+        if "A" not in im.getbands() and "transparency" not in im.info: return ()
+        a = im.convert("RGBA").getchannel("A")
+    k = min(1.0, LOOK / max(a.size)); m = (np.asarray(a.resize([max(1, round(v * k)) for v in a.size], Image.BOX)) > 127).astype(np.uint8)
+    if m.mean() > 0.98: return ()
+    H, W = m.shape; _, lab = cv2.connectedComponents(m); out = []
+    for i, (x, y, w, h) in enumerate(boxes):
+        x0, y0, x1, y1 = round(x * W), round(y * H), round((x + w) * W), round((y + h) * H); own = np.bincount(lab[max(y0, 0):max(y1, 0), max(x0, 0):max(x1, 0)][m[max(y0, 0):max(y1, 0), max(x0, 0):max(x1, 0)] > 0])
+        if not own.any(): continue
+        f = lab == own.argmax(); rows, cols = slice(max(y0, 0), y1), slice(max(x0, 0), x1)
+        for side, inside, there in (("left", 0 < x0 < W, lambda: f[rows, x0 - 1] & f[rows, x0]), ("right", 0 < x1 < W, lambda: f[rows, x1 - 1] & f[rows, x1]),
+                                    ("top", 0 < y0 < H, lambda: f[y0 - 1, cols] & f[y0, cols]), ("bottom", 0 < y1 < H, lambda: f[y1 - 1, cols] & f[y1, cols])):
+            if inside and there().sum() >= 2: out.append((i, side))
+    return tuple(out)
+
+
+def cut_off(path, boxes):
+    """[(number of the box, side)] where a box [x, y, w, h] (fractions) of a transparent picture cuts a tip off the thing it shows, like a hand or the toe of a shoe."""
+    try: return _cut_off(cache.stamp(path), path, tuple(tuple(map(float, b)) for b in boxes))
+    except (OSError, ValueError): return ()
 
 
 def windows(value):

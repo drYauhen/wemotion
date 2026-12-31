@@ -21,7 +21,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from . import looks
-from .graphics import Sprite, load_font, rgba
+from .graphics import Sprite, load_font, overhang, rgba
 from .rand import rng
 
 MODES = ("jump", "follow", "steady")
@@ -138,8 +138,8 @@ FACES = _Faces()
 
 @lru_cache(4096)
 def face_size(font, text, size):
-    pad = round(size * 0.13) + 4
-    return math.ceil(load_font(font, size).getlength(text)) + 2 * pad, math.ceil(size * 1.5), pad
+    f = load_font(font, size); pad = round(size * 0.13) + 4 + overhang(f, text) + 3 * BLUR      # its edge, letters that lean out of their space, its motion blur
+    return math.ceil(f.getlength(text)) + 2 * pad, max(math.ceil(size * 1.5), sum(f.getmetrics()) + 2 * math.ceil(size * 0.1)), pad
 
 
 class Word(Sprite):

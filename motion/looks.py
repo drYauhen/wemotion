@@ -202,6 +202,8 @@ def _plate(key, text, size, pair):
     sx, sy = (sh.get("dx", 0), sh.get("dy", 0)) if sh else (0, 0)
     ol = rc.get("outline") or {}
     o = 2 + (math.ceil(shape.get("rough", 5)) + 1 if kind == "cut" else 0) + math.ceil(ol.get("width", 0))   # transparent margin
+    sw = int(stroke * SS); l, t, rr, b = font.getbbox(text, stroke_width=sw)
+    o += math.ceil(max(0, (rr - l) / SS - pw, (b - t) / SS - ph) / 2)      # letters that lean out of a tight box
     W, H = int((pw + abs(sx) + 2 * o) * SS), int((ph + abs(sy) + 2 * o) * SS)
     ox, oy = o + max(-sx, 0), o + max(-sy, 0)          # where the box starts (room for a shadow to the left/top)
     box = (ox * SS, oy * SS, (ox + pw) * SS, (oy + ph) * SS)
@@ -249,8 +251,6 @@ def _plate(key, text, size, pair):
         card.putalpha(mask)
         img.alpha_composite(card)
     d = ImageDraw.Draw(img)
-    sw = int(stroke * SS)
-    l, t, rr, b = font.getbbox(text, stroke_width=sw)
     cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
     if bn or tx.get("bands"):      # words with stripes stand on one line, whatever letters they have: the stripes have to meet
         cap = font.getbbox("H", anchor="ls"); high = cap[3] - cap[1]; base = cy - (len(stripes) * bw * SS / 2 if under else 0) + high / 2; at = (cx - (rr - l) / 2 - l, base)
