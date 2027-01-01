@@ -102,9 +102,9 @@ struct MarkWindow: ViewModifier {
             .onHover { over(flag: $0) }
             .onChange(of: closed) { if closed { wait?.cancel(); open = false } }
             .onDisappear { wait?.cancel() }
-            .popover(isPresented: $open, arrowEdge: .bottom) {      // below, the picture stays free
+            .background(NotePopover(open: $open, held: writing) {
                 MarkNote(mark: mark, writing: $writing) { open = false }.environmentObject(model).onHover { inside = $0; if !$0 { leave() } else { wait?.cancel() } }
-            }
+            }.allowsHitTesting(false))
             .onChange(of: open) { if !open { inside = false; writing = false } }
     }
     private func over(flag: Bool) {
@@ -115,6 +115,33 @@ struct MarkWindow: ViewModifier {
         wait?.cancel()
         wait = Task { try? await Task.sleep(nanoseconds: 350_000_000); if !Task.isCancelled, !inside, !writing { open = false } }
     }
+}
+
+/// A window below a thing on a timeline. Unlike SwiftUI's own it does not take the press that closes it: the thing under the pointer can be dragged at once.
+/// Only while it is `held` (somebody writes in it) a press beside it closes it and does nothing else.
+struct NotePopover<Content: View>: NSViewRepresentable {
+    @Binding var open: Bool
+    let held: Bool
+    @ViewBuilder let content: Content
+
+    final class Keeper: NSObject, NSPopoverDelegate {
+        var popover: NSPopover?, closed: () -> Void = {}
+        func popoverDidClose(_ n: Notification) { if n.object as? NSPopover === popover { popover = nil; closed() } }
+    }
+    func makeCoordinator() -> Keeper { Keeper() }
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ v: NSView, context: Context) {
+        let k = context.coordinator; k.closed = { open = false }
+        if let p = k.popover {
+            p.behavior = held ? .transient : .applicationDefined
+            if open { (p.contentViewController as? NSHostingController<Content>)?.rootView = content } else { k.popover = nil; p.close() }
+        } else if open {
+            let p = NSPopover(), c = NSHostingController(rootView: content); c.sizingOptions = .preferredContentSize
+            p.contentViewController = c; p.behavior = held ? .transient : .applicationDefined; p.delegate = k; k.popover = p
+            DispatchQueue.main.async { if k.popover === p, v.window != nil { p.show(relativeTo: v.bounds, of: v, preferredEdge: v.isFlipped ? .maxY : .minY) } }
+        }
+    }
+    static func dismantleNSView(_ v: NSView, coordinator k: Keeper) { let p = k.popover; k.popover = nil; p?.close() }
 }
 
 /// What is in that window: whose mark it is, the comment, and what can be done with it.

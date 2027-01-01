@@ -273,13 +273,29 @@ struct Snug<Row: View>: View {
     }
 }
 
-/// Takes the toolbar of its window away and brings it back. (`toolbar(.hidden, for: .windowToolbar)` throws in a window without one.)
+/// Takes the toolbar of its window away and brings it back, and with it the ground of the title bar and the title, which would lie over the video as a light strip.
+/// (`toolbar(.hidden, for: .windowToolbar)` throws in a window without one.)
 struct ToolbarHider: NSViewRepresentable {
     let hidden: Bool
+
+    /// How the title bar was, to give it back.
+    final class Before { var bar: (clear: Bool, title: NSWindow.TitleVisibility, line: NSTitlebarSeparatorStyle)? }
+    func makeCoordinator() -> Before { Before() }
     func makeNSView(context: Context) -> NSView { NSView() }
     func updateNSView(_ v: NSView, context: Context) {
-        let show = !hidden
-        DispatchQueue.main.async { if let t = v.window?.toolbar, t.isVisible != show { t.isVisible = show } }
+        let hidden = hidden, before = context.coordinator
+        DispatchQueue.main.async { if let w = v.window { Self.set(w, hidden: hidden, before) } }
     }
-    static func dismantleNSView(_ v: NSView, coordinator: ()) { v.window?.toolbar?.isVisible = true }
+    static func set(_ w: NSWindow, hidden: Bool, _ before: Before) {
+        if let t = w.toolbar, t.isVisible == hidden { t.isVisible = !hidden }
+        if hidden {
+            if before.bar == nil { before.bar = (w.titlebarAppearsTransparent, w.titleVisibility, w.titlebarSeparatorStyle) }
+            if !w.titlebarAppearsTransparent { w.titlebarAppearsTransparent = true }      // again after every change: SwiftUI sets its own
+            if w.titleVisibility != .hidden { w.titleVisibility = .hidden }
+            if w.titlebarSeparatorStyle != .none { w.titlebarSeparatorStyle = .none }
+        } else if let b = before.bar {
+            before.bar = nil; w.titlebarAppearsTransparent = b.clear; w.titleVisibility = b.title; w.titlebarSeparatorStyle = b.line
+        }
+    }
+    static func dismantleNSView(_ v: NSView, coordinator: Before) { if let w = v.window { set(w, hidden: false, coordinator) } }
 }

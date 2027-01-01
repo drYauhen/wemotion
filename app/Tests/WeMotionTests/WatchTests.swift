@@ -161,6 +161,9 @@ extension WindowTests {
         var s = m.scene; s.props["duration"] = .number(60); s.layers = [.slide("A", duration: 60)]; m.scene = s; try await pause(1)
         m.mode = .video; try await until(60) { m.videoURL != nil && !m.videoRendering }; m.watch(true); if m.playing { m.togglePlay() }
         for t in [4.0, 25, 26.5, 28, 55] { m.addQuickMark(at: t) }; m.time = 27; try await pause(1); try await whole("tall")
-        m.scene.layers[0].d["opacity"] = .number(0.7); try await pause(1); XCTAssertFalse(m.videoIsCurrent); try await whole("tall-old"); m.watch(false); try await pause(1); try await whole("tall-back")
+        // the title bar has no ground of its own over the video, also after the window was drawn anew, and gets it back
+        XCTAssertTrue(window.titlebarAppearsTransparent); XCTAssertEqual(window.toolbar?.isVisible, false); XCTAssertEqual(window.titleVisibility, .hidden)
+        m.scene.layers[0].d["opacity"] = .number(0.7); try await pause(1); XCTAssertFalse(m.videoIsCurrent); try await whole("tall-old"); XCTAssertTrue(window.titlebarAppearsTransparent)
+        m.watch(false); try await pause(1); XCTAssertFalse(window.titlebarAppearsTransparent); XCTAssertEqual(window.toolbar?.isVisible, true); try await whole("tall-back")
     }
 }
