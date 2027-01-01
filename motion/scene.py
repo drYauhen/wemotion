@@ -45,6 +45,16 @@ def cropped(img, s):
     return img.crop((x0, y0, max(round((x + w) * W), x0 + 1), max(round((y + h) * H), y0 + 1)))
 
 
+def _sized(s, scene):
+    """The picture of an image layer at its size."""
+    img = _open_image(s["src"], scene); sc = s.get("scale", 1.0)
+    if "width" in s: sc = s["width"] / img.width
+    return cropped(img if sc == 1 else img.resize((round(img.width * sc), round(img.height * sc)), Image.LANCZOS), s)
+
+
+def _sized_key(p, s): return "sized", cache.stamp(p), s.get("width"), s.get("scale"), str(s.get("crop"))
+
+
 def _placeholder(label):
     w, h = 600, 400
     img = Image.new("RGBA", (w, h), (120, 120, 120, 140)); d = ImageDraw.Draw(img)
@@ -467,19 +477,14 @@ class Layer:
         if figures.windows(s.get("figures")) and os.path.exists(p := resolve(s["src"], scene)):
             try: return self._figures(p, s, scene)
             except (OSError, ValueError, RuntimeError) as e: self._warn(scene, f"Poses of {os.path.basename(p)}: {e}")
-        def sized():
-            img = _open_image(s["src"], scene); sc = s.get("scale", 1.0)
-            if "width" in s: sc = s["width"] / img.width
-            return cropped(img if sc == 1 else img.resize((round(img.width * sc), round(img.height * sc)), Image.LANCZOS), s)
-        p = resolve(s["src"], scene)
-        img = paper.memo(("sized", cache.stamp(p), s.get("width"), s.get("scale"), str(s.get("crop"))), sized) if os.path.exists(p) else sized()
+        p = resolve(s["src"], scene); img = paper.memo(_sized_key(p, s), lambda: _sized(s, scene)) if os.path.exists(p) else _sized(s, scene)
         self._set_frame(s, scene, img.size)
         pad, whole = 0, img
         if isinstance(s.get("outline"), dict) or edges.known(s.get("edge")): img, pad = self._cut(img, s, scene)
         if isinstance(s.get("pieces"), dict): return self._pieces(img, s, scene)
         u = Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)
         if os.path.exists(p):
-            self.fine = _open_image(s["src"], scene).width / (s["width"] if "width" in s else _open_image(s["src"], scene).width * s.get("scale", 1.0))
+            with Image.open(p) as im: self.fine = im.width / (s["width"] if "width" in s else im.width * s.get("scale", 1.0))
             if whole is not img: self.fine = min(self.fine, 1.0)      # a cut-out picture is made at its size
             elif self.fine > 1.05:
                 def finer(q, most=self.fine):
@@ -785,6 +790,7 @@ def _slide_of(layer): sp = layer.units[0].sprite; return getattr(sp, "slide", sp
 class Scene:
     def __init__(self, spec, base=None):
         """base: folder that relative asset paths are resolved against (the scene's project folder)."""
+        self.key = keep.name()     # of a slide that the editor keeps
         self.args = (spec, base)   # to rebuild the same scene in another process (parallel export)
         said = []; spec = frames.filled(slides.refuse_old(spec), said.append); spec["_base"] = base; spec["_warnings"] = said
         self.spec = spec; self.w, self.h = spec["width"], spec["height"]
@@ -859,7 +865,7 @@ class Scene:
         if self.relay: return self.relay.layers
         if self._found is None:
             row = {id(l) for l in self.layers if l.stage}       # the screens of a carousel fill the frame and are no background
-            self._found = row | {id(l) for l in collage.movers(self, row)}
+            self._found = row | {id(l) for l in keep.movers(self, lambda: collage.movers(self, row))}
         return self._found
 
     def has(self, layer): return layer.has(self.relay.moments(layer) if self.relay and id(layer) in self.relay.layers else None)

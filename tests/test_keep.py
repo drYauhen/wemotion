@@ -96,6 +96,28 @@ def test_who_had_it_is_named_and_not_everything_is_kept():
     assert sum(map(len, k.made.values())) <= keep.SPARE + 2 and keep.NOW is None
 
 
+def test_a_project_opened_again_knows_what_was_found():
+    """What drawing a slide has told is on the disk; another picture or a slide with something to warn of is looked at again."""
+    from motion import collage
+    was = os.environ.get("WEMOTION_CACHE"); drawn, real = [0], collage.place
+    def counted(*a, **k): drawn[0] += 1; return real(*a, **k)
+    def opened(s, d): drawn[0] = 0; sc = kept(keep.Keep(), s, d); return seen(sc, 1.0), drawn[0]
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as c:
+        os.environ["WEMOTION_CACHE"] = c; collage.place = counted
+        try:
+            s = full(d); plain = seen(fresh(s, d), 1.0); first, n = opened(s, d); again, m = opened(s, d)
+            assert first == again == plain and m < n / 2, (n, m)
+            Image.new("RGB", (900, 500), "#40C060").save(os.path.join(d, "a.png")); assert opened(s, d)[0] == seen(fresh(s, d), 1.0)
+            for f in os.listdir(os.path.join(c, "rest")): open(os.path.join(c, "rest", f), "w").close()      # a broken note is no note
+            assert opened(s, d)[0] == seen(fresh(s, d), 1.0)
+            bad = scene(slide(0, box(200), {"type": "image", "src": "gone.png", "position": [400, 270]}))
+            assert opened(bad, d)[0] == opened(bad, d)[0] == seen(fresh(bad, d), 1.0) and "gone.png" in str(opened(bad, d)[0])
+        finally:
+            collage.place = real
+            if was is None: os.environ.pop("WEMOTION_CACHE")
+            else: os.environ["WEMOTION_CACHE"] = was
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"): f(); print("ok", n)

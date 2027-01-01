@@ -252,10 +252,12 @@ def serve():
     scenes = OrderedDict()   # the last two: going into a slide and back does not build the project again
     ready = keep.Keep()      # and the slides in them: an edit builds only the one it was made in
     def built(req):
+        ahead.files(req["scene"], req.get("base"), many)
         new = ready.build(lambda: Scene(req["scene"], req.get("base")))
+        ahead.rests(new, many)
         for k in [k for k, s in scenes.items() if s.turn in ready.owners]: del scenes[k]      # they have lost slides to it; when they are asked for again, the slides go back
         return new
-    out = sys.stdout; helper = None; soon, pool = ahead.Ahead(), ThreadPoolExecutor(4); lines = queue.SimpleQueue()
+    out = sys.stdout; helper = None; soon, pool, many = ahead.Ahead(), ThreadPoolExecutor(4), ThreadPoolExecutor(8); lines = queue.SimpleQueue()
     def read():      # beside, so that there is something to do while nothing is asked for
         for line in sys.stdin: lines.put(line)
         lines.put(None)

@@ -1,9 +1,10 @@
 """The editor shows a moment at once when the frames of its clips are unpacked (motion/video.py). Only tools.serve uses this; a render unpacks as it goes.
 
-`ready`: before a frame is drawn, all that is missing for it is unpacked at the same time, and not clip by clip. `Ahead`: while nobody asks for
+`files`: before a project is built. `ready`: before a frame is drawn, all that is missing for it is unpacked at the same time, and not clip by clip. `Ahead`: while nobody asks for
 anything, the rest of the project is unpacked, first what follows the playhead. ffmpeg works beside, the scene itself is only read between two requests."""
+import os
 from concurrent.futures import ThreadPoolExecutor, wait
-from . import video
+from . import keep, video
 
 STEP = 0.5              # s of the project between two looks at it; a piece of a clip lasts two
 LIMIT = 3 * 2 ** 30     # bytes that one run of the editor unpacks ahead: the cache has an end, too (motion/cache.py)
@@ -23,16 +24,57 @@ def needs(sc, t):
                 elif b.frames: m = b.moment(b.at(p.t)[0], src.end); i = None if m is None else min(max(int(m * src.clip.info["fps"] + 1e-4), 0), src.clip.count - 1)
                 else: i = src.index(max(b.at(p.t)[1] - p.layer.start, 0.0))
             except (ValueError, IndexError, ZeroDivisionError): continue
-            if i is None: continue
-            c = min(max(i, 0), src.clip.count - 1) // src.clip.per
-            box = (src.box or ()) if src.cut and src.outline[0] == "auto" and not src.clip.alpha else None
-            if not src.clip.has(c, box): out[src.clip.dir, c, box] = src.clip, c, box
+            _need(out, src, i)
     return out
+
+
+def rests(sc, pool):
+    """After a project is built: where things lie at rest is asked next (collage.movers). Of the slides that nobody has looked at yet the first pieces of the clips are unpacked together."""
+    todo = {}
+    def look(s):
+        for l in s.layers:
+            for u in l.units:
+                src = getattr(u.sprite, "source", None)
+                if isinstance(src, video.VideoSource): _need(todo, src, src.index(0.0))
+                if l.is_slide and hasattr(u.sprite, "scene") and not keep.looked(u.sprite.scene): look(u.sprite.scene)
+    look(sc)
+    if len(todo) > 1: wait([pool.submit(_make, *x) for x in todo.values()])
+
+
+def _need(out, src, i):
+    if i is None: return
+    c = min(max(i, 0), src.clip.count - 1) // src.clip.per
+    box = (src.box or ()) if src.cut and src.outline[0] == "auto" and not src.clip.alpha else None
+    if not src.clip.has(c, box): out[src.clip.dir, c, box] = src.clip, c, box
 
 
 def ready(sc, t, pool):
     todo = needs(sc, t)
     if len(todo) > 1: wait([pool.submit(_make, *x) for x in todo.values()])
+
+
+def files(spec, base, pool):
+    """Before a project is built: its pictures are read and its clips asked at the same time, and not one by one."""
+    from . import page, paper, scene
+    here = {"_base": base, "fps": spec.get("fps"), "_warnings": []}; pictures, clips = {}, set()
+    def look(o):
+        if isinstance(o, list): return [look(v) for v in o]
+        if not isinstance(o, dict): return
+        if o.get("type") == "image" and isinstance(o.get("src"), str) and not o.get("figures") and os.path.isfile(p := scene.resolve(o["src"], here)):
+            k = scene._sized_key(p, o)
+            if not paper.known(k): pictures[k] = o
+        elif o.get("type") == "video" and isinstance(o.get("src"), str): clips.add(scene.resolve(o["src"], here))
+        for v in o.values(): look(v)
+    look(spec); clips.update(f for f in page.shown(spec, here) if isinstance(f, str))
+    def quiet(make, *a):
+        try: return make(*a)
+        except (OSError, ValueError, TypeError, RuntimeError, ZeroDivisionError): return None      # who needs it tries again and says what is wrong
+    def clip(p):
+        if video.probe(p)["alpha"] is not None: video.clear(p)
+    asked = [pool.submit(quiet, clip, p) for p in clips]
+    for k, made in [(k, pool.submit(quiet, scene._sized, o, here)) for k, o in pictures.items()]:
+        if (v := made.result()) is not None: paper.memo(k, lambda: v)
+    wait(asked)
 
 
 def _make(clip, c, box, calm=False):

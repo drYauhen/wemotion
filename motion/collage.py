@@ -99,6 +99,7 @@ def _mask(scene, layer, q):
     sc = getattr(layer.units[0].sprite, "scene", None) if layer.is_slide and layer.units else None; key = None
     if sc is not None and sc.masks is not None:      # a slide that the editor has kept looks as it did (motion/keep.py)
         key = json.dumps([{k: v for k, v in layer.spec.items() if k != "layers"}, scene.w, scene.h, q], sort_keys=True, default=repr)
+        if key not in sc.masks and (m := keep.seen(sc, key)) is not None: sc.masks[key] = m
         if key in sc.masks: return sc.masks[key]
     elif scene.kept_by and layer.spec["type"] in keep.STILL and not layer.spec.get("outline") and not layer.spec.get("edge"):      # Scene.layout reads the picture of a cut-out one, that has to be drawn
         key = scene.kept_by.rest_key(layer, scene, q); m = scene.kept_by.rest(key)
@@ -110,7 +111,7 @@ def _mask(scene, layer, q):
         if u.group is not None: m = mul(base, u.group.matrix(0.0, None, True)[0])
         place(img, u.sprite, {}, m)
     m = np.asarray(img.getchannel("A")) > 100
-    if key and layer.is_slide: sc.masks[key] = m
+    if key and layer.is_slide: sc.masks[key] = m; keep.see(sc, key, m)
     elif key: scene.kept_by.rest(key, m)
     return m
 

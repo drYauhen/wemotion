@@ -111,13 +111,19 @@ class MovingSprite(Sprite):
 
     @property
     def img(self):
+        if self._img is None and self._rough is None: self.draw_first()
         if self._img is None: self._img = self._rough.resize([max(1, round(v)) for v in self.size], Image.BILINEAR) if self._rough else Image.new("RGBA", self.size)   # only its size is asked before the first frame
         return self._img
 
     @img.setter
     def img(self, v): self._img, self._rough = v, None
 
-    def pixels(self): return (self._rough, self.size) if self._rough else (self.img, self.img.size)
+    def draw_first(self):
+        """Somebody asks for the picture before a frame was drawn."""
+
+    def pixels(self):
+        if self._img is None and self._rough is None: self.draw_first()
+        return (self._rough, self.size) if self._rough else (self.img, self.img.size)
 
 
 class LiveSprite(MovingSprite):
@@ -126,7 +132,9 @@ class LiveSprite(MovingSprite):
     whole sprite on top of what the source draws."""
     def __init__(self, source, pivot, pos):
         super().__init__(source.size, pivot, pos)
-        self.source = source; self.at(0.0)
+        self.source = source      # its first picture is drawn when it is asked for: a long project has dozens of clips
+
+    def draw_first(self): self.at(0.0)
 
     def at(self, t, rest=False):
         self.show(self.source.frame(0.0 if rest else max(t, 0.0)))
