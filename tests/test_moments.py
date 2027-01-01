@@ -1,4 +1,3 @@
-import os
 """What an agent gets about a project without looking for it: .venv/bin/python tests/test_moments.py
 The pass over all frames, the log of errors, quick marks and what is on the picture at a moment."""
 import json, os, subprocess, sys, tempfile
@@ -87,8 +86,10 @@ def test_all_marks_at_once():
     except Say as e: assert "no quick marks" in str(e)
 
 
-def test_small_pictures_of_marks(tmp_path):
+def test_small_pictures_of_marks():
+    from pathlib import Path
     from PIL import Image
+    tmp_path = Path(tempfile.mkdtemp(dir=TMP))
     s = nested(); d = str(tmp_path); (tmp_path / "marks").mkdir(); Image.new("RGB", (640, 360), "#FF0000").save(tmp_path / "marks" / "2 at 1.000 s.jpg")
     text, pic = Work().quick_marks(s, d); rows = {l.split(" |")[0]: l.split(" | ")[-1] for l in text["text"].split("\n")[1:]}
     assert rows["2"] == str(tmp_path / "marks" / "2 at 1.000 s.jpg")                     # what the person saw
