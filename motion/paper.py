@@ -224,6 +224,7 @@ _memo = OrderedDict()
 
 
 def forget(key): _memo.pop(key, None)
+def known(key): return key in _memo
 
 
 def _weight(v):

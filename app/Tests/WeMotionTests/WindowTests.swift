@@ -1397,3 +1397,17 @@ extension WindowTests {
         try await panel("color-settings", Form { Section("Effects") { EffectRow(e: Binding(get: { m.scene.layers.first { $0.id == c }?.d["effects"]?.array?.first?.object ?? [:] }, set: { _ in }), info: EffectCatalog.shared.info("color"), expanded: .constant(true), up: nil, down: nil, remove: {}) } }.formStyle(.grouped), NSSize(width: 360, height: 760))
     }
 }
+
+extension WindowTests {
+    /// From the click on a project until its first picture. Needs a project "Bam" in the library copy.
+    func testOpeningALongProject() async throws {
+        try await Task.sleep(nanoseconds: 6_000_000_000); let m = model!; m.refreshProjects(); window.orderFront(nil)
+        guard let p = m.projects.first(where: { $0.name == "Bam" }) else { throw XCTSkip("no such project") }
+        for i in 1...2 {
+            let a = Date(); m.openProject(p); while m.screen != .editor { try await Task.sleep(nanoseconds: 5_000_000) }
+            let b = Date(); while m.waiting != nil { try await Task.sleep(nanoseconds: 5_000_000) }
+            print("OPEN", i, String(format: "editor %.2f picture %.2f s", b.timeIntervalSince(a), Date().timeIntervalSince(a)))
+            try await Task.sleep(nanoseconds: 8_000_000_000); m.showLibrary(); while m.screen != .library { try await Task.sleep(nanoseconds: 20_000_000) }
+        }
+    }
+}

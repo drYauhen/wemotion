@@ -31,8 +31,15 @@ CLEAR = ("yuva", "rgba", "bgra", "argb", "abgr", "gbrap", "ya", "pal8")      # p
 ALPHA = {"vp8": "libvpx", "vp9": "libvpx-vp9"}      # the usual decoders of WebM leave the transparency out
 
 
-@lru_cache(64)
+@lru_cache(512)
 def _probe(stamp, path):
+    """ffprobe takes 0.04 s a clip: what it said is kept, a long project asks it about dozens."""
+    d = cache.recall("probe", stamp)
+    if d is None: d = _ask(path); cache.keep("probe", stamp, d)
+    return d
+
+
+def _ask(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                         "stream=codec_name,pix_fmt,width,height,avg_frame_rate,duration:stream_tags=alpha_mode:stream_side_data=rotation:format=duration", "-of", "json", path],
                        capture_output=True, text=True)
@@ -55,7 +62,7 @@ def probe(path):
     return _probe(cache.stamp(path), path)
 
 
-@lru_cache(64)
+@lru_cache(512)
 def _clear(stamp, path):
     """Is a clip whose file can be transparent so in fact? Many programs write ProRes 4444 with nothing to see through. A few moments are looked at, once."""
     p = os.path.join(cache.folder("alpha"), hashlib.sha1(stamp.encode()).hexdigest()[:20])
@@ -71,6 +78,9 @@ def _clear(stamp, path):
     with open(p) as f: return f.read() == "1"
 
 
+def clear(path): return _clear(cache.stamp(path), path)
+
+
 def _decoder(info): return ["-c:v", info["alpha"]] if info["alpha"] else []
 
 
@@ -80,7 +90,7 @@ class Clip:
         self.path, self.info = path, probe(path)
         self.w = next((t for t in TIERS if t >= width), None)
         self.w = min(self.w or self.info["width"], self.info["width"])
-        self.alpha = self.info["alpha"] is not None and _clear(cache.stamp(path), path)
+        self.alpha = self.info["alpha"] is not None and clear(path)
         self.ext = "png" if self.alpha else "jpg"
         key = hashlib.sha1(f"{cache.stamp(path)}|{self.w}|2{'a' * self.alpha}".encode()).hexdigest()[:20]
         self.dir = cache.folder("video", key); os.utime(self.dir); self.there = set()

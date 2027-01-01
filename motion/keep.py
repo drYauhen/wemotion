@@ -5,8 +5,10 @@ key takes the scene that was built for it before, with all pictures in it. Only 
 
 One finished slide belongs to one project at a time, because the slide around it changes it: it plays on under a transition, its clock
 moves. Whoever takes it puts it back to how it was built, and the scene that had it before is not used any more (`owners`)."""
-import json, os
+import base64, functools, glob, hashlib, json, os
 from collections import OrderedDict
+import numpy as np
+from . import cache
 
 NOW = None        # the Keep of the build that is going on, or None
 SPARE = 64        # finished slides that no open scene uses: for undo, and for the way back into the project
@@ -16,7 +18,7 @@ OWN = ("_box", "_times", "_row", "_route", "_area", "_sides", "_lead", "collage"
 
 
 class Keep:
-    def __init__(self): self.masks = OrderedDict(); self.made, self.turn, self.owners, self.memo = OrderedDict(), None, set(), {}
+    def __init__(self): self.masks = OrderedDict(); self.made, self.turn, self.owners, self.memo = OrderedDict(), None, set(), {}; self.next = None
 
     def build(self, make):
         """make() -> a Scene, with the finished slides that fit. `owners`: the scenes that have lost some of theirs to it."""
@@ -56,7 +58,7 @@ class Keep:
             fresh = old.place, sub["_place"]; fresh[0].up, fresh[0].by = fresh[1].up, fresh[1].by
             if old.clock and sub.get("_clock"): old.clock.up = sub["_clock"].up
             old.as_built(); self.made.move_to_end(key); return old
-        new = make(sub); new.turn = self.turn; new.keep_built()
+        self.next = key; new = make(sub); new.turn = self.turn; new.keep_built()
         if key: self.made.setdefault(key, []).append(new); self.made.move_to_end(key)
         return new
 
@@ -78,7 +80,7 @@ class Keep:
         c = spec.get("_clock")
         if c is None: return None
         k = id(c)
-        if k not in self.memo: self.memo[k] = c, hash((json.dumps(spec.get("_song"), sort_keys=True, default=repr), round(c.offset, 6), c.period, tuple(c.beats), tuple(sorted(c.downbeats)), str(c.audio)))      # with the clock itself: its id stays its own
+        if k not in self.memo: self.memo[k] = c, hash_of((json.dumps(spec.get("_song"), sort_keys=True, default=repr), round(c.offset, 6), c.period, tuple(c.beats), tuple(sorted(c.downbeats)), str(c.audio)))      # with the clock itself: its id stays its own
         return self.memo[k][1]
 
     def _files(self, said, sub):
@@ -97,6 +99,47 @@ class Keep:
             try: st = os.stat(os.path.join(base or "", path)); self.memo[path] = [path, st.st_size, st.st_mtime_ns]
             except (OSError, ValueError): self.memo[path] = path
         return self.memo[path]
+
+
+# What was found out about a slide by drawing it is also kept on the disk (cache "rest"): a project that is opened again does not draw all of its slides first.
+
+def name():
+    """The key of the slide that is being built now, for its scene."""
+    if NOW is None: return None
+    key, NOW.next = NOW.next, None; return key
+
+
+@functools.lru_cache(1)
+def _engine():
+    """Another version of the program may draw something else."""
+    return hash_of(sorted((f, os.stat(f).st_mtime_ns) for f in glob.glob(os.path.join(os.path.dirname(__file__), "**", "*.py"), recursive=True)))
+
+
+def hash_of(o): return hashlib.sha1(json.dumps(o, default=repr).encode()).hexdigest()
+def _fine(sc): return not any(s.spec["_warnings"] for s in _whole(sc))      # what goes wrong is said when it is drawn: then it is drawn each time
+
+
+def movers(sc, make):
+    """make() -> the layers of a slide that `inside_effects` go to."""
+    if sc.key is None: return make()
+    k = _engine() + "movers" + sc.key; got = cache.recall("rest", k)
+    if got is not None and all(i < len(sc.layers) for i in got): return [sc.layers[i] for i in got]
+    made = make()
+    if _fine(sc): cache.keep("rest", k, [i for i, l in enumerate(sc.layers) if any(l is m for m in made)])
+    return made
+
+
+def looked(sc): return sc.key is not None and cache.recall("rest", _engine() + "movers" + sc.key) is not None
+
+
+def seen(sc, key):
+    """Where a slide lies at rest, if that was found before."""
+    d = cache.recall("rest", _engine() + key + sc.key) if sc.key else None
+    return None if d is None else np.unpackbits(np.frombuffer(base64.b64decode(d["bits"]), np.uint8), count=d["size"][0] * d["size"][1]).reshape(d["size"]).astype(bool)
+
+
+def see(sc, key, m):
+    if sc.key and _fine(sc): cache.keep("rest", _engine() + key + sc.key, {"size": m.shape, "bits": base64.b64encode(np.packbits(m)).decode()})
 
 
 def _asks(o):
@@ -121,4 +164,4 @@ def _libraries():
             for f in fs:
                 try: st = os.stat(os.path.join(p, f)); out.append([os.path.join(p, f), st.st_size, st.st_mtime_ns])
                 except OSError: pass
-    return hash(json.dumps(sorted(out)))
+    return hash_of(sorted(out))
