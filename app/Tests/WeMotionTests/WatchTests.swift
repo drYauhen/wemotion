@@ -138,3 +138,16 @@ extension WindowTests {
         m.mode = .video; try await pause(1); XCTAssertTrue(m.videoIsCurrent, "the same after it was closed"); XCTAssertFalse(m.videoRendering)
     }
 }
+
+extension WindowTests {
+    /// A tall video over the whole window: marks close together, the bar under them, an old video. Look at the pictures.
+    func testWatchATallOne() async throws {
+        let m = model!; m.quiet = true; m.videoPercent = 25; m.createProject(name: "Tall \(UUID().uuidString.prefix(4))", kind: .blank, width: 1080, height: 1920); try await until { m.projectDir != nil && m.screen == .editor }
+        window.styleMask.insert([.fullSizeContentView, .closable]); window.toolbarStyle = .unified; window.contentView = nil
+        window.contentViewController = NSHostingController(rootView: ContentView().environmentObject(m)); window.setContentSize(NSSize(width: 1440, height: 900)); window.orderFront(nil)
+        var s = m.scene; s.props["duration"] = .number(60); s.layers = [.slide("A", duration: 60)]; m.scene = s; try await pause(1)
+        m.mode = .video; try await until(60) { m.videoURL != nil && !m.videoRendering }; m.watch(true); if m.playing { m.togglePlay() }
+        for t in [4.0, 25, 26.5, 28, 55] { m.addQuickMark(at: t) }; m.time = 27; try await pause(1); try shot("tall")
+        m.scene.layers[0].d["opacity"] = .number(0.7); try await pause(1); XCTAssertFalse(m.videoIsCurrent); try shot("tall-old"); m.watch(false); try await pause(1); try shot("tall-back")
+    }
+}

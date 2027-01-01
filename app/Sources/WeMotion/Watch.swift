@@ -170,10 +170,10 @@ struct OldFilm: View {
     }
 }
 
-/// Only the video, over the whole window of the app: nothing lies on the picture. Under it one bar as wide as the video, for the time and for the marks.
+/// Only the video, over the whole window of the app: nothing lies on the picture. Under it one bar for the time, and right above that a thin strip for the marks.
 struct WatchView: View {
     @EnvironmentObject var model: AppModel
-    static let side: CGFloat = 76, below: CGFloat = 52, above: CGFloat = 14
+    static let side: CGFloat = 76, below: CGFloat = 52 + WatchBar.marks, above: CGFloat = 14
 
     /// As large as fits between the buttons, but not larger than the video is.
     static func size(in room: CGSize, of video: CGSize) -> CGSize {
@@ -208,7 +208,7 @@ struct WatchView: View {
                         Spacer()
                         Timed(playhead: model.playhead) { Text(clock($0)) }.font(.caption).monospacedDigit().foregroundStyle(.gray).padding(.bottom, 8)
                     }
-                    .frame(width: Self.side, height: s.height + 34)
+                    .frame(width: Self.side, height: s.height + 34 + WatchBar.marks)
                 }
             }
             .buttonStyle(.plain).foregroundStyle(.white)
@@ -217,28 +217,42 @@ struct WatchView: View {
     }
 }
 
-/// Click or drag to go there; the marks lie on it.
+/// Click or drag to go there. The marks have a strip of their own above it, so that a drag along the bar never takes one of them with it.
 struct WatchBar: View {
     @EnvironmentObject var model: AppModel
     let width: CGFloat
-    static let height: CGFloat = 20
+    static let height: CGFloat = 20, strip: CGFloat = 16, marks: CGFloat = strip + 2
 
     var body: some View {
         let span = model.videoSpan, from = span.lowerBound, dur = max(span.upperBound - from, 0.01)
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.16))
-            Timed(playhead: model.playhead) { t in
-                let x = CGFloat(((t - from) / dur).clamped(0, 1)) * width
-                RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.34)).frame(width: x)
-                    .overlay(alignment: .trailing) { Rectangle().fill(.white).frame(width: 2).offset(x: 1) }
+        let flags = model.scene.markers.filter { span.contains($0.t) }, quick = model.scene.quickMarks.filter { span.contains($0.t) }
+        VStack(spacing: Self.marks - Self.strip) {
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.1))
+                ForEach(flags) { m in MarkFlag(marker: m, width: width, duration: dur, from: from) }
+                ForEach(quick) { m in QuickFlag(mark: m, width: width, duration: dur, from: from) }
             }
-            Color.clear.contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { v in model.time = from + Double(v.location.x / max(width, 1)).clamped(0, 1) * dur; model.peek.hide() })
-            ForEach(model.scene.markers.filter { span.contains($0.t) }) { m in MarkFlag(marker: m, width: width, duration: dur, from: from) }
-            ForEach(model.scene.quickMarks.filter { span.contains($0.t) }) { m in QuickFlag(mark: m, width: width, duration: dur, from: from) }
+            .frame(width: width, height: Self.strip, alignment: .topLeading)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.16))
+                Timed(playhead: model.playhead) { t in
+                    let x = CGFloat(((t - from) / dur).clamped(0, 1)) * width
+                    RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.34)).frame(width: x)
+                        .overlay(alignment: .trailing) { Rectangle().fill(.white).frame(width: 2).offset(x: 1) }
+                }
+                Group {      // where exactly a mark is: only to be seen
+                    ForEach(flags) { m in line((m.t - from) / dur, .yellow) }
+                    ForEach(quick) { m in line((m.t - from) / dur, m.color) }
+                }
+                .allowsHitTesting(false)
+                Color.clear.contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { v in model.time = from + Double(v.location.x / max(width, 1)).clamped(0, 1) * dur; model.peek.hide() })
+            }
+            .frame(width: width, height: Self.height).modifier(Peeks(lift: Self.marks))
         }
-        .frame(width: width, height: Self.height).modifier(Peeks())
     }
+
+    private func line(_ x: Double, _ c: Color) -> some View { Rectangle().fill(c.opacity(0.8)).frame(width: 1).offset(x: CGFloat(x) * width) }
 }
 
 /// A bar of buttons that never asks the window for more room than there is: their names go when it gets narrow.

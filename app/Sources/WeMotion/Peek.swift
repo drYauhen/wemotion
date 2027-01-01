@@ -106,11 +106,12 @@ struct PeekView: View {
 struct Peeks: ViewModifier {
     @EnvironmentObject var model: AppModel
     var inset: CGFloat = 0
+    var lift: CGFloat = 0      // what lies right above the bar and is not to be covered
     @State private var bar = CGRect.zero
     func body(content: Content) -> some View {
         content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bar = $0 }
             .onContinuousHover { h in
-                if case .active(let p) = h { model.peek(x: p.x, bar: bar, inset: inset) } else { model.peek.hide() }
+                if case .active(let p) = h { model.peek(x: p.x, bar: CGRect(x: bar.minX, y: bar.minY - lift, width: bar.width, height: bar.height + lift), inset: inset) } else { model.peek.hide() }
             }
             .onDisappear { model.peek.hide() }
     }
