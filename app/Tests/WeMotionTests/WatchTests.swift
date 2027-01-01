@@ -59,13 +59,14 @@ final class WatchTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: mine.path)); XCTAssertFalse(FileManager.default.fileExists(atPath: own.deletingLastPathComponent().path))
     }
 
-    /// In Video mode a click on the bar draws the playhead and not the whole window; that follows at rest.
+    /// In Video mode and in Animate a click on the bar draws the playhead and not the whole window; that follows at rest.
     func testThePlayheadMovesAlone() async throws {
         let m = model(); m.films[[]] = Film(url: try made("a"), scene: m.videoKey, range: nil, percent: m.videoPercent); m.mode = .video
         for _ in 0..<400 where m.screen != .library { try await Task.sleep(nanoseconds: 50_000_000) }      // the library and the catalog come in first, that is the last thing they do
         m.screen = .editor; try await Task.sleep(nanoseconds: 500_000_000); var all = 0, head = 0; let a = m.objectWillChange.sink { all += 1 }, b = m.playhead.$time.dropFirst().sink { _ in head += 1 }
         for i in 1...10 { m.time = Double(i) / 10 }; XCTAssertEqual(head, 10); XCTAssertEqual(all, 0); try await Task.sleep(nanoseconds: 600_000_000); XCTAssertEqual(all, 1)
-        m.mode = .animate; all = 0; m.time = 3; XCTAssertGreaterThan(all, 0); withExtendedLifetime((a, b)) {}
+        m.mode = .animate; try await Task.sleep(nanoseconds: 600_000_000); all = 0; m.time = 3; XCTAssertEqual(all, 0)
+        m.mode = .edit; all = 0; m.time = 4; XCTAssertGreaterThan(all, 0); withExtendedLifetime((a, b)) {}
     }
 
     /// The timeline keeps room after the last thing; the bar under the video does not, so its end is the last frame.

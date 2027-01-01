@@ -941,6 +941,7 @@ their feet on one line (`figures` in `motion/video.py`).
 
 Frames and masks are unpacked by ffmpeg, only where needed, into `~/Library/Caches/WeMotion` (or `$WEMOTION_CACHE`;
 the oldest clips go above 8 GB). The figure finder needs macOS 14 and the Swift compiler (Xcode or its command line tools).
+While the app rests the engine unpacks the clips of the rest of the project ahead (`motion/ahead.py`, up to 3 GB a run), so a jump to a new place does not wait for them.
 
 ## Web pages
 What layers cannot do (liquid letters, WebGL, generated drawing) an agent can write as a small web page. On the timeline it is an ordinary transparent clip: a layer of type `video` with `page` instead of `src`.

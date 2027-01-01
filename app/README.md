@@ -167,7 +167,7 @@ every level: layers, timeline, inspector.
   - Inspector: name, text size, time, place, and whether the zone takes all lines while it is on or only those sent to it. Panels are zones for sent lines; *free panel* is the one a figure walking over the panels has left last, so lines take turns with it.
   - Lyrics inspector → **Where lines stand** sends all lines, all verses or only Verse 1 to a zone and gives them a size; the small rectangle before a line in Words & Roles does it for that line.
 - **Video and timeline stay in sync**: in Video mode the red playhead follows the playing video, and clicking or
-  dragging on a timeline seeks the video. A click there redraws only the playhead (`Playhead`, `Timed` in `Watch.swift`); the rest of the window follows when it rests.
+  dragging on a timeline seeks the video. A click there redraws only the playhead (`Playhead`, `Timed` in `Watch.swift`); the rest of the window follows when it rests. Animate does the same.
   Render in an open slide's window still exports the whole project.
   The pointer over the time bar shows the frame a click would go to (`Peek.swift`). It comes out of a tiny second video, `<name>.small.mp4` beside the preview: 8 pictures a second, all key frames, made by itself once.
 - **Quick marks**: the key M while it plays (the song goes on), or a double click on an empty place of the Marks lane. A blue flag with a number, to talk about that moment: an agent asks for it by its number. What you see at that moment is kept as a small picture in the folder `marks` of the project, for an agent to show in the chat; it goes with the mark.
