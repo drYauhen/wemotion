@@ -256,14 +256,26 @@ def file(layer, scene):
 
 
 def shown(o, scene):
-    """The files that the pages in a scene are shown with now: a scene that was built with others is an old one."""
+    """The files that the pages in a scene are shown with now: a scene that was built with others is an old one. Asked before every frame of the editor, so
+    every folder is looked at once, and what a page shows is worked out again only when something in its folder is another."""
     from .scene import resolve
-    if isinstance(o, list): return [x for v in o for x in shown(v, scene)]
-    if not isinstance(o, dict): return []
-    if o.get("type") == "video" and isinstance(o.get("page"), dict):
-        try:
-            f = resolve(o["page"].get("folder") or "", scene); a = asset(f)
-            if a.get("song"): return [key(f, a, values(a, o["page"].get("values")), 0), *sorted(_clips(os.path.join(f, "clips")))]      # which one it is depends on its place in the song
-            return [file(o, scene)[0]]
-        except (ValueError, OSError, RuntimeError) as e: return [str(e)]
-    return [x for v in o.values() if isinstance(v, (dict, list)) for x in shown(v, scene)]
+    looked = {}
+    def one(o):
+        f = resolve(o["page"].get("folder") or "", scene)
+        if f not in looked: looked[f] = (*((p, (st := os.stat(p)).st_size, st.st_mtime_ns) for p in _files(f)), tuple(sorted(_clips(os.path.join(f, "clips")))))
+        k = f, scene.get("fps"), json.dumps(o, sort_keys=True, default=repr)
+        if k not in _shown or _shown[k][0] != looked[f]:
+            a = asset(f); _shown[k] = looked[f], [key(f, a, values(a, o["page"].get("values")), 0), *looked[f][-1]] if a.get("song") else [file(o, scene)[0]]      # which one it is depends on its place in the song
+            while len(_shown) > 2000: del _shown[next(iter(_shown))]
+        return _shown[k][1]
+    def go(o):
+        if isinstance(o, list): return [x for v in o for x in go(v)]
+        if not isinstance(o, dict): return []
+        if o.get("type") == "video" and isinstance(o.get("page"), dict):
+            try: return one(o)
+            except (ValueError, OSError, RuntimeError) as e: return [str(e)]
+        return [x for v in o.values() if isinstance(v, (dict, list)) for x in go(v)]
+    return go(o)
+
+
+_shown = {}

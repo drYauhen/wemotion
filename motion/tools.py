@@ -1,6 +1,7 @@
 """Helpers for the GUI shell: preset catalog, YAML saving, preview server mode."""
-import ast, copy, glob, inspect, json, math, os, re, shutil, sys, traceback
+import ast, copy, glob, inspect, json, math, os, queue, re, shutil, sys, threading, traceback
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from . import arrange, bubble, collage, easing, edges, frames, palette, presets, relay, restyle, ribbon, transitions
 from .graphics import FONT_DIRS
 
@@ -246,7 +247,7 @@ def serve():
     {"id": 1, "cmd": "still", "scene": {...}, "t": 1.2, "path": "/tmp/f.png", "base": "/project", "bg": "#223344"}
     {"id": 2, "cmd": "catalog"}"""
     from .scene import Scene
-    from . import cache, graphics, keep, page, trouble, video
+    from . import ahead, cache, graphics, keep, page, trouble, video
     page.MAKES = False; cache.prune(); video.keep(1024)   # a changed setting builds the scene again: its clips are ready then
     scenes = OrderedDict()   # the last two: going into a slide and back does not build the project again
     ready = keep.Keep()      # and the slides in them: an edit builds only the one it was made in
@@ -254,8 +255,18 @@ def serve():
         new = ready.build(lambda: Scene(req["scene"], req.get("base")))
         for k in [k for k, s in scenes.items() if s.turn in ready.owners]: del scenes[k]      # they have lost slides to it; when they are asked for again, the slides go back
         return new
-    out = sys.stdout; helper = None
-    for line in sys.stdin:
+    out = sys.stdout; helper = None; soon, pool = ahead.Ahead(), ThreadPoolExecutor(4); lines = queue.SimpleQueue()
+    def read():      # beside, so that there is something to do while nothing is asked for
+        for line in sys.stdin: lines.put(line)
+        lines.put(None)
+    threading.Thread(target=read, daemon=True).start()
+    def asked():
+        while True:
+            try: line = lines.get(timeout=0.03 if lines.empty() and soon.step() else None)
+            except queue.Empty: continue
+            if line is None: return
+            yield line
+    for line in asked():
         line = line.strip()
         if not line: continue
         req, tried = {}, None
@@ -271,6 +282,7 @@ def serve():
                 while len(scenes) > 2: scenes.popitem(last=False)
                 at, rest = float(req.get("t", 0)), bool(req.get("rest"))
                 if req.get("preview"):   # the editor: drawn at this part of its size, handed over as plain RGBA bytes
+                    if not rest: ahead.ready(scene, at, pool); soon.go(scene, at)
                     with graphics.quick(req["preview"]):
                         img = scene.render(at, rest, req["preview"]); boxes, m, roles = scene.layout(), scene.inside_has(), scene.inside_roles()
                     with open(req["path"], "wb") as f: f.write(img.tobytes())

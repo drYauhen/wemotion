@@ -83,27 +83,41 @@ class Clip:
         self.alpha = self.info["alpha"] is not None and _clear(cache.stamp(path), path)
         self.ext = "png" if self.alpha else "jpg"
         key = hashlib.sha1(f"{cache.stamp(path)}|{self.w}|2{'a' * self.alpha}".encode()).hexdigest()[:20]
-        self.dir = cache.folder("video", key); os.utime(self.dir)
+        self.dir = cache.folder("video", key); os.utime(self.dir); self.there = set()
         self.count = max(1, int(math.floor(self.info["duration"] * self.info["fps"] + 1e-3)))
         self.per = max(1, round(CHUNK * self.info["fps"]))
 
-    def _chunk(self, c, kind="f", box=None):
+    def has(self, c, box=None):
+        """Is piece c unpacked, and the figure found in this part of it? (`box`: () = in all of it, None = nobody asks.)"""
+        if (c, box) not in self.there and os.path.isdir(self._dir(c)) and (box is None or os.path.isdir(self._dir(c, "m", box))): self.there.add((c, box))
+        return (c, box) in self.there
+
+    def unpack(self, c, box=None, calm=False):
+        """`calm`: for later (motion/ahead.py), others go first."""
+        self._chunk(c, calm=calm)
+        if box is not None: self._chunk(c, "m", box or None)
+
+    def weight(self, c): d = self._dir(c); return sum(f.stat().st_size for f in os.scandir(d)) if os.path.isdir(d) else 0
+
+    def _dir(self, c, kind="f", box=None): return os.path.join(self.dir, f"{kind}{'-'.join(map(str, box)) + '_' if box else ''}{c:05d}")
+
+    def _chunk(self, c, kind="f", box=None, calm=False):
         """Folder with the frames (f) or the subject masks (m) of chunk c. Made aside and renamed: renders run in parallel.
         box: masks of this part of the frame alone (px)."""
-        d = os.path.join(self.dir, f"{kind}{'-'.join(map(str, box)) + '_' if box else ''}{c:05d}")
+        d = self._dir(c, kind, box)
         if os.path.isdir(d): return d
         with open(d + ".lock", "w") as lock:   # the other render processes wait instead of doing the same work
             fcntl.flock(lock, fcntl.LOCK_EX)
-            return d if os.path.isdir(d) else self._make(d, c, kind, box)
+            return d if os.path.isdir(d) else self._make(d, c, kind, box, calm)
 
-    def _make(self, d, c, kind, box):
+    def _make(self, d, c, kind, box, calm=False):
         tmp = f"{d}.{os.getpid()}"; os.makedirs(tmp, exist_ok=True)
         if kind == "f":
             fps = self.info["fps"]
             size = f"scale={self.w}:-2:flags=lanczos:out_color_matrix=bt601:out_range=pc"; how = ["-q:v", "2"]      # a JPEG is read with the colors of bt601, a clip is mostly written in bt709
             if self.alpha:       # colors are made smaller together with their transparency, or the dark behind them comes into the edge
                 size = f"format=gbrap,premultiply=inplace=1,{size},unpremultiply=inplace=1" if self.w != self.info["width"] else "null"; how = ["-pix_fmt", "rgba", "-compression_level", "1"]
-            r = subprocess.run(["ffmpeg", "-y", "-v", "error", *(_decoder(self.info) if self.alpha else ()), "-ss", f"{c * self.per / fps:.5f}", "-i", self.path, "-an",
+            r = subprocess.run([*(("nice", "-n", "10") if calm else ()), "ffmpeg", "-y", "-v", "error", *(_decoder(self.info) if self.alpha else ()), "-ss", f"{c * self.per / fps:.5f}", "-i", self.path, "-an",
                                 "-vf", f"fps={fps:.5f}:start_time=0,{size}", "-frames:v", str(self.per),
                                 *how, os.path.join(tmp, f"%04d.{self.ext}")], capture_output=True, text=True)
             if r.returncode: shutil.rmtree(tmp, ignore_errors=True); raise RuntimeError("ffmpeg: " + r.stderr.strip()[-300:])
