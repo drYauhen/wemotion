@@ -27,10 +27,12 @@ def _ends_with(parent):
     _stop()
 
 
-def _stop(*_):
-    give_up()
-    for p in multiprocessing.active_children(): p.kill()    # to stop the pool in good order can hang: a process that was stopped keeps the lock of the others
-    os._exit(1)
+def _stop():
+    """In a thread of its own: the main one may be waiting for the very thing that is ended here. Whatever goes wrong, the process ends."""
+    try:
+        give_up()
+        for p in multiprocessing.active_children(): p.kill()    # to stop the pool in good order can hang: a process that was stopped keeps the lock of the others
+    finally: os._exit(1)
 
 
 def main():
@@ -75,7 +77,7 @@ def main():
     ap.add_argument("--serve", action="store_true")
     ap.add_argument("--base", help="folder for relative asset paths (default: the scene file's folder)")
     a = ap.parse_args()
-    if a.progress: threading.Thread(target=_ends_with, args=(os.getppid(),), daemon=True).start(); signal.signal(signal.SIGTERM, _stop)
+    if a.progress: threading.Thread(target=_ends_with, args=(os.getppid(),), daemon=True).start(); signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=_stop, daemon=True).start())
 
     if a.catalog: print(json.dumps(tools.catalog(), ensure_ascii=False)); return
     if a.serve: tools.serve(); return

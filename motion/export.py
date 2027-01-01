@@ -46,7 +46,8 @@ def give_up():
     for proc, outputs in _NOW:
         proc.kill(); proc.wait()
         for p in outputs:
-            if os.path.isfile(p): os.remove(p)
+            try: os.remove(p)
+            except FileNotFoundError: pass      # two threads may be at it
 
 
 def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t1=None, scale=1.0, fps=None, rate=None):
