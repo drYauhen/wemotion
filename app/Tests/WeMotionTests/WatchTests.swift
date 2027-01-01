@@ -62,9 +62,8 @@ final class WatchTests: XCTestCase {
     /// In Video mode a click on the bar draws the playhead and not the whole window; that follows at rest.
     func testThePlayheadMovesAlone() async throws {
         let m = model(); m.films[[]] = Film(url: try made("a"), scene: m.videoKey, range: nil, percent: m.videoPercent); m.mode = .video
-        var begun = Date(); let w = m.objectWillChange.sink { begun = Date() }      // the library and the catalog come in first
-        for _ in 0..<100 where Date().timeIntervalSince(begun) < 0.8 { try await Task.sleep(nanoseconds: 100_000_000) }
-        w.cancel(); var all = 0, head = 0; let a = m.objectWillChange.sink { all += 1 }, b = m.playhead.$time.dropFirst().sink { _ in head += 1 }
+        for _ in 0..<400 where m.screen != .library { try await Task.sleep(nanoseconds: 50_000_000) }      // the library and the catalog come in first, that is the last thing they do
+        m.screen = .editor; try await Task.sleep(nanoseconds: 500_000_000); var all = 0, head = 0; let a = m.objectWillChange.sink { all += 1 }, b = m.playhead.$time.dropFirst().sink { _ in head += 1 }
         for i in 1...10 { m.time = Double(i) / 10 }; XCTAssertEqual(head, 10); XCTAssertEqual(all, 0); try await Task.sleep(nanoseconds: 600_000_000); XCTAssertEqual(all, 1)
         m.mode = .animate; all = 0; m.time = 3; XCTAssertGreaterThan(all, 0); withExtendedLifetime((a, b)) {}
     }
@@ -151,17 +150,17 @@ extension WindowTests {
 extension WindowTests {
     /// A tall video over the whole window: marks close together, the bar under them, an old video. Look at the pictures.
     func testWatchATallOne() async throws {
-        let m = model!; m.quiet = true; m.videoPercent = 25
+        try await pause(4); let m = model!; m.quiet = true; m.videoPercent = 25
         window.styleMask.insert([.fullSizeContentView, .closable]); window.toolbarStyle = .unified; window.contentView = nil
-        window.contentViewController = NSHostingController(rootView: ContentView().environmentObject(m)); window.setContentSize(NSSize(width: 1440, height: 900)); window.orderFront(nil)
+        let c = NSHostingController(rootView: ContentView().environmentObject(m)); c.sizingOptions = []; window.contentViewController = c; window.setContentSize(NSSize(width: 1440, height: 900)); window.orderFront(nil)
         m.createProject(name: "Tall \(UUID().uuidString.prefix(4))", kind: .blank, width: 1080, height: 1920); try await until { m.projectDir != nil && m.screen == .editor }
-        func whole(_ name: String) throws {
-            window.setContentSize(NSSize(width: 1440, height: 900)); let v = try XCTUnwrap(window.contentView?.superview); v.layoutSubtreeIfNeeded(); let r = try XCTUnwrap(v.bitmapImageRepForCachingDisplay(in: v.bounds)); v.cacheDisplay(in: v.bounds, to: r)
+        func whole(_ name: String) async throws {
+            window.setContentSize(NSSize(width: 1440, height: 900)); try await pause(1); XCTAssertEqual(m.screen, .editor); let v = try XCTUnwrap(window.contentView?.superview); v.layoutSubtreeIfNeeded(); let r = try XCTUnwrap(v.bitmapImageRepForCachingDisplay(in: v.bounds)); v.cacheDisplay(in: v.bounds, to: r)
             XCTAssertGreaterThan(v.bounds.width, 1000); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/\(name).png"))
         }
         var s = m.scene; s.props["duration"] = .number(60); s.layers = [.slide("A", duration: 60)]; m.scene = s; try await pause(1)
         m.mode = .video; try await until(60) { m.videoURL != nil && !m.videoRendering }; m.watch(true); if m.playing { m.togglePlay() }
-        for t in [4.0, 25, 26.5, 28, 55] { m.addQuickMark(at: t) }; m.time = 27; try await pause(1); try whole("tall")
-        m.scene.layers[0].d["opacity"] = .number(0.7); try await pause(1); XCTAssertFalse(m.videoIsCurrent); try whole("tall-old"); m.watch(false); try await pause(1); try whole("tall-back")
+        for t in [4.0, 25, 26.5, 28, 55] { m.addQuickMark(at: t) }; m.time = 27; try await pause(1); try await whole("tall")
+        m.scene.layers[0].d["opacity"] = .number(0.7); try await pause(1); XCTAssertFalse(m.videoIsCurrent); try await whole("tall-old"); m.watch(false); try await pause(1); try await whole("tall-back")
     }
 }

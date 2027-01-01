@@ -164,10 +164,15 @@ struct OldFilm: View {
         if model.videoRendering, model.videoURL != nil {
             Timed(playhead: model.videoProgress) { ProgressView(value: $0) }.frame(width: 90).help("A new video is being made. The one before can be watched until then.")
         } else if model.videoURL != nil, !model.videoIsCurrent {
-            Button { model.ensureVideo(asked: true) } label: { Label("Old, Make Anew", systemImage: "arrow.clockwise") }.tint(.orange)
+            Button { model.ensureVideo(asked: true) } label: { Label { Text("Old, Make Anew") } icon: { Warning() } }
                 .help("The scene has changed since this video was made. It can be watched and marked as it is; this makes a new one.")
         }
     }
+}
+
+/// The sign of a warning: round and bright orange. Red is for errors alone.
+struct Warning: View {
+    var body: some View { Image(systemName: "exclamationmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .orange).font(.system(size: 17, weight: .bold)).frame(height: 13) }      // larger than the words, but the row stays as high as it is
 }
 
 /// Only the video, over the whole window of the app: nothing lies on the picture. Under it one bar for the time, and right above that a thin strip for the marks.
