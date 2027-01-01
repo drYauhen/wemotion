@@ -1,7 +1,11 @@
 """Templates: a saved slide with empty places, put into a project and bound to its song.
 
-A template is a folder with a scene.yaml that has one slide in it: motion/templates/<name>/ or <library>/Templates/<name>/ (saved in the app,
-app/Sources/WeMotion/Templates.swift). Its pictures: `thumb.png`, and for a style `thumb <style>.png`. What it makes is an ordinary slide, without a link back.
+A template is a folder with a scene.yaml that has one slide in it. Where it lies says whose it is:
+- motion/templates/<name>/ is a part of the program, like its code. Nobody renames, changes or throws it away from the app, a person gets a copy (`own`). Whoever changes the
+  form of a scene or a setting brings these along in the same change; tests/test_ready.py draws every one of them, in every style.
+- <library>/Templates/<name>/ belongs to the person (saved in the app, app/Sources/WeMotion/Templates.swift).
+Its pictures: `thumb.png`, and for a style `thumb <style>.png`. What it makes is an ordinary slide, without a link back. A web page in a template goes into the project with it;
+a ready one names it where it lies in the program, `page: {folder: ../../pages/Paper World/paper-world}`, so there is one of it.
 
 `template` stands only in a template and is gone from the slide it makes:
 
@@ -11,8 +15,10 @@ app/Sources/WeMotion/Templates.swift). Its pictures: `thumb.png`, and for a styl
     template: {words: 3, upper: true}                                     # on a text: the model for what is sung. One text for up to three words, each comes when it is sung
 
 A place of a person, `place: {name: Heroine, size: [900, 1290], fit: figure}`: the figure in the picture or clip is found and made as high as the
-place, standing on its lower side; it is not the whole file that is fitted. When the clip cuts the head off, the words are moved over the cut."""
-import copy, glob, math, os, re, statistics, subprocess, tempfile
+place, standing on its lower side; it is not the whole file that is fitted. When the clip cuts the head off, the words are moved over the cut.
+`fit: cover`: the file fills the place also when it is cut out by an outline. `place: {with: Outside}` is no place of its own: it gets the file that `Outside` gets,
+the same people once more, in front of something."""
+import copy, glob, math, os, re, shutil, statistics, subprocess, tempfile
 import yaml
 from . import cache, palette, restyle, words
 from .looks import user_dir as looks_dir
@@ -25,9 +31,18 @@ FAST = 0.2       # nobody reads a word that is there for less, it is joined with
 def user_dir(): return os.path.join(os.path.dirname(looks_dir()), "Templates")
 
 
+def _in(f): return [os.path.dirname(p) for p in sorted(glob.glob(os.path.join(glob.escape(f), "*", "scene.yaml")))]
+
+
+def ready(): return {os.path.basename(f): f for f in _in(BUILTIN)}
+
+
 def folders():
-    """{name: folder}; one of the user's takes the place of a ready one of the same name."""
-    return {os.path.basename(os.path.dirname(p)): os.path.dirname(p) for f in (BUILTIN, user_dir()) for p in sorted(glob.glob(os.path.join(glob.escape(f), "*", "scene.yaml")))}
+    """{name: folder}. A ready one keeps its name: one of the person's that is called the same, older than the ready one, is listed as `Go, mine`."""
+    out = ready()
+    for f in _in(user_dir()):
+        n = os.path.basename(f); out[next(x for x in (n, f"{n}, mine", *(f"{n}, mine {i}" for i in range(2, 999))) if x not in out)] = f
+    return out
 
 
 def read(name):
@@ -47,7 +62,23 @@ def _all(slide):
         if l.get("type") == "slide" and not isinstance(l.get("place"), dict): yield from _all(l)
 
 
-def places(slide): return [l for l, _ in _all(slide) if isinstance(l.get("place"), dict) and l.get("type") not in ("text", "bubble")]
+def places(slide): return [l for l, _ in _all(slide) if isinstance(l.get("place"), dict) and l.get("type") not in ("text", "bubble") and not l["place"].get("with")]
+
+
+def together(slide, name):
+    """The layers that show what stands in the place `name`, too."""
+    return [l for l, _ in _all(slide) if isinstance(l.get("place"), dict) and l["place"].get("with") == name]
+
+
+def own(name, to, style=None):
+    """A ready template as one of the person's, in the new folder `to`. It gets its usual style: one sees what one changes, and what was changed by hand stays when it is put in, in any style."""
+    from .agent import Work
+    spec, slide, f = read(name); shutil.copytree(f, to)
+    for l, _ in _all(slide):
+        if (p := (l.get("page") or {}).get("folder")) and not os.path.isabs(p) and not os.path.realpath(os.path.join(f, p)).startswith(os.path.realpath(f) + os.sep): l["page"]["folder"] = Work._copy_page(os.path.join(f, p), to)
+    use = style or (slide.get("template") or {}).get("style")
+    if use and any(l.get("role") for l, _ in _all(slide)): restyle.restyle(spec, slide, use)
+    with open(os.path.join(to, "scene.yaml"), "w", encoding="utf-8") as o: yaml.safe_dump(spec, o, sort_keys=False, allow_unicode=True, width=160)
 
 
 def _called(l): return str(l["place"].get("name") or l.get("name") or l["type"])
@@ -219,7 +250,7 @@ def fill(l, src, folder, canvas, more=None, long=None):
         k = min(box[1] / ((b[3] - b[1]) * H), box[0] * 1.15 / ((b[2] - b[0]) * W)); foot = cy + box[1] / 2 - (0 if b[3] > 0.985 else 40)      # who is cut below stands behind the floor
         l["width"] = round(W * k); l["position"] = [round(cx - ((b[0] + b[2]) / 2 - 0.5) * W * k), round(foot - (b[3] - 0.5) * H * k)]
         if b[1] < 0.012: cut = foot - (b[3] - b[1]) * H * k
-    elif l.get("outline") or kind == "svg": l["width"] = round(min(box[0], box[1] * W / H))
+    elif l.get("outline") and l["place"].get("fit") != "cover" or kind == "svg": l["width"] = round(min(box[0], box[1] * W / H))
     else:
         have, want = W / H, box[0] / box[1]
         if have > want * 1.005: p = want / have; l["width"] = round(box[0] / p); l["crop"] = [round((1 - p) / 2, 4), 0, round(p, 4), 1]
@@ -282,6 +313,7 @@ def make(name, spec, folder, bring, slide=(), line=None, to_line=None, start=Non
         o = f if isinstance(f, dict) else {"src": f}
         if not o.get("src"): raise ValueError(f"the place “{n}” needs `src`")
         cut = fill(free[n], bring(o["src"]), folder, [W, H], o, length - float(free[n].get("start") or 0))
+        for l in together(made, n): fill(l, free[n]["src"], folder, [W, H], o)
         if cut is not None and free[n].get("role") == "figure": cuts.append((n, cut, free[n]))
     big = max(cuts, key=lambda c: c[2]["place"]["size"][1], default=None)
     if big and big[2]["place"]["size"][1] >= max(l["place"].get("size", [0, 0])[1] for l in free.values()): words_down(made, big[1]); say.append(f"The head of “{big[0]}” is cut off in its file, so the words stand over the cut")
@@ -290,6 +322,8 @@ def make(name, spec, folder, bring, slide=(), line=None, to_line=None, start=Non
         if c is not big: say.append(f"The head of “{c[0]}” is cut off in its file and nothing covers it: another moment of it (`from`) or another file is better")
     for l in places(made):
         if l.get("src") and not l["src"].startswith("assets/") and os.path.exists(p := os.path.join(home, l["src"])): l["src"] = bring(p)
+    for l, _ in _all(made):
+        if (p := (l.get("page") or {}).get("folder")) and not os.path.isabs(p) and os.path.isdir(p := os.path.join(home, p)): l["page"]["folder"] = bring(os.path.normpath(p))
     left = [n for n, l in free.items() if not l.get("src") and not l.get("page") and not l.get("layers")]
     if left: say.append("Still empty: " + ", ".join(left))
     if ws and any(l.get("type") == "lyrics" and not l.get("off") for l in sc.get("layers") or []): say.append("The slide around it shows the lyrics, too: these lines are seen twice until they are turned off there")

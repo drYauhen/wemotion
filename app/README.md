@@ -122,7 +122,7 @@ every level: layers, timeline, inspector.
   once, on what holds the slides (the top line of the layer list, with nothing selected). A slide in it shows only its *Role*,
   with a button to those settings: for panels its share of the
   room, which part is seen, or *over the panels* / *behind the frames* for a figure that walks from one into the next.
-- **Templates**: a saved slide with empty places. The button **Templates** on the main screen has all of them: a click opens one like a project (`TemplatesPlace.swift`), of a ready one your own copy is made. Slides made from it before stay as they are. A single layer can be saved, too.
+- **Templates**: a saved slide with empty places. The button **Templates** on the main screen has all of them: a click opens one like a project (`TemplatesPlace.swift`), of a ready one your own copy is made, it cannot be renamed or thrown away. Slides made from it before stay as they are. A single layer can be saved, too.
   Mark the layers to replace with *Template → A place to fill* (a picture, a video, a text
   or a whole slide, at any depth), then *Save as Template…* on the slide. *+ → Slide from a Template…* puts a new slide in; its inspector
   lists the **Places**: choose or drop a file for each, or fill the empty ones at once. A picture fills its place and is cropped, a

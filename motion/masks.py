@@ -2,7 +2,7 @@
 
 `lift(files)` runs a small Swift helper (motion/lift/lift.swift), compiled once into the cache. `subject_mask(path)` is
 the cached mask of one picture; `outline(mask)` turns a mask into points a person can drag."""
-import hashlib, os, subprocess
+import hashlib, os, subprocess, threading
 import numpy as np
 from PIL import Image
 from . import cache
@@ -15,7 +15,7 @@ def tool(source=SOURCE):
     with open(source, "rb") as f: key = hashlib.sha1(f.read()).hexdigest()[:12]
     p = os.path.join(cache.folder("bin"), f"{os.path.splitext(os.path.basename(source))[0]}-{key}")
     if not os.path.exists(p):
-        tmp = f"{p}.{os.getpid()}"
+        tmp = f"{p}.{os.getpid()}.{threading.get_ident()}"
         r = subprocess.run(["swiftc", "-O", source, "-o", tmp], capture_output=True, text=True)
         if r.returncode: raise RuntimeError("could not build the subject finder: " + r.stderr.strip()[-300:])
         os.replace(tmp, p)

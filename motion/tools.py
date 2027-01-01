@@ -310,6 +310,9 @@ def serve():
             elif cmd == "templates":
                 from . import templates
                 resp = {"ok": True, "templates": templates.listing()}
+            elif cmd == "own_template":      # a copy of a ready one, for the person to change
+                from . import templates
+                templates.own(req["name"], req["to"]); resp = {"ok": True}
             elif cmd == "use_template":
                 from . import agent
                 l, styles, say = agent.Work().use_template(req["scene"], req["base"], req["name"], req.get("way") or [], **req["given"]); resp = {"ok": True, "layer": l, "styles": styles, "say": say}

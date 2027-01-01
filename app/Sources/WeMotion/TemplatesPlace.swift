@@ -21,19 +21,13 @@ extension AppModel {
         Task { if let own = await copyTemplate(t) { openProject(ProjectInfo(url: own, modified: .now, thumb: nil)) } }
     }
 
-    /// A ready one is given its usual style on the way: one sees what one changes, and what was changed by hand is known and stays when it is put in, in any style.
+    /// A ready one is copied by the engine: with the web pages it uses, and in its usual style (`own` in motion/templates.py).
     @discardableResult
     func copyTemplate(_ t: TemplateInfo) async -> URL? {
         let to = freeTemplateURL(t.name + (t.ready ? ", mine" : " copy"))
         do {
             try FileManager.default.createDirectory(at: templatesDir, withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: t.url, to: to)
-            if t.ready, let style = t.style {
-                let file = to.appendingPathComponent("scene.yaml").path, r = try await server.call(["cmd": "load", "path": file])
-                guard let scene = r["scene"] as? [String: Any], let i = (scene["layers"] as? [[String: Any]])?.firstIndex(where: { $0["type"] as? String == "slide" }) else { return to }
-                let made = try await server.call(["cmd": "restyle", "scene": scene, "index": i, "style": style])
-                _ = try await server.call(["cmd": "save_yaml", "scene": made["scene"] ?? scene, "path": file])
-            }
+            if t.ready { _ = try await server.call(["cmd": "own_template", "name": t.name, "to": to.path]) } else { try FileManager.default.copyItem(at: t.url, to: to) }
             return to
         } catch { alert("Couldn't copy the template", error.localizedDescription); return nil }
     }

@@ -5,7 +5,8 @@ text file, `scene.yaml`. A Python engine (`motion/`) draws it, a macOS app (`app
 
 Two kinds of work:
 - **Design** in a project: read this page, then only the parts you need. Do not change the code in `motion/` or `app/`.
-- **Code** of the program: `README.md` (engine, file format), `app/README.md` (the app).
+- **Code** of the program: `README.md` (engine, file format), `app/README.md` (the app). The templates and pages that come with it (`motion/templates/`, `motion/pages/`) are a part of the code: a change of the file format or of a setting
+  brings them along at once, and `.venv/bin/python tests/test_ready.py` has to pass before anything goes to main (`README.md`, "What comes with the program").
 
 Talk with Eugene in Russian. Everything written into the program, projects and docs is in English.
 
@@ -47,6 +48,7 @@ Eugene's view of the whole (2026-12-29), for design and for code. It is a direct
    A project needs no song. Background music, a noise or steps are `{type: sound, src: ...}` layers; a clip is silent until it has `sound: true` (`README.md`, "Sounds").
    An excerpt that would end abruptly: `fade_out: 3` in `music`, or on a sound or a clip (`fade_in` too, seconds). Do not put the song in as a plain sound for that, it would lose its words and beats.
    Look first whether a template fits a moment (`templates`, or `--templates`): it says what happens in it, when it suits and which places it has. `use_template` puts it on a line of the song in a style, as an ordinary slide. The title of the song, with a badge for the artist, is the template `Song Title`.
+   People cut out of a clip before a calm pastel landscape: `Paper Landscape`. One clip seen through a window in another: `Paper Window`. Both of clocks or of photo frames (`guide` with the topic `Paper World`).
 4. **Write the scene.** Rough first: what is there and when (`start`, `duration`), slides where things belong together, then motion, effects last.
 5. **Check it** after every edit, until it says OK:
 

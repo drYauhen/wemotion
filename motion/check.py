@@ -79,7 +79,7 @@ ANIM = {"preset": TEXT, "style": TEXT, "duration": NUM, "easing": TEXT, "params"
 BLOCKS = {     # small blocks: key of the layer -> its keys
     "stroke": {"width": NUM, "color": COLOR}, "shadow": {"offset": XY, "blur": NUM, "opacity": NUM, "color": COLOR},
     "ground_shadow": {"rest": NUM, "air": NUM, "after": one("keep", "fade"), "distance": NUM, "softness": NUM, "color": COLOR},
-    "outline": {"mask": one("auto", "form", "points", "full"), "points": LIST, "form": TEXT}, "place": {"name": TEXT, "size": XY, "fit": one("figure"), "at": XY},
+    "outline": {"mask": one("auto", "form", "points", "full"), "points": LIST, "form": TEXT}, "place": {"name": TEXT, "size": XY, "fit": one("figure", "cover"), "with": TEXT, "at": XY},
     "pieces": {"count": NUM, "style": one("torn", "mosaic"), "rim": NUM, "loose": NUM, "seams": YES, "border": NUM, "edge": EDGE, "paper": COLOR, "seed": NUM},
     "pose_beats": {"every": one("beat", "half", "two", "bar", "even"), "quiet": one("bar", "hold", "keep"), "hits": NUM, "frames": LIST},
     "strip": {"direction": one("left", "right", "up", "down"), "speed": NUM, "gap": NUM, "rows": NUM, "row_gap": NUM, "counter": YES, "stagger": YES, "offset": NUM},

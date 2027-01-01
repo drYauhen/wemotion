@@ -15,7 +15,8 @@ struct TemplateInfo: Identifiable {
     var about = "", suits = "", styles: [String] = [], style: String?, thumbs: [String: NSImage] = [:], words = false, ready = false, timed = false      // motion/templates.py
     /// It is put in by the engine, in a style and on the words or beats of the song.
     var isStaged: Bool { timed }
-    var name: String { url.lastPathComponent }
+    var called: String?      // as the engine lists it: one of the person's that is called like a ready one is “Go, mine”
+    var name: String { called ?? url.lastPathComponent }
     var sceneURL: URL { url.appendingPathComponent("scene.yaml") }
 }
 
@@ -23,6 +24,8 @@ extension Layer {
     var isMedia: Bool { ["image", "video", "svg"].contains(type) }
     var canBePlace: Bool { isMedia || isSlide || ["text", "bubble"].contains(type) }
     var isPlace: Bool { d["place"]?.object != nil }
+    /// The place whose file it shows, too: it is filled together with that one and is no place of its own (motion/templates.py).
+    var placeWith: String? { d["place"]?.object?["with"]?.string }
     var placeName: String {
         let n = d["place"]?.object?["name"]?.string ?? ""
         return n.isEmpty ? title : n
@@ -62,7 +65,7 @@ enum PlaceFit {
         clear(&d)
         d["type"] = .string(type); d["src"] = .string(src); d["scale"] = nil
         let have = Double(s.width / s.height), want = box[0] / box[1]
-        if d["outline"] != nil || type == "svg" { d["width"] = n(min(box[0], box[1] * have)); return }
+        if d["outline"] != nil && d["place"]?.object?["fit"]?.string != "cover" || type == "svg" { d["width"] = n(min(box[0], box[1] * have)); return }
         if have > want * 1.005 {
             let part = want / have; d["width"] = n(box[0] / part); d["crop"] = ClipPart.value(CGRect(x: (1 - part) / 2, y: 0, width: part, height: 1))
         } else {
@@ -85,6 +88,7 @@ extension SceneDoc {
         var seen: Set<String> = []
         func walk(_ doc: SceneDoc, _ i: Int, _ path: [Int]) -> [Place] {
             let l = doc.layers[i]
+            if l.placeWith != nil { return [] }
             if l.isPlace { return [Place(path: path + [i], layer: l)] }
             guard l.isSlide else { return [] }
             if let u = l.use, !seen.insert(u).inserted { return [] }   // the same slide in one more place
@@ -140,6 +144,7 @@ extension SceneDoc {
     mutating func emptyPlaces(_ size: (Layer) -> [Double]?) {
         for p in layers.indices.flatMap({ places(in: $0) }) {
             change(at: p.path) { doc, i in
+                for k in doc.layers.indices where doc.layers[k].placeWith == doc.layers[i].placeName { PlaceFit.clear(&doc.layers[k].d) }
                 var l = doc.layers[i], o = l.d["place"]?.object ?? [:]
                 if (o["name"]?.string ?? "").isEmpty { o["name"] = .string(l.title) }
                 if l.isSlide {
@@ -196,11 +201,11 @@ extension AppModel {
         let own = templates()
         guard let r = try? await server.call(["cmd": "templates"]), let list = JSONValue(any: r["templates"]).array else { return own }
         func picture(_ v: JSONValue?) -> NSImage? { v?.string.flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }.flatMap { NSImage(data: $0) } }
-        let staged = list.compactMap(\.object).filter { !($0["styles"]?.array ?? []).isEmpty }.map { o in
+        let staged = list.compactMap(\.object).filter { $0["ready"] == .bool(true) || $0["timed"] == .bool(true) || !($0["styles"]?.array ?? []).isEmpty }.map { o in
             TemplateInfo(url: URL(fileURLWithPath: o["folder"]?.string ?? ""), thumb: picture(o["thumb"]), about: o["about"]?.string ?? "", suits: o["suits"]?.string ?? "",
-                         styles: (o["styles"]?.array ?? []).compactMap(\.string), style: o["style"]?.string, thumbs: (o["thumbs"]?.object ?? [:]).compactMapValues(picture), words: o["words"] == .bool(true), ready: o["ready"] == .bool(true), timed: o["timed"] == .bool(true))
+                         styles: (o["styles"]?.array ?? []).compactMap(\.string), style: o["style"]?.string, thumbs: (o["thumbs"]?.object ?? [:]).compactMapValues(picture), words: o["words"] == .bool(true), ready: o["ready"] == .bool(true), timed: o["timed"] == .bool(true), called: o["name"]?.string)
         }
-        return staged + own.filter { t in !staged.contains { $0.name == t.name } }
+        return staged + own.filter { t in !staged.contains { $0.url.standardizedFileURL.path == t.url.standardizedFileURL.path } }
     }
 
     /// The lines of the lead voice as the open timeline hears them.
@@ -365,6 +370,11 @@ extension AppModel {
                 let kept = l.d["place"]?.object?["size"]?.array?.compactMap(\.double) ?? []
                 let box = PlaceFit.box(kept, shown: self.shownSize(l)) ?? [doc.width * 0.4, doc.height * 0.4]
                 PlaceFit.fill(&doc.layers[i].d, type: type, src: src, size: size, box: box)
+                let grown = kept.count == 2 && kept[0] > 0 ? box[0] / kept[0] : 1
+                for k in doc.layers.indices where k != i && doc.layers[k].placeWith == l.placeName {      // the same file once more, in front of something
+                    guard let b = doc.layers[k].d["place"]?.object?["size"]?.array?.compactMap(\.double), b.count == 2 else { continue }
+                    PlaceFit.fill(&doc.layers[k].d, type: type, src: src, size: size, box: b.map { $0 * grown })
+                }
                 var o = l.d["place"]?.object ?? [:]; o["size"] = .array(box.map { .number($0.rounded()) }); doc.layers[i].d["place"] = .object(o)
             }
         }
@@ -506,12 +516,12 @@ struct TemplatePicker: View {
                     }.padding(2)
                 }.frame(minHeight: 300)
             }
-            if let t = now, !t.styles.isEmpty {
+            if let t = now, !t.styles.isEmpty || !t.about.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     if !t.about.isEmpty { Text(t.about) }
                     if !t.suits.isEmpty { Text(t.suits).foregroundStyle(.secondary) }
                     HStack(spacing: 20) {
-                        Picker("Style", selection: $style) { if !t.isStaged { Text("as saved").tag("") }; ForEach(t.styles, id: \.self) { Text($0).tag($0) } }.fixedSize()
+                        if !t.styles.isEmpty { Picker("Style", selection: $style) { if !t.isStaged { Text("as saved").tag("") }; ForEach(t.styles, id: \.self) { Text($0).tag($0) } }.fixedSize() }
                         if t.words, !model.linesHere.isEmpty {
                             Picker("Made for", selection: $line) {
                                 Text("the beats, from the playhead").tag(-1)
@@ -575,10 +585,13 @@ struct TemplatePicker: View {
 extension AppModel {
     /// The project as it is, and the way of numbers to the open slide.
     var agentScene: (spec: Any, way: [Int]) { (JSONValue.object(project.json).any, trail.compactMap { o in o.doc.layers.firstIndex { $0.id == o.id } }) }
+    // A ready one is a part of the program: nothing in the app renames it or throws it away.
     func renameTemplate(_ t: TemplateInfo, to name: String) {
+        guard !t.ready else { return }
         do { try FileManager.default.moveItem(at: t.url, to: freeTemplateURL(name)) } catch { alert("Couldn't rename", error.localizedDescription) }
     }
     func trashTemplate(_ t: TemplateInfo) {
+        guard !t.ready else { return }
         do { try FileManager.default.trashItem(at: t.url, resultingItemURL: nil) } catch { alert("Couldn't move to Trash", error.localizedDescription) }
     }
 }

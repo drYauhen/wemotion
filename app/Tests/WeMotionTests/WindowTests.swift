@@ -240,7 +240,28 @@ final class WindowTests: XCTestCase {
         let all = await model.allTemplates(), again = try XCTUnwrap(all.first { $0.name == "Go, mine" }); XCTAssertTrue(again.isStaged, "it keeps its timing")
         try await open("Go Template, Color Bands"); await model.insertStaged(again, style: "Thin Line", line: model.linesHere[1]); let put = try XCTUnwrap(model.scene.layers.first { $0.title == "Go, mine" })
         XCTAssertEqual(model.scene.opened(put).layers.first { $0.d["role"] == .string("background") }?.d["color"], .string("#112233"), "changed by hand, it stays in every style"); XCTAssertEqual(put.d["style"], .string("Thin Line")); model.scene = whole; try await pause(2)
-       ; XCTAssertEqual(all.filter(\.ready).map(\.name), ["Go"])
+        XCTAssertTrue(all.filter(\.ready).map(\.name).contains("Go"))
+    }
+    /// Every template that comes with the program, in an empty project: it is listed, cannot be thrown away, a copy of it opens, and it is put in with its web page and without a word from the engine.
+    func testReadyTemplates() async throws {
+        let fm = FileManager.default; for t in model.templates() where t.url.lastPathComponent.contains(", mine") || t.url.lastPathComponent == "Paper Window" { try fm.removeItem(at: t.url) }
+        let here = try fm.contentsOfDirectory(atPath: model.readyTemplatesDir.path).filter { !$0.hasPrefix(".") }.sorted(), ready = await model.allTemplates().filter(\.ready)
+        XCTAssertEqual(ready.map(\.name).sorted(), here); XCTAssertTrue(ready.allSatisfy { $0.thumb != nil && $0.isStaged && !$0.about.isEmpty })
+        for t in ready { model.trashTemplate(t); model.renameTemplate(t, to: "Gone"); XCTAssertTrue(fm.fileExists(atPath: t.sceneURL.path)) }
+        let window = try XCTUnwrap(ready.first { $0.name == "Paper Window" }), copied = await model.copyTemplate(window), own = try XCTUnwrap(copied)
+        XCTAssertTrue(fm.fileExists(atPath: own.appendingPathComponent("assets/paper-world/asset.json").path)); try fm.copyItem(at: own, to: model.templatesDir.appendingPathComponent("Paper Window"))
+        let all = await model.allTemplates(); XCTAssertEqual(all.filter { $0.name == "Paper Window" }.map(\.ready), [true], "the name belongs to the ready one"); XCTAssertEqual(all.filter { !$0.ready && $0.name.hasPrefix("Paper Window, mine") }.count, 2)
+        model.inTemplates = true; try await pause(2); try shot("ready-templates"); model.inTemplates = false
+        model.createProject(name: "Ready \(UUID().uuidString.prefix(4))", kind: .blank, width: 1920, height: 1080); try await until { self.model.screen == .editor && self.model.projectDir != nil }; try await pause(1)
+        let pic = try XCTUnwrap(model.projectDir).appendingPathComponent("try.png"); try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(window.thumb?.tiffRepresentation))?.representation(using: .png, properties: [:])).write(to: pic)
+        for t in ready {
+            model.selected = []; await model.insertStaged(t, style: t.style, line: nil); let i = try XCTUnwrap(model.scene.layers.firstIndex { $0.title == t.name }, t.name)
+            for p in model.scene.places(in: i) where p.layer.isMedia { model.fillPlace(p.path, with: pic) }
+            try await pause(3)
+        }
+        let made = try XCTUnwrap(model.scene.layers.first { $0.title == "Paper Window" }), inside = model.scene.opened(made).layers
+        XCTAssertEqual(inside.compactMap { $0.d["src"]?.string }.count, 3, "the people before the window came along"); XCTAssertEqual(inside.first { $0.placeWith != nil }?.d["crop"], inside[0].d["crop"])
+        model.mode = .animate; model.time = 2; try await until(60) { self.model.warnings.isEmpty }; XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)"); try await pause(3); try shot("ready-in-a-project")
     }
     private func XCTUnwrapAsync<T>(_ v: T?) async throws -> T { try XCTUnwrap(v) }
 

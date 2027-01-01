@@ -1,0 +1,12 @@
+{"name": "Paper World", "page": "index.html", "size": [1920, 1080], "duration": 12, "transparent": true, "song": true,
+ "controls": [
+  {"id": "scene", "name": "Scene", "kind": "choice", "value": "landscape", "options": ["landscape", "window"]},
+  {"id": "thing", "name": "Made of", "kind": "choice", "value": "clocks", "options": ["clocks", "photo frames"], "shared": true},
+  {"id": "colors", "name": "Colors", "kind": "choice", "value": "mint to coral", "options": ["mint to coral", "lilac evening", "peach morning"], "shared": true},
+  {"id": "moves", "name": "Movement", "kind": "number", "value": 0.5, "min": 0, "max": 1},
+  {"id": "pace", "name": "Hands per beat, minutes", "kind": "number", "value": 2, "min": 0, "max": 10, "when": {"thing": ["clocks"]}},
+  {"id": "hands", "name": "Hands", "kind": "choice", "value": "whole", "options": ["whole", "at the rim", "none"], "when": {"thing": ["clocks"], "scene": ["window"]}},
+  {"id": "clouds", "name": "Clouds", "kind": "check", "value": true, "when": {"scene": ["landscape"]}},
+  {"id": "x", "name": "Window, across", "kind": "number", "value": 1500, "min": 0, "max": 1920, "when": {"scene": ["window"]}},
+  {"id": "y", "name": "Window, down", "kind": "number", "value": 600, "min": 0, "max": 1080, "when": {"scene": ["window"]}},
+  {"id": "size", "name": "Window, size", "kind": "number", "value": 1280, "min": 300, "max": 2200, "when": {"scene": ["window"]}}]}

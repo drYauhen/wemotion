@@ -337,6 +337,7 @@ class Work:
         """[the new layer, animations it names, remarks]"""
         def bring(f):
             p = resolve(os.path.expanduser(f), {"_base": folder})
+            if os.path.isfile(os.path.join(p, "asset.json")): os.makedirs(os.path.join(folder, "assets"), exist_ok=True); return self._copy_page(p, folder)
             if not os.path.isfile(p): raise Say(f"There is no file {f}")
             if os.path.isabs(p) and templates.is_video(p) and not os.path.realpath(p).startswith(os.path.realpath(folder) + os.sep): return p      # clips are big, they stay where they are
             os.makedirs(os.path.join(folder, "assets"), exist_ok=True); return self._copy(p, folder)
@@ -480,8 +481,11 @@ class Work:
     @staticmethod
     def _copy_page(f, d):
         if os.path.realpath(f).startswith(os.path.realpath(d) + os.sep): return os.path.relpath(os.path.realpath(f), os.path.realpath(d))
-        name = os.path.basename(f.rstrip("/")); n = 1
-        while os.path.exists(to := os.path.join(d, "assets", name + (f" {n}" if n > 1 else ""))): n += 1
+        from motion import page
+        name = os.path.basename(f.rstrip("/")); n = 1; what = lambda d: {os.path.relpath(p, d): open(p, "rb").read() for p in page._files(d)}
+        while os.path.exists(to := os.path.join(d, "assets", name + (f" {n}" if n > 1 else ""))):
+            if os.path.isdir(to) and what(to) == what(f): return os.path.relpath(to, d)      # it is there already
+            n += 1
         shutil.copytree(f, to, ignore=shutil.ignore_patterns("clips", ".*")); return os.path.relpath(to, d)
 
     @staticmethod

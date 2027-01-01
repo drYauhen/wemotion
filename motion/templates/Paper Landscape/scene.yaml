@@ -1,0 +1,27 @@
+width: 1920
+height: 1080
+fps: 24
+layers:
+- type: slide
+  name: Paper Landscape
+  template:
+    about: Muted paper things, clocks or photo frames, stand behind each other like hills up to a pastel sky and move a little with the beat. In front of them people cut out of a clip, with a white paper rim. The rim is the Edge of the clip and can be taken off
+    suits: A calm place for somebody who sings or poses, a whole verse or only a line. 4-12 s
+    beats: 16
+  duration: 8
+  layers:
+  - type: video
+    name: Landscape
+    page: {folder: ../../pages/Paper World/paper-world, values: {scene: landscape, thing: clocks, colors: mint to coral}}
+    width: 1920
+    position: [960, 540]
+    end: bounce
+    ground_shadow: false
+  - type: video
+    name: People
+    place: {name: People, size: [2000, 1125], fit: cover}
+    position: [960, 590]
+    end: bounce
+    outline: {mask: auto}
+    edge: {kind: scissors, params: {rim: 13, smooth: 1}}
+    ground_shadow: false

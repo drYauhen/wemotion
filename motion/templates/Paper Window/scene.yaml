@@ -1,0 +1,42 @@
+width: 1920
+height: 1080
+fps: 24
+layers:
+- type: slide
+  name: Paper Window
+  template:
+    about: A clip fills the screen, a large dial or a round photo frame on the right is a window into another clip, in violet and white. The people of the first clip stand before the window, they are cut out of it by themselves
+    suits: Two worlds at once, somebody here and what they think of, remember or are afraid of. The people of the first clip should be on the left. 4-12 s
+    beats: 16
+  duration: 8
+  layers:
+  - type: video
+    name: Outside
+    place: {name: Outside, size: [2240, 1260], fit: cover}
+    position: [800, 560]
+    end: bounce
+  - type: video
+    name: In the window
+    place: {name: In the window, size: [1080, 1080], fit: cover}
+    position: [1500, 600]
+    end: bounce
+    outline: {mask: form, form: circle}
+    edge: {kind: none}
+    ground_shadow: false
+    effects:
+    - {effect: color, tint: 1, tint_color: "#6E6FC0", saturation: 0, contrast: 0.9, brightness: 1.1}
+  - type: video
+    name: Window
+    page: {folder: ../../pages/Paper World/paper-world, values: {scene: window, thing: clocks, colors: mint to coral}}
+    width: 1920
+    position: [960, 540]
+    end: bounce
+    ground_shadow: false
+  - type: video
+    name: Outside, before the window
+    place: {with: Outside, size: [2240, 1260], fit: cover}
+    position: [800, 560]
+    end: bounce
+    outline: {mask: auto}
+    edge: {kind: none}
+    ground_shadow: false

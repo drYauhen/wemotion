@@ -45,6 +45,15 @@ final class TemplatesTests: XCTestCase {
         XCTAssertEqual(PlaceFit.box([], shown: [1, 2])!, [1, 2])
     }
 
+    func testWhatStandsInAPlaceOnceMore() {
+        var s = nested(), twin = image("a.png"); twin.d["place"] = .object(["with": .string("Face")])
+        s.change(at: [0, 0, 0]) { doc, i in doc.layers[i] = twin }
+        XCTAssertEqual(s.places(in: 0).map(\.layer.placeName), ["Face", "Panel"], "it is no place of its own")
+        s.emptyPlaces { _ in [200, 300] }; XCTAssertNil(s.layer(at: [0, 0, 0])?.d["src"]); XCTAssertNil(s.layer(at: [0, 0, 1])?.d["src"])
+        var d: Dict = ["outline": .object(["mask": .string("form")]), "place": .object(["fit": .string("cover")])]
+        PlaceFit.fill(&d, type: "image", src: "x.png", size: CGSize(width: 1000, height: 500), box: [200, 200]); XCTAssertEqual(d["width"], .number(400)); XCTAssertNotNil(d["crop"])
+    }
+
     func testSharedSlidesAndAnotherScreen() {
         var t = SceneDoc.blank(); t.sharedSlides = ["Fig": .object(["layers": .array([.object(image("a.png").d)])])]
         let use = Layer(d: ["type": .string("slide"), "use": .string("Fig"), "start": .number(0), "duration": .number(2)])

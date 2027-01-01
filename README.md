@@ -880,11 +880,21 @@ Changing the style (`--restyle`, `change_style` for agents, **Style** in the ins
 - on a layer `{word: 3, beat: 2}`: it comes on the third word of the line, without words on this beat. On the text `{words: 3, upper: true}`: the sung words, about three at a time, one text layer for each group;
 - `place: {name: Heroine, size: [860, 1300], fit: figure}`: the figure is found in the file and made as large as the place, standing on its lower edge. When its head is cut off by the file, the words go down over the cut.
 
+- `fit: cover` in a place: the file fills it also when an outline cuts it out (a clip in a round window). `place: {with: Outside, size: [2240, 1260]}` is no place of its own: it gets the file that `Outside` gets,
+  the same people a second time, in front of something.
+
 A slide saved in the app has no such timing: it is put in as it was saved, with its own length, and gets a style only when one is asked for.
 - on a text `{title: true}`: the title of the song (or the text that is asked for), as large as its `place`. The template `Song Title` makes one with a badge for the artist; use it at the beginning and again at the end.
   The lyrics layer shows only what is sung.
 `use_template` makes an ordinary slide of it, with pins to the words (or beats), everything in it can be changed, no link stays. `Go` is made for 9:16; on another canvas it stands whole and smaller in the middle.
+`Paper Landscape` (people before hills of pastel clocks) and `Paper Window` (a dial is a window into a second clip) are made for 16:9 and use the ready page `Paper World`; what the hills and the window are made of is its setting `thing`.
 Code: `motion/restyle.py`, `motion/templates.py`; checks: `tests/test_templates.py`.
+
+**What comes with the program** lies beside its code: templates in `motion/templates/`, drawn pages (Girls, Paper World) in `motion/pages/`. Where it lies is the mark, there is no second list. Nothing in the app or the tools changes, renames or removes it;
+what a person opens or puts into a project is a copy, a page is brought along into `assets/`. A ready one keeps its name: one of the person's that is called the same is listed as `Go, mine`.
+Whoever changes the form of a scene, a setting or a page brings all of them along **in the same change**, and runs `tests/test_ready.py` before it goes to main: it finds them by itself, puts every template into a project in each style, shows every option of
+every page and fails on each word of the check. Projects of the person are not migrated, that is agreed.
+A new template: a folder with `scene.yaml` (`about`, `suits`, `beats`) and `thumb.png`, nothing to register. A page that several use is named where it lies: `page: {folder: ../../pages/Paper World/paper-world}`.
 
 ## Notes inside the files
 A picture or a clip can say about itself what was seen when it was made: `0-4 s: morphing, don't use. 4-8 s: good. The face is off: only small and fast`.

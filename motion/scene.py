@@ -469,7 +469,7 @@ class Layer:
         return units
 
     def build_place(self, s, scene):
-        o = s["place"]; img = _empty_place(o.get("size") or [scene["width"] * 0.4, scene["height"] * 0.4], str(o.get("name") or ""))
+        o = s["place"]; img = Image.new("RGBA", (8, 8)) if o.get("with") else _empty_place(o.get("size") or [scene["width"] * 0.4, scene["height"] * 0.4], str(o.get("name") or ""))
         self._set_frame(s, scene, img.size)
         return [Unit(Sprite(img, self._pv(img.size), self._pos(s, scene, img.size)), 0)]
 
