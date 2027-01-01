@@ -181,6 +181,10 @@ struct WatchView: View {
         return CGSize(width: video.width * k, height: video.height * k)
     }
 
+    /// The bar is as wide as the video, but under a narrow one (9:16) it keeps this part of the window: there the marks need the room, and the eyes still stay in the middle.
+    static let least: CGFloat = 0.55
+    static func bar(in room: CGSize, under video: CGSize) -> CGFloat { max(video.width, min(room.width * least, room.width - 2 * side)) }
+
     var body: some View {
         GeometryReader { geo in
             let s = Self.size(in: geo.size, of: CGSize(width: max(model.scene.width, 1), height: max(model.scene.height, 1)))
@@ -199,7 +203,7 @@ struct WatchView: View {
                             else if model.videoRendering { Timed(playhead: model.videoProgress) { ProgressView(value: $0) }.frame(width: 220) }
                         }
                         .frame(width: s.width, height: s.height)
-                        WatchBar(width: s.width)
+                        WatchBar(width: Self.bar(in: geo.size, under: s))
                     }
                     VStack(spacing: 14) {
                         Button { model.watch(false) } label: { Image(systemName: "arrow.down.right.and.arrow.up.left").frame(width: 30, height: 30) }.help("Back to the project (Esc)")

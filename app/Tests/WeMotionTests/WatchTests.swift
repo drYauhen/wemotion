@@ -61,8 +61,10 @@ final class WatchTests: XCTestCase {
 
     /// In Video mode a click on the bar draws the playhead and not the whole window; that follows at rest.
     func testThePlayheadMovesAlone() async throws {
-        let m = model(); m.films[[]] = Film(url: try made("a"), scene: m.videoKey, range: nil, percent: m.videoPercent); m.mode = .video; try await Task.sleep(nanoseconds: 500_000_000)
-        var all = 0, head = 0; let a = m.objectWillChange.sink { all += 1 }, b = m.playhead.$time.dropFirst().sink { _ in head += 1 }
+        let m = model(); m.films[[]] = Film(url: try made("a"), scene: m.videoKey, range: nil, percent: m.videoPercent); m.mode = .video
+        var begun = Date(); let w = m.objectWillChange.sink { begun = Date() }      // the library and the catalog come in first
+        for _ in 0..<100 where Date().timeIntervalSince(begun) < 0.8 { try await Task.sleep(nanoseconds: 100_000_000) }
+        w.cancel(); var all = 0, head = 0; let a = m.objectWillChange.sink { all += 1 }, b = m.playhead.$time.dropFirst().sink { _ in head += 1 }
         for i in 1...10 { m.time = Double(i) / 10 }; XCTAssertEqual(head, 10); XCTAssertEqual(all, 0); try await Task.sleep(nanoseconds: 600_000_000); XCTAssertEqual(all, 1)
         m.mode = .animate; all = 0; m.time = 3; XCTAssertGreaterThan(all, 0); withExtendedLifetime((a, b)) {}
     }
@@ -108,6 +110,13 @@ final class WatchTests: XCTestCase {
         XCTAssertEqual(WatchView.size(in: CGSize(width: 4000, height: 3000), of: hd), hd)
         XCTAssertLessThanOrEqual(WatchView.size(in: CGSize(width: 1512, height: 900), of: CGSize(width: 1080, height: 1920)).height, 900 - WatchView.below)
     }
+
+    /// As wide as the video, and under a tall one more than that, but never so wide that the buttons have no room.
+    func testTheBarUnderATallVideo() {
+        let room = CGSize(width: 1512, height: 900), wide = WatchView.size(in: room, of: CGSize(width: 1920, height: 1080)), tall = WatchView.size(in: room, of: CGSize(width: 1080, height: 1920))
+        XCTAssertEqual(WatchView.bar(in: room, under: wide), wide.width); XCTAssertEqual(WatchView.bar(in: room, under: tall), 1512 * WatchView.least); XCTAssertGreaterThan(WatchView.bar(in: room, under: tall), 1.5 * tall.width)
+        XCTAssertEqual(WatchView.bar(in: CGSize(width: 300, height: 900), under: CGSize(width: 90, height: 160)), 300 - 2 * WatchView.side)
+    }
 }
 
 /// Needs "Sound Demo".
@@ -142,12 +151,17 @@ extension WindowTests {
 extension WindowTests {
     /// A tall video over the whole window: marks close together, the bar under them, an old video. Look at the pictures.
     func testWatchATallOne() async throws {
-        let m = model!; m.quiet = true; m.videoPercent = 25; m.createProject(name: "Tall \(UUID().uuidString.prefix(4))", kind: .blank, width: 1080, height: 1920); try await until { m.projectDir != nil && m.screen == .editor }
+        let m = model!; m.quiet = true; m.videoPercent = 25
         window.styleMask.insert([.fullSizeContentView, .closable]); window.toolbarStyle = .unified; window.contentView = nil
         window.contentViewController = NSHostingController(rootView: ContentView().environmentObject(m)); window.setContentSize(NSSize(width: 1440, height: 900)); window.orderFront(nil)
+        m.createProject(name: "Tall \(UUID().uuidString.prefix(4))", kind: .blank, width: 1080, height: 1920); try await until { m.projectDir != nil && m.screen == .editor }
+        func whole(_ name: String) throws {
+            window.setContentSize(NSSize(width: 1440, height: 900)); let v = try XCTUnwrap(window.contentView?.superview); v.layoutSubtreeIfNeeded(); let r = try XCTUnwrap(v.bitmapImageRepForCachingDisplay(in: v.bounds)); v.cacheDisplay(in: v.bounds, to: r)
+            XCTAssertGreaterThan(v.bounds.width, 1000); try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/\(name).png"))
+        }
         var s = m.scene; s.props["duration"] = .number(60); s.layers = [.slide("A", duration: 60)]; m.scene = s; try await pause(1)
         m.mode = .video; try await until(60) { m.videoURL != nil && !m.videoRendering }; m.watch(true); if m.playing { m.togglePlay() }
-        for t in [4.0, 25, 26.5, 28, 55] { m.addQuickMark(at: t) }; m.time = 27; try await pause(1); try shot("tall")
-        m.scene.layers[0].d["opacity"] = .number(0.7); try await pause(1); XCTAssertFalse(m.videoIsCurrent); try shot("tall-old"); m.watch(false); try await pause(1); try shot("tall-back")
+        for t in [4.0, 25, 26.5, 28, 55] { m.addQuickMark(at: t) }; m.time = 27; try await pause(1); try whole("tall")
+        m.scene.layers[0].d["opacity"] = .number(0.7); try await pause(1); XCTAssertFalse(m.videoIsCurrent); try whole("tall-old"); m.watch(false); try await pause(1); try whole("tall-back")
     }
 }
