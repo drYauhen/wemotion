@@ -393,28 +393,28 @@ class Work:
         if time is None: raise Say("Give `time` or `mark`")
         try: own, t, seen = here.reach(sc, way, float(time))
         except ValueError as e: raise Say(str(e)) from None
-        note = "" if mark is None else (f"Set by the agent {by}" if by else "Set by the person while it played: what they mean can be up to a second earlier, look at the small frames too") + (f". The comment: {said}" if said else "") + "\n"
+        note = "" if mark is None else (f"Set by the agent {by}" if by else "Set by the person while it played: what they mean can be up to a second earlier, look at the small frames too") + (f". The comment: {said}" if said else "") + f"\nIts small picture, to show in the chat: {here.small(folder, sc if seen else own, mark, float(time), t if seen else float(time), by)[1]}\n"
         if seen: return [{"type": "text", "text": called + note + here.tell(sc, t, folder)}, self._picture(here.moment(sc, t, f"{called}{t:.2f} s"))]
         name = f"“{title(find(spec, way)[0])}”" if way else "the project"
         note += f"This second of {name} is not in the video: it is trimmed off, turned off, or after the end of the active zone. Here {name} is shown by itself\n"
         return [{"type": "text", "text": called + note + here.tell(own, float(time), folder, name)}, self._picture(here.moment(own, float(time), f"{called}{float(time):.2f} s of {name}"))]
 
     def quick_marks(self, spec, folder, start=1):
-        """All quick marks: a sheet of frames and a line for each, 12 at once."""
+        """All quick marks: a sheet of small pictures and a line for each, 24 at once."""
         from PIL import ImageOps
         from motion import here
         got = [m for m in here.marks(spec) if m[0] >= start]
         if not got: raise Say("There are no quick marks" + (f" from number {start} on" if start > 1 else "") + ". The person sets them while watching: the key M in the app, or a double click in the lane of marks")
-        sc = self._broken(spec, folder); pics, said, lines = [], [], []; w = 960 if len(got) == 1 else 480 if sc.w >= sc.h else 300
-        for n, t, way, words, by in got[:12]:
+        sc = self._broken(spec, folder); pics, said, lines = [], [], []; wide = sc.w >= sc.h; w, h = (320, max(1, round(320 * sc.h / sc.w))) if wide else (max(1, round(320 * sc.w / sc.h)), 320)
+        for n, t, way, words, by in got[:24]:
             own, whole, seen = here.reach(sc, way, t); at = f"{t:.2f} s in “{title(find(spec, way)[0])}”" if way else ""
-            sc1, t1 = (sc, whole) if seen else (own, t); f = here.frame(sc1, t1, w)
-            if pics and f.size != pics[0].size: f = ImageOps.pad(f, pics[0].size, color="#111")      # a slide of another format
-            pics.append(f); said.append(f"{n}   {whole:.2f} s" if seen else f"{n}   {t:.2f} s, not in the video")
-            lines.append(f"{n} | {f'{whole:.2f} s of the project' if seen else 'not in the video'}{', ' + at if at else ''} | {f'set by the agent {by}: ' if by else 'the person: ' if words else ''}{words + ' | ' if words else ''}{here.short(sc1, t1)}")
-        more = f"\n{len(got) - 12} more: call it again with `start: {got[12][0]}`" if len(got) > 12 else ""
-        return [{"type": "text", "text": "Quick marks. The person's are set while it plays: what they mean can be up to a second earlier; one without a comment has no words, ask or listen what it is about. `here` with `mark` shows one with all that is on it\n" + "\n".join(lines) + more},
-                self._picture(here.sheet(pics, said, min(len(pics), 3 if sc.w >= sc.h else 4)))]
+            sc1, t1 = (sc, whole) if seen else (own, t); f, file = here.small(folder, sc1, n, t, t1, by)
+            pics.append(ImageOps.pad(f, (w, h), color="#111")); said.append(f"{n}  ·  {whole:.2f} s" if seen else f"{n}  ·  {t:.2f} s, not in it")
+            lines.append(f"{n} | {f'{whole:.2f} s of the project' if seen else 'not in the video'}{', ' + at if at else ''} | {f'set by the agent {by}: ' if by else 'the person: ' if words else ''}{words + ' | ' if words else ''}{here.short(sc1, t1)} | {file}")
+        more = f"\n{len(got) - 24} more: call it again with `start: {got[24][0]}`" if len(got) > 24 else ""
+        im = here.thumbs(pics, said, min(len(pics), 4 if wide else 6)); sheet = here.put_away(folder, "all.jpg", im)
+        return [{"type": "text", "text": "Quick marks. The person's are set while it plays: what they mean can be up to a second earlier; one without a comment has no words, ask or listen what it is about. `here` with `mark` shows one with all that is on it. "
+                 f"At the end of each line its small picture; those in the folder `marks` show what the person saw when they set it, it can have changed since. All on one sheet, to show in the chat: {sheet}\n" + "\n".join(lines) + more}, self._picture(im)]
 
     def errors(self, spec, folder):
         from motion import trouble
@@ -803,7 +803,7 @@ TOOLS = [
        "With `slide` the seconds are of that slide, the picture is still the whole one.", {"times": {"type": "array", "items": NUM_}, "start": NUM_, "end": NUM_, "count": INT, "slide": AT, "project": WHICH}),
     _t("here", "What is on the picture at one moment, worked out for you: the frame with small ones of the second before, the slide and its own second, the line that is sung, every layer that is seen with its `at`, its size and place, what covers it, what is just coming, going or in a transition, and what the person noted there. "
        "Take it before you search in the scene yourself. `mark`: a quick mark by its number; `time`: seconds of the project, or of `slide`; without anything where the playhead is.", {"mark": INT, "time": NUM_, "slide": AT, "project": WHICH}),
-    _t("quick_marks", "All quick marks: numbered flags that the person set while watching, where they want to talk about something, and those of agents (`mark`), with their comments. One sheet of frames and one line for each. Then `here` with `mark` for the one you talk about. The person's stay there unless they ask.", {"start": {**INT, "description": "From this number on, when there are more than 12"}, "project": WHICH}),
+    _t("quick_marks", "All quick marks: numbered flags that the person set while watching, where they want to talk about something, and those of agents (`mark`), with their comments. One sheet of small pictures, with the number and the second under each, and one line for each with the file of its picture. Show them in the chat with your own means: the sheet for “show all marks”; when you go through the marks, each picture at once beside what you say about it, without being asked. Then `here` with `mark` for the one you talk about. The person's stay there unless they ask.", {"start": {**INT, "description": "From this number on, when there are more than 24"}, "project": WHICH}),
     _t("mark", "Sets quick marks of your own where you are not sure and the person should look: orange flags on the timeline, the comment opens under the pointer. For the end of your work, instead of a list of seconds in the chat. Only real doubts, a few: what is there, why you are not sure, and until when to look if it is longer than a moment. "
        "`text` in the person's language, one or two sentences. `time`: seconds of the project, or of `slide`. `remove`: numbers of marks of agents that are settled; the person's stay.",
        {"marks": {"type": "array", "items": {"type": "object", "properties": {"time": NUM_, "text": STR}, "required": ["time", "text"]}}, "remove": {"type": "array", "items": INT}, "slide": AT}, (), False),

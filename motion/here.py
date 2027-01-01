@@ -7,7 +7,7 @@ With `by` (a name) an agent set it, always with a comment: look here, I am not s
 
 How large a layer is, and what is seen of it, is measured and not calculated: the frame is drawn small with the layer and without it. So
 it is right at any depth, under any edge, camera or effect."""
-import json, time as clock
+import hashlib, json, os, tempfile, time as clock
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from . import graphics, transitions, trouble
@@ -228,6 +228,39 @@ def sheet(pics, said, cols):
     w, h = pics[0].size; font = ImageFont.load_default(16); im = Image.new("RGB", (cols * (w + 6) - 6, -(-len(pics) // cols) * (h + 26)), "#111")
     for i, (p, s) in enumerate(zip(pics, said)):
         x, y = i % cols * (w + 6), i // cols * (h + 26); im.paste(p, (x, y + 22)); ImageDraw.Draw(im).text((x + 4, y + 1), s, "white", font)
+    return im
+
+
+def kept(folder, n, t):
+    """The small picture the app saved when the person set the mark (MarkPictures.swift), or None: a mark that was moved has none."""
+    p = os.path.join(folder or "", "marks", f"{n} at {t:.3f} s.jpg"); return p if folder and os.path.exists(p) else None
+
+
+def numbered(im, n, color="#007AFF"):
+    """With the number of the mark in the corner, as on the pictures of the app."""
+    im = im.copy(); tall = max(im.size) * 0.09; font = ImageFont.load_default(tall * 0.72); d = ImageDraw.Draw(im); w = max(d.textlength(str(n), font) + tall * 0.5, tall)
+    d.rectangle((0, 0, w, tall), color); d.text((w / 2, tall / 2), str(n), "white", font, anchor="mm"); return im
+
+
+def put_away(folder, name, im):
+    """A picture as a file outside of the project, for an agent to show in the chat."""
+    d = os.path.join(tempfile.gettempdir(), "WeMotion marks", hashlib.md5(os.path.abspath(folder or "").encode()).hexdigest()[:8]); os.makedirs(d, exist_ok=True)
+    p = os.path.join(d, name); im.save(p, quality=88); return p
+
+
+def small(folder, sc, n, t, at, by=None):
+    """(picture, file) of a mark: the one that was kept, or drawn now. `t` in its own slide, `at` in `sc`."""
+    if file := kept(folder, n, t):
+        try: return Image.open(file).convert("RGB"), file
+        except OSError: pass
+    f = numbered(frame(sc, at, 640 if sc.w >= sc.h else 360), n, "#FF9500" if by else "#007AFF"); return f, put_away(folder, f"{n}.jpg", f)
+
+
+def thumbs(pics, said, cols):
+    """Small pictures with their captions under them."""
+    w, h = pics[0].size; font = ImageFont.load_default(15); im = Image.new("RGB", (cols * (w + 10) + 10, -(-len(pics) // cols) * (h + 34) + 10), "#1B1B1E"); d = ImageDraw.Draw(im)
+    for i, (p, s) in enumerate(zip(pics, said)):
+        x, y = 10 + i % cols * (w + 10), 10 + i // cols * (h + 34); im.paste(p, (x, y)); d.text((x + w / 2, y + h + 4), s, "white", font, anchor="ma")
     return im
 
 

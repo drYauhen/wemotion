@@ -1,3 +1,4 @@
+import os
 """What an agent gets about a project without looking for it: .venv/bin/python tests/test_moments.py
 The pass over all frames, the log of errors, quick marks and what is on the picture at a moment."""
 import json, os, subprocess, sys, tempfile
@@ -84,6 +85,17 @@ def test_all_marks_at_once():
     s.pop("quick_marks"); s["layers"][1].pop("quick_marks")
     try: Work().quick_marks(s, TMP); assert False
     except Say as e: assert "no quick marks" in str(e)
+
+
+def test_small_pictures_of_marks(tmp_path):
+    from PIL import Image
+    s = nested(); d = str(tmp_path); (tmp_path / "marks").mkdir(); Image.new("RGB", (640, 360), "#FF0000").save(tmp_path / "marks" / "2 at 1.000 s.jpg")
+    text, pic = Work().quick_marks(s, d); rows = {l.split(" |")[0]: l.split(" | ")[-1] for l in text["text"].split("\n")[1:]}
+    assert rows["2"] == str(tmp_path / "marks" / "2 at 1.000 s.jpg")                     # what the person saw
+    assert all(os.path.exists(p) for p in rows.values()) and d not in rows["1"], rows      # the others are drawn, outside of the project
+    sheet = Image.open(text["text"].split("in the chat: ")[1].split("\n")[0]); assert sheet.width == 3 * 330 + 10 and sheet.getpixel((10 + 330 + 160, 100))[0] > 200
+    s["quick_marks"][0]["t"] = 1.5; assert "WeMotion marks" in Work().here(s, d, mark=2)[0]["text"]      # moved: another picture
+    assert os.listdir(tmp_path / "marks") == ["2 at 1.000 s.jpg"]
 
 
 def test_a_moment_that_cannot_be_drawn(): assert "THIS FRAME CANNOT BE DRAWN. Transition into “Two”" in Work().here(bad(), TMP, time=3.4)[0]["text"]

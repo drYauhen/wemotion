@@ -172,6 +172,7 @@ extension AppModel {
 
     /// Called on every scene edit: projects autosave shortly after the last change.
     func sceneChanged() {
+        syncMarkPictures()
         guard projectDir != nil, isDirty else { return }
         autosaveTask?.cancel()
         autosaveTask = Task {

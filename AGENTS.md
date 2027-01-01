@@ -80,6 +80,7 @@ language that says what and why: he learns from it. Rendering stays with the com
 
 Before you say it is done: `check_frames`, it draws all of it and finds what breaks only in a transition. Something was red, or Play stopped: `errors`. The person speaks of a mark by its number ("mark 3"), or of a
 second: `here` gives the frame and all that is on it at once, `quick_marks` all marks on one sheet; do not search in the scene first. The marks are the person's, leave them.
+Both name files of small pictures with the number on them. When you talk a mark through, show its picture in the chat at once, without being asked; "show all marks" = the one sheet.
 Not sure about a place in what you hand over? `mark` puts an orange flag of yours there with a comment, the person reads it under the pointer and looks. Only real doubts, a few, and name the numbers in your message. Settled: `remove`.
 
 What starts after `duration` of the project, or after `active_until` of a slide (seconds of its own), is kept aside by Eugene and never in the video: leave it there. The end of this active zone is his, do not move it unasked in a project he works on.

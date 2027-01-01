@@ -27,6 +27,34 @@ final class QuickMarksTests: XCTestCase {
         m.playing = true; m.addQuickMark(at: 3); XCTAssertTrue(m.playing); m.playing = false
     }
 
+    /// The picture of a mark: kept when it is set, gone with it, back with ⌘Z; other files in the folder are left alone.
+    func testItsPictureGoesWithIt() throws {
+        let fm = FileManager.default, dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString); try fm.createDirectory(at: dir, withIntermediateDirectories: true); defer { try? fm.removeItem(at: dir) }
+        let m = model(); m.projectDir = dir; m.mode = .animate; m.time = 1
+        m.previewImage = NSImage(size: NSSize(width: 1920, height: 1080), flipped: false) { r in NSColor.red.setFill(); r.fill(); return true }
+        let d = dir.appendingPathComponent("marks"), files = { ((try? fm.contentsOfDirectory(atPath: d.path)) ?? []).sorted() }
+        m.addQuickMark(); m.syncMarkPictures(); XCTAssertEqual(files(), ["1 at 1.000 s.jpg"])
+        let p = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: d.appendingPathComponent("1 at 1.000 s.jpg")))); XCTAssertEqual(p.pixelsWide, 640); XCTAssertEqual(p.pixelsHigh, 360)
+        let corner = try XCTUnwrap(p.colorAt(x: 3, y: 3)), middle = try XCTUnwrap(p.colorAt(x: 320, y: 180)); XCTAssertGreaterThan(corner.blueComponent, 0.7); XCTAssertGreaterThan(middle.redComponent, 0.7)      // the number is at the top left
+        try Data().write(to: d.appendingPathComponent("mine.jpg"))
+        m.deleteQuickMark(1); m.syncMarkPictures(); XCTAssertEqual(files(), ["mine.jpg"]); m.undo(); m.syncMarkPictures(); XCTAssertEqual(files(), ["1 at 1.000 s.jpg", "mine.jpg"])
+        m.moveQuickMark(1, to: 2); m.syncMarkPictures(); XCTAssertEqual(files(), ["mine.jpg"])      // what was seen belongs to the old second
+        m.addQuickMark(at: 3); m.syncMarkPictures(); XCTAssertEqual(files(), ["mine.jpg"])      // not under the playhead: drawn when it is asked for
+    }
+
+    /// In Video mode it is the frame of the video.
+    func testItsPictureOutOfTheVideo() async throws {
+        let fm = FileManager.default, dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString); try fm.createDirectory(at: dir, withIntermediateDirectories: true); defer { try? fm.removeItem(at: dir) }
+        let u = dir.appendingPathComponent("v.mp4"), p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/env"); p.environment = EnginePaths.environment
+        p.arguments = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=320x180:r=24:d=2", "-f", "lavfi", "-i", "color=lime:s=320x180:r=24:d=2", "-filter_complex", "concat=n=2", "-pix_fmt", "yuv420p", u.path]
+        try p.run(); p.waitUntilExit(); XCTAssertEqual(p.terminationStatus, 0)
+        let m = model(); m.projectDir = dir; m.films[[]] = Film(url: u, scene: m.videoKey, range: nil, percent: 50); m.mode = .video
+        m.addQuickMark(at: 1); m.addQuickMark(at: 3); m.syncMarkPictures(); let d = dir.appendingPathComponent("marks")
+        for _ in 0..<100 where ((try? fm.contentsOfDirectory(atPath: d.path))?.count ?? 0) < 2 { try await Task.sleep(nanoseconds: 50_000_000) }
+        let a = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: d.appendingPathComponent("1 at 1.000 s.jpg")))?.colorAt(x: 160, y: 90)), b = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: d.appendingPathComponent("2 at 3.000 s.jpg")))?.colorAt(x: 160, y: 90))
+        XCTAssertGreaterThan(a.redComponent, 0.7); XCTAssertGreaterThan(b.greenComponent, 0.7); XCTAssertLessThan(b.redComponent, 0.5)
+    }
+
     func testAlsoInALockedSlide() {
         let m = model(); m.scene.layers[0].set(.locked, true); m.openSlide(m.scene.layers[0].id); m.addQuickMark(at: 1)
         XCTAssertNil(m.lockNews); XCTAssertEqual(m.scene.quickMarks.count, 1); XCTAssertEqual(m.project.json.quickNumbers, [1])

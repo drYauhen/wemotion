@@ -101,7 +101,7 @@ Three things an agent need not search for, the program works them out (`motion/w
   once more). One file for all projects, `~/Library/Application Support/WeMotion/errors.json`, the last 100. The words come from the strict reader when it knows the mistake.
 - **What is here** (`here`, `--here`, `--marks 3`): for a second or a quick mark: the frame with small ones of the second before, the slide with its own second, the line and the word that is sung, and every layer that is
   seen, from above: how much of the frame, its box, what covers it, what is coming, going or in a transition, notes of the person. Sizes are measured, not calculated: the frame is drawn with the layer
-  and without it, so they are right under any camera, edge or effect. `quick_marks` (`--marks`) gives all quick marks on one sheet with a line for each.
+  and without it, so they are right under any camera, edge or effect. `quick_marks` (`--marks`) gives all quick marks on one sheet with a line for each. The small pictures are files: `marks/3 at 12.400 s.jpg` in the project is what the person saw when the mark was set (the app keeps it and takes it away with the mark), the others are drawn when they are asked for.
 
 **Quick marks** are set by the person while they watch (the key M in the app): `quick_marks: [{n: 3, t: 12.4}]` in the project or in the slide that was open, `t` in its own seconds, `n` counted through the whole project.
 `text` is a comment, if there is one. An agent sets its own with the tool `mark`, where it is not sure: `{n: 4, t: 136, text: "...", by: Claude}`, always with a comment; it removes only marks of agents. Nothing is drawn from them. A person presses a little late, so look at the small frames, too.

@@ -234,6 +234,8 @@ final class AppModel: ObservableObject {
     @Published var showTemplates = false
     @Published var warnings: [String] = []
     var autosaveTask: Task<Void, Never>?
+    /// Pictures of the quick marks, by the names of their files, and the names that are there (MarkPictures.swift).
+    var markPictures: [String: Data] = [:], markNames: Set<String>?, markTask: Task<Void, Never>?
 
     /// The engine is looking for the figure of a cutout.
     @Published var findingOutline = false
@@ -306,6 +308,7 @@ final class AppModel: ObservableObject {
         slideThumbs = [:]; slideThumbKeys = [:]; thumbsPending = []
         project = p; savedProject = p
         projectDir = dir; fileURL = file
+        markTask?.cancel(); markPictures = [:]; markNames = nil
         docOpen = true
         history = EditHistory()
         previewImage = nil; previewError = nil; warnings = []; forgetTroubles()

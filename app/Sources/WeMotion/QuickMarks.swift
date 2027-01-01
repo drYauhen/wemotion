@@ -57,7 +57,8 @@ extension AppModel {
     func addQuickMark(at t: Double? = nil) {
         guard screen == .editor, docOpen, clipOpen == nil else { return }
         let n = (project.json.quickNumbers.max() ?? 0) + 1
-        changeQuickMarks { $0.append(QuickMark(n: n, t: (t ?? time).clamped(0, timelineLength))) }
+        let m = QuickMark(n: n, t: (t ?? time).clamped(0, timelineLength)); if t == nil { keepWhatIsSeen(for: m) }
+        changeQuickMarks { $0.append(m) }
         hiddenMarkLayers.remove(.app)
     }
     func moveQuickMark(_ n: Int, to t: Double) {
