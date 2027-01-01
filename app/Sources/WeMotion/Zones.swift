@@ -567,7 +567,9 @@ struct ZoneOverlay: View {
     let k: CGFloat
 
     var body: some View {
-        let s = model.scene, t = min(model.time, s.duration - 0.001)
+        let s = model.scene
+        Timed(playhead: model.playhead) { now in
+        let t = min(now, s.duration - 0.001)
         ZStack(alignment: .topLeading) {
             if !model.playing {
                 ForEach(s.zones.filter { z in let a = z.zoneSpan(s.duration); return !z.isGone && (model.selected.contains(z.id) || model.showZones && a.start <= t && t < a.end) }) { z in
@@ -576,6 +578,7 @@ struct ZoneOverlay: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
     }
 }
 

@@ -56,6 +56,25 @@ final class WindowTests: XCTestCase {
         try await until { self.model.troublesHere.count == 1 }; XCTAssertNotNil(model.stuckHere); model.marksExpanded = false; try await pause(1); try shot("one-repaired")
     }
 
+    /// “Long”, a copy of a long project: how long the window is busy when the playhead goes somewhere else in Animate, and when the frame is there.
+    func testThePlayheadInALongProject() async throws {
+        guard model.projects.contains(where: { $0.name == "Long" }) else { throw XCTSkip("no such project") }
+        model.quiet = true; try await open("Long"); model.mode = .animate; try await until(120) { self.model.previewImage != nil && self.model.waiting == nil }; try await pause(3)
+        func go(_ t: Double) async throws -> (busy: Double, frame: Double) {
+            let was = model.previewImage, a = Date(); model.time = t
+            await Task.yield(); window.contentView!.layoutSubtreeIfNeeded(); window.displayIfNeeded(); try await Task.sleep(nanoseconds: 1_000_000); let busy = Date().timeIntervalSince(a)
+            while model.previewImage === was, Date().timeIntervalSince(a) < 5 { try await Task.sleep(nanoseconds: 1_000_000) }
+            return (busy * 1000, Date().timeIntervalSince(a) * 1000)
+        }
+        func say(_ n: String, _ v: [(busy: Double, frame: Double)]) { let b = v.map(\.busy).sorted(), f = v.map(\.frame).sorted(); print("SPEED \(n): window busy \(Int(b[b.count / 2])) ms (at most \(Int(b.last!))), the frame after \(Int(f[f.count / 2])) ms (at most \(Int(f.last!)))") }
+        var jumps: [(busy: Double, frame: Double)] = [], steps = jumps
+        for i in 0..<30 { jumps.append(try await go(Double(i * 73 % 230) + 0.5)); try await pause(0.7) }
+        for i in 0..<60 { steps.append(try await go(60 + Double(i) / 24)) }
+        say("jumps", jumps); say("one frame after another", steps)
+        model.time = 60; try await pause(1); var n = 0; let seen = model.canvas.$image.dropFirst().sink { _ in n += 1 }; model.togglePlay(); try await pause(5); model.togglePlay(); print("SPEED playing: \(Double(n) / 5) frames a second"); withExtendedLifetime(seen) {}
+        try shot("long-animate")
+    }
+
     /// The flag of an agent beside one of the person, and what its window shows.
     func testTheWindowOfAMark() async throws {
         guard model.projects.contains(where: { $0.name == "Errors and Marks Demo" }) else { throw XCTSkip("no such project") }
@@ -903,7 +922,7 @@ final class WindowTests: XCTestCase {
             model.previewPercent = 50; try await open(name); model.mode = .animate; try await until { self.model.previewImage?.size.width == 1920 }   // at rest it gets sharp
             for percent in AppModel.videoPercents {
                 model.previewPercent = percent; model.time = 1; try await pause(2)
-                var seen = 0; let sub = model.$previewImage.dropFirst().sink { _ in seen += 1 }; defer { sub.cancel() }
+                var seen = 0; let sub = model.canvas.$image.dropFirst().sink { _ in seen += 1 }; defer { sub.cancel() }
                 model.togglePlay(); try await pause(7); let fps = Double(seen) / 7, width = model.previewImage?.size.width; model.togglePlay(); try await pause(2)
                 XCTAssertEqual(width, CGFloat(1920 * percent / 100)); XCTAssertEqual(model.previewImage?.size.width, 1920)
                 let id = model.scene.layers[1].id; let was = seen, from = Date()

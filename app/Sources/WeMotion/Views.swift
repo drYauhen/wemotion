@@ -152,7 +152,7 @@ struct EditorView: View {
             model.refreshSlideThumbs()
             model.sceneChanged(); model.recheckTroubles()
         }
-        .onChange(of: model.time) { _, _ in if model.mode != .video { model.schedulePreview() } }
+        .background(Timed(playhead: model.playhead) { t in Color.clear.onChange(of: t) { _, _ in if model.mode != .video { model.schedulePreview() } } })
         .overlay { if model.watching { WatchView().ignoresSafeArea() } }
         .overlay { if model.mode == .video { PeekView(peek: model.peek).ignoresSafeArea() } }
         .task(id: model.mode == .video ? model.videoURL : nil) { await model.peek.watch(model.mode == .video ? model.videoURL : nil) }
@@ -288,6 +288,11 @@ struct LayerList: View {
 
 // MARK: - Preview
 
+private struct CanvasImage: View {
+    @ObservedObject var picture: CanvasPicture
+    var body: some View { if let i = picture.image { Image(nsImage: i).resizable().interpolation(.high) } }
+}
+
 struct PreviewCanvas: View {
     @EnvironmentObject var model: AppModel
     @State private var dropping = false
@@ -301,9 +306,7 @@ struct PreviewCanvas: View {
                 } else {
                     Checkerboard().frame(width: seen.width, height: seen.height).position(x: seen.midX, y: seen.midY)      // enlarged, all of it would be a huge picture
                 }
-                if let img = model.previewImage {
-                    Image(nsImage: img).resizable().interpolation(.high)
-                }
+                CanvasImage(picture: model.canvas)
                 if model.mode == .edit {
                     EditOverlay(k: k)
                     OutlineOverlay(k: k)

@@ -40,11 +40,13 @@ struct LayerRow: View {
     var badge: String?
     var tint: Color?
     var arrow: FoldArrow?
+    @State private var on = true        // on the screen now; the row is drawn anew only when this changes, not for every frame
 
     var body: some View {
-        let off = layer.has(.off), on = model.isOn(layer)
+        let off = layer.has(.off)
         LayerLabel(layer: layer, note: [off ? "off" : nil, note, badge].compactMap({ $0 }).joined(separator: " · "), tint: tint, faded: off ? 0.35 : on ? 1 : 0.55, arrow: arrow) { StateButtons(ids: [layer.id], size: 10) }
         .help(layer.title + (on ? "" : ", not on screen at this moment") + (layer.isSlide ? ". Double-click opens it." : ". Double-click goes to its start."))
+        .background(Timed(playhead: model.playhead) { t in Color.clear.onChange(of: model.isOn(layer, at: t), initial: true) { _, v in on = v } })
     }
 }
 

@@ -92,7 +92,7 @@ extension AppModel {
         return d
     }
 
-    func isOn(_ l: Layer) -> Bool {
+    func isOn(_ l: Layer, at time: Double) -> Bool {
         guard let i = scene.layers.firstIndex(where: { $0.id == l.id }) else { return false }
         return scene.isOn(i, at: time, l.isSlide || l.isZone ? nil : spans(layer: l.d, units: layout[safe: i]?.units.count ?? 1).visible)
     }

@@ -61,8 +61,8 @@ final class LocksTests: XCTestCase {
         XCTAssertTrue(m.scene.answers(m.scene.layers[2], "LAT")); XCTAssertFalse(m.scene.answers(m.scene.layers[2], "late no"))
         let f = m.outline(all: true).filter { m.scene.answers($0.layer, "golden") }; XCTAssertEqual(f.map(\.way), [[1, 0]]); XCTAssertEqual(f[0].path, ["Second"])
         m.jump(to: m.scene.layers[1].id); XCTAssertEqual(m.time, m.scene.starts[1] ?? -1, accuracy: 0.001)
-        m.time = 0; XCTAssertTrue(m.isOn(m.scene.layers[0])); XCTAssertFalse(m.isOn(m.scene.layers[2]))
-        m.jump(to: m.scene.layers[2].id); XCTAssertEqual(m.time, 3.5, accuracy: 0.01); XCTAssertTrue(m.isOn(m.scene.layers[2]))
+        m.time = 0; XCTAssertTrue(m.isOn(m.scene.layers[0], at: m.time)); XCTAssertFalse(m.isOn(m.scene.layers[2], at: m.time))
+        m.jump(to: m.scene.layers[2].id); XCTAssertEqual(m.time, 3.5, accuracy: 0.01); XCTAssertTrue(m.isOn(m.scene.layers[2], at: m.time))
         m.go(to: [1, 0]); XCTAssertEqual(m.trail.count, 1); XCTAssertEqual(m.selected, [m.scene.layers[0].id])
     }
 

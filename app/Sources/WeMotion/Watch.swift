@@ -67,6 +67,8 @@ enum Films {
 
 /// The moment that is shown, apart from the rest of the model, so that it can move without drawing the window anew.
 final class Playhead: ObservableObject { @Published var time = 0.0 }
+/// The frame in the preview window, apart for the same reason.
+final class CanvasPicture: ObservableObject { @Published var image: NSImage? }
 
 /// What follows the playhead at once, also in Video mode.
 struct Timed<V: View>: View {

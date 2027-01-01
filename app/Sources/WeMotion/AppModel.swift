@@ -154,15 +154,15 @@ final class AppModel: ObservableObject {
     let playhead = Playhead()
     /// The small picture above the time bar (Peek.swift).
     let peek = Peek()
-    /// Where the playhead is. In Video mode only what stands in `Timed` follows it at once: to draw the whole window anew takes longer than the player needs for a frame.
+    /// Where the playhead is. Only what stands in `Timed` follows it at once: to draw the whole window anew takes longer than a frame. Composing at rest is another thing, nothing moves there.
     var time: Double {
         get { playhead.time }
         set {
             let old = playhead.time
-            if mode != .video { objectWillChange.send() }
+            if mode == .edit { objectWillChange.send() }
             playhead.time = newValue
-            guard mode == .video, newValue != old else { return }
-            if !timeFromVideo { seekVideo() }       // the playhead and the video move together
+            guard mode != .edit, newValue != old else { return }
+            if mode == .video, !timeFromVideo { seekVideo() }       // the playhead and the video move together
             settle()
         }
     }
@@ -178,7 +178,8 @@ final class AppModel: ObservableObject {
         timeFromVideo = false
         if playing != isPlaying { playing = isPlaying; if !isPlaying { videoAsked = false } }      // paused while a new one is made: that one waits, too
     }
-    @Published var previewImage: NSImage?
+    let canvas = CanvasPicture()
+    var previewImage: NSImage? { get { canvas.image } set { canvas.image = newValue } }
     @Published var previewError: String?
     /// Frames that cannot be drawn (Troubles.swift): the red marks, the one it stopped at, and those that Play goes on past in this version of the scene.
     @Published var troubles: [Trouble] = []
@@ -741,18 +742,19 @@ final class AppModel: ObservableObject {
             do {
                 let r = try await server.call(req)
                 if f.opened == opened {
-                    warnings = r["warnings"] as? [String] ?? []
-                    layout = LayerBox.parse(r["layout"])
+                    // only what is another one: each of these draws the whole window anew
+                    let w = r["warnings"] as? [String] ?? []; if w != warnings { warnings = w }
+                    let boxes = LayerBox.parse(r["layout"]); if boxes != layout { layout = boxes }
                     let inside = (r["inside_moments"] as? [String]).map(Set.init)
                     if inside != insideMoments { insideMoments = inside }
                     let roles = r["inside_roles"] as? [String] ?? []; if roles != insideRoles { insideRoles = roles }
                     if let size = r["size"] as? [Int], let data = try? Data(contentsOf: previewPath) { previewImage = NSImage(rgba: data, size) }
-                    previewError = nil; drawn = f; drew(at: f.t)
+                    if previewError != nil { previewError = nil }; drawn = f; drew(at: f.t)
                 }
             } catch {
                 if f.opened == opened { previewError = error.localizedDescription; met(error, at: f.t, in: f.scene) }
             }
-            if f.opened == opened { waiting = nil }
+            if f.opened == opened, waiting != nil { waiting = nil }
             previewBusy = false
             if previewPending { previewPending = false; requestPreview(after: drawn) }
             if !previewBusy, drawn != nil, percent < 100, !playing {
