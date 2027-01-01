@@ -251,7 +251,7 @@ def put_away(folder, name, im):
 def small(folder, sc, n, t, at, by=None):
     """(picture, file) of a mark: the one that was kept, or drawn now. `t` in its own slide, `at` in `sc`."""
     if file := kept(folder, n, t):
-        try: return Image.open(file).convert("RGB"), file
+        try: im = Image.open(file).convert("RGB"); return im, put_away(folder, f"{n}.jpg", im)     # a copy beside the others: not every agent may read the folder of the project
         except OSError: pass
     f = numbered(frame(sc, at, 640 if sc.w >= sc.h else 360), n, "#FF9500" if by else "#007AFF"); return f, put_away(folder, f"{n}.jpg", f)
 

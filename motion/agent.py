@@ -410,11 +410,11 @@ class Work:
             own, whole, seen = here.reach(sc, way, t); at = f"{t:.2f} s in “{title(find(spec, way)[0])}”" if way else ""
             sc1, t1 = (sc, whole) if seen else (own, t); f, file = here.small(folder, sc1, n, t, t1, by)
             pics.append(ImageOps.pad(f, (w, h), color="#111")); said.append(f"{n}  ·  {whole:.2f} s" if seen else f"{n}  ·  {t:.2f} s, not in it")
-            lines.append(f"{n} | {f'{whole:.2f} s of the project' if seen else 'not in the video'}{', ' + at if at else ''} | {f'set by the agent {by}: ' if by else 'the person: ' if words else ''}{words + ' | ' if words else ''}{here.short(sc1, t1)} | {file}")
+            lines.append(f"{n} | {f'{whole:.2f} s of the project' if seen else 'not in the video'}{', ' + at if at else ''} | {f'set by the agent {by}: ' if by else 'the person: ' if words else ''}{words + ' | ' if words else ''}{here.short(sc1, t1)}{' | as it was seen then' if here.kept(folder, n, t) else ''} | {file}")
         more = f"\n{len(got) - 24} more: call it again with `start: {got[24][0]}`" if len(got) > 24 else ""
         im = here.thumbs(pics, said, min(len(pics), 4 if wide else 6)); sheet = here.put_away(folder, "all.jpg", im)
         return [{"type": "text", "text": "Quick marks. The person's are set while it plays: what they mean can be up to a second earlier; one without a comment has no words, ask or listen what it is about. `here` with `mark` shows one with all that is on it. "
-                 f"At the end of each line its small picture; those in the folder `marks` show what the person saw when they set it, it can have changed since. All on one sheet, to show in the chat: {sheet}\n" + "\n".join(lines) + more}, self._picture(im)]
+                 f"At the end of each line the file of its small picture; “as it was seen then” = when the mark was set, it can have changed since. All files lie in one folder. All on one sheet, to show in the chat: {sheet}\n" + "\n".join(lines) + more}, self._picture(im)]
 
     def errors(self, spec, folder):
         from motion import trouble
@@ -745,8 +745,8 @@ class Agent:
     def errors(self, project=None): spec, folder, s = self.scene(project); return self.work("errors", spec=spec, folder=folder)
     def check_frames(self, start=0.0, end=None, project=None): spec, folder, s = self.scene(project); return self.work("check_frames", spec=spec, folder=folder, start=start, end=end)
 
-    def render(self, formats=None, quality=None, mbps=None, scale=None, name=None):
-        given = {k: v for k, v in dict(formats=formats, quality=quality, mbps=mbps, scale=scale, name=name).items() if v is not None}
+    def render(self, formats=None, quality=None, mbps=None, scale=None, name=None, folder=None, start=None, end=None, replace=None):
+        given = {k: v for k, v in dict(formats=formats, quality=quality, mbps=mbps, scale=scale, name=name, folder=folder, start=start, end=end, replace=replace).items() if v is not None}
         s = ask(cmd="render", agent=self.name, **given)
         return f"It renders “{s['project']}” ({s['what']}) into {s['folder']}. Ask `render_status` until it is done: a whole song takes minutes. The project can be worked on meanwhile, the video is made of what it was now."
 
@@ -845,11 +845,13 @@ TOOLS = [
     _t("check", "What is wrong in the scene: misspelled settings, unknown names, missing files and fonts.", {"project": WHICH}),
     _t("check_frames", "Draws the whole project small, all along and inside every transition and every way in and out, and gives all errors at once with their seconds. `check` only reads the scene, this finds what breaks while a frame is made. Run it before you say that something is done. Takes up to a minute and a half.", {"start": NUM_, "end": NUM_, "project": WHICH}),
     _t("errors", "Errors that the person ran into while watching or rendering this project, with the seconds, the place and the reason, and whether they are still there. For “it was red”, “look at the errors”.", {"project": WHICH}),
-    _t("render", "Starts the finished video of the whole open project, in the app, into the folder that is set there (usually `renders` of the project). Only when the person asks for the finished video; to check your work there are `look` and `check_frames`, and `check_frames` comes before this. It answers at once, `render_status` says when it is done and gives the files. "
-       "What is left out is as the person has set it at the gear beside Render. A file of the same name is replaced when the new one is finished. Renaming, copying and moving the finished file is your own work, with your own means.",
+    _t("render", "Starts the finished video of the whole open project, in the app, into the folder that is set there (usually `renders` of the project). Only when the person asks for the finished video, with `check_frames` before it. To see or show how a few seconds move: `start` and `end`, quality small, scale 0.5, and a `folder` outside of the project. It answers at once, `render_status` says when it is done and gives the files. "
+       "What is left out is as the person has set it at the gear beside Render. A file that is there is never replaced: the new one is then called `name 2`, `render_status` says how. With `folder` the app puts it where the person wants it, such as the folder of the song; anything else with the finished file is your own work.",
        {"formats": {"type": "array", "items": {"enum": ["mp4", "mov", "webm", "png"]}, "description": "mp4 = the finished video with its sound. mov = transparent, for editing, without sound, about 0.75 GB a minute. webm = transparent, small, without sound. png = frames"},
         "quality": {"enum": ["small", "normal", "high", "best"], "description": "Of the mp4: 3, 6, 12 or 24 Mbit/s at 1080p; normal is about 47 MB a minute"}, "mbps": {**NUM_, "description": "Instead of `quality`: megabits a second. Megabytes of the file = this * seconds / 8"},
-        "scale": {**NUM_, "description": "1 = the size of the project, 0.5 = half"}, "name": {**STR, "description": "Name of the file without its ending; left out: the name of the project"}}, (), False),
+        "scale": {**NUM_, "description": "1 = the size of the project, 0.5 = half"}, "name": {**STR, "description": "Name of the file without its ending; left out: the name of the project"},
+        "folder": {**STR, "description": "Full path of a folder that is there, instead of the usual one"}, "start": {**NUM_, "description": "Only a part: seconds of the project; they come into the name of the file"}, "end": NUM_,
+        "replace": {**BOOL, "description": "Take the place of a file of the same name. Only when the person said so"}}, (), False),
     _t("render_status", "How far the finished video is, and when it is done its files with their sizes, or why it failed. Waits up to `wait` seconds (40, at most 50) for the end and says how long it still takes; then ask again.", {"wait": NUM_}),
     _t("stop_render", "Ends the render of the finished video, when an agent started it. A file of before stays.", read=False),
     _t("add_files", "Copies pictures, clips, sounds or SVG files into the open project and gives the `src` for a layer. Large clips can also be used with their full path, without a copy. When a file carries a note from when it was made (spoiled seconds, what to hide), it is shown: go by it. The folder of a web page (with its asset.json, `guide` “Web pages”) gives the `page` for a layer of type video.",

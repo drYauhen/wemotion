@@ -27,18 +27,19 @@ struct RenderSettings: Codable, Equatable {
     func rate(_ s: SceneDoc) -> Double { rate(quality, s) }
 
     /// Bytes of one format, when that can be said before. An mp4 is as large as its bitrate says; a mov depends on the picture, this is what a full one takes (a quarter of a byte for a pixel).
-    func bytes(_ format: String, _ s: SceneDoc) -> Double? {
+    func bytes(_ format: String, _ s: SceneDoc, part: ClosedRange<Double>? = nil) -> Double? {
+        let long = part.map { $0.upperBound - $0.lowerBound } ?? s.duration
         switch format {
-        case "mp4": return (rate(s) + Self.sound) * s.duration / 8 * 1e6
-        case "mov": return s.width * s.height * scale * scale * s.fps * s.duration / 4
+        case "mp4": return (rate(s) + Self.sound) * long / 8 * 1e6
+        case "mov": return s.width * s.height * scale * scale * s.fps * long / 4
         default: return nil
         }
     }
     static func size(_ bytes: Double) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
 
-    func summary(_ s: SceneDoc) -> String {
+    func summary(_ s: SceneDoc, part: ClosedRange<Double>? = nil) -> String {
         if formats.isEmpty { return "no format" }
-        return Self.about.filter { formats.contains($0.key) }.map { f in bytes(f.key, s).map { "\(f.name) about \(Self.size($0))" } ?? f.name }.joined(separator: ", ")
+        return Self.about.filter { formats.contains($0.key) }.map { f in bytes(f.key, s, part: part).map { "\(f.name) about \(Self.size($0))" } ?? f.name }.joined(separator: ", ")
     }
 
     func arguments(_ s: SceneDoc) -> [String] { ["--mbps", String(rate(s))] + (scale == 1 ? [] : ["--scale", String(scale)]) }
@@ -77,7 +78,7 @@ struct RenderSettings: Codable, Equatable {
 /// The render that runs, or the last one since the app was started.
 struct RenderRun {
     enum State: String { case running, done, failed, stopped }
-    let project: String, by: String?, what: String, started = Date()      // by: the agent that asked for it
+    let project: String, by: String?, folder: URL, what: String, started = Date()      // by: the agent that asked for it
     var state = State.running, ended: Date?, files: [URL] = [], error: String?
     var goes: Bool { state == .running }
 }
@@ -94,30 +95,69 @@ extension AppModel {
 
     func stopRender() { renderRun?.state = .stopped; renderJob?.cancel() }
 
-    /// The whole project into `renderDir`. `name`: of the file, without it that of the project. A file with this name is replaced once the new one is finished.
-    func startRender(_ s: RenderSettings, name: String? = nil, by agent: String? = nil) throws {
+    /// What an agent asks for. Nothing it makes takes the place of a file that is there, unless it says so.
+    func agentRender(_ r: [String: Any]) throws {
+        let s = try renderSettings.asked(r, formats: catalog.formats), number = { (k: String) in (r[k] as? NSNumber)?.doubleValue }
+        var part: ClosedRange<Double>?, folder: URL?
+        if number("start") != nil || number("end") != nil {
+            let a = max(number("start") ?? 0, 0), b = min(number("end") ?? project.duration, project.duration)
+            guard b - a >= 0.1 else { throw AgentError("The part has to lie in the project, 0 to \(fmt(project.duration)) s, and `end` after `start`") }
+            part = a...b
+        }
+        if let f = r["folder"] as? String {
+            let p = (f as NSString).expandingTildeInPath; var dir: ObjCBool = false
+            guard p.hasPrefix("/"), FileManager.default.fileExists(atPath: p, isDirectory: &dir), dir.boolValue else { throw AgentError("There is no folder “\(f)”, it needs the full path of one that is there") }
+            guard FileManager.default.isWritableFile(atPath: p) else { throw AgentError("WeMotion may not write into “\(f)”") }
+            folder = URL(fileURLWithPath: p)
+        }
+        try startRender(s, name: r["name"] as? String, by: r["agent"] as? String ?? "Agent", into: folder, part: part, replaces: r["replace"] as? Bool ?? false)
+    }
+
+    /// The whole project, or a part of it, into `renderDir` or another folder. `name`: of the file, without it that of the project.
+    /// `replaces`: a file with this name makes room once the new one is finished; else the new one gets a number. It is made beside and only then put there: a folder in the cloud never sees half a video.
+    func startRender(_ s: RenderSettings, name: String? = nil, by agent: String? = nil, into folder: URL? = nil, part: ClosedRange<Double>? = nil, replaces: Bool = true) throws {
         guard renderJob == nil else { throw AgentError("A video is being rendered already") }
         let formats = catalog.formats.filter(s.formats.contains)
         guard !formats.isEmpty else { throw AgentError("No format is chosen, see the gear beside Render") }
         let name = name?.trimmingCharacters(in: .whitespaces) ?? sceneName
         guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/") else { throw AgentError("“\(name)” cannot be the name of a file") }
-        let fm = FileManager.default, dir = fm.temporaryDirectory.appendingPathComponent("wemotion-render"), file = dir.appendingPathComponent(name + ".json"), out = renderDir
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true); try fm.createDirectory(at: out, withIntermediateDirectories: true)
+        let fm = FileManager.default, dir = fm.temporaryDirectory.appendingPathComponent("wemotion-render"), file = dir.appendingPathComponent(name + ".json"), out = folder ?? renderDir, made = dir.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true); try fm.createDirectory(at: out, withIntermediateDirectories: true); try fm.createDirectory(at: made, withIntermediateDirectories: true)
         try JSONSerialization.data(withJSONObject: JSONValue.object(project.json).any).write(to: file)
         let job = RenderJob()
-        try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: out, formats: formats, extraArgs: s.arguments(project),
+        try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: made, formats: formats, extraArgs: s.arguments(project) + (part.map { ["--range", String(format: "%.3f-%.3f", $0.lowerBound, $0.upperBound)] } ?? []),
                       onProgress: { [weak self] done, total in self?.renderProgress.time = Double(done) / Double(max(total, 1)) },
-                      onFinish: { [weak self] ok, files, err in self?.rendered(ok, files, err) })
+                      onFinish: { [weak self] ok, files, err in 
+                          guard let self else { return }
+                          do { self.rendered(ok, ok ? try Self.put(files.map { URL(fileURLWithPath: $0) }, into: out, replaces: replaces) : [], err) }
+                          catch { self.rendered(false, [], "The video is finished but could not be put into \(out.path): \(error.localizedDescription) It lies in \(made.path)"); return }
+                          try? fm.removeItem(at: made)
+                      })
         renderJob = job; renderProgress.time = 0; renderMessage = nil; lastOutputs = []
-        renderRun = RenderRun(project: sceneName, by: agent, what: s.summary(project))
+        renderRun = RenderRun(project: sceneName, by: agent, folder: out, what: (part.map { "\(fmt($0.lowerBound))-\(fmt($0.upperBound)) s, " } ?? "") + s.summary(project, part: part))
     }
 
-    private func rendered(_ ok: Bool, _ files: [String], _ err: String) {
+    /// Puts finished files into a folder. Those of one render keep one name: `Song 2.mp4`, `Song 2.mov`.
+    static func put(_ files: [URL], into folder: URL, replaces: Bool) throws -> [URL] {
+        let fm = FileManager.default
+        func place(_ u: URL, _ n: Int) -> URL {
+            let end = u.pathExtension, name = u.deletingPathExtension().lastPathComponent
+            return folder.appendingPathComponent(name + (n > 1 ? " \(n)" : "") + (end.isEmpty ? "" : "." + end))
+        }
+        var n = 1; if !replaces { while files.contains(where: { fm.fileExists(atPath: place($0, n).path) }) { n += 1 } }
+        return try files.map { u in
+            let to = place(u, n)
+            if replaces, fm.fileExists(atPath: to.path) { _ = try fm.replaceItemAt(to, withItemAt: u) } else { try fm.moveItem(at: u, to: to) }
+            return to
+        }
+    }
+
+    private func rendered(_ ok: Bool, _ files: [URL], _ err: String) {
         renderJob = nil
         guard var run = renderRun else { return }
         run.ended = Date()
         if ok {
-            run.state = .done; run.files = files.map { URL(fileURLWithPath: $0) }; lastOutputs = run.files
+            run.state = .done; run.files = files; lastOutputs = run.files
             renderMessage = "Done: " + run.files.map { u in Self.bytes(u).map { "\(u.lastPathComponent), \(RenderSettings.size(Double($0)))" } ?? u.lastPathComponent }.joined(separator: ", ")
         } else if run.state == .stopped { renderMessage = "Render stopped" } else {
             run.state = .failed; run.error = err.isEmpty ? "The render ended unexpectedly" : String(err.suffix(2000)); renderMessage = "Render failed"
@@ -134,7 +174,7 @@ extension AppModel {
 
     var renderState: [String: Any] {
         guard let r = renderRun else { return ["state": "none"] }
-        var o: [String: Any] = ["state": r.state.rawValue, "project": r.project, "what": r.what, "seconds": (r.ended ?? Date()).timeIntervalSince(r.started), "folder": renderDir.path]
+        var o: [String: Any] = ["state": r.state.rawValue, "project": r.project, "what": r.what, "seconds": (r.ended ?? Date()).timeIntervalSince(r.started), "folder": r.folder.path]
         if let b = r.by { o["by"] = b }; if let e = r.error { o["error"] = e }
         if r.goes { o["progress"] = renderProgress.time }
         o["files"] = r.files.map { u in ["path": u.path, "bytes": Self.bytes(u) ?? 0] as [String: Any] }

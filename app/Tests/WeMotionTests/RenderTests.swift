@@ -33,6 +33,23 @@ final class RenderTests: XCTestCase {
         XCTAssertEqual(m.renderSettings, RenderSettings(), "what the person has set stays")
     }
 
+    func testAnotherFolderAndNothingIsReplaced() async throws {
+        let m = try model(seconds: 2), d = m.outputDir.appendingPathComponent("Song"); defer { try? FileManager.default.removeItem(at: m.outputDir) }
+        do { _ = try await m.agentAnswer(["cmd": "render", "folder": d.path]); XCTFail("there is none") } catch {}
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true); let old = d.appendingPathComponent("My Song.mp4"); try Data("old".utf8).write(to: old)
+        func go(_ more: [String: Any]) async throws -> String {
+            m.screen = .editor       // the app, just started, goes to its library by itself
+            _ = try await m.agentAnswer(["cmd": "render", "name": "My Song", "folder": d.path].merging(more) { $1 }); try await end(m)
+            return (((try await m.agentAnswer(["cmd": "render_state"]))["files"] as? [[String: Any]])?.first?["path"] as? String).map { ($0 as NSString).lastPathComponent } ?? "\(m.renderState)"
+        }
+        var got = try await go([:]); XCTAssertEqual(got, "My Song 2.mp4"); XCTAssertEqual(try Data(contentsOf: old), Data("old".utf8))
+        got = try await go([:]); XCTAssertEqual(got, "My Song 3.mp4")
+        got = try await go(["replace": true]); XCTAssertEqual(got, "My Song.mp4"); XCTAssertNotEqual(try Data(contentsOf: old), Data("old".utf8))
+        got = try await go(["start": 0.5, "end": 1]); XCTAssertEqual(got, "My Song_0.5-1s.mp4")
+        do { _ = try await m.agentAnswer(["cmd": "render", "start": 9]); XCTFail("outside") } catch {}
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: d.path).count, 4)
+    }
+
     func testStopped() async throws {
         let m = try model(seconds: 600); defer { try? FileManager.default.removeItem(at: m.outputDir) }
         try m.startRender(m.renderSettings); XCTAssertTrue(m.rendering)

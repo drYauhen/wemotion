@@ -11,7 +11,7 @@ import Foundation
 //        refused when the project has changed since that revision: the server reads it again and repeats its change
 //   {"cmd": "undo"}                                      takes back the last step, only when an agent made it
 //   {"cmd": "show", "slide": [2], "time": 2, "select": 0, "revision": 12}   {"cmd": "open", "name": "..."}   {"cmd": "create", "name", "width", "height"}
-//   {"cmd": "render", "formats": ["mp4"], "quality": "normal", "mbps": 8, "scale": 0.5, "name": "...", "agent": "Codex"}   the finished video; what is left out is as
+//   {"cmd": "render", "formats": ["mp4"], "quality": "normal", "mbps": 8, "scale": 0.5, "name": "...", "folder": "/...", "start": 4, "end": 12, "replace": false, "agent": "Codex"}   the finished video; what is left out is as
 //        the person has set it. It answers at once; {"cmd": "render_state"} says how far it is and, at the end, which files; {"cmd": "render_stop"}
 //   {"cmd": "engine", "do": "look", "args": {...}}       work on files, done by the app's engine: macOS lets the app into the folders, not every agent
 // Places are numbers of layers, from the project down; the server finds them by name.
@@ -121,8 +121,7 @@ extension AppModel {
             return try await agentEngine.call(["cmd": "agent", "do": what, "args": r["args"] ?? [:]])
         case "render":
             guard !openingProject, screen == .editor, docOpen else { throw AgentError("No project is open in WeMotion") }
-            try startRender(try renderSettings.asked(r, formats: catalog.formats), name: r["name"] as? String, by: r["agent"] as? String ?? "Agent")
-            return renderState
+            try agentRender(r); return renderState
         case "render_state": return renderState
         case "render_stop":
             guard let run = renderRun, run.goes else { throw AgentError("Nothing is being rendered") }

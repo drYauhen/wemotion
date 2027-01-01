@@ -64,7 +64,7 @@ Eugene's view of the whole (2026-12-29), for design and for code. It is a direct
        .venv/bin/python -m motion "<project>/scene.yaml" -f mp4 -o "<project>/renders"
 
    `mp4` = the finished video with its sound, `--quality small | normal | high | best` or `--mbps 8`; normal is about 47 MB a minute in 1080p. `mov` = ProRes with transparency, for editing: no sound, about 0.75 GB a minute.
-   `webm`, `png`; `preview` = a quick mp4 to look at. With the MCP tools: `render`, then `render_status` until it gives the files. Moving and renaming them afterwards is yours.
+   `webm`, `png`; `preview` = a quick mp4 to look at. With the MCP tools: `render`, then `render_status` until it gives the files. `name` and `folder` put the video where Eugene wants it, a file that is there is never replaced (the new one is `name 2`); `start` and `end` make a part.
 
 **Be silent.** Eugene works at this computer: nothing that an agent starts may come out of its speakers. `swift test` is silent by itself. A copy of the app for a try of your own is started with
 `WEMOTION_SILENT=1 app/build/WeMotion.app/Contents/MacOS/WeMotion` (it plays, but nobody hears it). In the app that he uses do not press Play, and do not touch its speaker button or the sound of the Mac.

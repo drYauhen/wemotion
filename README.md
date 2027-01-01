@@ -86,7 +86,7 @@ or for Codex in `~/.codex/config.toml`, with full paths:
 | change | `edit_scene`, `undo` (only its own last change), `add_files`, `add_song`, `create_project` |
 | whole pieces | `templates` (what there is, when it suits, pictures), `use_template`, `change_style` |
 | lead the person | `open_project`, `show` |
-| finish | `render` (the finished video, made by the app with the person's settings or others), `render_status` (waits, says how long it still takes, gives the files or the reason), `stop_render` (only what an agent started) |
+| finish | `render` (the finished video or a part of it, made by the app with the person's settings or others, into `renders` or any folder; never in place of a file that is there, unless `replace`), `render_status` (waits, says how long it still takes, gives the files or the reason), `stop_render` (only what an agent started) |
 
 An edit is a list of operations (`set`, `remove`, `add`, `move`) on the live scene, layers are named by their way: `["Three panels", "Girl"]`. It is
 checked (`motion/check.py`) and arrives as one step of undo. A new error stops the whole edit. When the person changed something in the

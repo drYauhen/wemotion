@@ -92,7 +92,7 @@ def test_small_pictures_of_marks():
     tmp_path = Path(tempfile.mkdtemp(dir=TMP))
     s = nested(); d = str(tmp_path); (tmp_path / "marks").mkdir(); Image.new("RGB", (640, 360), "#FF0000").save(tmp_path / "marks" / "2 at 1.000 s.jpg")
     text, pic = Work().quick_marks(s, d); rows = {l.split(" |")[0]: l.split(" | ")[-1] for l in text["text"].split("\n")[1:]}
-    assert rows["2"] == str(tmp_path / "marks" / "2 at 1.000 s.jpg")                     # what the person saw
+    assert "WeMotion marks" in rows["2"] and len({os.path.dirname(f) for f in rows.values()}) == 1 and Image.open(rows["2"]).getpixel((300, 300))[0] > 240 and "as it was seen then" in text["text"]                     # what the person saw
     assert all(os.path.exists(p) for p in rows.values()) and d not in rows["1"], rows      # the others are drawn, outside of the project
     sheet = Image.open(text["text"].split("in the chat: ")[1].split("\n")[0]); assert sheet.width == 3 * 330 + 10 and sheet.getpixel((10 + 330 + 160, 100))[0] > 200
     s["quick_marks"][0]["t"] = 1.5; assert "WeMotion marks" in Work().here(s, d, mark=2)[0]["text"]      # moved: another picture

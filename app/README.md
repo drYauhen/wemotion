@@ -202,7 +202,7 @@ Code: `Script.swift`, `Comic.swift`, `Route.swift`; tests: `ComicTests`, `RouteT
 An agent can work in the open project through the MCP server (`motion/agent.py`, setup in the main README). What it changes is seen at once: a banner
 says who did what, with **Show** (goes to the place) and **Undo**. The bubble button in the toolbar lists the latest changes. Each is one step for ⌘Z.
 Nothing is taken out of your hand: an agent waits while the mouse is down or something is being opened, and it can undo only its own last change.
-An agent can also start the finished video and hears when it is done and where it lies; the bar below says who renders. What happens with the file then is the work of the agent, the app only renders. An agent stops only a render that an agent started.
+An agent can also start the finished video and hears when it is done and where it lies; the bar below says who renders. It may name the file and the folder; a file that is there is not replaced, the new one gets a number (your own Render button does replace the one of before). An agent stops only a render that an agent started.
 **Let Agents Work Here** in the menu closes the door.
 
 The door (`Agent.swift`) is a socket file, `~/Library/Application Support/WeMotion/agent.sock`, that only this user can open; nothing listens on the
