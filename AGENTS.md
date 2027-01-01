@@ -61,9 +61,10 @@ Eugene's view of the whole (2026-12-29), for design and for code. It is a direct
 7. **Look at a part with sound**, then render the whole (into the project's `renders/`):
 
        .venv/bin/python -m motion "<project>/scene.yaml" -f preview --draft --range 40-52 -o /tmp/look
-       .venv/bin/python -m motion "<project>/scene.yaml" -f mov -o "<project>/renders"
+       .venv/bin/python -m motion "<project>/scene.yaml" -f mp4 -o "<project>/renders"
 
-   `mov` = ProRes with transparency, `preview` = mp4 with sound, `webm`, `png`.
+   `mp4` = the finished video with its sound, `--quality small | normal | high | best` or `--mbps 8`; normal is about 47 MB a minute in 1080p. `mov` = ProRes with transparency, for editing: no sound, about 0.75 GB a minute.
+   `webm`, `png`; `preview` = a quick mp4 to look at. With the MCP tools: `render`, then `render_status` until it gives the files. Moving and renaming them afterwards is yours.
 
 **Be silent.** Eugene works at this computer: nothing that an agent starts may come out of its speakers. `swift test` is silent by itself. A copy of the app for a try of your own is started with
 `WEMOTION_SILENT=1 app/build/WeMotion.app/Contents/MacOS/WeMotion` (it plays, but nobody hears it). In the app that he uses do not press Play, and do not touch its speaker button or the sound of the Mac.
@@ -76,7 +77,7 @@ these tools ask him to go back to All Projects first, and to open the project ag
 ## With the MCP tools
 Prefer them when you have them. `status` says what is open, selected and marked; `open_project` and `create_project` replace step 2 (`workspace: Tests` for a try), `add_files` copies the
 assets, `edit_scene` changes and checks, `look` gives frames of what is open, saved or not. One idea per `edit_scene`, with a `summary` in Eugene's
-language that says what and why: he learns from it. Rendering stays with the command line (step 7); the app saves about a second after a change.
+language that says what and why: he learns from it. The finished video is made by `render`, only when Eugene asks for it; a part to look at stays with the command line (step 7). The app saves about a second after a change.
 
 Before you say it is done: `check_frames`, it draws all of it and finds what breaks only in a transition. Something was red, or Play stopped: `errors`. The person speaks of a mark by its number ("mark 3"), or of a
 second: `here` gives the frame and all that is on it at once, `quick_marks` all marks on one sheet; do not search in the scene first. The marks are the person's, leave them.

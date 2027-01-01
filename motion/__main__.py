@@ -15,15 +15,19 @@ Helper modes for the GUI shell (app/):
          python -m motion scene.yaml --to-json     # the scene as JSON on stdout
          python -m motion scene.json --save-yaml out.yaml
          python -m motion --serve                  # JSON lines on stdin -> replies on stdout (preview)"""
-import argparse, json, multiprocessing, os, re, sys, threading, time
+import argparse, json, multiprocessing, os, re, signal, sys, threading, time
 from .scene import Scene, load
-from .export import Broken, export, give_up, new_sound
+from .export import QUALITIES, Broken, export, give_up, mbps, new_sound
 from . import looks, tools
 
 
 def _ends_with(parent):
     """A render for the app ends when the app does, also when that crashes: nobody waits for it any more."""
     while os.getppid() == parent: time.sleep(0.5)
+    _stop()
+
+
+def _stop(*_):
     give_up()
     for p in multiprocessing.active_children(): p.kill()    # to stop the pool in good order can hang: a process that was stopped keeps the lock of the others
     os._exit(1)
@@ -32,12 +36,13 @@ def _ends_with(parent):
 def main():
     ap = argparse.ArgumentParser(prog="motion")
     ap.add_argument("scene", nargs="?"); ap.add_argument("-o", "--out", default="out")
-    ap.add_argument("-f", "--formats", default="mov,webm,preview")
+    ap.add_argument("-f", "--formats", default="mp4", help="mp4: the finished video with its sound; mov, webm: transparent, without sound, for editing; png: frames; preview: a quick mp4; several with commas")
     ap.add_argument("--still", type=float, help="render a single frame at this second")
     ap.add_argument("--range", help="render only this part, in seconds: 44.1-74.4")
     ap.add_argument("--draft", action="store_true", help="quick look: half size, half fps")
     ap.add_argument("--scale", type=float, help="render size factor, e.g. 0.5")
     ap.add_argument("--fps", type=float, help="frames per second for this render")
+    ap.add_argument("--quality", choices=list(QUALITIES), default="normal", help="of the mp4, the finished video"); ap.add_argument("--mbps", type=float, help="the same as a number: megabits a second; size of the file = this * seconds / 8")
     ap.add_argument("--picture-of", metavar="MP4", help="with -f preview: only the sound is new, the picture is taken from this preview of the same part")
     ap.add_argument("--progress", action="store_true", help="print PROGRESS i n while rendering")
     ap.add_argument("--catalog", action="store_true")
@@ -70,7 +75,7 @@ def main():
     ap.add_argument("--serve", action="store_true")
     ap.add_argument("--base", help="folder for relative asset paths (default: the scene file's folder)")
     a = ap.parse_args()
-    if a.progress: threading.Thread(target=_ends_with, args=(os.getppid(),), daemon=True).start()
+    if a.progress: threading.Thread(target=_ends_with, args=(os.getppid(),), daemon=True).start(); signal.signal(signal.SIGTERM, _stop)
 
     if a.catalog: print(json.dumps(tools.catalog(), ensure_ascii=False)); return
     if a.serve: tools.serve(); return
@@ -169,7 +174,7 @@ def main():
     if a.progress:
         def cb(i, n): print(f"PROGRESS {i} {n}", flush=True)
     if a.picture_of: print(new_sound(sc, a.picture_of, os.path.join(a.out, f"{name}_preview.mp4"), t0, t1), flush=True); return
-    try: made = export(sc, a.out, name, a.formats.split(","), sc.spec.get("preview_bg") or "#2B2F3A", progress=cb, t0=t0, t1=t1, scale=scale, fps=fps)
+    try: made = export(sc, a.out, name, a.formats.split(","), sc.spec.get("preview_bg") or "#2B2F3A", progress=cb, t0=t0, t1=t1, scale=scale, fps=fps, rate=a.mbps or mbps(a.quality, sc.w * scale, sc.h * scale, fps or sc.fps))
     except Broken as e:
         from . import trouble
         o = json.loads(a.opened or "{}"); trouble.note(e.x, base, e.t, o.get("slide") or (), o.get("origin") or 0, during="render")

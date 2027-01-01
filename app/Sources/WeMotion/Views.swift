@@ -441,42 +441,4 @@ struct TimelineBar: View {
     }
 }
 
-// MARK: - Render
-
-struct RenderBar: View {
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Menu {
-                if model.projectDir != nil {
-                    Button("Project’s renders folder") { model.setUseProjectRenders(true) }
-                }
-                Button("Choose Folder…") { model.chooseOutputDir() }
-                Divider()
-                Button("Show in Finder") { model.revealOutputs() }
-            } label: {
-                Label(model.renderDir.lastPathComponent, systemImage: "folder")
-            }
-            .fixedSize()
-            .help("Renders go to " + model.renderDir.path)
-            ForEach(model.catalog.formats, id: \.self) { f in
-                Toggle(f, isOn: Binding(get: { model.formats.contains(f) }, set: { model.setFormat(f, $0) }))
-                    .toggleStyle(.checkbox)
-            }
-            Spacer()
-            if model.rendering {
-                Timed(playhead: model.renderProgress) { ProgressView(value: $0) }.frame(width: 140)
-            } else if let m = model.renderMessage {
-                Text(m).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            }
-            Button("Show in Finder") { model.revealOutputs() }
-            Button(model.rendering ? "Stop" : "Render") { model.render() }
-                .keyboardShortcut("r")
-                .buttonStyle(.borderedProminent)
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-    }
-}
-
 func fmt(_ x: Double) -> String { String(format: "%.2f", x) }

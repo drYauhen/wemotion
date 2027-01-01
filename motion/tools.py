@@ -58,7 +58,7 @@ def catalog():
         "fields": {k: [{"key": n, **p.to_json()} for n, p in presets.SCHEMA[k].items()] for k in ("ribbon", "stripes")},
         "all_styles": restyle.listing(), "roles": [{"name": n, "doc": d} for n, d in restyle.ROLES.items()],
         "easings": list(easing.EASINGS),
-        "formats": ["mov", "webm", "png", "preview"],
+        "formats": ["mp4", "mov", "webm", "png"],
         "fonts": fonts(),
     }
 

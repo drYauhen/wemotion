@@ -13,6 +13,14 @@ FORMATS = {
     "webm": ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "28",
              "-auto-alt-ref", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4"],
 }
+# The finished video is H.264 with the sound, in an mp4. Megabits a second for a picture of 1920x1080: size of the file = these * seconds / 8, so it is known before.
+QUALITIES = {"small": 3, "normal": 6, "high": 12, "best": 24}
+SOUND = 256       # kilobits a second of its sound
+
+
+def mbps(quality, w, h, fps=30):
+    """A larger picture needs more, and so do more than 30 frames a second. The app counts the same way (Render.swift)."""
+    return max(round(QUALITIES[quality] * w * h / (1920 * 1080) * (1.5 if fps > 30 else 1), 1), 0.5)
 
 
 class Broken(RuntimeError):
@@ -30,7 +38,7 @@ def _tried(scene, t, scale, w, h):
         raise Broken(trouble.explain(e, *(getattr(scene, "args", None) or (None, None))), t) from e
 
 
-_NOW = []       # [ffmpeg, its files] of the export that runs
+_NOW = []       # [ffmpeg, its unfinished files] of the export that runs
 
 
 def give_up():
@@ -41,9 +49,10 @@ def give_up():
             if os.path.isfile(p): os.remove(p)
 
 
-def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t1=None, scale=1.0, fps=None):
+def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t1=None, scale=1.0, fps=None, rate=None):
     """Render [t0, t1) of the scene (default: all of it). scale < 1 and a lower fps make quick drafts.
-    The preview mp4 gets the sound of the same range (motion/sound.py)."""
+    The mp4 and the preview get the sound of the same range (motion/sound.py). `rate`: megabits a second of the mp4.
+    A file has its name only when it is finished, until then it is `<name>.part.<ending>`: one that was there before stays when this render breaks."""
     os.makedirs(out_dir, exist_ok=True)
     fps = fps or scene.fps
     t1 = scene.duration if t1 is None else min(t1, scene.duration)
@@ -53,27 +62,28 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
     n = max(1, round((t1 - t0) * fps))
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba",
            "-s", f"{w}x{h}", "-r", str(fps), "-i", "-"]
-    audio, mixed = sound.source(scene, t0, t1) if "preview" in formats else (None, None)
+    audio, mixed = sound.source(scene, t0, t1) if {"preview", "mp4"} & set(formats) else (None, None)
     if audio: cmd += audio
-    outputs = []
+    outputs, parts = [], {}
+    def part(ending):
+        p = os.path.join(out_dir, name + ending); stem, dot = os.path.splitext(p); outputs.append(p); parts[p] = f"{stem}.part{dot}"; return parts[p]
     for f in formats:
-        if f in FORMATS:
-            p = os.path.join(out_dir, f"{name}.{f}"); cmd += ["-map", "0:v", "-vf", COLORS, *FORMATS[f], p]; outputs.append(p)
+        if f in FORMATS: cmd += ["-map", "0:v", "-vf", COLORS, *FORMATS[f], part(f".{f}")]
         elif f == "png":
             d = os.path.join(out_dir, f"{name}_png"); os.makedirs(d, exist_ok=True)
             cmd += ["-map", "0:v", "-c:v", "png", os.path.join(d, "frame_%05d.png")]; outputs.append(d + "/")
-        elif f == "preview":
-            # preview without alpha: the clip over a solid background, playable anywhere
-            p = os.path.join(out_dir, f"{name}_preview.mp4")
+        elif f in ("preview", "mp4"):
+            # without alpha: the clip over a solid background, playable anywhere
+            r = rate or mbps("normal", w, h, fps)
+            how = ["-crf", "20"] if f == "preview" else ["-b:v", f"{r}M", "-maxrate", f"{r * 1.5}M", "-bufsize", f"{r * 2}M"]
             cmd += ["-filter_complex",
-                    f"color=c={bg}:s={w}x{h}:r={fps}[bg];[bg][0:v]overlay=shortest=1:format=rgb,{COLORS},format=yuv420p[pv]",
-                    "-map", "[pv]", "-c:v", "libx264", "-crf", "20", "-movflags", "+faststart"]
-            if audio: cmd += ["-map", "1:a", "-af", "apad", "-c:a", "aac", "-b:a", "192k", "-t", f"{n / fps:.6f}"]
-            cmd.append(p)
-            outputs.append(p)
+                    f"color=c={bg}:s={w}x{h}:r={fps}[bg_{f}];[bg_{f}][0:v]overlay=shortest=1:format=rgb,{COLORS},format=yuv420p[{f}]",
+                    "-map", f"[{f}]", "-c:v", "libx264", *how, "-movflags", "+faststart"]
+            if audio: cmd += ["-map", "1:a", "-af", "apad", "-c:a", "aac", "-b:a", "192k" if f == "preview" else f"{SOUND}k", "-t", f"{n / fps:.6f}"]
+            cmd.append(part("_preview.mp4" if f == "preview" else ".mp4"))
         else:
             raise ValueError(f"Unknown format {f}")
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, pass_fds=[mixed.fileno()] if mixed else ()); _NOW[:] = [(proc, outputs)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, pass_fds=[mixed.fileno()] if mixed else ()); _NOW[:] = [(proc, list(parts.values()))]
     times = [t0 + i / fps for i in range(n)]
     workers = max(1, (os.cpu_count() or 2) // 2)
     if n < 90 or workers == 1 or not getattr(scene, "args", None):
@@ -88,6 +98,7 @@ def export(scene, out_dir, name, formats, bg="#2B2F3A", progress=None, t0=0.0, t
             if progress and (i % 5 == 0 or i == n - 1): progress(i + 1, n)
         proc.stdin.close()
         if proc.wait() != 0: raise RuntimeError("ffmpeg failed")
+        for p, unfinished in parts.items(): os.replace(unfinished, p)
     except BaseException:
         give_up(); raise
     finally:

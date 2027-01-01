@@ -71,6 +71,19 @@ def test_editing():
     app.dir = tempfile.mkdtemp(); fails(lambda: a.edit_scene("x", big), "not read")
 
 
+def test_the_finished_video():
+    said, states = [], [{"state": "running", "progress": .25, "seconds": 60}, {"state": "done", "seconds": 240, "files": [{"path": "/r/T.mp4", "bytes": 188e6}]}]
+    def app(cmd, **r):
+        said.append((cmd, r)); s = states.pop(0) if cmd == "render_state" else {"state": "running"}
+        return {"ok": True, "project": "T", "what": "MP4 about 188 MB", "by": "Codex", "folder": "/r", **s}
+    agent.ask = app; a = Agent(); a.name = "Codex"
+    assert "render_status" in a.render(quality="high") and said == [("render", {"agent": "Codex", "quality": "high"})]
+    got = a.render_status(wait=0); assert "25%" in got and "3 min left" in got, got
+    got = a.render_status(); assert got.startswith("Done") and "/r/T.mp4, 188.0 MB" in got, got
+    states.append({"state": "failed", "seconds": 3, "error": "12.5 s. Girl: no file"}); fails(a.render_status, "failed", "12.5 s")
+    states.append({"state": "none"}); assert "Nothing" in a.render_status()
+
+
 def test_the_app_lets_all_work_through():
     """What the tools ask of the engine goes through the app, and it has a list of its own (Agent.swift)."""
     import re

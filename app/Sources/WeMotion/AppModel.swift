@@ -207,8 +207,8 @@ final class AppModel: ObservableObject {
 
     // render
     @Published var outputDir: URL
-    @Published var formats: Set<String>
-    @Published var rendering = false
+    @Published var renderSettings = RenderSettings.kept() { didSet { renderSettings.keep() } }      // Render.swift
+    @Published var renderRun: RenderRun?
     let renderProgress = Playhead()
     @Published var renderMessage: String?
     @Published var lastOutputs: [URL] = []
@@ -262,7 +262,7 @@ final class AppModel: ObservableObject {
     let server: EngineServer
     /// A second engine for thumbnails, so that they never hold up the canvas.
     let helper: EngineServer
-    private var renderJob: RenderJob?
+    var renderJob: RenderJob?
     private var previewBusy = false
     private var previewPending = false
     private var drawingTask: Task<Void, Never>?
@@ -290,7 +290,6 @@ final class AppModel: ObservableObject {
         helper = EngineServer(root: r)
         outputDir = UserDefaults.standard.string(forKey: "outputDir").map { URL(fileURLWithPath: $0) }
             ?? r.appendingPathComponent("out")
-        formats = Set(UserDefaults.standard.stringArray(forKey: "formats") ?? ["mov", "preview"])
         useProjectRenders = UserDefaults.standard.object(forKey: "useProjectRenders") as? Bool ?? true
         libraryDir = UserDefaults.standard.string(forKey: "libraryDir").map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/WeMotion Projects")
@@ -786,44 +785,6 @@ final class AppModel: ObservableObject {
         p.message = "Where to put renders"
         guard p.runModal() == .OK, let u = p.url else { return }
         outputDir = u; defaults.set(u.path, forKey: "outputDir"); setUseProjectRenders(false)
-    }
-
-    func setFormat(_ f: String, _ on: Bool) {
-        if on { formats.insert(f) } else { formats.remove(f) }
-        defaults.set(Array(formats), forKey: "formats")
-    }
-
-    func render() {
-        if rendering { renderJob?.cancel(); return }
-        let fmts = catalog.formats.filter { formats.contains($0) }
-        guard !fmts.isEmpty else { renderMessage = "No format selected"; return }
-        do {
-            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("wemotion-render")
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let outDir = renderDir
-            try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
-            let file = dir.appendingPathComponent(sceneName + ".json")
-            try JSONSerialization.data(withJSONObject: JSONValue.object(project.json).any).write(to: file)
-            let job = RenderJob()
-            rendering = true; renderProgress.time = 0; renderMessage = "Rendering…"; lastOutputs = []
-            try job.start(root: root, sceneFile: file, base: assetBase ?? root, outDir: outDir, formats: fmts,
-                          onProgress: { [weak self] done, total in self?.renderProgress.time = Double(done) / Double(max(total, 1)) },
-                          onFinish: { [weak self] ok, outs, err in
-                              guard let self else { return }
-                              self.rendering = false; self.renderJob = nil
-                              if ok {
-                                  self.lastOutputs = outs.map { URL(fileURLWithPath: $0) }
-                                  self.renderMessage = "Done: " + self.lastOutputs.map { $0.lastPathComponent }.joined(separator: ", ")
-                              } else {
-                                  self.renderMessage = "Render failed"
-                                  self.alert("Render failed", err.isEmpty ? "The process was stopped" : err)
-                              }
-                          })
-            renderJob = job
-        } catch {
-            rendering = false
-            alert("Render didn't start", error.localizedDescription)
-        }
     }
 
     /// Where renders go: the project's renders/ folder, or the folder picked in the render bar.

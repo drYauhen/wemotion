@@ -365,7 +365,8 @@ struct VideoSizeBar: View {
                 .help("The video over the whole window of the app, on black, with one bar for the time and the marks. Esc goes back")
             if model.rendering { Timed(playhead: model.renderProgress) { ProgressView(value: $0) }.frame(width: 120) }
             Button { model.render() } label: { Label(model.rendering ? "Stop Final Render" : "Render Final Video", systemImage: model.rendering ? "stop.fill" : "film") }
-                .help("The whole project at full size, in the formats chosen below, into the folder \(model.renderDir.lastPathComponent). What plays here is only a preview.")
+                .help("The whole project at full size, into the folder \(model.renderDir.lastPathComponent): \(model.renderSummary). What plays here is only a preview.")
+            RenderGear()
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
     }

@@ -202,6 +202,7 @@ Code: `Script.swift`, `Comic.swift`, `Route.swift`; tests: `ComicTests`, `RouteT
 An agent can work in the open project through the MCP server (`motion/agent.py`, setup in the main README). What it changes is seen at once: a banner
 says who did what, with **Show** (goes to the place) and **Undo**. The bubble button in the toolbar lists the latest changes. Each is one step for ⌘Z.
 Nothing is taken out of your hand: an agent waits while the mouse is down or something is being opened, and it can undo only its own last change.
+An agent can also start the finished video and hears when it is done and where it lies; the bar below says who renders. What happens with the file then is the work of the agent, the app only renders. An agent stops only a render that an agent started.
 **Let Agents Work Here** in the menu closes the door.
 
 The door (`Agent.swift`) is a socket file, `~/Library/Application Support/WeMotion/agent.sock`, that only this user can open; nothing listens on the
@@ -219,7 +220,7 @@ The project window has three modes (toolbar, or ⌘1 / ⌘2 / ⌘3):
 - **Video** — a player: it renders a preview video in the background when there is none, and then nothing is calculated any more. The last video of a project stays (`~/Library/Caches/WeMotion/previews`, the last 12 projects), also when
   the app was closed. After an edit the old one is still shown, to watch and to mark; *Old, Make Anew* above it, with the round orange sign of a warning (red is for errors), makes the next. ← → go one frame, with ⇧ a second, space plays (the arrows also in Animate).
   *Only the Video* gives it the whole window of the app, on black: the buttons stand beside it, one bar under it is for the time, a thin strip right above that for the marks (M). The bar is as wide as the video, but at least 55% of the window. Esc goes back. In code: `Watch.swift`. The bar above it shows
-  the preview's size and switches it: Full, 75%, 50% (default), 25%. Smaller is faster. **Render Final Video** there, like Render below, always uses full size.
+  the preview's size and switches it: Full, 75%, 50% (default), 25%. Smaller is faster. **Render Final Video** there, like Render below, always makes the whole project in the size set at the gear.
   A video you asked for (the mode, a size, a range, the button) plays when it is ready, unless you have gone to another app meanwhile. One that is made anew after an edit, also an agent's,
   goes on only when the one before it was playing: music never starts by itself.
 
@@ -271,10 +272,11 @@ Dropping images on the Projects grid starts a new Image project with them.
   follow the music wherever the layer stands. Evenly, Choose Poses does the same without music; A new one every, s sets rhythms slower than one a second.
 - Pieces (image layers): *Make It…* sets up a burst, pieces flying together, or a torn photo put back by hand.
 - Preview: time slider, ▶ (⌘P), transparency checkerboard or the scene background. Drag a layer in the preview to move it.
-- Render (⌘R): output folder, formats mov / webm / png / preview, progress, Show in Finder.
+- Render (⌘R): output folder, progress, Show in Finder. The **gear** beside it, and beside *Render Final Video*, says how: MP4 with its sound (the usual one), MOV (for editing, never with sound), WebM, PNG; the quality of the MP4 as a bitrate,
+  the size. An MP4 is as large as its bitrate says, so its size is shown before (simple pictures can take less); that of a MOV is a guess. One setting for all projects. The file has its name only when it is finished, one that was there before stays until then. In code: `Render.swift`.
 
 ## How it works
 - `Engine.swift` keeps a `python -m motion --serve` process (JSON lines): preview frames, preset catalog, YAML load/save.
-- Rendering runs the regular CLI: `python -m motion <scene> -o <folder> -f <formats> --progress`.
+- Rendering runs the regular CLI: `python -m motion <scene> -o <folder> -f <formats> --mbps <n> --progress`.
 - The scene is kept as a dictionary, so keys the editor doesn't know yet survive saving.
 - Saving rewrites the YAML file, so comments in it are not kept.

@@ -539,6 +539,19 @@ final class WindowTests: XCTestCase {
         window.contentView = NSHostingView(rootView: AgentLog().environmentObject(m)); window.setContentSize(NSSize(width: 380, height: 160)); try await pause(0.5); try shot("agent-log"); XCTAssertEqual(m.agentChanges.count, 1)
     }
 
+    /// The gear beside Render, and the bar below in both states.
+    func testRenderOptions() async throws {
+        try await open("Zones Demo"); let m = model!; m.renderSettings = RenderSettings(); try await pause(1); try shot("render-bar")
+        func options(_ name: String, height: CGFloat) async throws {
+            let old = window.contentView, size = window.contentView!.frame.size; defer { window.contentView = old; window.setContentSize(size) }
+            window.contentView = NSHostingView(rootView: RenderOptions().environmentObject(m)); window.setContentSize(NSSize(width: 360, height: height)); try await pause(0.5); try shot(name)
+        }
+        try await options("render-mp4", height: 360)
+        m.renderSettings.formats = ["mp4", "mov"]; m.renderSettings.quality = "own"; try await options("render-mov", height: 440)
+        m.renderSettings = RenderSettings(); m.useProjectRenders = true; m.renderSettings.scale = 0.5
+        try m.startRender(m.renderSettings, by: "Codex"); try await pause(6); try shot("render-codex"); m.stopRender(); try await until { m.renderJob == nil }; try await pause(0.5); try shot("render-stopped")
+    }
+
     func testEditSaveReopen() async throws {
         try await open("Slides Demo")
         model.time = 46; try await pause(3); try shot("demo-root")

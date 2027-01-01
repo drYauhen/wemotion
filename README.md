@@ -38,7 +38,7 @@ belongs to what is in a slide (its song, behavior, effects on everything inside)
       switched_off: {edge: {kind: torn}, ground_shadow: {}}
 
 ## Command line
-    python3 -m motion scenes/plop.yaml                       # mov + webm + preview mp4 into ./out
+    python3 -m motion scenes/plop.yaml                       # the finished video, an mp4 with its sound, into ./out; --quality high, --mbps 8
     python3 -m motion scenes/plop.yaml -f mov,png            # ProRes 4444 + PNG sequence
     python3 -m motion scenes/plop.yaml --still 1.2           # a single PNG frame for a quick check
     python3 -m motion scenes/plop.yaml --check-frames        # draws all of it small, also inside every transition: all errors at once, with their seconds
@@ -86,6 +86,7 @@ or for Codex in `~/.codex/config.toml`, with full paths:
 | change | `edit_scene`, `undo` (only its own last change), `add_files`, `add_song`, `create_project` |
 | whole pieces | `templates` (what there is, when it suits, pictures), `use_template`, `change_style` |
 | lead the person | `open_project`, `show` |
+| finish | `render` (the finished video, made by the app with the person's settings or others), `render_status` (waits, says how long it still takes, gives the files or the reason), `stop_render` (only what an agent started) |
 
 An edit is a list of operations (`set`, `remove`, `add`, `move`) on the live scene, layers are named by their way: `["Three panels", "Girl"]`. It is
 checked (`motion/check.py`) and arrives as one step of undo. A new error stops the whole edit. When the person changed something in the

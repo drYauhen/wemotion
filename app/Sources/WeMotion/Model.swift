@@ -218,7 +218,7 @@ struct Catalog {
     var colorSets: [(name: String, colors: Dict)] = []
     var styles: [StyleInfo] = [], layerRoles: [(name: String, about: String)] = []      // motion/restyle.py
     var easings: [String] = []
-    var formats: [String] = ["mov", "webm", "png", "preview"]
+    var formats: [String] = ["mp4", "mov", "webm", "png"]
     var fonts: [String] = []
 
     init() {}

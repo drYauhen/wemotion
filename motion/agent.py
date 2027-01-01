@@ -745,6 +745,25 @@ class Agent:
     def errors(self, project=None): spec, folder, s = self.scene(project); return self.work("errors", spec=spec, folder=folder)
     def check_frames(self, start=0.0, end=None, project=None): spec, folder, s = self.scene(project); return self.work("check_frames", spec=spec, folder=folder, start=start, end=end)
 
+    def render(self, formats=None, quality=None, mbps=None, scale=None, name=None):
+        given = {k: v for k, v in dict(formats=formats, quality=quality, mbps=mbps, scale=scale, name=name).items() if v is not None}
+        s = ask(cmd="render", agent=self.name, **given)
+        return f"It renders “{s['project']}” ({s['what']}) into {s['folder']}. Ask `render_status` until it is done: a whole song takes minutes. The project can be worked on meanwhile, the video is made of what it was now."
+
+    def stop_render(self): ask(cmd="render_stop"); return "Stopped, there is no new file"
+
+    def render_status(self, wait=40):
+        s = ask(cmd="render_state"); end = time.time() + min(max(wait, 0), 50)
+        while s["state"] == "running" and time.time() < end: time.sleep(min(1, max(end - time.time(), 0))); s = ask(cmd="render_state")
+        if s["state"] == "none": return "Nothing was rendered since the app was started"
+        what = f"“{s['project']}” ({s['what']}), started by {s.get('by') or 'the person'}"; took = lambda x: f"{x:.0f} s" if x < 100 else f"{x / 60:.0f} min"
+        if s["state"] == "running":
+            p = s.get("progress") or 0
+            return f"Not done yet: {p:.0%} of {what}" + (f", about {took(s['seconds'] * (1 - p) / p)} left. Ask again then" if p > .02 else ", it has just begun")
+        if s["state"] == "done": return f"Done in {took(s['seconds'])}: {what}\n" + "\n".join(f["path"] + (f", {f['bytes'] / 1e6:.1f} MB" if f["bytes"] else "") for f in s["files"])
+        if s["state"] == "stopped": return f"Stopped, there is no new file: {what}"
+        raise Say(f"The render failed, there is no new file: {what}\n{s.get('error')}")
+
     def find_mouths(self, at): spec, folder, s = self.scene(); return self.work("mouths", spec=spec, folder=folder, at=at)
     def bubble_spot(self, at, time=None): spec, folder, s = self.scene(); return self.work("bubble_spot", spec=spec, folder=folder, at=at, time=time)
 
@@ -826,6 +845,13 @@ TOOLS = [
     _t("check", "What is wrong in the scene: misspelled settings, unknown names, missing files and fonts.", {"project": WHICH}),
     _t("check_frames", "Draws the whole project small, all along and inside every transition and every way in and out, and gives all errors at once with their seconds. `check` only reads the scene, this finds what breaks while a frame is made. Run it before you say that something is done. Takes up to a minute and a half.", {"start": NUM_, "end": NUM_, "project": WHICH}),
     _t("errors", "Errors that the person ran into while watching or rendering this project, with the seconds, the place and the reason, and whether they are still there. For “it was red”, “look at the errors”.", {"project": WHICH}),
+    _t("render", "Starts the finished video of the whole open project, in the app, into the folder that is set there (usually `renders` of the project). Only when the person asks for the finished video; to check your work there are `look` and `check_frames`, and `check_frames` comes before this. It answers at once, `render_status` says when it is done and gives the files. "
+       "What is left out is as the person has set it at the gear beside Render. A file of the same name is replaced when the new one is finished. Renaming, copying and moving the finished file is your own work, with your own means.",
+       {"formats": {"type": "array", "items": {"enum": ["mp4", "mov", "webm", "png"]}, "description": "mp4 = the finished video with its sound. mov = transparent, for editing, without sound, about 0.75 GB a minute. webm = transparent, small, without sound. png = frames"},
+        "quality": {"enum": ["small", "normal", "high", "best"], "description": "Of the mp4: 3, 6, 12 or 24 Mbit/s at 1080p; normal is about 47 MB a minute"}, "mbps": {**NUM_, "description": "Instead of `quality`: megabits a second. Megabytes of the file = this * seconds / 8"},
+        "scale": {**NUM_, "description": "1 = the size of the project, 0.5 = half"}, "name": {**STR, "description": "Name of the file without its ending; left out: the name of the project"}}, (), False),
+    _t("render_status", "How far the finished video is, and when it is done its files with their sizes, or why it failed. Waits up to `wait` seconds (40, at most 50) for the end and says how long it still takes; then ask again.", {"wait": NUM_}),
+    _t("stop_render", "Ends the render of the finished video, when an agent started it. A file of before stays.", read=False),
     _t("add_files", "Copies pictures, clips, sounds or SVG files into the open project and gives the `src` for a layer. Large clips can also be used with their full path, without a copy. When a file carries a note from when it was made (spoiled seconds, what to hide), it is shown: go by it. The folder of a web page (with its asset.json, `guide` “Web pages”) gives the `page` for a layer of type video.",
        {"files": {"type": "array", "items": STR, "description": "Full paths"}}, ["files"], False),
     _t("add_song", "Brings a song into the open project and finds its beats, for lyrics and moves on the beat. Music that is only heard is a layer of the type sound instead. `word_timing_file`: the JSON answer of WeSuno's get_word_timing saved as a file (words and sound); `audio`: only a sound file. Gives the `music` block to set.",

@@ -11,6 +11,8 @@ import Foundation
 //        refused when the project has changed since that revision: the server reads it again and repeats its change
 //   {"cmd": "undo"}                                      takes back the last step, only when an agent made it
 //   {"cmd": "show", "slide": [2], "time": 2, "select": 0, "revision": 12}   {"cmd": "open", "name": "..."}   {"cmd": "create", "name", "width", "height"}
+//   {"cmd": "render", "formats": ["mp4"], "quality": "normal", "mbps": 8, "scale": 0.5, "name": "...", "agent": "Codex"}   the finished video; what is left out is as
+//        the person has set it. It answers at once; {"cmd": "render_state"} says how far it is and, at the end, which files; {"cmd": "render_stop"}
 //   {"cmd": "engine", "do": "look", "args": {...}}       work on files, done by the app's engine: macOS lets the app into the folders, not every agent
 // Places are numbers of layers, from the project down; the server finds them by name.
 
@@ -117,6 +119,15 @@ extension AppModel {
             let does = ["scene", "check", "projects", "put", "reviews", "look", "add_files", "noted", "add_song", "catalog", "guide", "mouths", "bubble_spot", "words", "here", "quick_marks", "errors", "check_frames", "restyle", "templates", "use_template"]
             guard let what = r["do"] as? String, does.contains(what) else { throw AgentError("unknown work") }
             return try await agentEngine.call(["cmd": "agent", "do": what, "args": r["args"] ?? [:]])
+        case "render":
+            guard !openingProject, screen == .editor, docOpen else { throw AgentError("No project is open in WeMotion") }
+            try startRender(try renderSettings.asked(r, formats: catalog.formats), name: r["name"] as? String, by: r["agent"] as? String ?? "Agent")
+            return renderState
+        case "render_state": return renderState
+        case "render_stop":
+            guard let run = renderRun, run.goes else { throw AgentError("Nothing is being rendered") }
+            guard run.by != nil else { throw AgentError("The person started this render, only they stop it") }
+            stopRender(); return renderState
         case "undo":
             try await agentMayEdit()
             guard let last = history.done.last else { throw AgentError("There is nothing to undo") }
