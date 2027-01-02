@@ -54,7 +54,7 @@ def catalog():
         "collage": {k: [{"name": n, "params": _params(fn, "collage:" + n), "schema": _schema(fn, "collage:" + n), "doc": _doc(fn)} for n, fn in w.items()]
                     for k, w in (("in", collage.IN), ("middle", collage.MIDDLE), ("out", collage.OUT))},
         "edges": edges.listing(), "frames": frames.listing(),
-        **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "state", "camera", "carousel", "relay", "bubble", "inset", "ribbon", "stripes")}, "colors": palette.USUAL, "color_sets": [{"name": n, "colors": c} for n, c in palette.SETS.items()],
+        **{k: {n: p.to_json() for n, p in presets.SCHEMA[k].items()} for k in ("panels", "state", "camera", "carousel", "relay", "travel", "passes", "bubble", "inset", "ribbon", "stripes")}, "colors": palette.USUAL, "color_sets": [{"name": n, "colors": c} for n, c in palette.SETS.items()],
         "fields": {k: [{"key": n, **p.to_json()} for n, p in presets.SCHEMA[k].items()] for k in ("ribbon", "stripes")},
         "all_styles": restyle.listing(), "roles": [{"name": n, "doc": d} for n, d in restyle.ROLES.items()],
         "easings": list(easing.EASINGS),
@@ -67,8 +67,8 @@ def catalog():
 _ORDER = ["type", "name", "role", "style", "template", "off", "hidden", "locked", "place", "line", "text", "kind", "to", "point", "reach", "paper", "padding", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "gradient_bands", "stripes", "ribbon", "stroke", "shadow", "outline", "edge", "pieces",
           "ground_shadow", "from", "to", "speed", "backwards", "hold_length", "full_length", "end", "sound", "volume", "fade_in", "fade_out", "poses", "pose_beats", "jitter", "split", "seed", "start",
-          "duration", "pin", "transition", "panels", "states", "visit", "inset", "carousel", "relay", "inside_effects", "aside", "pose_spots", "focus", "collage", "comes_last", "strip", "track", "in", "out", "move", "animate", "effects", "clip_sound", "music", "styles", "markers", "quick_marks", "switched_off", "inside_off", "styled", "use", "layers"]
-_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "colors", "style", "script", "tracks", "clip_sound", "music", "styles", "panels", "carousel", "relay", "inside_effects", "markers", "quick_marks", "inside_off", "effect_sets", "shared", "layers"]
+          "duration", "pin", "transition", "panels", "states", "visit", "inset", "carousel", "relay", "travel", "inside_effects", "aside", "passes", "pose_spots", "focus", "collage", "comes_last", "strip", "track", "in", "out", "move", "animate", "effects", "clip_sound", "music", "styles", "markers", "quick_marks", "switched_off", "inside_off", "styled", "use", "layers"]
+_SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "colors", "style", "script", "tracks", "clip_sound", "music", "styles", "panels", "carousel", "relay", "travel", "inside_effects", "markers", "quick_marks", "inside_off", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]
 _SUB_ORDER = ["width", "color", "offset", "blur", "opacity"]
 

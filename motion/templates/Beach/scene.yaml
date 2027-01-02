@@ -20,6 +20,8 @@ layers:
     dark: '#2A62B8'
     cool: '#22BFC6'
     light: '#FFFBF2'
+  travel:
+    speed: 0
   layers:
   - type: svg
     name: Sky
@@ -69,6 +71,9 @@ layers:
       up: 0
       turn: 0
       side: 42
+    passes:
+      distance: 30
+      vary: 0.4
   - type: svg
     name: Cloud middle
     src: ../../drawings/Paper Cutout/cloud pink.svg
@@ -91,6 +96,9 @@ layers:
       up: 0
       turn: 0
       side: 30
+    passes:
+      distance: 30
+      vary: 0.4
   - type: svg
     name: Cloud right
     src: ../../drawings/Paper Cutout/cloud white.svg
@@ -113,6 +121,9 @@ layers:
       up: 0
       turn: 0
       side: 36
+    passes:
+      distance: 30
+      vary: 0.4
   - type: svg
     name: Sea
     src: ../../drawings/Paper Cutout/sea.svg
@@ -121,6 +132,8 @@ layers:
     - 960.0
     - 780.0
     ground_shadow: {}
+    passes:
+      distance: 14
   - type: svg
     name: Island
     src: ../../drawings/Paper Cutout/island.svg
@@ -137,6 +150,8 @@ layers:
         gaps: closed
         paper: '#FFFFFF'
       seed: 1
+    passes:
+      distance: 16
   - type: svg
     name: Lighthouse
     src: ../../drawings/Paper Cutout/lighthouse.svg
@@ -153,6 +168,8 @@ layers:
         gaps: closed
         paper: '#FFFFFF'
       seed: 1
+    passes:
+      distance: 16
   - type: svg
     name: Boat
     src: ../../drawings/Paper Cutout/boat.svg
@@ -180,6 +197,8 @@ layers:
       up: 4
       turn: 2.4
       side: 0
+    passes:
+      distance: 9
   - type: svg
     name: Far wave
     src: ../../drawings/Paper Cutout/wave far.svg
@@ -194,6 +213,8 @@ layers:
       up: 0
       turn: 0
       side: 34
+    passes:
+      distance: 5
   - type: svg
     name: Near wave
     src: ../../drawings/Paper Cutout/wave near.svg
@@ -208,6 +229,8 @@ layers:
       up: 4
       turn: 0
       side: 40
+    passes:
+      distance: 3.2
   - type: svg
     name: Foam
     src: ../../drawings/Paper Cutout/foam.svg
@@ -222,6 +245,8 @@ layers:
       up: 7
       turn: 0
       side: 30
+    passes:
+      distance: 2
   - type: svg
     name: Sand
     src: ../../drawings/Paper Cutout/sand.svg
@@ -230,6 +255,8 @@ layers:
     - 960.0
     - 985.0
     ground_shadow: {}
+    passes:
+      distance: 1
   - type: svg
     name: Towel
     src: ../../drawings/Paper Cutout/towel.svg
@@ -238,6 +265,8 @@ layers:
     - 1665.0
     - 955.0
     ground_shadow: {}
+    passes:
+      distance: 1.1
   - type: svg
     name: Palm right
     src: ../../drawings/Paper Cutout/palm low.svg
@@ -261,6 +290,9 @@ layers:
       turn: 1
       side: 0
       anchor: 1
+    passes:
+      distance: 1.25
+      vary: 0.25
   - type: svg
     name: Parasol
     src: ../../drawings/Paper Cutout/parasol.svg
@@ -284,6 +316,9 @@ layers:
       turn: 0.8
       side: 0
       anchor: 1
+    passes:
+      distance: 1.4
+      vary: 0.15
   - type: svg
     name: Palm left
     src: ../../drawings/Paper Cutout/palm tall.svg
@@ -307,6 +342,35 @@ layers:
       turn: 1
       side: 0
       anchor: 1
+    passes:
+      distance: 1.25
+      vary: 0.25
+  - type: svg
+    name: Palm ahead
+    src: ../../drawings/Paper Cutout/palm low.svg
+    width: 611.1999999999999
+    position:
+    - 2560
+    - 610
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 7
+        smooth: 0.2
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 3
+    effects:
+    - effect: sway
+      time: 4.7
+      up: 0
+      turn: 1
+      side: 0
+      anchor: 1
+    passes:
+      distance: 1.25
+      vary: 0.25
   - type: svg
     name: Ball
     src: ../../drawings/Paper Cutout/beach ball.svg
@@ -329,6 +393,8 @@ layers:
       up: 0
       turn: 7
       side: 7
+    passes:
+      distance: 1.05
   - type: svg
     name: Starfish
     src: ../../drawings/Paper Cutout/starfish.svg
@@ -337,6 +403,8 @@ layers:
     - 1455.0
     - 1020.0
     ground_shadow: {}
+    passes:
+      distance: 1
   - type: video
     name: People
     place:

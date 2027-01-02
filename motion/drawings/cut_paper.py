@@ -69,11 +69,17 @@ class Place:
         if move: l["move"] = move
         s.layers.append(l)
 
+    def far(s, **rows):
+        """How far things are, for when the people go (motion/travel.py): name with _ for spaces = (distance, more of `passes`). Who is not named stays, like the sun."""
+        for n, (d, *more) in rows.items():
+            found = [l for l in s.layers if l["name"].replace(" ", "_").startswith(n)]; assert found, n
+            for l in found: l["passes"] = {"distance": d, **(more[0] if more else {})}
+
     def scene(s):
         people = {"type": "video", "name": "People", "place": {"name": "People", "size": [1240, 880], "fit": "figure"}, "position": [960, 590], "end": "bounce", "outline": {"mask": "auto"},
                   "edge": {"kind": "scissors", "params": {"rim": 30, "snip": 14, "smooth": .35, "paper": "#FFFFFF"}, "hold": True}}
         return {"width": 1920, "height": 1080, "fps": 24, "layers": [{"type": "slide", "name": s.name, "template": {"about": s.about, "suits": s.suits, "beats": 16, "group": "Scenery", "drawn": "Paper Cutout"},
-                "duration": 8, "colors": dict(palette.SETS[s.colors]), "layers": [*s.layers, people]}]}
+                "duration": 8, "colors": dict(palette.SETS[s.colors]), "travel": {"speed": 0}, "layers": [*s.layers, people]}]}
 
 
 def sway(time, side=0, up=0, turn=0, foot=True): return {"effect": "sway", "time": time, "up": up, "turn": turn, "side": side, **({"anchor": 1} if foot else {})}
@@ -122,9 +128,9 @@ def paris(p):
         return s
     peach, sand, pale = "warm 55 light", "bright 48 light", "dark 26 light"
     houses = [house(1, 128, 604, 136, 2, peach, "dark"), house(2, -42, 548, 168, 3, sand, "main"), house(3, 268, 570, 122, 2, pale, "cool"), house(4, 1552, 598, 128, 2, pale, "main"), house(5, 1846, 590, 140, 2, peach, "cool"), house(6, 1684, 556, 158, 3, sand, "dark")]
-    up = lambda x: 738 - 34 * math.sin(math.pi * min(1, max(0, x / 1920))); q = [(-50, 930), (-50, up(0)), *[(x, up(x)) for x in range(0, 1921, 160)], (1970, up(1920)), (1970, 930)]
+    up = lambda x: 738 - 34 * math.sin(math.pi * min(1, max(0, x / 1920))); q = [(-116, 930), (-116, up(0)), *[(x, up(x)) for x in range(0, 1921, 160)], (2036, up(1920)), (2036, 930)]      # it ends in the middle of a pillar, where its mirrored copy goes on
     for x, w in [(1650, 330), (1240, 330), (760, 400), (350, 330), (-60, 330)]: q += [(x + w, 930)] + [(x + w * (.5 + .5 * math.cos(a)), 856 - w * .27 * math.sin(a)) for a in [math.pi * k / 7 for k in range(8)]] + [(x, 930)]
-    bridge = Thing("stone bridge", -60, 680, 2040, 260).base(q, "bright 42 light", 2.5, 200).glue([(x, up(x) + 17) for x in range(-40, 1961, 125)] + [(x, up(x) + 26) for x in range(1960, -41, -125)], "warm", 1.6)
+    bridge = Thing("stone bridge", -130, 680, 2180, 260).base(q, "bright 42 light", 2.5, 200).glue([(x, up(x) + 17) for x in range(-116, 2037, 125)] + [(x, up(x) + 26) for x in range(2034, -117, -125)], "warm", 1.6)
     p.put("Sky", T["sky"], flat=True); sun(p, 1706, 196, .92)
     cloud(p, "Cloud left", "pink", 215, 205, 340, 20, 40); cloud(p, "Cloud middle", "pale", 800, 130, 240, 19, 30); cloud(p, "Cloud right", "pink", 1560, 428, 250, 18, 34)
     p.put("Far hill", T["far hill"]); p.put("Tower", t, 11, snip=6, smooth=.15, effects=[sway(5, turn=.5)]); p.put("Near hill", T["near hill"])
@@ -132,6 +138,7 @@ def paris(p):
     trees(p, (440, 693, .74, "tree light"), (532, 670, 1, "tree"), (1412, 674, .94, "tree"), (1500, 693, .74, "tree light"))
     p.put("River", T["river"]); p.put("Bridge", bridge, 9, snip=8, smooth=.15); p.put("Boat", T["boat"], 9, (975, 825), snip=5, smooth=.1, effects=[sway(18, side=80, foot=False), sway(2.6, up=4, turn=2, foot=False)])
     p.put("Quay", T["quay"]); p.put("Lamp left", T["lamp"], 9, snip=5, smooth=.1); p.put("Lamp right", T["lamp"], 9, (1808, 650), snip=5, smooth=.1, seed=2)
+    p.far(Cloud=(30, {"vary": .4}), Far_hill=(18,), Tower=(10,), Near_hill=(7,), House=(4,), Tree=(3.4, {"vary": .3}), River=(3,), Bridge=(2.6,), Boat=(2.8,), Quay=(1,), Lamp=(1.15,))
 
 
 # --- London
@@ -166,10 +173,10 @@ def london(p):
     h.glue(rect(1042, 604, 474, 13), dim, 2, 120)
     for i in range(18): h.glue(rect(1080 + i * 23, 634, 11, 34), "warm 50 light", 1.2).glue(rect(1080 + i * 23, 684, 11, 34), "warm 50 light", 1.2) if not any(x - 8 < 1080 + i * 23 < x + 26 for x in (1146, 1242, 1338, 1434)) else None
     # the bridge, flat and green, and the bus on it
-    q = [(-50, 930), (-50, 752), (1970, 752), (1970, 930)]
+    q = [(-116, 930), (-116, 752), (1988, 752), (1988, 930)]
     for i in range(6, -1, -1): x, a_ = -70 + i * 296, 256; q += [(x + a_, 930)] + [(x + a_ * (.5 + .5 * math.cos(a)), 872 - 62 * math.sin(a)) for a in [math.pi * k / 7 for k in range(8)]] + [(x, 930)]
-    bridge = Thing("westminster bridge", -60, 715, 2040, 225).base(q, "cool 74 dark", 2.5, 200).glue(rect(-46, 768, 2012, 9), "bright 70 light", 1.5, 130)
-    for i in range(7): x = 186 + i * 296; bridge.base(rect(x - 16, 742, 52, 190), "cool 60 dark", 2, 90).glue(ring(x + 10, 802, 14, n=9), "bright 70 light", 1)
+    bridge = Thing("westminster bridge", -130, 715, 2132, 225).base(q, "cool 74 dark", 2.5, 200).glue(rect(-114, 768, 2100, 9), "bright 70 light", 1.5, 130)
+    for i in range(-1, 7): x = 186 + i * 296; bridge.base(rect(x - 16, 742, 52, 190), "cool 60 dark", 2, 90).glue(ring(x + 10, 802, 14, n=9), "bright 70 light", 1)
     bus = Thing("red bus", 0, 540, 330, 220).base([(16, 742), (14, 572), (34, 556), (300, 554), (316, 574), (318, 742)], "main", 2).base(ring(76, 738, 23, n=12), "dark", 1.5).base(ring(254, 738, 23, n=12), "dark", 1.5).glue(rect(14, 640, 304, 13), "bright 60 light", 1.5, 150)
     for i in range(5): bus.glue(rect(32 + i * 56, 582, 42, 44), "cool 36 light", 2)
     for i in range(4): bus.glue(rect(32 + i * 56, 664, 42, 38), "cool 36 light", 2)
@@ -183,8 +190,11 @@ def london(p):
     p.put("Skyline", city); p.put("Wheel legs", legs); p.put("Wheel", w, effects=[{"effect": "spin", "time": 60}]); p.put("Westminster", h); p.put("Big Ben", b, 11, snip=6, smooth=.15)
     p.put("Clock", face, flat=True); p.put("Hour hand", short, flat=True, effects=[{"effect": "spin", "time": 60}]); p.put("Minute hand", long, flat=True, effects=[{"effect": "spin", "time": 8}])
     trees(p, (440, 690, .8, "tree light"), (560, 676, 1, "tree"), (1580, 684, .9, "tree"), (1700, 694, .76, "tree light"), (1860, 682, .95, "tree"))
-    p.put("River", T["river"], at=(960, 896)); p.put("Bus", bus, 10, (520, 645), snip=6, smooth=.15, effects=[sway(.9, up=2, foot=False)], move={"x": [[0, -260], [22, 1700]]}); p.put("Bridge", bridge, 9, snip=8, smooth=.15)
+    p.put("River", T["river"], at=(960, 896)); p.put("Bus", bus, 10, (260, 645), snip=6, smooth=.15, effects=[sway(.9, up=2, foot=False)]); p.put("Bridge", bridge, 9, snip=8, smooth=.15)
     p.put("Quay", T["quay"]); p.put("Phone box", box, 11, snip=6, smooth=.1); p.put("Lamp", T["lamp"], 9, (1808, 650), snip=5, smooth=.1)
+    # the road ahead: out of sight until the people go
+    p.put("Lamp ahead", T["lamp"], 9, (2640, 650), snip=5, smooth=.1, seed=2); p.put("Phone box ahead", box, 11, (3330, 745), 178, snip=6, smooth=.1, seed=2); p.put("Lamp further on", T["lamp"], 9, (4020, 650), snip=5, smooth=.1, seed=3)
+    p.far(Cloud=(30, {"vary": .4}), Skyline=(16,), Wheel=(9,), Westminster=(9,), Big_Ben=(9,), Clock=(9,), Hour_hand=(9,), Minute_hand=(9,), Tree=(3.4, {"vary": .3}), River=(3,), Bus=(2.7, {"drives": 160}), Bridge=(2.6,), Quay=(1,), Phone_box=(1.15,), Lamp=(1.15,))
 
 
 # --- Beach
@@ -234,7 +244,9 @@ def beach(p):
     p.put("Boat", T["boat"], 9, (520, 600), 250, 5, .1, effects=[sway(19, side=90, foot=False), sway(2.8, up=4, turn=2.4, foot=False)])
     p.put("Far wave", w1, effects=[sway(7, side=34, foot=False)]); p.put("Near wave", w2, effects=[sway(6, side=40, up=4, foot=False)]); p.put("Foam", foam, effects=[sway(5, side=30, up=7, foot=False)])
     p.put("Sand", sand); p.put("Towel", towel); p.put("Palm right", right, 9, snip=7, seed=2, effects=[sway(4.4, turn=1)]); p.put("Parasol", u, 10, snip=7, smooth=.2, effects=[sway(5, turn=.8)])
-    p.put("Palm left", left, 11, snip=7, effects=[sway(5.2, turn=1)]); p.put("Ball", ball, 9, snip=6, smooth=.4, effects=[sway(3.2, side=7, turn=7, foot=False)]); p.put("Starfish", star)
+    p.put("Palm left", left, 11, snip=7, effects=[sway(5.2, turn=1)])
+    p.put("Palm ahead", right, 9, (2560, 610), snip=7, seed=3, effects=[sway(4.7, turn=1)]); p.put("Ball", ball, 9, snip=6, smooth=.4, effects=[sway(3.2, side=7, turn=7, foot=False)]); p.put("Starfish", star)
+    p.far(Cloud=(30, {"vary": .4}), Sea=(14,), Island=(16,), Lighthouse=(16,), Boat=(9,), Far_wave=(5,), Near_wave=(3.2,), Foam=(2,), Sand=(1,), Towel=(1.1,), Palm=(1.25, {"vary": .25}), Parasol=(1.4, {"vary": .15}), Ball=(1.05,), Starfish=(1,))
 
 
 PLACES = {"Paris": (paris, "The Eiffel Tower between roofs, a bridge with a boat, lamps on the quay", "candy"), "London": (london, "Big Ben with running hands, the turning wheel, a red bus on the bridge, a phone box", "postcard"),

@@ -13,6 +13,7 @@
       edge: {kind: torn}                              # torn paper, a line, flowers around it (motion/edges)
       panels: {gap: 26} / carousel: {time: 3.4}       # how it places the slides in it (motion/arrange.py)
       relay: {every: beat}                            # or lets them appear one after another (motion/relay.py)
+      travel: {speed: 300}                            # or lets them pass by as a world that somebody walks through (motion/travel.py)
       inside_effects: [{effect: flash}]               # effects for everything in it but the base (motion/lights.py)
       inset: {of: Office, shape: circle}              # a window over the page (motion/inset.py)
       strip: {gap: 40, speed: 150}                    # repeated in an endless running row, see StripSprite
@@ -42,7 +43,7 @@ from . import edges, music, palette, words
 from .graphics import MovingSprite, detail, mix, own_part, part_twin, place, scale_matrix, sharper, with_part, zoom
 from .window import fine
 
-CONTENT = ("panels", "carousel", "relay", "inside_effects", "music", "styles", "colors", "inside_off", "clip_sound", "tracks", "active_until", "score")   # part of a slide's content, like its layers
+CONTENT = ("panels", "carousel", "relay", "travel", "inside_effects", "music", "styles", "colors", "inside_off", "clip_sound", "tracks", "active_until", "score")   # part of a slide's content, like its layers
 SHARED = ("width", "height", "fps", "preview_bg", "styles", "colors", "shared", "effect_sets", "outfits", "script", "_base")   # a slide has them from the one around it
 
 

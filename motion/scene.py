@@ -4,7 +4,7 @@ from PIL import Image, ImageChops, ImageDraw
 from . import easing, graphics, keep, presets, keys
 from .graphics import Sprite, LiveSprite, text_sprite, overhang, load_font, rgba, gradient, transform, mul, scale_matrix, ground_shadow
 from .rand import rng
-from . import arrange, around, bands, bounce, bubble, script, collage, edges, effects, events, figure, filler, form, frames, inset, music, palette, paper, ribbon, cache, slides, transitions, poses, figures, lights, points, relay, score, shapes, zones
+from . import arrange, around, bands, bounce, bubble, script, collage, edges, effects, events, figure, filler, form, frames, inset, music, palette, paper, ribbon, cache, slides, transitions, travel, poses, figures, lights, points, relay, score, shapes, zones
 from . import lyrics   # registers the lyric presets
 
 def load(path):
@@ -805,6 +805,7 @@ class Scene:
         self.duration = spec["duration"] = spec["duration"] if "duration" in spec else slides.length(layers)
         layers = relay.strip(arrange.panels(layers, spec, lambda m: Layer._warn(spec, m)), spec)
         self.order = arrange.order(layers) if isinstance(spec.get("panels"), dict) else list(range(len(layers)))
+        layers = travel.lively(layers, spec)
         self.carousel, row = arrange.row(layers, spec); self.ghosts = []
         for j, i in enumerate(row):   # its screens come and go with the row, not in ways of their own
             l = layers[i] = {**{k: v for k, v in layers[i].items() if k not in ("in", "out", "transition", "strip")}, "_row": True}
@@ -813,6 +814,7 @@ class Scene:
         for l in self.layers if isinstance(until, (int, float)) else (): l.stands = until if l.end is not None and l.end > until + 1e-3 else None
         self._hand_over()
         if self.carousel: self._line_up([self.layers[i] for i in row])
+        self.travel = travel.Travel(self) if isinstance(spec.get("travel"), dict) else None
         self.relay = relay.Relay(spec["relay"], self) if isinstance(spec.get("relay"), dict) else None
         if self.relay:
             for l in self.layers:
@@ -1046,16 +1048,19 @@ class Scene:
         tr = layer.spec.get("transition")
         return transitions.look(tr, t - layer.start, size, scale, layer.spec.get("seed", 1), (layer._until if layer.end is None else layer.end) - layer.start) if tr else None
 
-    def _draw(self, canvas, layer, t, rest, scale, root, stage=None, bare=False, part=None, now=None):
+    def _draw(self, canvas, layer, t, rest, scale, root, stage=None, bare=False, part=None, now=None, way=None):
         """One layer with its effects onto the canvas. stage: its place in a carousel (matrix, brightness); bare: only its
         shape, without effects and shadow; part: only the `light` or only the `figures` of a layer in a relay;
-        now: the time for its effects when the layer itself stands still at t."""
+        now: the time for its effects when the layer itself stands still at t; way: where a slide with Travel has brought this copy of it."""
         if layer.stopped and not rest: t = min(t, layer.end - 1e-3)
         if layer.stands is not None and not rest: t = min(t, layer.stands - 1e-3)
         if now is None: now = t
         from .graphics import place
+        if self.travel and way is None and not rest and (many := self.travel.seen(layer, t)) is not None:
+            for m, cut in many: self._pass(canvas, layer, t, scale, root, m, cut, bare=bare, part=part, now=now)
+            return
         if stage: layer.units[0].sprite.shade = stage[1]
-        if layer.is_slide and not bare and (rest or layer.carry is None and (stage is None or stage[0] is None)) and (rest or not self.camera) and self._plain(layer, rest) and (rest or part is None):   # the slide fills the frame as it is: no resampling
+        if layer.is_slide and not bare and (rest or layer.carry is None and (stage is None or stage[0] is None)) and (rest or not self.camera) and way is None and self._plain(layer, rest) and (rest or part is None):   # the slide fills the frame as it is: no resampling
             sp = layer.units[0].sprite; layer.placed = graphics.IDENTITY
             canvas.alpha_composite(sp.scene.render(sp.time(t - layer.start), rest, scale)); return
         stack = None if bare else [e for e in layer.fx if (fx := effects.get(e.get("effect", "")) or {}).get("resting") or not rest and not fx.get("draw")]   # those over the whole layer
@@ -1066,6 +1071,7 @@ class Scene:
         if ca <= 0.003: return
         la *= ca
         if cm is not None: lm = cm if lm is None else mul(cm, lm)
+        if way is not None: lm = way if lm is None else mul(way, lm)
         if stage and stage[0]: lm = stage[0] if lm is None else mul(stage[0], lm)
         shadow = None if bare else layer.shadow
         base = lm if root is None else (root if lm is None else mul(root, lm))
@@ -1170,6 +1176,14 @@ class Scene:
         if stack:
             target.alpha_composite(effects.apply(canvas, stack, now, self.clock, scale, warn, dcanvas, pad, bounds, moments, pcanvas))
             canvas = target
+
+    def _pass(self, canvas, layer, t, scale, root, way, cut, **how):
+        """One copy of a layer that passes by (motion/travel.py). cut: where it ends on both sides, its neighbours go on from there."""
+        if cut is None: self._draw(canvas, layer, t, False, scale, root, way=way, **how); return
+        i = self.travel.axis; a, b = (min(max(round(v * scale), 0), canvas.size[i]) for v in cut)
+        if b <= a: return
+        own = Image.new("RGBA", canvas.size); self._draw(own, layer, t, False, scale, root, way=way, **how)
+        box = (0, a, canvas.width, b) if i else (a, 0, b, canvas.height); canvas.alpha_composite(own.crop(box), box[:2])
 
     @staticmethod
     def _plain(layer, rest):

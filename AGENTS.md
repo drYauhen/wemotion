@@ -12,7 +12,7 @@ Talk with Eugene in Russian. Everything written into the program, projects and d
 
 ## Five words
 1. **Slide**: holds layers, also other slides, to any depth. The project itself is a slide.
-2. **Behaviour**: what a slide does with what is in it, one level down. One per slide: Panels (with a route: a comic), Carousel, Relay or Collage.
+2. **Behaviour**: what a slide does with what is in it, one level down. One per slide: Panels (with a route: a comic), Carousel, Relay, Travel (the world passes by) or Collage.
 3. **Look**: the edge and the shadow of a thing (torn paper, scissors, a line, film, flowers, color bands that move). It does not depend on the behaviour.
 4. **Template**: a saved slide with empty places. Some come in several styles and on the words of a line.
 5. **Effect**: an answer to a moment (it comes, a new pose, a beat): flash, sparks, bounce, blur, grain, color (grey, one tint)... What moves in its place
@@ -49,6 +49,7 @@ Eugene's view of the whole (2026-12-29), for design and for code. It is a direct
    An excerpt that would end abruptly: `fade_out: 3` in `music`, or on a sound or a clip (`fade_in` too, seconds). Do not put the song in as a plain sound for that, it would lose its words and beats.
    Look first whether a template fits a moment (`templates`, or `--templates`): it says what happens in it, when it suits and which places it has. `use_template` puts it on a line of the song in a style, as an ordinary slide. The title of the song, with a badge for the artist, is the template `Song Title`.
    Dancers cut out with scissors before a place of colored paper: the templates of the kind Scenery (`Paris`, `London`, `Beach`), give `colors` from their clothes.
+   People who walk in place, and the world passes by: `travel` on the slide, `passes: {distance: ...}` on what passes (`README.md`, "Travel"). In Scenery the distances are there, give `travel` a `speed`.
    People cut out of a clip before a calm pastel landscape: `Paper Landscape`. One clip seen through a window in another: `Paper Window`. Both of clocks or of photo frames (`guide` with the topic `Paper World`).
 4. **Write the scene.** Rough first: what is there and when (`start`, `duration`), slides where things belong together, then motion, effects last.
 5. **Check it** after every edit, until it says OK:
@@ -161,7 +162,7 @@ from the start of the layer itself. An `out` without `at` ends with the layer.
 |---|---|
 | every name that exists: presets, transitions, edges, behaviours and their settings | `.venv/bin/python -m motion --catalog` (large, search in it, do not print it whole) |
 | lyrics: plates, looks, giant line, around a figure, zones | `README.md`, from "Lyrics layer" |
-| slides, pins to song sections, transitions, panels, carousel, relay, collage | `README.md`, "Slides" |
+| slides, pins to song sections, transitions, panels, carousel, relay, travel, collage | `README.md`, "Slides" |
 | cutting figures out, edges, poses on the beat, poses from one picture | `README.md`, "Shapes and edges" |
 | video layers, several figures in one clip | `README.md`, "Video layers" |
 | something no layer can do (liquid letters, WebGL, generated drawing): a web page of your own as a clip, with sliders for Eugene where they help; it can get the words and beats of the song (`"song": true`), never copy them into it by hand | `README.md`, "Web pages" |

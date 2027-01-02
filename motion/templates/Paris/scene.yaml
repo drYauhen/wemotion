@@ -19,6 +19,8 @@ layers:
     dark: '#3F5BD0'
     cool: '#2CBFBF'
     light: '#FFFCF6'
+  travel:
+    speed: 0
   layers:
   - type: svg
     name: Sky
@@ -68,6 +70,9 @@ layers:
       up: 0
       turn: 0
       side: 40
+    passes:
+      distance: 30
+      vary: 0.4
   - type: svg
     name: Cloud middle
     src: ../../drawings/Paper Cutout/cloud pale.svg
@@ -90,6 +95,9 @@ layers:
       up: 0
       turn: 0
       side: 30
+    passes:
+      distance: 30
+      vary: 0.4
   - type: svg
     name: Cloud right
     src: ../../drawings/Paper Cutout/cloud pink.svg
@@ -112,6 +120,9 @@ layers:
       up: 0
       turn: 0
       side: 34
+    passes:
+      distance: 30
+      vary: 0.4
   - type: svg
     name: Far hill
     src: ../../drawings/Paper Cutout/far hill.svg
@@ -120,6 +131,8 @@ layers:
     - 960.0
     - 720.0
     ground_shadow: {}
+    passes:
+      distance: 18
   - type: svg
     name: Tower
     src: ../../drawings/Paper Cutout/eiffel tower.svg
@@ -143,6 +156,8 @@ layers:
       turn: 0.5
       side: 0
       anchor: 1
+    passes:
+      distance: 10
   - type: svg
     name: Near hill
     src: ../../drawings/Paper Cutout/near hill.svg
@@ -151,6 +166,8 @@ layers:
     - 960.0
     - 800.0
     ground_shadow: {}
+    passes:
+      distance: 7
   - type: svg
     name: House 1
     src: ../../drawings/Paper Cutout/paris house 1.svg
@@ -159,6 +176,8 @@ layers:
     - 196.0
     - 682.0
     ground_shadow: {}
+    passes:
+      distance: 4
   - type: svg
     name: House 2
     src: ../../drawings/Paper Cutout/paris house 2.svg
@@ -167,6 +186,8 @@ layers:
     - 42.0
     - 654.0
     ground_shadow: {}
+    passes:
+      distance: 4
   - type: svg
     name: House 3
     src: ../../drawings/Paper Cutout/paris house 3.svg
@@ -175,6 +196,8 @@ layers:
     - 329.0
     - 665.0
     ground_shadow: {}
+    passes:
+      distance: 4
   - type: svg
     name: House 4
     src: ../../drawings/Paper Cutout/paris house 4.svg
@@ -183,6 +206,8 @@ layers:
     - 1616.0
     - 679.0
     ground_shadow: {}
+    passes:
+      distance: 4
   - type: svg
     name: House 5
     src: ../../drawings/Paper Cutout/paris house 5.svg
@@ -191,6 +216,8 @@ layers:
     - 1916.0
     - 675.0
     ground_shadow: {}
+    passes:
+      distance: 4
   - type: svg
     name: House 6
     src: ../../drawings/Paper Cutout/paris house 6.svg
@@ -199,6 +226,8 @@ layers:
     - 1763.0
     - 658.0
     ground_shadow: {}
+    passes:
+      distance: 4
   - type: svg
     name: Tree 1
     src: ../../drawings/Paper Cutout/tree light.svg
@@ -222,6 +251,9 @@ layers:
       turn: 1.6
       side: 0
       anchor: 1
+    passes:
+      distance: 3.4
+      vary: 0.3
   - type: svg
     name: Tree 2
     src: ../../drawings/Paper Cutout/tree.svg
@@ -245,6 +277,9 @@ layers:
       turn: 1.6
       side: 0
       anchor: 1
+    passes:
+      distance: 3.4
+      vary: 0.3
   - type: svg
     name: Tree 3
     src: ../../drawings/Paper Cutout/tree.svg
@@ -268,6 +303,9 @@ layers:
       turn: 1.6
       side: 0
       anchor: 1
+    passes:
+      distance: 3.4
+      vary: 0.3
   - type: svg
     name: Tree 4
     src: ../../drawings/Paper Cutout/tree light.svg
@@ -291,6 +329,9 @@ layers:
       turn: 1.6
       side: 0
       anchor: 1
+    passes:
+      distance: 3.4
+      vary: 0.3
   - type: svg
     name: River
     src: ../../drawings/Paper Cutout/river.svg
@@ -299,10 +340,12 @@ layers:
     - 960.0
     - 880.0
     ground_shadow: {}
+    passes:
+      distance: 3
   - type: svg
     name: Bridge
     src: ../../drawings/Paper Cutout/stone bridge.svg
-    width: 2040
+    width: 2180
     position:
     - 960.0
     - 810.0
@@ -315,6 +358,8 @@ layers:
         gaps: closed
         paper: '#FFFFFF'
       seed: 1
+    passes:
+      distance: 2.6
   - type: svg
     name: Boat
     src: ../../drawings/Paper Cutout/boat.svg
@@ -342,6 +387,8 @@ layers:
       up: 4
       turn: 2
       side: 0
+    passes:
+      distance: 2.8
   - type: svg
     name: Quay
     src: ../../drawings/Paper Cutout/quay.svg
@@ -350,6 +397,8 @@ layers:
     - 960.0
     - 1005.0
     ground_shadow: {}
+    passes:
+      distance: 1
   - type: svg
     name: Lamp left
     src: ../../drawings/Paper Cutout/lamp.svg
@@ -366,6 +415,8 @@ layers:
         gaps: closed
         paper: '#FFFFFF'
       seed: 1
+    passes:
+      distance: 1.15
   - type: svg
     name: Lamp right
     src: ../../drawings/Paper Cutout/lamp.svg
@@ -382,6 +433,8 @@ layers:
         gaps: closed
         paper: '#FFFFFF'
       seed: 2
+    passes:
+      distance: 1.15
   - type: video
     name: People
     place:

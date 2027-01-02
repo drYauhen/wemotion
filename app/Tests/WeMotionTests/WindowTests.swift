@@ -264,6 +264,18 @@ final class WindowTests: XCTestCase {
         model.mode = .animate; model.time = 2; try await until(60) { self.model.warnings.isEmpty }; XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)"); try await pause(3); try shot("ready-in-a-project")
     }
     /// Scenery: the heading and the colors in the window of the templates, a place in a ready set, and colors of only one thing in it.
+    /// A slide with Travel and a thing that passes, with their settings beside them.
+    func testTravel() async throws {
+        guard model.projects.contains(where: { $0.name == "Walking Past" }) else { throw XCTSkip("no such project") }
+        try await open("Walking Past"); let i = try XCTUnwrap(model.scene.layers.firstIndex { $0.title == "London" }); model.selected = [model.scene.layers[i].id]; model.time = 4
+        
+        let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 360, height: 760), styleMask: [.titled], backing: .buffered, defer: false), s = Subject(model, layer: model.scene.layers[i].id)
+        w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: Form { BehaviorFields(layer: s.layer, props: s.inside) }.formStyle(.grouped).environmentObject(model)); w.orderFront(nil); try await pause(2)
+        let keep = window; window = w; try shot("travel-settings"); window = keep; w.close()
+        model.openSlide(model.scene.layers[i].id); try await pause(3); try shot("travel-open")
+        let bus = try XCTUnwrap(model.scene.layers.first { $0.title == "Bus" }); XCTAssertEqual(model.scene.role(bus), "2.7 away"); model.selected = [bus.id]; try await pause(2); try shot("travel-thing")
+    }
+
     func testScenery() async throws {
         let all = await model.allTemplates(), london = try XCTUnwrap(all.first { $0.name == "London" }); XCTAssertEqual(london.group, "Scenery"); XCTAssertEqual(london.drawn, "Paper Cutout"); XCTAssertEqual(london.colors.count, 6)
         XCTAssertEqual(Set(london.colorThumbs.keys), Set(model.catalog.colorSets.map(\.name))); XCTAssertEqual(TemplateInfo.grouped(all.filter(\.ready)).map(\.title), ["Scenery", "More that comes with WeMotion"])

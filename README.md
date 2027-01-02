@@ -433,6 +433,21 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `out`
   A layer with poses takes part once per pose: poses of a picture are spread over the frame, those of a video stand where the figure was
   in the clip (`pose_spots: spread | place` says it for one layer). `aside: over` on a layer: it is just there. What fills the frame takes no part.
   In and out of the layers are not used. Code: `motion/relay.py`.
+- **Travel.** `travel:` lets the world pass by as if the camera went with the people, who walk in place. One behaviour for a city, a beach, a desert, space:
+
+      travel: {speed: 300, direction: right, pace: [{at: 6, go: 0}, {at: 9.5, go: 1}], soft: 0.6, life: 1.5}
+      layers:
+      - {type: svg, name: Sun, ...}                                            # says nothing: it stays, like the people
+      - {type: svg, name: Lighthouse, ..., passes: {distance: 14}}             # 14 times as far: 14 times slower
+      - {type: svg, name: Palm, ..., passes: {distance: 1.2, vary: 0.4}}
+
+  `speed`: px a second of what is beside the people (distance 1); set it so that their feet do not slide. `direction`: where the people go. `pace`: from a second of the slide
+  on they go so many times as fast (0 = they stand), everything starts and stops together; `soft` seconds it takes. `life`: how fast things move by themselves (Spin, Sway, `move`,
+  parts of a drawing, `drives`), it goes on while they stand; clips, words and what answers to the beat keep their time.
+  `passes` of a layer: `distance`; `again: true` (it comes again), `false` (once), a number (after so many px), `mirrored` / `joined` (edge to edge); `drives`, px a second of its own, a bus or a cloud
+  (less than 0: towards the people); `vary` 0..1, smaller and elsewhere each time it comes again. Things of the same distance are one row and come again together, rows differ in length, so the picture
+  never repeats as a whole. What lies outside of the frame is the road ahead: put more things there to make a row richer. What is as wide as the frame has no end by itself, every other copy mirrored.
+  A thing of several layers gets the same `passes` on all of them and no `vary`. `aside: over`: it takes no part. Code: `motion/travel.py`, checks: `tests/test_travel.py`.
 - **Places.** `place: {name: Panel 1, size: [600, 900]}` on a picture, video, svg, text or slide makes it a place of a template. A place
   with no `src` (a slide: no `layers`) is drawn as a dashed box with its name. A template itself is a scene with one slide, kept by the app.
   Templates that come in a style and on the words of a song: "Roles, styles and templates".
@@ -896,6 +911,7 @@ Code: `motion/restyle.py`, `motion/templates.py`; checks: `tests/test_templates.
 **Scenery** is a family of templates: places as a background, cut out of paper, `Paris`, `London`, `Beach`, with an empty place `People` for a clip that is cut out with the same scissors. A town and a landscape are the same kind of thing.
 Every thing in it is an svg layer. The slide has six `colors`; `use_template` takes `colors`: a ready set (`candy`, `night`...), six of your own (from the clothes of the people), or `project`. `--use-template London --colors night` in the command line.
 Keys in the `template` of the slide: `group: Scenery` puts it under this heading in the app, `drawn: Paper Cutout` names the one style its things are drawn in. They are made for 16:9. A style moves over as a rule, not as a drawing: another one needs its things drawn anew.
+Each place can travel: its things know how far they are (`passes`), `travel: {speed: 0}` of the slide stands still until a speed is given, for a clip of people who walk.
 The things lie once for all places in `motion/drawings/Paper Cutout/` and are copied into the project. They, the templates and their pictures are written by `motion/drawings/cut_paper.py`: change that and run it, its head says how a new place is made.
 
 **What comes with the program** lies beside its code: templates in `motion/templates/`, drawn pages (Girls, Paper World) in `motion/pages/`, drawings that templates share in `motion/drawings/`. Where it lies is the mark, there is no second list. Nothing in the app or the tools changes, renames or removes it;

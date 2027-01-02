@@ -4,10 +4,10 @@ import SwiftUI
 // `panels` and `carousel` are part of a slide's content, like its layers.
 
 extension SceneDoc {
-    var behavior: String { props["panels"] != nil ? "panels" : props["carousel"] != nil ? "carousel" : props["relay"] != nil ? "relay" : "" }
+    var behavior: String { props["panels"] != nil ? "panels" : props["carousel"] != nil ? "carousel" : props["relay"] != nil ? "relay" : props["travel"] != nil ? "travel" : "" }
 
-    static func title(_ behavior: String) -> String { ["panels": "Panels", "carousel": "Carousel", "relay": "Relay", "collage": "Collage"][behavior] ?? "" }
-    static func icon(_ behavior: String) -> String { ["panels": "rectangle.split.3x1", "carousel": "arrow.left.and.right.square", "relay": "sparkles"][behavior] ?? "square.on.square" }
+    static func title(_ behavior: String) -> String { ["panels": "Panels", "carousel": "Carousel", "relay": "Relay", "travel": "Travel", "collage": "Collage"][behavior] ?? "" }
+    static func icon(_ behavior: String) -> String { ["panels": "rectangle.split.3x1", "carousel": "arrow.left.and.right.square", "relay": "sparkles", "travel": "figure.walk"][behavior] ?? "square.on.square" }
 
     /// The slides stand side by side here.
     var hasPanels: Bool { props["panels"] != nil }
@@ -22,6 +22,7 @@ extension SceneDoc {
     var behaviorSummary: String? {
         guard !behavior.isEmpty else { return nil }
         if behavior == "relay" { return "Relay" }
+        if behavior == "travel" { let n = layers.filter(passes).count; return "Travel, \(n) pass\(n == 1 ? "es" : "") by" }
         let n = layers.filter(isPlaced).count, one = hasPanels ? "panel" : "screen", what = "\(n) \(n == 1 ? one : one + "s")"
         return "\(Self.title(behavior)), \(what)" + (hasRoute ? ", a route" : "")
     }
@@ -33,7 +34,21 @@ extension SceneDoc {
         case "panels": return isPanel(l) ? "panel" : l.d["aside"]?.string == "behind" ? "behind the frames" : l.isSlide ? "over the panels" : nil
         case "carousel": return !l.isSlide ? nil : isPlaced(l) ? "screen" : "over the row"
         case "relay": return l.d["aside"] != nil ? "just there" : nil
+        case "travel": return passes(l) ? "\((l.d["passes"]?.object?["distance"]?.double ?? 1).formatted(.number.precision(.fractionLength(0...1)))) away" : nil
         default: return nil
+        }
+    }
+
+    /// In a slide with Travel: it goes by, it is not one of those who walk.
+    func passes(_ l: Layer) -> Bool { behavior == "travel" && l.d["passes"]?.object != nil && l.d["aside"] == nil }
+
+    /// A first guess how far things are, when nothing says it yet: what lies lowest is the sky and stays, the others come nearer one by one. Clips and words are the people.
+    private mutating func guessDistances() {
+        guard !layers.contains(where: { $0.d["passes"] != nil }) else { return }
+        let mine = layers.indices.dropFirst().filter { ["image", "svg", "shape", "slide", "ribbon"].contains(layers[$0].type) && layers[$0].d["aside"] == nil && !layers[$0].isInset }
+        for (k, i) in mine.enumerated() {
+            let far = mine.count == 1 ? 3 : 16 * pow(1.2 / 16, Double(k) / Double(mine.count - 1))
+            layers[i].d["passes"] = .object(["distance": .number((far * 10).rounded() / 10)])
         }
     }
 
@@ -46,6 +61,8 @@ extension SceneDoc {
         props["panels"] = kind == "panels" ? .object([:]) : nil
         props["carousel"] = kind == "carousel" ? .object([:]) : nil
         props["relay"] = kind == "relay" ? .object([:]) : nil
+        props["travel"] = kind == "travel" ? .object([:]) : nil
+        if kind == "travel" { guessDistances() }
         if kind == "relay" {   // everything is there all the time, the relay says when it is seen
             for i in layers.indices where layers[i].isSlide { stand(&layers[i], length) }
         } else if hasPanels {
@@ -160,7 +177,8 @@ struct BehaviorFields: View {
     /// The project has no Collage: its slides follow each other, there is no moment when all of them come together.
     static func kinds(project: Bool) -> [(String, String)] {
         [("collage", "All the layers come together and burst as one"), ("panels", "The slides stand side by side, all at once. With a route they live: one is active after another, the camera follows. A comic, or a living collage"),
-         ("carousel", "Whole screens in a row that scrolls from one to the next"), ("relay", "One after another appears in its place and goes again")]
+         ("carousel", "Whole screens in a row that scrolls from one to the next"), ("relay", "One after another appears in its place and goes again"),
+         ("travel", "The world passes by as if the camera went with the people: what is far goes slowly, what is near goes fast, and it comes again")]
             .filter { !project || $0.0 != "collage" }
     }
 
@@ -197,7 +215,7 @@ struct BehaviorFields: View {
                 EdgeFields(label: "Frames of the panels", none: isRow ? "as the page has" : "none", bare: isRow, states: layer == nil ? model.onRoute : doc.hasRoute, d: Binding(get: { self.doc.props[kind]?.object ?? [:] }, set: { v in change { $0.props[kind] = .object(v) } }))
                 PartTitle("Route")
                 RouteFields(o: o, doc: doc, now: layer.map { l in model.time - (model.scene.layers.firstIndex { $0.id == l.id }.flatMap { model.scene.starts[$0] } ?? 0) + l.slideFrom } ?? model.time, change: change)
-            } else if kind == "relay" { relay(o) } else { carousel(o) }
+            } else if kind == "relay" { relay(o) } else if kind == "travel" { travel(o) } else { carousel(o) }
         }
     }
 
@@ -266,6 +284,44 @@ struct BehaviorFields: View {
         }
         Text("Poses of a picture spread over the frame by themselves, poses of a video stand where the figure was in the clip. A background that fills the frame takes no part. How they light up when they come and go: the effects below.")
             .font(.caption).foregroundStyle(.secondary)
+    }
+
+    /// The second of the playhead in the slide's own time.
+    private var now: Double { layer.map { l in model.time - (model.scene.layers.firstIndex { $0.id == l.id }.flatMap { model.scene.starts[$0] } ?? 0) + l.slideFrom } ?? model.time }
+
+    @ViewBuilder private func travel(_ o: Binding<Dict>) -> some View {
+        SliderField(label: "Speed, px a second", value: o.num("speed", 300), range: 0...1200,
+                    help: "How fast the ground beside the people passes. Turn it until their feet do not slide. 0: everybody stands")
+        Picker("They go", selection: o.str("direction", "right")) { Text("to the right").tag("right"); Text("to the left").tag("left"); Text("up").tag("up"); Text("down").tag("down") }
+        SliderField(label: "Liveliness, ×", value: o.num("life", 1), range: 0...4,
+                    help: "How fast things move by themselves: a wheel, a bus, trees in the wind. They go on while the people stand. 1: as they were made")
+        PartTitle("They stop and go again")
+        let steps = o.wrappedValue["pace"]?.array ?? []
+        ForEach(steps.indices, id: \.self) { i in
+            let s = Binding<Dict>(get: { o.wrappedValue["pace"]?.array?[safe: i]?.object ?? [:] }, set: { v in
+                var all = o.wrappedValue["pace"]?.array ?? []; guard i < all.count else { return }; all[i] = .object(v); o.wrappedValue["pace"] = .array(all) })
+            HStack {
+                Text("From"); TextField("", value: s.num("at", 0), format: .number.precision(.fractionLength(0...2))).multilineTextAlignment(.trailing).frame(width: 52); Text("s")
+                Slider(value: Binding(get: { s.wrappedValue["go"]?.double ?? 1 }, set: { s.wrappedValue["go"] = .number(($0 * 20).rounded() / 20) }), in: 0...2).frame(minWidth: 60)
+                let go = s.wrappedValue["go"]?.double ?? 1
+                Text(go == 0 ? "stand" : "\(Int((go * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
+                Button { var all = o.wrappedValue["pace"]?.array ?? []; guard i < all.count else { return }; all.remove(at: i); o.wrappedValue["pace"] = all.isEmpty ? nil : .array(all) } label: { Image(systemName: "minus.circle") }
+                    .buttonStyle(.borderless).help("Take this moment away")
+            }
+            .help("Everything starts, stops and changes its pace together. 100% is the speed above")
+        }
+        let here = (now * 100).rounded() / 100, stands = Self.pace(steps, at: here) == 0
+        Button(stands ? "They Go Again at the Playhead" : "They Stop at the Playhead") {
+            let new: JSONValue = .object(["at": .number(here), "go": .number(stands ? 1 : 0)])
+            o.wrappedValue["pace"] = .array((steps.filter { $0.object?["at"]?.double != here } + [new]).sorted { ($0.object?["at"]?.double ?? 0) < ($1.object?["at"]?.double ?? 0) })
+        }
+        if !steps.isEmpty { NumField(label: "To stop or start takes, s", value: o.num("soft", 0.6)) }
+        Text("How far each thing is, is a setting of the thing. What has no distance goes along with the camera: the people, the sun, words.").font(.caption).foregroundStyle(.secondary)
+    }
+
+    /// How fast they go at a second of the slide, without the soft start: the last moment before it says so.
+    static func pace(_ steps: [JSONValue], at t: Double) -> Double {
+        steps.compactMap { s in s.object.flatMap { o in o["at"]?.double.map { ($0, o["go"]?.double ?? 1) } } }.filter { $0.0 <= t }.max { $0.0 < $1.0 }?.1 ?? 1
     }
 
     private func way(_ o: Binding<Dict>) -> some View {
@@ -372,6 +428,35 @@ struct InRelaySection: View {
             }
             if d["type"]?.string == "video", !clip {
                 Text("A video comes pose by pose once it has poses: + Add → Stop Motion → on the beat.").font(.caption).foregroundStyle(.secondary)
+            }
+            ParentButton()
+        }
+    }
+}
+
+/// A layer inside a slide with Travel.
+struct InTravelSection: View {
+    @Binding var d: Dict
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let on = d["passes"]?.object != nil, o = $d.obj("passes"), again = o.wrappedValue["again"]
+        Section("Role in the Travel of \(model.openName)") {
+            Picker("This is", selection: Binding(get: { on }, set: { d["passes"] = $0 ? .object(["distance": .number(3)]) : nil })) {
+                Text("in its place, it goes along with the camera").tag(false); Text("passing by").tag(true)
+            }
+            if on {
+                NumField(label: "How far, ×", value: o.num("distance", 1)).help("1: beside the people, like the ground they walk on. 3: three times as far and three times slower. 15: a tower at the horizon. Less than 1: in front of the people. Things with the same distance are one row")
+                Picker("It comes", selection: Binding(get: { again == .bool(false) ? "once" : again?.string ?? (again?.double != nil ? "every" : "") }, set: { v in
+                    o.wrappedValue["again"] = v.isEmpty ? nil : v == "once" ? .bool(false) : v == "every" ? .number(2400) : .string(v) })) {
+                    Text("again and again").tag(""); Text("once").tag("once"); Text("again after so many px").tag("every"); Text("without an end, mirrored").tag("mirrored"); Text("without an end, as it is").tag("joined")
+                }
+                .help("Again and again: with its whole row, when all of it is out of sight. Something as wide as the frame has no end by itself")
+                if again?.double != nil { NumField(label: "Again after, px", value: Binding(get: { again?.double ?? 2400 }, set: { o.wrappedValue["again"] = .number(max($0, 4)) })) }
+                NumField(label: "Goes by itself, px a second", value: o.num("drives", 0)).help("A bus, a cloud, a boat. More than 0: the way the people go. Less: towards them")
+                if again?.string == nil, again != .bool(false) {
+                    SliderField(label: "Differs when it comes again", value: o.num("vary", 0), range: 0...1, help: "Smaller, and a little further on: so nobody sees that it is the same one. Not for a thing made of several layers")
+                }
             }
             ParentButton()
         }

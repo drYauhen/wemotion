@@ -147,7 +147,7 @@ extension AddOn {
               start: { s in s.inside.wrappedValue["colors"] = .object(Roles.now.mapValues { .string($0) }) }, rows: { AnyView(RoleColorsFields(props: $0.inside)) }),
         AddOn(id: "own_colors", group: .look, title: "Its Own Colors", help: "This drawing takes the six colors of the slide. Here it gets others, the rest of the slide keeps them", keys: ["colors"], ofTheThing: true, fits: { !$0.drawnRoles.isEmpty },
               start: { s in s.place.wrappedValue["colors"] = .object(Roles.now.filter { s.drawnRoles.contains($0.key) }.mapValues { .string($0) }) }, rows: { AnyView(RoleColorsFields(props: $0.place, only: $0.drawnRoles)) }),
-        AddOn(id: "behavior", group: .inside, title: "Behavior", help: "", keys: ["panels", "carousel", "relay", "collage"], fits: \.holds,
+        AddOn(id: "behavior", group: .inside, title: "Behavior", help: "", keys: ["panels", "carousel", "relay", "travel", "collage"], fits: \.holds,
               heading: { $0.layer == nil ? "Behavior of \($0.model.openName)" : "Behavior" },
               choices: { s in BehaviorFields.kinds(project: s.isProject).map { kind, help in
                   Choice(title: SceneDoc.title(kind), help: help) { $0.model.setBehavior(kind, of: $0.layer?.id) }

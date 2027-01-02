@@ -40,13 +40,13 @@ NAME = ("a name or a list of names", lambda v: isinstance(v, (str, list)))
 def one(*names): return "one of: " + ", ".join(map(str, names)), lambda v: v in names
 
 # ---------- the fixed keys of a scene ----------
-CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "carousel": DICT, "relay": DICT, "inside_effects": LIST, "markers": LIST, "quick_marks": LIST, "layers": LIST, "clip_sound": YES, "tracks": LIST, "active_until": NUM,
+CONTENT = {"music": DICT, "styles": DICT, "panels": DICT, "carousel": DICT, "relay": DICT, "travel": DICT, "inside_effects": LIST, "markers": LIST, "quick_marks": LIST, "layers": LIST, "clip_sound": YES, "tracks": LIST, "active_until": NUM,
            "inside_off": DICT, "switched_off": DICT, "name": TEXT, "score": DICT, "cues": DICT, "colors": DICT}
 SCENE = {**CONTENT, "style": TEXT, "width": NUM, "height": NUM, "fps": NUM, "duration": NUM, "preview_bg": COLOR, "effect_sets": DICT, "outfits": DICT, "shared": DICT, "script": DICT}
 SHARED = {**CONTENT, "size": XY}
 LAYER = {"type": TEXT, "role": one(*restyle.ROLES), "styled": DICT, "template": DICT, "tone": one("light", "dark"), "name": TEXT, "off": YES, "hidden": YES, "locked": YES, "start": NUM, "duration": NUM, "pin": DICT, "track": NUM, "position": XY, "pivot": one("center", "bottom", "left", "top", "right"), "seed": NUM, "row": NUM,
          "in": DICT, "out": DICT, "move": DICT, "effects": LIST, "ground_shadow": ONOFF, "jitter": NUM, "switched_off": DICT,
-         "aside": one("over", "behind"), "comes_last": YES, "visit": TEXT, "pose_spots": one("spread", "place")}
+         "aside": one("over", "behind"), "comes_last": YES, "passes": DICT, "visit": TEXT, "pose_spots": one("spread", "place")}
 HOLD = ("true, or how many seconds one cut stays at least", lambda v: isinstance(v, bool) or _n(v) and v > 0)
 PACE = ("a number, or a curve: {points: [[second of the clip, speed, softness 0..1, seconds it stands there], ...]}", lambda v: _n(v) or isinstance(v, dict) and set(v) == {"points"} and isinstance(v["points"], list) and len(v["points"]) > 0
         and all(isinstance(p, list) and len(p) in (2, 3, 4) and all(map(_n, p)) and p[1] > 0 and (len(p) < 4 or p[3] >= 0) for p in v["points"]))
@@ -93,6 +93,8 @@ MORE_PANELS = {"route": LIST, "states": DICT, "begin": one("continue", "start"),
 STATES = ("inactive", *route.STATES)
 PANELS = ("the name of a panel or a list of them, or `all`", lambda v: isinstance(v, str) or isinstance(v, list) and all(PATH[1](x) for x in v))
 MORE_CAROUSEL = {"fill": YES, "ring": YES}
+MORE_TRAVEL = {"pace": ("a list of moments like {at: 6, go: 0}", lambda v: isinstance(v, list))}
+MORE_PASSES = {"again": ("true, false, a number of px, `mirrored` or `joined`", lambda v: isinstance(v, bool) or _n(v) and v > 0 or v in ("mirrored", "joined"))}
 ENTRY = {"effect": TEXT, "part": TEXT, "off": YES, "roles": LIST, "id": ANY, "every": NUM, "strong": YES, "offset": NUM, "duration": NUM, "attack": NUM,
          "sections": LIST, "amount": NUM, "start": NUM, "end": NUM, "fade_in": NUM, "fade_out": NUM, "when": TEXT, "at": ("a list of times", lambda v: isinstance(v, list) and all(map(_n, v)))}
 TYPES = [*KINDS]
@@ -343,8 +345,13 @@ class Reader:
         """What the project and every slide have: a song, behaviours, layers. `row`: its panels are read with the page they stand on."""
         self.colors(d, where)
         if isinstance(d.get("style"), str): self.named(d["style"], restyle.files(), where, "style")
-        for b, more in (("panels", MORE_PANELS), ("carousel", MORE_CAROUSEL), ("relay", {})): self.behaviour(d.get(b), b, [*where, b], more)
-        if sum(isinstance(d.get(b), dict) for b in ("panels", "carousel", "relay")) > 1: self.note(where, "has more than one behaviour (panels, carousel, relay); a slide is meant to have one")
+        for b, more in (("panels", MORE_PANELS), ("carousel", MORE_CAROUSEL), ("relay", {}), ("travel", MORE_TRAVEL)): self.behaviour(d.get(b), b, [*where, b], more)
+        if sum(isinstance(d.get(b), dict) for b in ("panels", "carousel", "relay", "travel")) > 1: self.note(where, "has more than one behaviour (panels, carousel, relay, travel); a slide is meant to have one")
+        if isinstance(d.get("travel"), dict):
+            w = [*where, "travel"]; steps = d["travel"].get("pace") if isinstance(d["travel"].get("pace"), list) else []
+            for i, s in enumerate(steps):
+                if self.keys(s, {"at": NUM, "go": NUM}, [*w, f"pace[{i}]"]) and "at" not in s: self.error([*w, f"pace[{i}]"], "needs `at`, the second from which on it is so")
+            if not any(isinstance(l, dict) and isinstance(l.get("passes"), dict) for l in d.get("layers") or []): self.note(w, "nothing passes by: give the things of the world `passes: {distance: 3}`, what has none stays where it is")
         if isinstance(d.get("panels"), dict):
             self.living(d["panels"], [*where, "panels"])
             if not row: self.views(d, where); self.story(d, where)
@@ -391,6 +398,10 @@ class Reader:
         elif isinstance(o, dict) and l["type"] == "slide": self.note(at, "a slide can be cut out only as a form: `outline: {mask: form, form: circle}`")
         for k, keys in BLOCKS.items():
             if isinstance(l.get(k), dict): self.keys(l[k], keys, [*at, k])
+        if l.get("passes") is not None:
+            self.behaviour(l["passes"], "passes", [*at, "passes"], MORE_PASSES)
+            if not isinstance(holder.get("travel"), dict): self.note(at, "`passes` does nothing here: the slide it lies in has no `travel`")
+            elif l.get("aside"): self.note(at, "`passes` does nothing with `aside`: that takes no part")
         if isinstance(l.get("pieces"), dict): self.edge(l["pieces"].get("edge"), [*at, "pieces", "edge"])
         if isinstance(l.get("move"), dict) and self.keys(l["move"], MOVE, [*at, "move"]):
             for p, ks in l["move"].items():

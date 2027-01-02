@@ -107,6 +107,7 @@ struct LayerInspector: View {
             if model.scene.hasPanels, d["inset"] == nil { InPanelsSection(id: model.selection, d: $d) }
             if model.scene.behavior == "carousel", type == "slide", d["inset"] == nil { InCarouselSection(d: $d) }
             if model.scene.behavior == "relay" { InRelaySection(d: $d) }
+            if model.scene.behavior == "travel", d["aside"] == nil, d["inset"] == nil { InTravelSection(d: $d) }
             if model.insideCollage { ElementSection(d: $d) }
         }
     }

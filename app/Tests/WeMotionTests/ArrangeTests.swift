@@ -65,6 +65,15 @@ final class ArrangeTests: XCTestCase {
         XCTAssertNil(p.layers[0].d["panels"]); XCTAssertNil(p.layers[0].d["carousel"])
     }
 
+    /// Travel guesses how far things are, once; the sky, clips and words stay with the camera.
+    func testTravel() {
+        var s = SceneDoc.blank(); let of = { (t: String) in Layer(d: ["type": .string(t)]) }; s.layers = [of("svg"), of("svg"), of("image"), of("svg"), of("video"), of("text")]
+        s.arrange("travel"); XCTAssertEqual(s.behavior, "travel"); XCTAssertEqual(s.behaviorSummary, "Travel, 3 pass by")
+        XCTAssertEqual(s.layers.map { $0.d["passes"]?.object?["distance"]?.double }, [nil, 16, 4.4, 1.2, nil, nil]); XCTAssertEqual(s.role(s.layers[3]), "1.2 away"); XCTAssertNil(s.role(s.layers[4]))
+        s.layers[1].d["passes"] = nil; s.arrange("carousel"); XCTAssertNil(s.props["travel"]); s.arrange("travel"); XCTAssertNil(s.layers[1].d["passes"])      // what was set stays
+        let steps: [JSONValue] = [.object(["at": .number(4), "go": .number(0)]), .object(["at": .number(7)])]; XCTAssertEqual([1, 4, 6.9, 8].map { BehaviorFields.pace(steps, at: $0) }, [1, 0, 0, 1])
+    }
+
     /// Whether a layer takes part is one setting: it stays when the behaviour changes.
     func testAsideStaysWithAnotherBehaviour() {
         var s = SceneDoc(json: ["duration": .number(6)]); s.layers = [.slide("One", duration: 3, layers: []), .slide("Two", duration: 3, layers: []), .slide("Ball", duration: 3, layers: [])]

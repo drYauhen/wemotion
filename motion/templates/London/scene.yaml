@@ -20,6 +20,8 @@ layers:
     dark: '#2A4596'
     cool: '#45B4D0'
     light: '#FFFBF4'
+  travel:
+    speed: 0
   layers:
   - type: svg
     name: Sky
@@ -69,6 +71,9 @@ layers:
       up: 0
       turn: 0
       side: 44
+    passes:
+      distance: 30
+      vary: 0.4
   - type: svg
     name: Cloud middle
     src: ../../drawings/Paper Cutout/cloud pale.svg
@@ -91,6 +96,9 @@ layers:
       up: 0
       turn: 0
       side: 30
+    passes:
+      distance: 30
+      vary: 0.4
   - type: svg
     name: Cloud right
     src: ../../drawings/Paper Cutout/cloud white.svg
@@ -113,6 +121,9 @@ layers:
       up: 0
       turn: 0
       side: 38
+    passes:
+      distance: 30
+      vary: 0.4
   - type: svg
     name: Cloud far left
     src: ../../drawings/Paper Cutout/cloud pink.svg
@@ -135,6 +146,9 @@ layers:
       up: 0
       turn: 0
       side: 30
+    passes:
+      distance: 30
+      vary: 0.4
   - type: svg
     name: Skyline
     src: ../../drawings/Paper Cutout/london skyline.svg
@@ -143,6 +157,8 @@ layers:
     - 960.0
     - 540.0
     ground_shadow: {}
+    passes:
+      distance: 16
   - type: svg
     name: Wheel legs
     src: ../../drawings/Paper Cutout/london eye legs.svg
@@ -151,6 +167,8 @@ layers:
     - 250.0
     - 580.0
     ground_shadow: {}
+    passes:
+      distance: 9
   - type: svg
     name: Wheel
     src: ../../drawings/Paper Cutout/london eye.svg
@@ -162,6 +180,8 @@ layers:
     effects:
     - effect: spin
       time: 60
+    passes:
+      distance: 9
   - type: svg
     name: Westminster
     src: ../../drawings/Paper Cutout/westminster.svg
@@ -170,6 +190,8 @@ layers:
     - 1280.0
     - 640.0
     ground_shadow: {}
+    passes:
+      distance: 9
   - type: svg
     name: Big Ben
     src: ../../drawings/Paper Cutout/big ben.svg
@@ -186,6 +208,8 @@ layers:
         gaps: closed
         paper: '#FFFFFF'
       seed: 1
+    passes:
+      distance: 9
   - type: svg
     name: Clock
     src: ../../drawings/Paper Cutout/big ben clock.svg
@@ -193,6 +217,8 @@ layers:
     position:
     - 985.0
     - 282.0
+    passes:
+      distance: 9
   - type: svg
     name: Hour hand
     src: ../../drawings/Paper Cutout/clock hand short.svg
@@ -203,6 +229,8 @@ layers:
     effects:
     - effect: spin
       time: 60
+    passes:
+      distance: 9
   - type: svg
     name: Minute hand
     src: ../../drawings/Paper Cutout/clock hand long.svg
@@ -213,6 +241,8 @@ layers:
     effects:
     - effect: spin
       time: 8
+    passes:
+      distance: 9
   - type: svg
     name: Tree 1
     src: ../../drawings/Paper Cutout/tree light.svg
@@ -236,6 +266,9 @@ layers:
       turn: 1.6
       side: 0
       anchor: 1
+    passes:
+      distance: 3.4
+      vary: 0.3
   - type: svg
     name: Tree 2
     src: ../../drawings/Paper Cutout/tree.svg
@@ -259,6 +292,9 @@ layers:
       turn: 1.6
       side: 0
       anchor: 1
+    passes:
+      distance: 3.4
+      vary: 0.3
   - type: svg
     name: Tree 3
     src: ../../drawings/Paper Cutout/tree.svg
@@ -282,6 +318,9 @@ layers:
       turn: 1.6
       side: 0
       anchor: 1
+    passes:
+      distance: 3.4
+      vary: 0.3
   - type: svg
     name: Tree 4
     src: ../../drawings/Paper Cutout/tree light.svg
@@ -305,6 +344,9 @@ layers:
       turn: 1.6
       side: 0
       anchor: 1
+    passes:
+      distance: 3.4
+      vary: 0.3
   - type: svg
     name: Tree 5
     src: ../../drawings/Paper Cutout/tree.svg
@@ -328,6 +370,9 @@ layers:
       turn: 1.6
       side: 0
       anchor: 1
+    passes:
+      distance: 3.4
+      vary: 0.3
   - type: svg
     name: River
     src: ../../drawings/Paper Cutout/river.svg
@@ -336,12 +381,14 @@ layers:
     - 960
     - 896
     ground_shadow: {}
+    passes:
+      distance: 3
   - type: svg
     name: Bus
     src: ../../drawings/Paper Cutout/red bus.svg
     width: 330
     position:
-    - 520
+    - 260
     - 645
     edge:
       kind: scissors
@@ -358,18 +405,15 @@ layers:
       up: 2
       turn: 0
       side: 0
-    move:
-      x:
-      - - 0
-        - -260
-      - - 22
-        - 1700
+    passes:
+      distance: 2.7
+      drives: 160
   - type: svg
     name: Bridge
     src: ../../drawings/Paper Cutout/westminster bridge.svg
-    width: 2040
+    width: 2132
     position:
-    - 960.0
+    - 936.0
     - 827.5
     edge:
       kind: scissors
@@ -380,6 +424,8 @@ layers:
         gaps: closed
         paper: '#FFFFFF'
       seed: 1
+    passes:
+      distance: 2.6
   - type: svg
     name: Quay
     src: ../../drawings/Paper Cutout/quay.svg
@@ -388,6 +434,8 @@ layers:
     - 960.0
     - 1005.0
     ground_shadow: {}
+    passes:
+      distance: 1
   - type: svg
     name: Phone box
     src: ../../drawings/Paper Cutout/phone box.svg
@@ -404,6 +452,8 @@ layers:
         gaps: closed
         paper: '#FFFFFF'
       seed: 1
+    passes:
+      distance: 1.15
   - type: svg
     name: Lamp
     src: ../../drawings/Paper Cutout/lamp.svg
@@ -420,6 +470,62 @@ layers:
         gaps: closed
         paper: '#FFFFFF'
       seed: 1
+    passes:
+      distance: 1.15
+  - type: svg
+    name: Lamp ahead
+    src: ../../drawings/Paper Cutout/lamp.svg
+    width: 120
+    position:
+    - 2640
+    - 650
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 5
+        smooth: 0.1
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 2
+    passes:
+      distance: 1.15
+  - type: svg
+    name: Phone box ahead
+    src: ../../drawings/Paper Cutout/phone box.svg
+    width: 178
+    position:
+    - 3330
+    - 745
+    edge:
+      kind: scissors
+      params:
+        rim: 11
+        snip: 6
+        smooth: 0.1
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 2
+    passes:
+      distance: 1.15
+  - type: svg
+    name: Lamp further on
+    src: ../../drawings/Paper Cutout/lamp.svg
+    width: 120
+    position:
+    - 4020
+    - 650
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 5
+        smooth: 0.1
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 3
+    passes:
+      distance: 1.15
   - type: video
     name: People
     place:
