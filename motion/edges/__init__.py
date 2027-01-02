@@ -19,7 +19,7 @@ from functools import cached_property, lru_cache
 import numpy as np
 from PIL import Image, ImageChops, ImageOps
 from .. import paper
-from ..graphics import rgba, with_part
+from ..graphics import rgba, sharp, sharper, with_part
 from ..presets import P
 
 EDGES = {}
@@ -231,11 +231,15 @@ class Edged:
 
     def frame(self, t):
         if getattr(self.source, "still", False):      # a drawing in which nothing moves is cut out once
-            if self.kept is None: self.kept = self._frame(0.0)
-            return self.kept
+            if self.kept is None or self.kept[0] != sharp(): self.kept = sharp(), self._frame(0.0)
+            return self.kept[1]
         self.kept = None; return self._frame(t)
 
-    def _frame(self, t): im = self.source.frame(t); return make(self.o, im.convert("RGBA").getchannel("A")).put(im)
+    def _frame(self, t):
+        im = shape = self.source.frame(t)
+        if im.size != tuple(self.source.size):      # seen from near: the same edge, only larger
+            with sharper(1.0): shape = self.source.frame(t)
+        return make(self.o, shape.convert("RGBA").getchannel("A")).put(im)
 
 
 def listing():

@@ -300,7 +300,12 @@ struct SlideSection: View {
         Section("Slide") {
             TextField("Name", text: $d.str("name", "Slide"))
             TimeRows(d: $d, index: model.selectedIndex ?? 0)
-            if d["inset"] == nil { NumField(label: "Skip its first, s", value: $d.num("from", 0)) }
+            if d["inset"] == nil, l.map({ !model.scene.isPlaced($0) && $0.d["visit"] == nil }) ?? true {
+                Picker("Its time", selection: Binding(get: { Layer(d: d).goesByProject }, set: { d["clock"] = $0 ? .string("project") : nil })) {
+                    Text("Begins here").tag(false); Text("Goes with the project").tag(true)
+                }.help("Begins here: it starts from a second you choose. Goes with the project: one street in several shots goes on over the cuts, also when a shot is moved")
+            }
+            if d["inset"] == nil, !Layer(d: d).goesByProject { NumField(label: "Skip its first, s", value: $d.num("from", 0)) }
             if let l, d["visit"] == nil { SlideContentRows(layer: l) }
             HStack {
                 if Layer(d: d).shown.isEmpty { Button("Open Slide") { model.openSelectedSlide() } }

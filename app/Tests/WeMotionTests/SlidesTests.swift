@@ -168,6 +168,19 @@ final class SlidesTests: XCTestCase {
         XCTAssertEqual(TimeMark.all(sections: song, origin: 0, markers: []).first { $0.title == "End of Verse" }?.time, 10)
     }
 
+    func testASlideGoesByTheProject() {
+        var street = Layer.slide("Street", duration: 4, layers: [shape(1)]); street.setStart(1); street.d["clock"] = .string("project")
+        let shot = { var l = Layer.slide("Shot", duration: 5, layers: [street]); l.setStart(3); return l }(), m = model([shot])
+        func from() -> Double { m.project.opened(m.project.layers[0]).layers[0].slideFrom }
+        m.scene.layers[0].setStart(6); XCTAssertEqual(from(), 7)      // the shot was moved
+        XCTAssertNil(m.engineJSON(m.scene)["_origin"])
+        m.openSlide(shot.id); XCTAssertEqual(m.scene.layers[0].slideFrom, 7); XCTAssertEqual(m.engineJSON(m.scene)["_origin"]?.double, 6)
+        XCTAssertFalse(m.canSlip(m.scene.layers[0]))
+        m.scene.layers[0].setStart(2); XCTAssertEqual(m.scene.layers[0].slideFrom, 8); XCTAssertEqual(m.scene.layers[0].slideDuration, 4)
+        m.scene.layers[0].d["clock"] = nil; XCTAssertEqual(m.scene.layers[0].slideFrom, 8)      // it begins from there on
+        m.closeSlides(to: 0); m.scene.layers[0].setStart(1); XCTAssertEqual(from(), 8)
+    }
+
     func testSlideFollowsItsMarker() {
         var a = Layer.slide("A", duration: 2); a.setStart(1)
         let m = model([a]); m.scene.markers = [Marker(id: 0, t: 6, name: "Drop")]

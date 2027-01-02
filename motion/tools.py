@@ -66,7 +66,7 @@ def catalog():
 # key order in saved YAML, so the file reads naturally
 _ORDER = ["type", "name", "role", "style", "template", "off", "hidden", "locked", "place", "line", "text", "kind", "to", "point", "reach", "paper", "padding", "src", "shape", "font", "box", "size", "only", "width", "crop", "figures", "scale", "radius", "line_height", "tracking",
           "align", "position", "pivot", "color", "gradient", "gradient_bands", "stripes", "ribbon", "stroke", "shadow", "outline", "edge", "pieces",
-          "ground_shadow", "from", "to", "speed", "backwards", "hold_length", "full_length", "end", "sound", "volume", "fade_in", "fade_out", "poses", "pose_beats", "jitter", "split", "seed", "start",
+          "ground_shadow", "clock", "from", "to", "speed", "backwards", "hold_length", "full_length", "end", "sound", "volume", "fade_in", "fade_out", "poses", "pose_beats", "jitter", "split", "seed", "start",
           "duration", "pin", "transition", "panels", "states", "visit", "inset", "carousel", "relay", "travel", "inside_effects", "aside", "passes", "pose_spots", "focus", "collage", "comes_last", "strip", "track", "in", "out", "move", "animate", "effects", "clip_sound", "music", "styles", "markers", "quick_marks", "switched_off", "inside_off", "styled", "use", "layers"]
 _SCENE_ORDER = ["width", "height", "fps", "name", "duration", "preview_bg", "colors", "style", "script", "tracks", "clip_sound", "music", "styles", "panels", "carousel", "relay", "travel", "inside_effects", "markers", "quick_marks", "inside_off", "effect_sets", "shared", "layers"]
 _ANIM_ORDER = ["preset", "at", "delay", "duration", "stagger", "order", "easing", "params"]

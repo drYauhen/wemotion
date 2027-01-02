@@ -152,7 +152,7 @@ struct SceneDoc: Equatable {
     /// Settings that are the same for every slide of a project.
     static let shared = ["width", "height", "fps", "preview_bg", "shared", "effect_sets", "script"]
     /// Settings that belong to the place where a slide stands, not to what is in it.
-    static let ofThePlace = ["use", "strip", "row", "track", "type", "start", "from", "scale", "position", "in", "out", "move", "effects", "ground_shadow",
+    static let ofThePlace = ["use", "strip", "row", "track", "type", "start", "from", "clock", "scale", "position", "in", "out", "move", "effects", "ground_shadow",
                              "pin", "transition", "sound", "collage", "comes_last", "seed", "edge", "focus", "states", "visit", "inset", "shape", "aside", "passes", "pose_spots", "place", "off", "hidden", "locked", AddOn.off]
 
     /// The slide layer `l` of this scene, opened.
@@ -342,6 +342,8 @@ extension Layer {
     var slideDuration: Double { d["duration"]?.double ?? 3 }
     /// The slide's own time when it comes on screen (more than 0 = its beginning is trimmed off).
     var slideFrom: Double { d["from"]?.double ?? 0 }
+    /// At every moment of the project that moment of the slide is seen; `from` is then worked out (SceneDoc.settled).
+    var goesByProject: Bool { isSlide && d["clock"]?.string == "project" }
 
     mutating func setStart(_ t: Double) {
         setPin("start", nil)

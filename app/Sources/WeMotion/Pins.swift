@@ -62,7 +62,8 @@ extension Layer {
 extension SceneDoc {
     /// The slides with their pins worked out, at every depth. `origin`: where time 0 of this slide is on the timeline of the
     /// song it hears; `own` reads a slide's own song.
-    func settled(song: HeardSong, origin: Double, own: (Dict) -> HeardSong = { _ in HeardSong() }) -> SceneDoc {
+    /// `at`: where time 0 of this slide is on the timeline of the project.
+    func settled(song: HeardSong, origin: Double, at: Double = 0, own: (Dict) -> HeardSong = { _ in HeardSong() }) -> SceneDoc {
         guard layers.contains(where: { Self.hasPins($0.d) }) else { return self }
         let marks = TimeMark.all(sections: song.sections, origin: origin, markers: markers)
         func time(_ pin: Dict?) -> Double? {
@@ -76,17 +77,19 @@ extension SceneDoc {
             if let a = time(out.layers[i].pin("start")) { out.layers[i].d["start"] = r(max(a, 0)) }
             let start = out.span(i).lowerBound
             if let b = time(out.layers[i].pin("end")) { out.layers[i].d["duration"] = r(max(b - start, 0.1)) }
+            if out.layers[i].goesByProject { out.layers[i].d["from"] = r(at + start) }
             if !out.layers[i].isSlide || out.layers[i].use != nil { continue }   // shared content has a different time in every place: the engine works it out
             let inside = out.opened(out.layers[i])
-            let s = inside.song.map { inside.settled(song: own($0), origin: 0, own: own) }
-                ?? inside.settled(song: song, origin: origin + start - out.layers[i].slideFrom, own: own)
+            let by = start - out.layers[i].slideFrom
+            let s = inside.song.map { inside.settled(song: own($0), origin: 0, at: at + by, own: own) }
+                ?? inside.settled(song: song, origin: origin + by, at: at + by, own: own)
             if s != inside { out.layers[i].d["layers"] = .array(s.layers.map { .object($0.d) }) }
         }
         return out
     }
 
     private static func hasPins(_ d: Dict) -> Bool {
-        d["pin"] != nil || (d["layers"]?.array ?? []).contains { $0.object.map(hasPins) ?? false }
+        d["pin"] != nil || d["clock"] != nil || (d["layers"]?.array ?? []).contains { $0.object.map(hasPins) ?? false }
     }
 
     /// Slides pinned to a marker follow its new name, or are left without the pin.
@@ -103,7 +106,7 @@ extension AppModel {
     /// Marks on the open timeline a slide can be pinned to.
     func marks(in s: SceneDoc) -> [TimeMark] { TimeMark.all(sections: songSections, origin: songOrigin, markers: s.markers) }
 
-    func settled(_ s: SceneDoc) -> SceneDoc { s.zonesLast().settled(song: heard, origin: songOrigin, own: heard(of:)) }
+    func settled(_ s: SceneDoc) -> SceneDoc { s.zonesLast().settled(song: heard, origin: songOrigin, at: timelineOrigin, own: heard(of:)) }
 
     /// Seconds the slide's transition takes, 0 without one.
     func transitionLength(_ l: Layer) -> Double {

@@ -75,6 +75,16 @@ def mark_time(mark, scene):
     return None if t is None else float(t) + float(mark.get("plus", 0))
 
 
+def origin(scene):
+    """Where time 0 of `scene` is on the timeline of the project. The editor may give a slide alone as if it were the project, then it says so (`_origin`)."""
+    at = 0.0
+    while scene.get("_place") and scene["_place"].up is not None: at += scene["_place"].by; scene = scene["_place"].up
+    return at + float(scene.get("_origin") or 0.0)
+
+
+def by_project(layer): return layer.get("type") == "slide" and layer.get("clock") == "project"
+
+
 def settle(layers, scene):
     """Layers with the start and the duration of everything worked out: (layers, warnings). A slide without a duration lasts 3 s, any
     other thing until the scene is over. A pin whose mark is gone keeps the numbers the file has (the editor stores the last known ones)."""
@@ -94,6 +104,7 @@ def settle(layers, scene):
         if at.get("end") is not None:
             dur = at["end"] - a
             if dur < 0.1: warns.append(f"{called}: it ends before it starts, check its pins"); dur = 0.1
+        if by_project(l): l = {**l, "from": origin(scene) + a}      # whatever moment of the project it is, that moment of the slide is seen
         if not slide: out.append({**l, "start": a, **({} if dur is None else {"duration": dur})}); continue
         out.append({**l, "start": a, "duration": dur, **({"_open": True} if "inset" in l and "duration" not in l else {})})
     return out, warns

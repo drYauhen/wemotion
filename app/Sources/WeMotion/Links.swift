@@ -33,6 +33,12 @@ extension SceneDoc {
         }
     }
 
+    /// Something in it, at any depth, goes by the time of the project.
+    var goesByProject: Bool {
+        func has(_ v: JSONValue) -> Bool { v.object.map { $0["clock"]?.string == "project" || ($0["layers"]?.array ?? []).contains(where: has) } ?? false }
+        return layers.contains { has(.object($0.d)) } || uses(in: layers.map { .object($0.d) }).keys.contains { sharedSlides[$0].map(has) ?? false }
+    }
+
     /// Names of the shared slides seen from a list of layers, at any depth, and how often each stands there.
     func uses(in list: [JSONValue]) -> [String: Int] {
         var out: [String: Int] = [:]

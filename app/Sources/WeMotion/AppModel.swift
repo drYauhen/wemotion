@@ -416,6 +416,7 @@ final class AppModel: ObservableObject {
             if songOrigin + t != 0 { m["offset"] = .number((m["offset"]?.double ?? 0) - songOrigin - t) }
             o["music"] = .object(m)
         }
+        if timelineOrigin + t != 0, s.goesByProject { o["_origin"] = .number(timelineOrigin + t) }
         return o.withoutQuickMarks
     }
 

@@ -92,7 +92,7 @@ extension AppModel {
     // MARK: another part of a clip in the same piece
 
     func canSlip(_ l: Layer) -> Bool {
-        !l.isLocked && !scene.isPlaced(l) && (l.isSlide ? !l.isInset : l.isSound || l.type == "video" && l.d["poses"] == nil && l.d["pose_beats"] == nil)
+        !l.isLocked && !l.goesByProject && !scene.isPlaced(l) && (l.isSlide ? !l.isInset : l.isSound || l.type == "video" && l.d["poses"] == nil && l.d["pose_beats"] == nil)
     }
 
     /// The piece stays, what is in it is pulled by `dt` seconds. A clip cannot be pulled past its ends.
