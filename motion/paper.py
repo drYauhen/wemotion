@@ -148,6 +148,12 @@ def finish(sheet, photo, color, seed):
     return np.clip(np.minimum(photo, sheet) + 0.5, 0, 1), _bare(sheet, color, noise(sheet.shape, 2.2, seed + 9), noise(sheet.shape, 9, seed + 5))
 
 
+def bordered(out, sheet, width, snip, least, smooth, color, seed):
+    """The paper `out` (up to sheet > 0) on a second sheet that is seen `width` px all around it, cut with the same scissors."""
+    on = (np.clip(sheet + 0.5, 0, 1) * 255).round().astype(np.uint8); wide = np.maximum(scissors(on, width, snip * 0.6, least, smooth)[0], sheet + width * 0.5)
+    under = _bare(wide, color, noise(sheet.shape, 2.2, seed + 9), noise(sheet.shape, 9, seed + 5)); under.alpha_composite(out); return under
+
+
 def bare(cover, color, fine, mid):
     """Bare paper wherever `cover` (0..1) is."""
     out = np.array(rgba(color)[:3], np.float32) * (1 + 0.016 * fine + 0.022 * mid)[..., None]

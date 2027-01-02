@@ -248,6 +248,7 @@ class VideoSource:
         self.warn = warn or (lambda m: None)
         self.whole = self.outline[0] not in ("auto", "form") and not (self.outline[0] == "points" and len(self.outline[1]) >= 3)
         if self.clip.alpha: self.whole = False       # the edge goes around what is seen of it
+        if not self.clip.alpha: self.edge = edges.pictured(self.edge)
         self.pad = edges.margin(self.edge, self.whole)
         self.sizes = self._sizes() if self.outline[0] == "auto" and edges.known(self.edge) and self.edge.get("grow") else None
         if self.sizes and self.back: self.sizes = [self.sizes[0], [v / self.sizes[1][-1] for v in self.sizes[1]]]      # 1 = in the first one that is shown
@@ -337,6 +338,12 @@ class VideoSource:
         if not self._failed: _ready.put((self._id, i, part), im)   # a failed one is tried, and warned about, again
         return im
 
+    def _backed(self, i, pic, m):
+        """The picture for an edge whose paper is the background of the clip. m: the figure; neighbours that reach into the frame are painted over."""
+        if not edges.backed(self.edge): return pic
+        others = ImageChops.subtract(self.clip.mask(i, self.box).resize(pic.size, Image.BILINEAR), self.mask(i).resize(pic.size, Image.BILINEAR)) if self.box and self.outline[0] == "auto" else None
+        return edges.backing_of(self.edge, pic, m, others)
+
     def _shape(self, i): return _tidy(self.mask(i).resize((self.w, self.h), Image.BILINEAR))
 
     def _small(self):
@@ -400,14 +407,14 @@ class VideoSource:
             return (edges.grown(self.edge, m, self.grown(i), self.pad) if self.sizes else edges.make(self.edge, m)).put(pic)
         if self.outline[0] == "auto":
             try:
-                if self.hold is not None: return edges.moving_in(self._held(i), self.edge, self._shape(i)).put(pic)
+                if self.hold is not None: m = self._shape(i); return edges.moving_in(self._held(i), self.edge, m).put(self._backed(i, pic, m))
                 m = self._shape(i); m = self._steady(m, i) if self.moving and edges.gapped(self.edge) else m
             except RuntimeError as e: self._failed = True; self.warn(f"Cutout: {e}"); m = Image.new("L", (self.w, self.h), 255)
-            return (edges.grown(self.edge, m, self.grown(i), self.pad) if self.sizes else edges.make(self.edge, m)).put(pic)
+            return (edges.grown(self.edge, m, self.grown(i), self.pad) if self.sizes else edges.make(self.edge, m)).put(self._backed(i, pic, m))
         if self._fixed is None:
             size = (self.w, self.h); m = Image.new("L", size, 255) if self.whole else self._drawn()
-            self._fixed = edges.make(self.edge, m, self.whole)
-        return self._fixed.put(pic)
+            self._fixed = edges.make(self.edge, m, self.whole); self._drawing = m
+        return self._fixed.put(self._backed(i, pic, self._drawing))
 
 
 def _small_masks(path, make, wide=480):

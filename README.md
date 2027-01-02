@@ -732,7 +732,7 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
 
 | kind | settings | |
 |---|---|---|
-| `scissors` | rim, snip, smooth, gaps, least, radius, paper | straight snips, white paper left around; `smooth: 1` = the scissors go round in one soft flowing line, `0` = chopped |
+| `scissors` | rim, sheet, paper, border, border_color, snip, smooth, gaps, least, radius | straight snips, white paper left around; `smooth: 1` = the scissors go round in one soft flowing line, `0` = chopped; `sheet` = what the paper is, `border` = a white outline around it, see below |
 | `torn` | rim, rough, size, solid, gaps, least, radius, paper | ripped by hand; `size: 0.25` = seen from far away, `solid: 0.5` = the picture is seen through the white rim |
 | `worn` | wear, reach, size, corners, radius, paper | an old print: a straight outline, the ink rubbed off in patches and specks, more in the corners |
 | `mixed` | rim, snip, smooth, rough, side, part, gaps, least, radius, paper | cut, one side torn |
@@ -743,6 +743,11 @@ picture (`pieces: {edge: ...}`). The recipe is kept, never a finished PNG. Sizes
 | `bands` | colors, width, side, comes, comes_in, stands, moves, speed, pieces, gap, goes, goes_in, from, picture, radius | rings of color that are drawn, turn, fly apart, see Color bands |
 | `comic` | width, style, color, radius, shadow, deep | the ink line of a comic page; `width: 0` = no line, only round corners and the shadow inside |
 | `none` | | no edge at all: for a panel on a page whose panels have one, or for a whole page |
+
+**What the paper is** (`motion/backing.py`, demo project Paper from the Background). A figure filmed before one plain pale wall need not be cut out along its hair: `sheet: background` of `scissors` leaves the background
+of the clip or picture on the paper, the scissors go around both, so hair, fingers and heels stay as they are. `sheet: bright background` is the same with the wall brightened to white. `sheet: color` (the usual one) cuts along the figure and lays it
+on paper of the color `paper`. `border: 7` puts all of it on a second sheet, white or `border_color`, that is seen all around, with any `sheet`. What works best: `{rim: 18, sheet: background, border: 7}`, or `{rim: 18, sheet: bright background}` without one.
+Not for a wall with a pattern or a dark one. Clips, pictures and the poses of a sheet have it; what is transparent already has no background and gets paper of one color. With `crop` a neighbour that reaches into the cut is painted over with the wall.
 
 **Scattered figures** (`motion/filler.py`, demo project Scattered Figures Demo). One frame, any filler: `fill: "blossom #F48FB1 #FFF6EC 70%, circle #F6B93B 30%"` names figures of the
 library of growing figures (own SVG and PNG too), their colors and their part of all. A drawing keeps its colors, what is `currentColor` in an SVG takes the given one. `turn: 180` lets them

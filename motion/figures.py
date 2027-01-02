@@ -17,7 +17,7 @@ import math, os
 from collections import OrderedDict
 from functools import lru_cache
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageChops
 from . import cache, edges, masks
 from .poses import EVEN, turn
 
@@ -135,7 +135,15 @@ def _sheet(path, width):
     return _keep(_sheets, (cache.stamp(path), width), make, 4)
 
 
-_sheets, _stills = OrderedDict(), OrderedDict()
+def _whole(path, width):
+    """The sheet with its background at this width; None when it is transparent."""
+    def make():
+        img = Image.open(path).convert("RGBA")
+        return img.convert("RGB").resize((width, max(1, round(img.height * width / img.width))), Image.LANCZOS) if img.getextrema()[3][0] == 255 else None
+    return _keep(_wholes, (cache.stamp(path), width), make, 2)
+
+
+_sheets, _stills, _wholes = OrderedDict(), OrderedDict(), OrderedDict()
 
 
 def _keep(store, key, make, most):
@@ -153,7 +161,7 @@ class FigureSource:
         self.width = max(2, round(spec["width"] if "width" in spec else w * spec.get("scale", 1.0)))
         self.height = max(1, round(h * self.width / w))
         self.w, self.h = (max(2, round(max(f[i] for f in self.windows) * v)) for i, v in ((2, self.width), (3, self.height)))
-        self.edge = spec.get("edge"); self.pad = edges.margin(self.edge)
+        self.edge = spec.get("edge"); self.edge = edges.pictured(self.edge) if edges.backed(edges.pictured(self.edge)) and _whole(path, self.width) else self.edge; self.pad = edges.margin(self.edge)
         self.size = (self.w + 2 * self.pad, self.h + 2 * self.pad)
         self.rate = float(spec.get("poses") or 0) or EVEN
         self.end = spec.get("end") if spec.get("end") in ENDS else "loop"
@@ -172,7 +180,7 @@ class FigureSource:
         return _keep(_stills, (cache.stamp(self.path), self.width, self.size, f, repr(self.edge)), lambda: self._draw(f), 48)
 
     def _draw(self, f):
-        pic, mask, own = _sheet(self.path, self.width)
+        pic, mask, own = _sheet(self.path, self.width); others = None; pic = _whole(self.path, self.width) if edges.backed(self.edge) else pic
         x = round((f[0] + f[2] / 2) * self.width - self.w / 2); y = round((f[1] + f[3]) * self.height) - self.h
         box = (x, y, x + self.w, y + self.h); pic, mask = pic.crop(box), mask.crop(box)
         if own is not None:   # a neighbour that reaches into the window is left out
@@ -181,5 +189,5 @@ class FigureSource:
             rows = np.clip(((np.arange(self.h) + y + 0.5) * ky).astype(int), 0, own.shape[0] - 1)
             who, m = own[np.ix_(rows, cols)], np.asarray(mask)
             count = np.bincount(who[m > 127], minlength=1)
-            mask = Image.fromarray(np.where(who == int(count.argmax()), m, 0).astype(np.uint8))
-        return edges.make(self.edge, mask).put(pic)
+            mask = Image.fromarray(np.where(who == int(count.argmax()), m, 0).astype(np.uint8)); others = ImageChops.subtract(Image.fromarray(m), mask)
+        return edges.make(self.edge, mask).put(edges.backing_of(self.edge, pic, mask, others))

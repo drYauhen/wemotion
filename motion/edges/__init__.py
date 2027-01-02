@@ -18,7 +18,7 @@ import importlib, json, pkgutil
 from functools import cached_property, lru_cache
 import numpy as np
 from PIL import Image, ImageChops, ImageOps
-from .. import paper
+from .. import backing, paper
 from ..graphics import rgba, with_part
 from ..presets import P
 
@@ -125,10 +125,26 @@ def setting(o):
     ps, given = EDGES[o["kind"]].params, o.get("params") or {}
     def k(name):
         d = ps[name]; v = given.get(name, d.default)
+        if name == "sheet" and "pictured" not in o: return d.default      # nothing with a background of its own
         if d.choices: return v if v in d.choices else d.default
         if isinstance(d.default, str): return v if isinstance(v, str) else d.default
         return min(max(float(v), d.min), d.max)
     return k
+
+
+def pictured(o):
+    """The edge `o` for a picture that has a background: its paper may be that background."""
+    return {**o, "pictured": True} if known(o) and "sheet" in EDGES[o["kind"]].params else o
+
+
+def backed(o):
+    """Whether the edge `o` shows the background of the picture as its paper."""
+    return known(o) and "pictured" in o and setting(o)("sheet") != "color"
+
+
+def backing_of(o, img, figure, others=None):
+    """The picture made ready for the edge `o`: figure (L) on its own background, when that is the paper."""
+    return backing.ready(img, figure, int(o.get("seed", 1)), setting(o)("sheet") == "bright background", others) if backed(o) else img
 
 
 def gapped(o):
@@ -150,6 +166,7 @@ def easy(o):
 def moving_in(made, o, figure):
     """The picture of one moment for an edge that stays while the figure (L, as large as the picture) moves inside it: around the figure the bare paper is seen."""
     f = ImageOps.expand(figure, made.pad); paper_ = "rim" in EDGES[o["kind"]].params      # what is torn or cut lets all of the figure be seen that lies on the paper
+    if backed(o): return made      # all that lies on the paper is seen, the background too
     return Made(made.size, made.pad, ImageChops.darker(f, made.sheet.getchannel("A") if paper_ else made.share), made.sheet, made.back, made.mask)
 
 
@@ -211,6 +228,7 @@ def grown(o, mask, g, pad):
 def cut(img, mask, o):
     """(piece, pad): the picture (RGBA) in the shape of `mask` (L; None = all of it), with the edge `o`."""
     own = img.convert("RGBA").getchannel("A"); m = ImageChops.darker(mask, own) if mask else own
+    if own.getextrema()[0] == 255: o = pictured(o); img = backing_of(o, img, m)
     made = make(o, m, m.getextrema()[0] == 255); return made.put(img), made.pad
 
 

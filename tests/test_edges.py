@@ -129,6 +129,29 @@ def test_worn():
     big = bare(got((960, 700))); assert (big[:300, :300] == b[:300, :300]).mean() > 0.99      # a frame that opens keeps its specks
 
 
+def test_paper_from_the_background():
+    """The wall behind a figure is its paper: nothing is cut along the figure, a thin thing the mask misses stays. Transparent things keep the paper of one color."""
+    wall = (200, 222, 232); im = Image.new("RGB", (400, 300), wall); m = Image.new("L", im.size); ImageDraw.Draw(im).ellipse((120, 60, 280, 240), fill=RED); ImageDraw.Draw(m).ellipse((120, 60, 280, 240), fill=255)
+    ImageDraw.Draw(im).line((276, 150, 288, 150), fill=(20, 20, 20), width=3)      # a hair, not in the mask
+    def got(img=im.convert("RGBA"), **p): a, pad = edges.cut(img, m, {"kind": "scissors", "params": {"rim": 24, "paper": "#00FF00", **p}}); return np.asarray(a).astype(int), pad
+    at = lambda g, x, y: g[0][y + g[1], x + g[1]]; near = lambda a, b, by=14: abs(a[:3] - b).max() < by
+    color, own, bright = got(), got(sheet="background"), got(sheet="bright background")
+    assert near(at(color, 290, 150), (0, 255, 0), 30) and near(at(own, 294, 150), wall) and at(bright, 294, 150)[:3].min() > 238, (at(own, 294, 150), at(bright, 294, 150))
+    assert at(color, 286, 150)[:3].max() > 100 and all(at(g, 286, 150)[:3].max() < 80 for g in (own, bright))
+    assert all(near(at(g, 200, 150), RED, 4) for g in (color, own, bright)) and (own[0][..., 3] == color[0][..., 3]).all()
+    clear = im.convert("RGBA"); clear.putalpha(m); assert (got(clear)[0] == got(clear, sheet="background")[0]).all()
+    shape = lambda **p: shot({**KINDS["round shape"], "edge": {"kind": "scissors", "params": p}}); assert (shape() == shape(sheet="background")).all()
+    edge = {"kind": "scissors", "params": {"rim": 20, "sheet": "background"}}; a = shot({**KINDS["clip, own outline"], "edge": edge}); assert abs(a[a[..., 3] == 255][:, :3] - RED).max() < 45      # a clip of one color: paper and figure are the same
+
+
+def test_outline_around_the_paper():
+    m = Image.new("L", (400, 300)); ImageDraw.Draw(m).ellipse((120, 60, 280, 240), fill=255); im = Image.new("RGBA", m.size, RED)
+    for p in ({}, {"smooth": 1}, {"gaps": "closed"}):
+        a = np.asarray(edges.cut(im, m, {"kind": "scissors", "params": {"rim": 20, "paper": "#00FF00", **p}})[0]).astype(int); b, pad = edges.cut(im, m, {"kind": "scissors", "params": {"rim": 20, "paper": "#00FF00", "border": 12, "border_color": "#0000FF", **p}})
+        b = np.asarray(b).astype(int); n = (b.shape[0] - a.shape[0]) // 2; same = b[n:-n, n:-n]; full = a[..., 3] == 255; assert abs(same[full] - a[full]).max() < 60 and abs(same[full] - a[full]).mean() < 6, p      # what was there stays as it was, only the grain is another one
+        out = (b[..., 3] > 127).sum() - (a[..., 3] > 127).sum(); blue = (b[..., 2] > 200) & (b[..., 1] < 60) & (b[..., 3] == 255); assert 0.6 * out < blue.sum() and 5000 < out < 14000, (p, out, blue.sum())
+
+
 def _ring(hole, at=(150, 150), size=(300, 300)):
     m = Image.new("L", size); d = ImageDraw.Draw(m); d.ellipse((30, 30, 270, 270), fill=255); d.ellipse((at[0] - hole, at[1] - hole, at[0] + hole, at[1] + hole), fill=0); return m
 
