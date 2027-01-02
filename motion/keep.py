@@ -66,12 +66,13 @@ class Keep:
         if any(layer.get(k) for k in OWN) or any(sub.get(k) for k in OWN): return None
         clock = around.get("_clock")
         if clock is not None and clock.moves: return None
+        from .slides import origin, used
         use = sub.get("_inside", ())[-1]; said = {k: v for k, v in sub.items() if k[0] != "_" and k not in ("shared", "script", "preview_bg")}
         if _asks(said): return None
         if sub.get("shared"):
-            from .slides import used
             said["shared"] = {n: sub["shared"].get(n) for n in sorted(used(sub))}
         if sub.get("script") and '"line"' in json.dumps(said["layers"]): said["script"] = sub["script"]
+        if '"clock": "project"' in json.dumps([said["layers"], said.get("shared")], default=repr): said["origin"] = round(sub["_place"].by + origin(around), 6)      # what goes by the project in it shows another moment in another place
         own = bool(layer.get("music")); song = None if own else (self._song(around), sub["_place"].by if clock is not None else 0)
         return json.dumps([said, song, use, sub.get("_clip_end"), sub.get("_base"), self._files(said, sub), self.libs], sort_keys=True, default=repr)
 

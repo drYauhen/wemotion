@@ -17,7 +17,7 @@ extension SceneDoc {
     /// Where the active zone of a slide in this one ends, in the slide's own time.
     func zoneEnd(of l: Layer) -> Double { opened(l).zoneEnd }
     /// Something else than a person says how long the slide is there: the page it lies on, a visit, a mark.
-    func isTimed(_ l: Layer) -> Bool { isPlaced(l) || behavior == "relay" || l.isInset || l.d["visit"] != nil || l.pin("end") != nil }
+    func isTimed(_ l: Layer) -> Bool { isPlaced(l) || behavior == "relay" || l.isInset || l.d["visit"] != nil || l.pin("end") != nil || l.goesByProject }
 
     /// The zones of the slides stay as they were in `old`, whatever happened to the slides here: one that got shorter remembers its zone,
     /// one that was pulled out stops at the end of it.
@@ -43,7 +43,7 @@ extension SceneDoc {
             d["layers"] = .array(ls.map { v in
                 guard var o = v.object else { return v }
                 let l = Layer(d: o)
-                if !placed, l.use == name, !l.isInset, o["visit"] == nil, l.pin("end") == nil, l.slideFrom + l.slideDuration > zone + 0.0005 { o["duration"] = .number((max(zone - l.slideFrom, 0.1) * 1000).rounded() / 1000) }
+                if !placed, l.use == name, !l.isInset, !l.goesByProject, o["visit"] == nil, l.pin("end") == nil, l.slideFrom + l.slideDuration > zone + 0.0005 { o["duration"] = .number((max(zone - l.slideFrom, 0.1) * 1000).rounded() / 1000) }
                 return .object(walk(o))
             })
             return d

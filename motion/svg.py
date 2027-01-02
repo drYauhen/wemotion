@@ -28,7 +28,8 @@ fill / stroke / stop-color interpolate colors. Elements are assumed to have no t
 import copy, functools, io, math, re
 import xml.etree.ElementTree as ET
 from PIL import Image
-from .graphics import FONT_DIRS, rgba
+from . import paper
+from .graphics import FONT_DIRS, rgba, sharp
 from .keys import lerp as _lerp, value_at as _keys
 
 SVG_NS = "http://www.w3.org/2000/svg"
@@ -36,6 +37,7 @@ ET.register_namespace("", SVG_NS)
 ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 
 TRANSFORM_PROPS = {"x", "y", "rotate", "scale", "sx", "sy"}
+MOST = 12_000_000          # pixels of one drawing that is seen from near
 COLOR_PROPS = {"fill", "stroke", "stop-color", "color"}
 
 
@@ -272,10 +274,18 @@ class SvgSource:
             if a < 1: el.set("opacity", _fmt(max(0.0, a) * _num(el.get("opacity"), 1.0)))
         return ET.tostring(root, encoding="unicode")
 
+    def finer(self):
+        """How many times its own size it is drawn now: as large as the slide around it is seen. What covers the frame many times over stays below MOST pixels."""
+        q = sharp(); return 1.0 if q <= 1 else max(1.0, min(q, math.sqrt(MOST / (self.size[0] * self.size[1]))))
+
     def frame(self, t):
+        if (q := self.finer()) > 1: return self._finer(t, q)
         key = 0.0 if self.still else round(t, 4)
         if key not in self._cache:
             if len(self._cache) > 8: self._cache.clear()
             self._cache[key] = _drawn(self.svg_at(t), self.size, self.doc.has_text) if self.still else renderer().render(self.svg_at(t), self.size, fonts=self.doc.has_text)
         return self._cache[key]
 
+    def _finer(self, t, q):
+        size = tuple(round(v * q) for v in self.size); text = self.svg_at(0.0 if self.still else t); draw = lambda: renderer().render(text, size, fonts=self.doc.has_text)
+        return paper.memo(("svg", text, size), draw)

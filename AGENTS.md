@@ -50,7 +50,7 @@ Eugene's view of the whole (2026-12-29), for design and for code. It is a direct
    Look first whether a template fits a moment (`templates`, or `--templates`): it says what happens in it, when it suits and which places it has. `use_template` puts it on a line of the song in a style, as an ordinary slide. The title of the song, with a badge for the artist, is the template `Song Title`.
    Dancers cut out with scissors before a place of colored paper: the templates of the kind Scenery (`Paris`, `London`, `Beach`), give `colors` from their clothes.
    People filmed before a plain pale wall: do not cut along their hair, let the wall be the paper: `edge: {kind: scissors, params: {rim: 18, sheet: background, border: 7}, hold: true}`, or `sheet: bright background` without a border (`README.md`, "What the paper is").
-   People who walk in place, and the world passes by: `travel` on the slide, `passes: {distance: ...}` on what passes (`README.md`, "Travel"). In Scenery the distances are there, give `travel` a `speed`.
+   People who walk in place, and the world passes by: `travel` on the slide, `passes: {distance: ...}` on what passes (`README.md`, "Travel"). In Scenery the distances are there, give `travel` a `speed`. In several film shots: a linked copy of the place in each, with `clock: project` (`README.md`, "The time of a place").
    People cut out of a clip before a calm pastel landscape: `Paper Landscape`. One clip seen through a window in another: `Paper Window`. Both of clocks or of photo frames (`guide` with the topic `Paper World`).
 4. **Write the scene.** Rough first: what is there and when (`start`, `duration`), slides where things belong together, then motion, effects last.
 5. **Check it** after every edit, until it says OK:

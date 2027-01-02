@@ -173,7 +173,7 @@ class Figure:
         self._names = {id(p): {p.doc.by_el[el]: n for el, n in named(p.doc.root).items() if el in p.doc.by_el} for p in self.poses}
 
     def frame(self, t):
-        look = self.dress(t) if self.dress else None; k = self.pose(t) % len(self.poses); part = min(graphics.detail(), 1.0) if self.rough else 1.0; key = (k, round(t, 4), repr(look), part)
+        look = self.dress(t) if self.dress else None; k = self.pose(t) % len(self.poses); part = graphics.detail() if self.rough and graphics.detail() < 1 else self.poses[k].finer(); key = (k, round(t, 4), repr(look), part)
         if self._last is None or self._last[0] != key: self._last = key, self._draw(self.poses[k], t, look, part)
         return self._last[1]
 

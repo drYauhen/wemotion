@@ -63,7 +63,7 @@ KINDS = {
     "svg": {**FILE, "colors": DICT, "animate": LIST, "outfit": TEXT, "poses": NUM, "pose_beats": DICT},
     "shape": {"transition": DICT, "shape": TEXT, "empty": YES, "clear": YES, "line": ("a list of [x, y], parts of the size", lambda v: isinstance(v, list) and len(v) > 1 and all(map(_nums(2), v))), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "stripes": DICT, "edge": EDGE},
     "ribbon": {"transition": DICT, "ribbon": DICT},
-    "slide": {**CONTENT, "style": TEXT, "sound": YES, "outline": DICT, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
+    "slide": {**CONTENT, "style": TEXT, "sound": YES, "outline": DICT, "from": NUM, "clock": one("own", "project"), "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
               "strip": DICT, "collage": DICT, "focus": XY, "place": DICT, "states": DICT, "inset": DICT, "shape": TEXT},
     "sound": {**HEARD, "end": one("loop", "hide")},
     "zone": {"box": BOX, "size": NUM, "only": YES},
@@ -455,7 +455,7 @@ class Reader:
                 if isinstance(m, dict) and self.keys(m, PIN, [*at, "pin", str(e)]) and "marker" in m: self.named(m["marker"], markers, [*at, "pin", str(e)], "marker")
         a = l["start"] if _n(l.get("start")) else 0.0; long = l["duration"] if _n(l.get("duration")) else 3.0 if l["type"] == "slide" else None; o = l.get("out")
         if long is not None and long <= 0: self.error(at, f"`duration` should be more than 0, it is {long:g}"); return
-        if not l.get("pin") and l.get("visit") is None and _n(holder.get("duration")) and a >= holder["duration"] + (holder.get("from") or 0.0 if holder.get("type") == "slide" else 0.0) > 0:
+        if not l.get("pin") and l.get("visit") is None and holder.get("clock") != "project" and _n(holder.get("duration")) and a >= holder["duration"] + (holder.get("from") or 0.0 if holder.get("type") == "slide" else 0.0) > 0:
             zone = holder.get("active_until") if holder.get("type") == "slide" else holder["duration"]
             if _n(zone) and a >= zone: self.note(at, f"is kept aside, not in the video: it starts at {a:g} s, after the end of the active zone ({zone:g} s). That is fine when it was put there on purpose, else give it an earlier `start` or a later `{'active_until' if holder.get('type') == 'slide' else 'duration'}`")
             else: self.note(at, f"is never seen: it starts at {a:g} s, and what it lies in is over by then")

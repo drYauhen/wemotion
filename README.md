@@ -400,6 +400,10 @@ works the same at any depth, and a slide takes `position`, `scale`, `in` / `out`
 - **One slide in several places.** The content lies once in `shared: {dancer: {size, layers, markers}}` of the project, and every
   place is `{type: slide, use: dancer, start: …, duration: …}`. A change in the content is seen everywhere; time, length, position,
   scale, motion, effects and transition belong to the place. Shared slides that stand nowhere are dropped on saving.
+- **The time of a place.** `from: 4` shows a slide from its second 4 on. With `clock: project` on the place it goes by the time of the project instead, at any depth: at second 12 of the video
+  its second 12 is seen, and `from` is only the last known number. For film shots of one place: every shot is a slide with a linked copy of the same street, larger or smaller (`scale`), and its own clip of people.
+  The street goes on over each cut and stays right when a shot is moved. Give a shot `from` instead (and no `clock`) when its street should begin somewhere else. In a panel the page says what time it is, `clock` does nothing there.
+  Drawings (SVG) in an enlarged slide are drawn at the size they are seen at, pictures and clips give the pixels they have.
 - **Small slides.** `size: [w, h]` gives a slide a canvas of its own: a transparent picture that stands at `position` at any
   `scale`; what is outside the canvas is cut off. Without `size` a slide is as big as what is around it.
 - **Running strip.** `strip: {direction: left, speed: 150, gap: 40, rows: 2, row_gap: 60, counter: true, stagger: true, offset: 0.4}`
