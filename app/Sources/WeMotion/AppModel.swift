@@ -727,7 +727,7 @@ final class AppModel: ObservableObject {
     private func requestPreview(after done: Frame?, sharp: Bool = false) {
         sharpTask?.cancel()
         guard docOpen, screen == .editor else { return }
-        if previewBusy { previewPending = true; sayDrawing(); return }      // also when it is the sharp one that is waited for: of a close shot it can take many seconds
+        if previewBusy { previewPending = true; sayDrawing(); server.hurry(); return }      // the sharp one of a close shot can take many seconds: it is left
         let f = Frame(scene: Self.forCanvas(time > scene.duration + 0.0005 ? wholeJSON : activeJSON), t: time, rest: mode == .edit, opened: opened)
         if f == done { return }
         previewBusy = true
@@ -735,15 +735,16 @@ final class AppModel: ObservableObject {
         if !sharp { sayDrawing() }
         let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(f.scene).any,
                                   "t": f.t, "path": previewPath.path, "preview": Double(percent) / 100,
-                                  "rest": f.rest,
+                                  "rest": f.rest, "gives_way": sharp,
                                   "base": assetBase?.path ?? root.path,
                                   "log": ["slide": Array(pathNames.dropFirst().prefix(trail.count)), "origin": timelineOrigin] as [String: Any]]
         Task {
-            var drawn: Frame?
+            var drawn: Frame?, left = false
             do {
                 let r = try await server.call(req, as: sharp ? .sharp : .picture)
                 if r["ahead"] as? Bool == true { watchAhead() }
-                if f.opened == opened {
+                left = r["gave_way"] as? Bool == true
+                if !left, f.opened == opened {
                     // only what is another one: each of these draws the whole window anew
                     let w = r["warnings"] as? [String] ?? []; if w != warnings { warnings = w }
                     let boxes = LayerBox.parse(r["layout"]); if boxes != layout { layout = boxes }
@@ -759,7 +760,7 @@ final class AppModel: ObservableObject {
             if f.opened == opened, waiting != nil { waiting = nil }
             previewBusy = false
             if previewPending { previewPending = false; requestPreview(after: drawn) }
-            if !previewBusy, drawn != nil, percent < 100, !playing {
+            if !previewBusy, drawn != nil && percent < 100 || left, !playing {
                 sharpTask = Task { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled { requestPreview(after: nil, sharp: true) } }
             }
             if !previewBusy { drawingTask?.cancel(); drawingTask = nil; if drawing { drawing = false } }

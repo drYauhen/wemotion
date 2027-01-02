@@ -256,6 +256,27 @@ def detail():
     return _quick or 1.0
 
 
+class GaveWay(Exception):
+    """A frame was left half done, because somebody waits for another one."""
+
+
+_waits = None
+
+
+@contextmanager
+def giving_way(waits):
+    """The full frame that the editor draws while nothing moves: once waits() says that something else is asked for, it is left. What is ready of it stays in paper.memo, the next try goes on from there."""
+    global _waits
+    was = _waits; _waits = waits
+    try: yield
+    finally: _waits = was
+
+
+def give_way():
+    """Said before something slow that is remembered afterwards."""
+    if _waits and _waits(): raise GaveWay
+
+
 _zoom = 1.0
 
 

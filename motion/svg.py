@@ -29,7 +29,7 @@ import copy, functools, io, math, re
 import xml.etree.ElementTree as ET
 from PIL import Image
 from . import paper
-from .graphics import FONT_DIRS, rgba, sharp
+from .graphics import FONT_DIRS, give_way, rgba, sharp
 from .keys import lerp as _lerp, value_at as _keys
 
 SVG_NS = "http://www.w3.org/2000/svg"
@@ -287,5 +287,6 @@ class SvgSource:
         return self._cache[key]
 
     def _finer(self, t, q):
-        size = tuple(round(v * q) for v in self.size); text = self.svg_at(0.0 if self.still else t); draw = lambda: renderer().render(text, size, fonts=self.doc.has_text)
+        size = tuple(round(v * q) for v in self.size); text = self.svg_at(0.0 if self.still else t)
+        def draw(): give_way(); return renderer().render(text, size, fonts=self.doc.has_text)      # half a second and more each, and a place has dozens
         return paper.memo(("svg", text, size), draw)

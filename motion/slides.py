@@ -258,12 +258,12 @@ class SlideSprite(MovingSprite):
         old = None if self.melts is None or rest else self.time(self.melts[1])
         now = self.time(t); same = (now, old, self.melts and self.melts[0], rest, k * detail(), zoom(), str(getattr(self.scene, "seen", None)))
         if self.times and same == self._same: return       # it stands still: the picture is there
-        self._same = same
+        self._same = None      # until it is drawn
         def drawn(own):
             with sharper(k * detail()): return self.scene.render(own, rest, k * detail())
-        if old is None or old == now: self.show(drawn(now)); return
+        if old is None or old == now: self.show(drawn(now)); self._same = same; return
         self.time(self.melts[1]); was = drawn(old); self.time(t)      # `time` sets the clock of the song, too
-        self.show(mix(was, drawn(now), self.melts[0]))
+        self.show(mix(was, drawn(now), self.melts[0])); self._same = same
 
 
 class ViewSprite(MovingSprite):

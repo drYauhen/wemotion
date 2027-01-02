@@ -976,13 +976,17 @@ final class WindowTests: XCTestCase {
         model.closeSlides(to: 0); XCTAssertFalse(model.isDirty)
     }
 
-    /// Needs "Paper from the Background": the full-size picture of a close shot takes seconds, the wheel and "Drawing…" say so; the bar ends with the video.
+    /// Needs "Paper from the Background": the full-size picture of a close shot takes seconds, the wheel says so, and it is left when the playhead moves; the bar ends with the video.
     func testWorkInsideIsSeen() async throws {
         let kept = model.previewPercent; defer { model.previewPercent = kept }
         model.previewPercent = 25; try await open("Paper from the Background"); model.mode = .animate; model.time = 8
         try await until(60) { self.model.work.shown.contains(.sharp) }; XCTAssertFalse(model.drawing); try shot("work-sharp")
-        model.time = 12; try await pause(0.6); XCTAssertTrue(model.drawing); try shot("work-drawing")
-        try await until(60) { !self.model.drawing && self.model.work.shown.isEmpty }; try shot("work-done")
+        // it gives way: the next places come at once, and not after the end of it
+        for t in [12.0, 8, 6.5, 8.3] {
+            let a = Date(), was = model.previewImage; model.time = t; try await until(60) { self.model.previewImage !== was }
+            print("SEEN \(t) after \(Date().timeIntervalSince(a)) s"); XCTAssertLessThan(Date().timeIntervalSince(a), 5); try await pause(1.5)
+        }
+        try await until(90) { !self.model.drawing && self.model.work.shown.isEmpty }; try shot("work-done")
         model.time = 20.98; try await pause(1.5); try shot("work-aside")
     }
 

@@ -275,6 +275,7 @@ def serve():
         try:
             req = json.loads(line)
             cmd = req.get("cmd")
+            if cmd == "hurry": continue      # it only had to lie here while a frame was drawn that gives way; no answer
             if req.get("looks_dir"): os.environ["WEMOTION_LOOKS"] = req["looks_dir"]
             if cmd == "still":
                 key = json.dumps([req["scene"], req.get("base"), frames.stamp(), page.shown(req["scene"], {"_base": req.get("base"), "fps": req["scene"].get("fps")})], sort_keys=True)
@@ -285,7 +286,7 @@ def serve():
                 at, rest = float(req.get("t", 0)), bool(req.get("rest"))
                 if req.get("preview"):   # the editor: drawn at this part of its size, handed over as plain RGBA bytes
                     if not rest: ahead.ready(scene, at, pool); soon.go(scene, at)
-                    with graphics.quick(req["preview"]):
+                    with graphics.quick(req["preview"]), graphics.giving_way((lambda: not lines.empty()) if req.get("gives_way") else None):
                         img = scene.render(at, rest, req["preview"]); boxes, m, roles = scene.layout(), scene.inside_has(), scene.inside_roles()
                     with open(req["path"], "wb") as f: f.write(img.tobytes())
                 else:
@@ -413,6 +414,7 @@ def serve():
                 resp = {"ok": True, "scene": spec, "found": found}
             else:
                 resp = {"ok": False, "error": f"unknown command {cmd}"}
+        except graphics.GaveWay: resp = {"ok": True, "gave_way": True}
         except Exception as e:
             if tried is None or isinstance(e, OSError): scenes.clear(); ready.clear()      # else it stays: the next frame may be a good one
             resp = {"ok": False, "error": str(e) if cmd == "load" and isinstance(e, ValueError) else f"{type(e).__name__}: {e}", "trace": traceback.format_exc(limit=3)}

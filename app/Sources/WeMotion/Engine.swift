@@ -45,6 +45,8 @@ final class EngineServer: @unchecked Sendable {
     private var input: FileHandle?
     private var reader: LineReader?
     private var nextId = 0
+    private let lock = NSLock()
+    private var leaves: FileHandle?      // where to say that somebody waits, while a frame is drawn that gives way
     var root: URL
     /// Told of every call, so that the person sees that something goes on (Work.swift).
     let work: Work?
@@ -80,6 +82,8 @@ final class EngineServer: @unchecked Sendable {
         var data = try JSONSerialization.data(withJSONObject: r)
         data.append(0x0A)
         do { try input?.write(contentsOf: data) } catch { stopSync(); throw EngineError.dead }
+        if req["gives_way"] as? Bool == true { lock.withLock { leaves = input } }
+        defer { lock.withLock { leaves = nil } }
         guard let line = reader?.readLine() else { stopSync(); throw EngineError.dead }
         let obj = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] ?? [:]
         if let x = obj["trouble"] as? [String: String], let text = x["text"], let key = x["key"] { throw EngineError.frame(text, key: key) }
@@ -87,9 +91,15 @@ final class EngineServer: @unchecked Sendable {
         return obj
     }
 
+    /// The full frame that is drawn while nothing moves is left for what is asked now; it goes on later from where it was (motion/tools.py, `gives_way`).
+    func hurry() {
+        lock.withLock { try? leaves?.write(contentsOf: Data("{\"cmd\": \"hurry\"}\n".utf8)); leaves = nil }
+    }
+
     func call(_ req: [String: Any], as kind: Work.Kind? = nil) async throws -> [String: Any] {
         var id: Int?
         if let work, let k = kind ?? Work.Kind(cmd: req["cmd"] as? String) { id = await work.begin(k) }
+        hurry()
         let r: Result<[String: Any], Error> = await withCheckedContinuation { cont in
             queue.async { cont.resume(returning: Result { try self.callSync(req) }) }
         }

@@ -1117,7 +1117,9 @@ way in at every moment there is; it takes them from the engine's lists, so a new
 
 The editor's preview (`{"cmd": "still", "preview": 0.5}`) is one number, the part of the size to draw at. It reaches everything inside
 (`graphics.quick`, `graphics.detail`): slides and clips at any depth are drawn at that size at once, only cut-out clips stay at full size. The
-frame is handed over as plain RGBA bytes. A finished video never takes this way. What can take effects is found once for a built scene.
+frame is handed over as plain RGBA bytes. A finished video never takes this way. While nothing moves the editor asks for the full frame with
+`"gives_way": true`: a line that comes in meanwhile (`{"cmd": "hurry"}`, no answer) ends it, the answer is `"gave_way": true` and no picture. Large drawings that were ready stay ready, so the next try goes on from there
+(`graphics.give_way` stands before each of them). What can take effects is found once for a built scene.
 After an edit the editor builds only the slide that was changed; the others stay ready with their pictures (`motion/keep.py`). A slide is built anew when its layers, its settings, the song at its place, a file in it or a library has changed;
 slides that a page, a carousel, a collage motion or a score moves about from outside are built each time. A render builds everything once and does not use this. `tests/test_keep.py` makes random edits and compares with a project opened anew.
 `tests/test_quick.py` holds the preview against the finished frame at every size, and the answers after every edit against a project opened anew.
