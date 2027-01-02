@@ -1,0 +1,361 @@
+# written by motion/drawings/cut_paper.py
+width: 1920
+height: 1080
+fps: 24
+layers:
+- type: slide
+  name: Beach
+  template:
+    about: Palms, a lighthouse on an island, waves that come and go, a parasol and a ball on the sand. All of it is cut out of colored paper, every thing is a layer. In front of it people cut out of a clip
+      with scissors
+    suits: 'Dancers or a singer filmed on a plain wall, a light and happy song: a verse, a chorus, an opening. 4-20 s'
+    beats: 16
+    group: Scenery
+    drawn: Paper Cutout
+  duration: 8
+  colors:
+    main: '#FF6F61'
+    bright: '#FFD24A'
+    warm: '#FF9E6B'
+    dark: '#2A62B8'
+    cool: '#22BFC6'
+    light: '#FFFBF2'
+  layers:
+  - type: svg
+    name: Sky
+    src: ../../drawings/Paper Cutout/sky.svg
+    width: 2000
+    position:
+    - 960.0
+    - 540.0
+  - type: svg
+    name: Sun rays
+    src: ../../drawings/Paper Cutout/sun rays.svg
+    width: 378
+    position:
+    - 1724
+    - 196
+    ground_shadow: {}
+    effects:
+    - effect: spin
+      time: 60
+  - type: svg
+    name: Sun
+    src: ../../drawings/Paper Cutout/sun.svg
+    width: 234
+    position:
+    - 1724
+    - 196
+    ground_shadow: {}
+  - type: svg
+    name: Cloud left
+    src: ../../drawings/Paper Cutout/cloud white.svg
+    width: 320
+    position:
+    - 560
+    - 150
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 7
+        smooth: 0.3
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 20
+      up: 0
+      turn: 0
+      side: 42
+  - type: svg
+    name: Cloud middle
+    src: ../../drawings/Paper Cutout/cloud pink.svg
+    width: 250
+    position:
+    - 1215
+    - 110
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 7
+        smooth: 0.3
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 19
+      up: 0
+      turn: 0
+      side: 30
+  - type: svg
+    name: Cloud right
+    src: ../../drawings/Paper Cutout/cloud white.svg
+    width: 280
+    position:
+    - 1310
+    - 420
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 7
+        smooth: 0.3
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 18
+      up: 0
+      turn: 0
+      side: 36
+  - type: svg
+    name: Sea
+    src: ../../drawings/Paper Cutout/sea.svg
+    width: 2040
+    position:
+    - 960.0
+    - 780.0
+    ground_shadow: {}
+  - type: svg
+    name: Island
+    src: ../../drawings/Paper Cutout/island.svg
+    width: 620
+    position:
+    - 1000.0
+    - 565.0
+    edge:
+      kind: scissors
+      params:
+        rim: 7
+        snip: 10
+        smooth: 0.2
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+  - type: svg
+    name: Lighthouse
+    src: ../../drawings/Paper Cutout/lighthouse.svg
+    width: 180
+    position:
+    - 985.0
+    - 355.0
+    edge:
+      kind: scissors
+      params:
+        rim: 11
+        snip: 6
+        smooth: 0.15
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+  - type: svg
+    name: Boat
+    src: ../../drawings/Paper Cutout/boat.svg
+    width: 250
+    position:
+    - 520
+    - 600
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 5
+        smooth: 0.1
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 19
+      up: 0
+      turn: 0
+      side: 90
+    - effect: sway
+      time: 2.8
+      up: 4
+      turn: 2.4
+      side: 0
+  - type: svg
+    name: Far wave
+    src: ../../drawings/Paper Cutout/wave far.svg
+    width: 2240
+    position:
+    - 960.0
+    - 872.0
+    ground_shadow: {}
+    effects:
+    - effect: sway
+      time: 7
+      up: 0
+      turn: 0
+      side: 34
+  - type: svg
+    name: Near wave
+    src: ../../drawings/Paper Cutout/wave near.svg
+    width: 2240
+    position:
+    - 960.0
+    - 930.0
+    ground_shadow: {}
+    effects:
+    - effect: sway
+      time: 6
+      up: 4
+      turn: 0
+      side: 40
+  - type: svg
+    name: Foam
+    src: ../../drawings/Paper Cutout/foam.svg
+    width: 2240
+    position:
+    - 960.0
+    - 936.0
+    ground_shadow: {}
+    effects:
+    - effect: sway
+      time: 5
+      up: 7
+      turn: 0
+      side: 30
+  - type: svg
+    name: Sand
+    src: ../../drawings/Paper Cutout/sand.svg
+    width: 2040
+    position:
+    - 960.0
+    - 985.0
+    ground_shadow: {}
+  - type: svg
+    name: Towel
+    src: ../../drawings/Paper Cutout/towel.svg
+    width: 330
+    position:
+    - 1665.0
+    - 955.0
+    ground_shadow: {}
+  - type: svg
+    name: Palm right
+    src: ../../drawings/Paper Cutout/palm low.svg
+    width: 611.1999999999999
+    position:
+    - 1811.0
+    - 622.5
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 7
+        smooth: 0.2
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 2
+    effects:
+    - effect: sway
+      time: 4.4
+      up: 0
+      turn: 1
+      side: 0
+      anchor: 1
+  - type: svg
+    name: Parasol
+    src: ../../drawings/Paper Cutout/parasol.svg
+    width: 460
+    position:
+    - 1610.0
+    - 700.0
+    edge:
+      kind: scissors
+      params:
+        rim: 10
+        snip: 7
+        smooth: 0.2
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 5
+      up: 0
+      turn: 0.8
+      side: 0
+      anchor: 1
+  - type: svg
+    name: Palm left
+    src: ../../drawings/Paper Cutout/palm tall.svg
+    width: 780
+    position:
+    - 170.0
+    - 570.0
+    edge:
+      kind: scissors
+      params:
+        rim: 11
+        snip: 7
+        smooth: 0.2
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 5.2
+      up: 0
+      turn: 1
+      side: 0
+      anchor: 1
+  - type: svg
+    name: Ball
+    src: ../../drawings/Paper Cutout/beach ball.svg
+    width: 160
+    position:
+    - 360.0
+    - 940.0
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 6
+        smooth: 0.4
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 3.2
+      up: 0
+      turn: 7
+      side: 7
+  - type: svg
+    name: Starfish
+    src: ../../drawings/Paper Cutout/starfish.svg
+    width: 130
+    position:
+    - 1455.0
+    - 1020.0
+    ground_shadow: {}
+  - type: video
+    name: People
+    place:
+      name: People
+      size:
+      - 1240
+      - 880
+      fit: figure
+    position:
+    - 960
+    - 590
+    end: bounce
+    outline:
+      mask: auto
+    edge:
+      kind: scissors
+      params:
+        rim: 30
+        snip: 14
+        smooth: 0.35
+        paper: '#FFFFFF'
+      hold: true

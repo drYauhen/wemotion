@@ -12,7 +12,7 @@ struct TemplateInfo: Identifiable {
     var id: URL { url }
     let url: URL
     let thumb: NSImage?
-    var about = "", suits = "", styles: [String] = [], style: String?, thumbs: [String: NSImage] = [:], words = false, ready = false, timed = false      // motion/templates.py
+    var about = "", suits = "", styles: [String] = [], style: String?, thumbs: [String: NSImage] = [:], words = false, ready = false, timed = false, group: String?, drawn: String?, colors: [String: String] = [:], colorThumbs: [String: NSImage] = [:]      // motion/templates.py
     /// It is put in by the engine, in a style and on the words or beats of the song.
     var isStaged: Bool { timed }
     var called: String?      // as the engine lists it: one of the person's that is called like a ready one is “Go, mine”
@@ -203,7 +203,8 @@ extension AppModel {
         func picture(_ v: JSONValue?) -> NSImage? { v?.string.flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }.flatMap { NSImage(data: $0) } }
         let staged = list.compactMap(\.object).filter { $0["ready"] == .bool(true) || $0["timed"] == .bool(true) || !($0["styles"]?.array ?? []).isEmpty }.map { o in
             TemplateInfo(url: URL(fileURLWithPath: o["folder"]?.string ?? ""), thumb: picture(o["thumb"]), about: o["about"]?.string ?? "", suits: o["suits"]?.string ?? "",
-                         styles: (o["styles"]?.array ?? []).compactMap(\.string), style: o["style"]?.string, thumbs: (o["thumbs"]?.object ?? [:]).compactMapValues(picture), words: o["words"] == .bool(true), ready: o["ready"] == .bool(true), timed: o["timed"] == .bool(true), called: o["name"]?.string)
+                         styles: (o["styles"]?.array ?? []).compactMap(\.string), style: o["style"]?.string, thumbs: (o["thumbs"]?.object ?? [:]).compactMapValues(picture), words: o["words"] == .bool(true), ready: o["ready"] == .bool(true), timed: o["timed"] == .bool(true), group: o["group"]?.string, drawn: o["drawn"]?.string,
+                         colors: (o["colors"]?.object ?? [:]).compactMapValues(\.string), colorThumbs: (o["color_thumbs"]?.object ?? [:]).compactMapValues(picture), called: o["name"]?.string)
         }
         return staged + own.filter { t in !staged.contains { $0.url.standardizedFileURL.path == t.url.standardizedFileURL.path } }
     }
@@ -214,10 +215,10 @@ extension AppModel {
     }
 
     /// A template with roles: the engine makes the slide, in this style, on the words of a line or from the playhead by beats.
-    func insertStaged(_ t: TemplateInfo, style: String?, line: (line: SongWords.Line, at: Double)?) async {
+    func insertStaged(_ t: TemplateInfo, style: String?, line: (line: SongWords.Line, at: Double)?, colors: String? = nil) async {
         do {
             let was = scene, whole = agentScene
-            var given: [String: Any] = ["start": line?.at ?? time]; if let style { given["style"] = style }; if let line { given["line"] = line.line.text }
+            var given: [String: Any] = ["start": line?.at ?? time]; if let style { given["style"] = style }; if let colors { given["colors"] = colors }; if let line { given["line"] = line.line.text }
             let r = try await server.call(["cmd": "use_template", "scene": whole.spec, "way": whole.way, "base": assetBase?.path ?? root.path, "name": t.name, "given": given])
             guard was == scene, let d = JSONValue(any: r["layer"]).object else { return }
             var s = scene; let l = Layer(d: d)
@@ -499,6 +500,7 @@ struct TemplatePicker: View {
     @State private var list: [TemplateInfo] = []
     @State private var chosen: URL?
     @State private var style = ""
+    @State private var colors = ""    // "": those of the template
     @State private var line = -1      // -1: by beats, from the playhead
 
     private var now: TemplateInfo? { list.first { $0.url == chosen } }
@@ -511,16 +513,21 @@ struct TemplatePicker: View {
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 160)
             } else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 16)], spacing: 16) {
-                        ForEach(list) { t in card(t) }
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(TemplateInfo.grouped(list), id: \.title) { g in
+                            if g.title != "Yours" || list.contains(where: \.ready) { Text(g.title).font(.headline) }
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 16)], spacing: 16) { ForEach(g.list) { t in card(t) } }
+                        }
                     }.padding(2)
                 }.frame(minHeight: 300)
             }
+            if let t = now, !t.colors.isEmpty { ColorSetRow(t: t, chosen: $colors) }
             if let t = now, !t.styles.isEmpty || !t.about.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     if !t.about.isEmpty { Text(t.about) }
                     if !t.suits.isEmpty { Text(t.suits).foregroundStyle(.secondary) }
                     HStack(spacing: 20) {
+                        if let d = t.drawn { Text("Style: \(d)").help("The only one it is drawn in so far") }
                         if !t.styles.isEmpty { Picker("Style", selection: $style) { if !t.isStaged { Text("as saved").tag("") }; ForEach(t.styles, id: \.self) { Text($0).tag($0) } }.fixedSize() }
                         if t.words, !model.linesHere.isEmpty {
                             Picker("Made for", selection: $line) {
@@ -541,7 +548,7 @@ struct TemplatePicker: View {
         }
         .padding(24).frame(width: 720)
         .task { await reload() }
-        .onChange(of: chosen) { pick() }
+        .onChange(of: chosen) { colors = ""; pick() }
     }
 
     private func reload() async { list = await model.allTemplates(); if now == nil { chosen = list.first?.url }; pick() }
@@ -552,14 +559,14 @@ struct TemplatePicker: View {
 
     private func insert(_ t: TemplateInfo) {
         let l = model.linesHere.first { $0.line.id == line }, s = t.styles.contains(style) ? style : t.style
-        dismiss(); Task { if t.isStaged { await model.insertStaged(t, style: s, line: t.words ? l : nil) } else { await model.insertTemplate(t, style: style.isEmpty || !t.styles.contains(style) ? nil : style) } }
+        let colors = t.url == chosen ? colors : ""; dismiss(); Task { if t.isStaged { await model.insertStaged(t, style: s, line: t.words ? l : nil, colors: t.colors.isEmpty || colors.isEmpty ? nil : colors) } else { await model.insertTemplate(t, style: style.isEmpty || !t.styles.contains(style) ? nil : style) } }
     }
 
     private func card(_ t: TemplateInfo) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
                 Color.secondary.opacity(0.12)
-                if let i = (chosen == t.url ? t.thumbs[style] : t.style.flatMap { t.thumbs[$0] }) ?? t.thumb { Image(nsImage: i).resizable().scaledToFit() }
+                if let i = (chosen == t.url ? t.colorThumbs[colors] ?? t.thumbs[style] : t.style.flatMap { t.thumbs[$0] }) ?? t.thumb { Image(nsImage: i).resizable().scaledToFit() }
             }
             .aspectRatio(16 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(chosen == t.url ? Color.accentColor : .clear, lineWidth: 3))
@@ -579,6 +586,48 @@ struct TemplatePicker: View {
             model.renameTemplate(t, to: n); Task { await reload() }
         }
         Button("Move to Trash", role: .destructive) { model.trashTemplate(t); Task { await reload() } }
+    }
+}
+
+extension TemplateInfo {
+    /// The person's own ones, then the families, then what else comes with the program.
+    static func grouped(_ all: [TemplateInfo]) -> [(title: String, list: [TemplateInfo])] {
+        let ready = all.filter(\.ready), names = Set(ready.compactMap(\.group)).sorted()
+        return ([("Yours", all.filter { !$0.ready })] + names.map { n in (n, ready.filter { $0.group == n }) } + [(names.isEmpty ? "Come with WeMotion" : "More that comes with WeMotion", ready.filter { $0.group == nil })]).filter { !$0.1.isEmpty }
+    }
+}
+
+/// The colors a template is put in with: its own, those of the project, or a ready set. The card shows each of them.
+struct ColorSetRow: View {
+    let t: TemplateInfo
+    @Binding var chosen: String
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let sets = model.catalog.colorSets.map { ($0.name, $0.colors.compactMapValues(\.string)) }, own = sets.first { $0.1 == t.colors }?.0
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Colors").font(.headline)
+            FlowSets(all: [("", own?.capitalized ?? "Its Own", t.colors)] + sets.filter { $0.0 != own }.map { ($0.0, $0.0.capitalized, $0.1) } + [("project", "Of the Project", Roles.usual.merging(model.roleColors.compactMapValues(\.string)) { $1 })], chosen: $chosen)
+        }
+    }
+
+    private struct FlowSets: View {
+        let all: [(id: String, name: String, colors: [String: String])]
+        @Binding var chosen: String
+        var body: some View {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), alignment: .leading, spacing: 8) {
+                ForEach(all, id: \.id) { s in
+                    Button { chosen = s.id } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 0) { ForEach(Roles.all, id: \.self) { r in Rectangle().fill(Color(hex: s.colors[r] ?? Roles.usual[r] ?? "#888888")) } }.frame(height: 16).clipShape(RoundedRectangle(cornerRadius: 4))
+                            Text(s.name).font(.caption).lineLimit(1)
+                        }
+                        .padding(5).contentShape(Rectangle())
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(chosen == s.id ? Color.accentColor : Color.secondary.opacity(0.25), lineWidth: chosen == s.id ? 2 : 1))
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
     }
 }
 

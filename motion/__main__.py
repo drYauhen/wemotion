@@ -61,7 +61,7 @@ def main():
     ap.add_argument("--use-template", metavar="NAME", help="put a template on top of the scene file, as a slide; with --line or --at, --style, --place. The file is written anew, comments in it are lost")
     ap.add_argument("--line", help="with --use-template: the whole line of the song it is made for"); ap.add_argument("--to-line", help="and the last one, when it is made for several")
     ap.add_argument("--at", type=float, metavar="SECOND", help="with --use-template: where it begins without a line, or which of the same lines is meant"); ap.add_argument("--text", help='without a line: "GO GO | GIRL"')
-    ap.add_argument("--place", action="append", default=[], metavar="PLACE=FILE", help="what stands in a place of the template; FILE@1.2 = the clip begins at its second 1.2"); ap.add_argument("--style", help="with --use-template: its style")
+    ap.add_argument("--place", action="append", default=[], metavar="PLACE=FILE", help="what stands in a place of the template; FILE@1.2 = the clip begins at its second 1.2"); ap.add_argument("--style", help="with --use-template: its style"); ap.add_argument("--colors", metavar="SET", help="with --use-template, for scenery: a ready set of six colors by its name, or `project`")
     ap.add_argument("--restyle", nargs="+", metavar=("STYLE", "SLIDE"), help="give everything with a `role` in the scene, or in one slide, the look of another style; the file is written anew")
     ap.add_argument("--over", action="store_true", help="with --restyle: also what was changed by hand")
     ap.add_argument("--notes", nargs="+", metavar="FILE", help="what pictures and clips say about themselves: spoiled seconds, what to hide")
@@ -123,7 +123,7 @@ def main():
         try:
             if a.restyle: spec, said = Work().restyle(spec, a.restyle[1:], a.restyle[0], a.over); said = [said]
             else:
-                l, styles, said = Work().use_template(spec, folder, a.use_template, line=a.line, to_line=a.to_line, start=a.at, text=a.text, style=a.style, files={n: {"src": f, **({"from": float(t)} if t else {})} for p in a.place for n, _, f in [p.partition("=")] for f, _, t in [f.rpartition("@") if re.search(r"@[\d.]+$", f) else (f, "", "")]})
+                l, styles, said = Work().use_template(spec, folder, a.use_template, line=a.line, to_line=a.to_line, start=a.at, text=a.text, style=a.style, colors=a.colors, files={n: {"src": f, **({"from": float(t)} if t else {})} for p in a.place for n, _, f in [p.partition("=")] for f, _, t in [f.rpartition("@") if re.search(r"@[\d.]+$", f) else (f, "", "")]})
                 spec.setdefault("layers", []).append(l); spec["styles"] = {**styles, **(spec.get("styles") or {})}; said = [f"“{l['name']}” stands at {l['start']:g}-{l['start'] + l['duration']:.2f} s", *said]
                 if not spec["styles"]: del spec["styles"]
         except Say as e: sys.exit(str(e))

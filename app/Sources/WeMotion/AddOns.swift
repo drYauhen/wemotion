@@ -35,6 +35,8 @@ struct Subject {
     var isProject: Bool { layer == nil && model.openLayer == nil }
     /// A slide from outside or inside, or the project: it has things in it.
     var holds: Bool { layer == nil || type == "slide" }
+    /// The colors a drawing asks for by name.
+    var drawnRoles: Set<String> { type == "svg" ? model.svgInfo(d["src"]?.string ?? "").roles : [] }
     func isOne(of types: String...) -> Bool { types.contains(type) }
     /// It is put somewhere on the picture, moves and has a look.
     var isPlaced: Bool { isOne(of: "text", "bubble", "image", "video", "svg", "shape", "slide", "ribbon") }
@@ -64,6 +66,7 @@ struct AddOn: Identifiable {
     let keys: [String]                                        // it is there when one of them is
     var mine: (JSONValue) -> Bool = { _ in true }             // else the key says something of somebody else
     var along: (Dict) -> [String] = { _ in [] }               // more keys that go and come back with them
+    var ofTheThing = false                                    // its key stands in the layer itself, though a slide has one of that name among what it holds
     let fits: (Subject) -> Bool
     var heading: ((Subject) -> String)? = nil
     var unused: (Subject) -> String? = { _ in nil }           // why it does nothing here; it is not offered then
@@ -75,11 +78,12 @@ struct AddOn: Identifiable {
     var start: (Subject) -> Void = { _ in }
     let rows: (Subject) -> AnyView
 
+    private func inContent(_ key: String) -> Bool { !ofTheThing && Self.isContent(key) }
     static func isContent(_ key: String) -> Bool { SceneDoc.contentKeys.contains(key) }
 
     func state(_ s: Subject) -> State {
-        if keys.contains(where: { k in (Self.isContent(k) ? s.content[Self.insideOff] : s.d[Self.off])?.object?[k].map(mine) ?? false }) { return .off }
-        if keys.contains(where: { k in (Self.isContent(k) ? s.content : s.d)[k].map { $0 != none && mine($0) } ?? usual(s.d) }) { return .on }
+        if keys.contains(where: { k in (inContent(k) ? s.content[Self.insideOff] : s.d[Self.off])?.object?[k].map(mine) ?? false }) { return .off }
+        if keys.contains(where: { k in (inContent(k) ? s.content : s.d)[k].map { $0 != none && mine($0) } ?? usual(s.d) }) { return .on }
         return .absent
     }
     func isShown(_ s: Subject) -> Bool { fits(s) && (state(s) != .absent || given(s)) }
@@ -118,7 +122,7 @@ struct AddOn: Identifiable {
 
     private func change(_ s: Subject, _ f: (inout Dict, String, String) -> Void) {
         var d = s.d, content = s.content
-        for k in keys + along(s.full) { if Self.isContent(k) { f(&content, k, Self.insideOff) } else { f(&d, k, Self.off) } }
+        for k in keys + along(s.full) { if inContent(k) { f(&content, k, Self.insideOff) } else { f(&d, k, Self.off) } }
         if d != s.d { s.place.wrappedValue = d }
         if content != s.content { s.inside.wrappedValue = content }
     }
@@ -141,6 +145,8 @@ extension AddOn {
               start: { $0.inside.wrappedValue["music"] = .object([:]) }, rows: { AnyView(SongFields(layer: $0.layer)) }),
         AddOn(id: "colors", group: .inside, title: "Colors", help: "Six colors by what they do: main, bright, warm, dark, cool, light. Whatever takes them by name changes with them", keys: ["colors"], fits: \.holds,
               start: { s in s.inside.wrappedValue["colors"] = .object(Roles.now.mapValues { .string($0) }) }, rows: { AnyView(RoleColorsFields(props: $0.inside)) }),
+        AddOn(id: "own_colors", group: .look, title: "Its Own Colors", help: "This drawing takes the six colors of the slide. Here it gets others, the rest of the slide keeps them", keys: ["colors"], ofTheThing: true, fits: { !$0.drawnRoles.isEmpty },
+              start: { s in s.place.wrappedValue["colors"] = .object(Roles.now.filter { s.drawnRoles.contains($0.key) }.mapValues { .string($0) }) }, rows: { AnyView(RoleColorsFields(props: $0.place, only: $0.drawnRoles)) }),
         AddOn(id: "behavior", group: .inside, title: "Behavior", help: "", keys: ["panels", "carousel", "relay", "collage"], fits: \.holds,
               heading: { $0.layer == nil ? "Behavior of \($0.model.openName)" : "Behavior" },
               choices: { s in BehaviorFields.kinds(project: s.isProject).map { kind, help in

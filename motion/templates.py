@@ -7,6 +7,9 @@ A template is a folder with a scene.yaml that has one slide in it. Where it lies
 Its pictures: `thumb.png`, and for a style `thumb <style>.png`. What it makes is an ordinary slide, without a link back. A web page in a template goes into the project with it;
 a ready one names it where it lies in the program, `page: {folder: ../../pages/Paper World/paper-world}`, so there is one of it.
 
+A thing that several ready templates use, a drawing, lies once in motion/drawings and is named the same way, `src: ../../drawings/Paper Cutout/sun.svg`; it is copied into the project, too.
+Templates of one family have `group: Scenery` and, when their drawings exist in one style only, `drawn: Paper Cutout`. The slide of such a one has `colors` of its own (motion/palette.py), and `colors <set>.jpg` beside it show it in the ready sets.
+
 `template` stands only in a template and is gone from the slide it makes:
 
     template: {about: ..., suits: ..., beats: 8, style: Color Bands}      # on its slide: what happens, when to take it, how long without a song, the usual style
@@ -76,9 +79,18 @@ def own(name, to, style=None):
     spec, slide, f = read(name); shutil.copytree(f, to)
     for l, _ in _all(slide):
         if (p := (l.get("page") or {}).get("folder")) and not os.path.isabs(p) and not os.path.realpath(os.path.join(f, p)).startswith(os.path.realpath(f) + os.sep): l["page"]["folder"] = Work._copy_page(os.path.join(f, p), to)
+    for l, _ in _all(slide):
+        if (p := _outside(l, f)):
+            os.makedirs(os.path.join(to, "assets"), exist_ok=True); l["src"] = Work._copy(p, to)
     use = style or (slide.get("template") or {}).get("style")
     if use and any(l.get("role") for l, _ in _all(slide)): restyle.restyle(spec, slide, use)
     with open(os.path.join(to, "scene.yaml"), "w", encoding="utf-8") as o: yaml.safe_dump(spec, o, sort_keys=False, allow_unicode=True, width=160)
+
+
+def _outside(l, home):
+    """The file of a layer that a ready template names outside of its own folder, in the program."""
+    p = l.get("src")
+    return os.path.normpath(os.path.join(home, p)) if isinstance(p, str) and p.startswith("../") and os.path.isfile(os.path.join(home, p)) else None
 
 
 def _called(l): return str(l["place"].get("name") or l.get("name") or l["type"])
@@ -98,7 +110,7 @@ def listing():
         o = slide.get("template") or {}; roles = any(l.get("role") for l, _ in _all(slide)); thumbs = {s: p for s in restyle.files() if os.path.exists(p := os.path.join(f, f"thumb {s}.png"))}
         out.append({"name": name, "about": str(o.get("about", "")), "suits": str(o.get("suits", "")), "beats": o.get("beats"), "size": [spec.get("width", 1920), spec.get("height", 1080)],
                     "places": [_called(l) for l in places(slide)], "words": any((l.get("template") or {}).get("words") for l, _ in _all(slide)), "styles": [s for s in restyle.files() if s != restyle.PLAIN] if roles else [],
-                    "style": o.get("style"), "timed": timed(slide), "ready": os.path.dirname(f) == BUILTIN, "folder": f, "thumb": p if os.path.exists(p := os.path.join(f, "thumb.png")) else None, "thumbs": thumbs})
+                    "style": o.get("style"), "group": o.get("group"), "drawn": o.get("drawn"), "colors": slide.get("colors") or None, "color_thumbs": {n: p for n in palette.SETS if os.path.exists(p := os.path.join(f, f"colors {n}.jpg"))}, "timed": timed(slide), "ready": os.path.dirname(f) == BUILTIN, "folder": f, "thumb": p if os.path.exists(p := os.path.join(f, "thumb.png")) else None, "thumbs": thumbs})
     return out
 
 
@@ -268,12 +280,18 @@ def words_down(slide, cut):
         if l.get("role") == "word" and l.get("type") == "text" and isinstance(l.get("position"), list) and l["position"][1] < cut + 60: l["position"] = [l["position"][0], round(cut + 60)]
 
 
-def make(name, spec, folder, bring, slide=(), line=None, to_line=None, start=None, near=None, text=None, style=None, files=None, called=None):
+def make(name, spec, folder, bring, slide=(), line=None, to_line=None, start=None, near=None, text=None, style=None, files=None, called=None, colors=None):
     """The slide for a project, and what is to be said about it: (layer, styles its layers name, [remark, ...]).
     slide: the way by numbers to the slide it goes into. line, to_line: made for these lines of the song; without them it begins at `start` and goes by beats.
-    text: words when none are sung, `GO GO | GIRL`. files: {place: file or {src, from, speed...}}. bring(file) -> the src for it in the project."""
+    text: words when none are sung, `GO GO | GIRL`. files: {place: file or {src, from, speed...}}. bring(file) -> the src for it in the project.
+    colors: the name of a ready set, six colors by their roles, or `project`, those of the project around it; without it the ones the template has."""
     from . import music, slides
+    if colors is not None:
+        if isinstance(colors, str) and colors != "project" and colors not in palette.SETS: raise ValueError(f"there are no colors “{colors}”. There is: project, " + ", ".join(palette.SETS))
+        if isinstance(colors, dict) and (wrong := [k for k, v in colors.items() if k not in palette.ROLES or not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(v))]): raise ValueError(f"`colors` has {', '.join(map(str, wrong))}: it takes " + ", ".join(palette.ROLES) + ', each like "#FFAA00"')
     t, made, home = read(name); made = copy.deepcopy(made); own = None if timed(made) else float(made.get("duration") or t.get("duration") or 4); about = made.pop("template", None) or {}; say = []
+    if colors == "project": made.pop("colors", None)
+    elif colors: made["colors"] = {**(made.get("colors") or {}), **(palette.SETS[colors] if isinstance(colors, str) else colors)}
     if t.get("shared"): raise ValueError("a template with shared slides can only be used in the app")
     sc = {**copy.deepcopy(spec), "_base": folder}; music.tune(sc)
     for i in slide:
@@ -324,6 +342,8 @@ def make(name, spec, folder, bring, slide=(), line=None, to_line=None, start=Non
         if l.get("src") and not l["src"].startswith("assets/") and os.path.exists(p := os.path.join(home, l["src"])): l["src"] = bring(p)
     for l, _ in _all(made):
         if (p := (l.get("page") or {}).get("folder")) and not os.path.isabs(p) and os.path.isdir(p := os.path.join(home, p)): l["page"]["folder"] = bring(os.path.normpath(p))
+    for l, _ in _all(made):
+        if (p := _outside(l, home)): l["src"] = bring(p)
     left = [n for n, l in free.items() if not l.get("src") and not l.get("page") and not l.get("layers")]
     if left: say.append("Still empty: " + ", ".join(left))
     if ws and any(l.get("type") == "lyrics" and not l.get("off") for l in sc.get("layers") or []): say.append("The slide around it shows the lyrics, too: these lines are seen twice until they are turned off there")

@@ -1,0 +1,444 @@
+# written by motion/drawings/cut_paper.py
+width: 1920
+height: 1080
+fps: 24
+layers:
+- type: slide
+  name: London
+  template:
+    about: Big Ben with running hands, the turning wheel, a red bus on the bridge, a phone box. All of it is cut out of colored paper, every thing is a layer. In front of it people cut out of a clip with
+      scissors
+    suits: 'Dancers or a singer filmed on a plain wall, a light and happy song: a verse, a chorus, an opening. 4-20 s'
+    beats: 16
+    group: Scenery
+    drawn: Paper Cutout
+  duration: 8
+  colors:
+    main: '#E5484D'
+    bright: '#FFC94D'
+    warm: '#F59A6B'
+    dark: '#2A4596'
+    cool: '#45B4D0'
+    light: '#FFFBF4'
+  layers:
+  - type: svg
+    name: Sky
+    src: ../../drawings/Paper Cutout/sky.svg
+    width: 2000
+    position:
+    - 960.0
+    - 540.0
+  - type: svg
+    name: Sun rays
+    src: ../../drawings/Paper Cutout/sun rays.svg
+    width: 328
+    position:
+    - 1712
+    - 186
+    ground_shadow: {}
+    effects:
+    - effect: spin
+      time: 60
+  - type: svg
+    name: Sun
+    src: ../../drawings/Paper Cutout/sun.svg
+    width: 203
+    position:
+    - 1712
+    - 186
+    ground_shadow: {}
+  - type: svg
+    name: Cloud left
+    src: ../../drawings/Paper Cutout/cloud white.svg
+    width: 330
+    position:
+    - 560
+    - 130
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 7
+        smooth: 0.3
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 20
+      up: 0
+      turn: 0
+      side: 44
+  - type: svg
+    name: Cloud middle
+    src: ../../drawings/Paper Cutout/cloud pale.svg
+    width: 250
+    position:
+    - 1240
+    - 120
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 7
+        smooth: 0.3
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 19
+      up: 0
+      turn: 0
+      side: 30
+  - type: svg
+    name: Cloud right
+    src: ../../drawings/Paper Cutout/cloud white.svg
+    width: 360
+    position:
+    - 1650
+    - 300
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 7
+        smooth: 0.3
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 18
+      up: 0
+      turn: 0
+      side: 38
+  - type: svg
+    name: Cloud far left
+    src: ../../drawings/Paper Cutout/cloud pink.svg
+    width: 260
+    position:
+    - 60
+    - 130
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 7
+        smooth: 0.3
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 17
+      up: 0
+      turn: 0
+      side: 30
+  - type: svg
+    name: Skyline
+    src: ../../drawings/Paper Cutout/london skyline.svg
+    width: 2040
+    position:
+    - 960.0
+    - 540.0
+    ground_shadow: {}
+  - type: svg
+    name: Wheel legs
+    src: ../../drawings/Paper Cutout/london eye legs.svg
+    width: 280
+    position:
+    - 250.0
+    - 580.0
+    ground_shadow: {}
+  - type: svg
+    name: Wheel
+    src: ../../drawings/Paper Cutout/london eye.svg
+    width: 460
+    position:
+    - 250.0
+    - 420.0
+    ground_shadow: {}
+    effects:
+    - effect: spin
+      time: 60
+  - type: svg
+    name: Westminster
+    src: ../../drawings/Paper Cutout/westminster.svg
+    width: 500
+    position:
+    - 1280.0
+    - 640.0
+    ground_shadow: {}
+  - type: svg
+    name: Big Ben
+    src: ../../drawings/Paper Cutout/big ben.svg
+    width: 220
+    position:
+    - 985.0
+    - 385.0
+    edge:
+      kind: scissors
+      params:
+        rim: 11
+        snip: 6
+        smooth: 0.15
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+  - type: svg
+    name: Clock
+    src: ../../drawings/Paper Cutout/big ben clock.svg
+    width: 120
+    position:
+    - 985.0
+    - 282.0
+  - type: svg
+    name: Hour hand
+    src: ../../drawings/Paper Cutout/clock hand short.svg
+    width: 120
+    position:
+    - 985.0
+    - 282.0
+    effects:
+    - effect: spin
+      time: 60
+  - type: svg
+    name: Minute hand
+    src: ../../drawings/Paper Cutout/clock hand long.svg
+    width: 120
+    position:
+    - 985.0
+    - 282.0
+    effects:
+    - effect: spin
+      time: 8
+  - type: svg
+    name: Tree 1
+    src: ../../drawings/Paper Cutout/tree light.svg
+    width: 198
+    position:
+    - 440
+    - 690
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 6
+        smooth: 0.25
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 3.4
+      up: 0
+      turn: 1.6
+      side: 0
+      anchor: 1
+  - type: svg
+    name: Tree 2
+    src: ../../drawings/Paper Cutout/tree.svg
+    width: 248
+    position:
+    - 560
+    - 676
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 6
+        smooth: 0.25
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 2
+    effects:
+    - effect: sway
+      time: 3.75
+      up: 0
+      turn: 1.6
+      side: 0
+      anchor: 1
+  - type: svg
+    name: Tree 3
+    src: ../../drawings/Paper Cutout/tree.svg
+    width: 223
+    position:
+    - 1580
+    - 684
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 6
+        smooth: 0.25
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 3
+    effects:
+    - effect: sway
+      time: 4.1
+      up: 0
+      turn: 1.6
+      side: 0
+      anchor: 1
+  - type: svg
+    name: Tree 4
+    src: ../../drawings/Paper Cutout/tree light.svg
+    width: 188
+    position:
+    - 1700
+    - 694
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 6
+        smooth: 0.25
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 4
+    effects:
+    - effect: sway
+      time: 4.449999999999999
+      up: 0
+      turn: 1.6
+      side: 0
+      anchor: 1
+  - type: svg
+    name: Tree 5
+    src: ../../drawings/Paper Cutout/tree.svg
+    width: 236
+    position:
+    - 1860
+    - 682
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 6
+        smooth: 0.25
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 5
+    effects:
+    - effect: sway
+      time: 4.8
+      up: 0
+      turn: 1.6
+      side: 0
+      anchor: 1
+  - type: svg
+    name: River
+    src: ../../drawings/Paper Cutout/river.svg
+    width: 2040
+    position:
+    - 960
+    - 896
+    ground_shadow: {}
+  - type: svg
+    name: Bus
+    src: ../../drawings/Paper Cutout/red bus.svg
+    width: 330
+    position:
+    - 520
+    - 645
+    edge:
+      kind: scissors
+      params:
+        rim: 10
+        snip: 6
+        smooth: 0.15
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 0.9
+      up: 2
+      turn: 0
+      side: 0
+    move:
+      x:
+      - - 0
+        - -260
+      - - 22
+        - 1700
+  - type: svg
+    name: Bridge
+    src: ../../drawings/Paper Cutout/westminster bridge.svg
+    width: 2040
+    position:
+    - 960.0
+    - 827.5
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 8
+        smooth: 0.15
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+  - type: svg
+    name: Quay
+    src: ../../drawings/Paper Cutout/quay.svg
+    width: 2040
+    position:
+    - 960.0
+    - 1005.0
+    ground_shadow: {}
+  - type: svg
+    name: Phone box
+    src: ../../drawings/Paper Cutout/phone box.svg
+    width: 212
+    position:
+    - 126.0
+    - 700.0
+    edge:
+      kind: scissors
+      params:
+        rim: 11
+        snip: 6
+        smooth: 0.1
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+  - type: svg
+    name: Lamp
+    src: ../../drawings/Paper Cutout/lamp.svg
+    width: 120
+    position:
+    - 1808
+    - 650
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 5
+        smooth: 0.1
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+  - type: video
+    name: People
+    place:
+      name: People
+      size:
+      - 1240
+      - 880
+      fit: figure
+    position:
+    - 960
+    - 590
+    end: bounce
+    outline:
+      mask: auto
+    edge:
+      kind: scissors
+      params:
+        rim: 30
+        snip: 14
+        smooth: 0.35
+        paper: '#FFFFFF'
+      hold: true

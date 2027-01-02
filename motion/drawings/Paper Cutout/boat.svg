@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="850 750 220 150" width="220" height="150">
+<defs>
+<filter id="dark" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.3" numOctaves="3" seed="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -0.26 0 0 0 0.13"/></filter><filter id="light" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.3" numOctaves="3" seed="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.36 0 0 0 -0.18"/></filter>
+<pattern id="grain" width="240" height="240" patternUnits="userSpaceOnUse"><rect width="240" height="240" filter="url(#dark)"/><rect width="240" height="240" filter="url(#light)"/></pattern>
+<filter id="glued" x="-20%" y="-20%" width="140%" height="150%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#3C286E" flood-opacity="0.32"/></filter>
+<clipPath id="whole"><path d="M959.6,764.4 1006.1,853.1 905.6,851.4Z" clip-rule="evenodd"/><path d="M865.7,836.9 922.7,851.2 990.5,849.6 1050.8,837.9 1009.4,886.8 907.8,891.3Z" clip-rule="evenodd"/><path d="M899.8,867.0 1021.2,862.7 1013.4,873.7 906.7,876.3Z" clip-rule="evenodd"/></clipPath>
+</defs>
+<g clip-path="url(#whole)">
+<path d="M959.6,764.4 1006.1,853.1 905.6,851.4Z" data-color="warm" fill="#FF8466"/>
+<path d="M865.7,836.9 922.7,851.2 990.5,849.6 1050.8,837.9 1009.4,886.8 907.8,891.3Z" data-color="light" fill="#FFFCF6"/>
+<path d="M899.8,867.0 1021.2,862.7 1013.4,873.7 906.7,876.3Z" data-color="dark" fill="#3F5BD0" filter="url(#glued)"/>
+</g>
+<rect x="850" y="750" width="220" height="150" fill="url(#grain)" clip-path="url(#whole)"/>
+</svg>

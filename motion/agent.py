@@ -11,7 +11,7 @@ from collections import Counter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if not __package__: sys.path[0] = ROOT      # started as a file: `motion` is found, and its modules do not hide others
-from motion import check, looks, page, restyle, reviews, script, templates, workspaces    # noqa: E402
+from motion import check, looks, page, palette, restyle, reviews, script, templates, workspaces    # noqa: E402
 from motion.scene import load, resolve      # noqa: E402
 
 SOCKET = os.environ.get("WEMOTION_SOCKET") or os.path.expanduser("~/Library/Application Support/WeMotion/agent.sock")
@@ -323,7 +323,8 @@ class Work:
         for t in every:
             if name and t["name"] != name: continue
             said.append(f"{t['name']} ({t['size'][0]}x{t['size'][1]})" + "".join(f"\n  {k}: {v}" for k, v in (("what happens", t["about"]), ("when", t["suits"]), ("places", "; ".join(t["places"])), ("words", "of the lines it is made for" if t["words"] else ""),
-                        ("without a song", f"{t['beats']} beats" if t["beats"] else ""), ("styles", ", ".join(t["styles"]) + (f" (usual: {t['style']})" if t["style"] else "") if t["styles"] else "")) if v))
+                        ("without a song", f"{t['beats']} beats" if t["beats"] else ""), ("styles", ", ".join(t["styles"]) + (f" (usual: {t['style']})" if t["style"] else "") if t["styles"] else ""),
+                        ("kind", t["group"]), ("drawn as", t["drawn"]), ("colors", "its own: " + " ".join(f"{k} {v}" for k, v in t["colors"].items()) + "; or `colors`: a ready set (" + ", ".join(palette.SETS) + "), six of yours, `project`" if t["colors"] else "")) if v))
         out = [{"type": "text", "text": "\n".join(said) or "There are no templates yet"}]
         if not name: return out
         from PIL import Image, ImageDraw
@@ -681,11 +682,11 @@ class Agent:
 
     def templates(self, name=None): return self.work("templates", name=name)
 
-    def use_template(self, name, summary, at=(), line=None, to_line=None, start=None, text=None, style=None, places=None, called=None):
+    def use_template(self, name, summary, at=(), line=None, to_line=None, start=None, text=None, style=None, places=None, called=None, colors=None):
         said = []
         if line is None and start is None: raise Say("Say where it begins: `line`, a line of the song, or `start`, seconds of the slide it goes into")
         def work(after, folder):
-            l, styles, say = self.work("use_template", spec=after, folder=folder, name=name, at=list(at), line=line, to_line=to_line, start=start, text=text, style=style, files=places, called=called)
+            l, styles, say = self.work("use_template", spec=after, folder=folder, name=name, at=list(at), line=line, to_line=to_line, start=start, text=text, style=style, files=places, called=called, colors=colors)
             for k, v in styles.items(): after.setdefault("styles", {}).setdefault(k, v)
             said[:] = [f"“{l['name']}” stands at {_num(l['start'])}-{_num(round(l['start'] + l['duration'], 2))} s. It is an ordinary slide now, change in it what you like.", *say]; return _insert(after, list(at), l, None)
         r = self._edit(summary, work, any(not isinstance(x, str) or x.isdigit() for x in at)); return "\n".join([*said, r])
@@ -842,7 +843,8 @@ TOOLS = [
        "Then `look` at a few moments of it: is a face covered, does a clip begin at a good second.",
        {"name": STR, "summary": {**STR, "description": "One short sentence for the person: what comes and why, in their language"}, "at": {**AT, "description": "The slide it goes into; [] = the project"}, "line": {**STR, "description": "The whole line of the song it is made for, `song_words` has them. Sung more than once: the first after `start`"},
         "to_line": {**STR, "description": "The last line, when it is made for several"}, "start": NUM_, "text": {**STR, "description": "Only without `line`: words that follow each other, `GO GO | GIRL`"}, "style": STR,
-        "places": {"type": "object", "description": "What stands in the places: {\"Heroine\": \"/full/path.mp4\"} or with settings of the clip {\"Heroine\": {\"src\": ..., \"from\": 1.2, \"speed\": 1.2}}. A figure is found and fitted by itself"}, "called": {**STR, "description": "Name of the new slide"}}, ["name", "summary"], False),
+        "places": {"type": "object", "description": "What stands in the places: {\"Heroine\": \"/full/path.mp4\"} or with settings of the clip {\"Heroine\": {\"src\": ..., \"from\": 1.2, \"speed\": 1.2}}. A figure is found and fitted by itself"}, "called": {**STR, "description": "Name of the new slide"},
+        "colors": {"type": ["string", "object"], "description": "For a template with colors of its own (Scenery): a ready set by its name, `project`, or {main: \"#F2709C\", bright, warm, dark, cool, light}. Take them from the clothes of the people who stand before it"}}, ["name", "summary"], False),
     _t("change_style", "Gives everything with a `role` in a slide (or in the project, `at` []) the look of another style: colors by their roles, edges, stripes, fonts. Places and motion stay. What the person changed by hand stays, too, unless `over`. `catalog` with “style” has the styles and the roles.",
        {"at": AT, "style": STR, "summary": {**STR, "description": "One short sentence for the person, in their language"}, "over": {**BOOL, "description": "Also what was changed by hand. Only when they asked for it"}}, ["at", "style", "summary"], False),
     _t("undo", "Takes back your last change. The person's own changes are never taken back.", read=False),

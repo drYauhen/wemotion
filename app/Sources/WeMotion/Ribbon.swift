@@ -72,19 +72,20 @@ private struct RoleSwatch: ButtonStyle {
 /// The six colors of the project, or of a slide that has its own.
 struct RoleColorsFields: View {
     @Binding var props: Dict
+    var only: Set<String> = []      // of a drawing: those it uses
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         let own = $props.obj("colors")
         if !model.catalog.colorSets.isEmpty {
             Menu("Ready Sets") {
-                ForEach(model.catalog.colorSets, id: \.name) { s in Button(s.name.capitalized) { props["colors"] = .object(s.colors) } }
+                ForEach(model.catalog.colorSets, id: \.name) { s in Button(s.name.capitalized) { props["colors"] = .object(only.isEmpty ? s.colors : s.colors.filter { only.contains($0.key) }) } }
             }
         }
-        ForEach(Roles.all, id: \.self) { r in
+        ForEach(Roles.all.filter { only.isEmpty || only.contains($0) }, id: \.self) { r in
             ColorPicker(r.capitalized, selection: Binding(get: { Color(hex: own.wrappedValue[r]?.string ?? Roles.hex(r)) }, set: { own.wrappedValue[r] = .string(String($0.hex.prefix(7))) }), supportsOpacity: false)
         }
-        Text("Ribbons, stripes, bands and any other color can take one of them by its name. It changes everywhere with it.").font(.caption).foregroundStyle(.secondary)
+        Text(only.isEmpty ? "Ribbons, stripes, bands, paper things and any other color can take one of them by its name. It changes everywhere with it." : "Only this thing. Without them it has the colors of the slide.").font(.caption).foregroundStyle(.secondary)
     }
 }
 

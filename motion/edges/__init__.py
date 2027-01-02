@@ -227,9 +227,15 @@ def around(o, size, scale=1.0):
 
 class Edged:
     """A source of moving pictures (graphics.LiveSprite) with an edge around whatever is in each of them."""
-    def __init__(self, source, o): self.source, self.o, self.pad = source, o, margin(o); self.size = tuple(v + 2 * self.pad for v in source.size)
+    def __init__(self, source, o): self.source, self.o, self.pad = source, o, margin(o); self.size = tuple(v + 2 * self.pad for v in source.size); self.kept = None
 
-    def frame(self, t): im = self.source.frame(t); return make(self.o, im.convert("RGBA").getchannel("A")).put(im)
+    def frame(self, t):
+        if getattr(self.source, "still", False):      # a drawing in which nothing moves is cut out once
+            if self.kept is None: self.kept = self._frame(0.0)
+            return self.kept
+        self.kept = None; return self._frame(t)
+
+    def _frame(self, t): im = self.source.frame(t); return make(self.o, im.convert("RGBA").getchannel("A")).put(im)
 
 
 def listing():

@@ -8,6 +8,7 @@ struct SvgInfo {
     var ids: [String] = []
     var classes: [String] = []
     var tags: [String] = []
+    var roles: Set<String> = []      // colors of the project it asks for by name (motion/palette.py)
 
     /// "#id", ".class" and tag selectors, ids first.
     var targets: [String] { ids.map { "#" + $0 } + classes.map { "." + $0 } + tags }
@@ -20,14 +21,14 @@ struct SvgInfo {
         parser.delegate = d
         parser.parse()
         size = d.size ?? size
-        ids = d.ids; classes = d.classes
+        ids = d.ids; classes = d.classes; roles = d.roles
         tags = ["circle", "ellipse", "rect", "path", "polygon", "line", "text", "g"].filter { d.tagSet.contains($0) }
     }
 
     private final class Delegate: NSObject, XMLParserDelegate {
         var size: CGSize?
         var ids: [String] = [], classes: [String] = []
-        var tagSet = Set<String>()
+        var tagSet = Set<String>(), roles = Set<String>()
         var inDefs = 0
 
         func parser(_ p: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
@@ -42,6 +43,7 @@ struct SvgInfo {
             if name == "defs" { inDefs += 1 }
             if inDefs > 0 { return }   // gradients and symbols are not something to move
             tagSet.insert(name)
+            for k in ["data-color", "data-stroke"] { roles.formUnion((a[k] ?? "").split(separator: " ").map(String.init).filter(Roles.all.contains)) }
             if let id = a["id"], !ids.contains(id) { ids.append(id) }
             for c in (a["class"] ?? "").split(separator: " ").map(String.init) where !classes.contains(c) { classes.append(c) }
         }

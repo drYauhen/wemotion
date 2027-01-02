@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="875 10 220 750" width="220" height="750">
+<defs>
+<filter id="dark" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.3" numOctaves="3" seed="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -0.26 0 0 0 0.13"/></filter><filter id="light" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.3" numOctaves="3" seed="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.36 0 0 0 -0.18"/></filter>
+<pattern id="grain" width="240" height="240" patternUnits="userSpaceOnUse"><rect width="240" height="240" filter="url(#dark)"/><rect width="240" height="240" filter="url(#light)"/></pattern>
+<filter id="glued" x="-20%" y="-20%" width="140%" height="150%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#3C286E" flood-opacity="0.32"/></filter>
+<clipPath id="whole"><path d="M931.3,340.3 1036.0,337.8 1035.8,546.4 1039.3,751.6 933.5,749.1 935.2,543.3Z" clip-rule="evenodd"/><path d="M920.8,216.3 1053.2,215.3 1052.0,350.0 917.1,350.8Z" clip-rule="evenodd"/><path d="M915.0,214.7 935.5,159.9 1035.6,159.7 1056.4,216.7Z" clip-rule="evenodd"/><path d="M945.1,120.4 1025.8,123.3 1025.4,161.3 945.8,161.2Z" clip-rule="evenodd"/><path d="M937.9,125.6 982.8,29.5 989.1,27.8 1031.4,124.6Z" clip-rule="evenodd"/><path d="M923.5,344.1 1048.4,344.1 1045.3,358.7 921.1,359.9Z" clip-rule="evenodd"/><path d="M922.4,471.4 1048.9,468.0 1046.5,483.5 922.3,484.7Z" clip-rule="evenodd"/><path d="M921.3,599.2 1048.4,600.5 1045.3,615.0 923.4,614.0Z" clip-rule="evenodd"/><path d="M912.2,204.8 1055.6,204.1 1057.0,220.8 913.6,219.4Z" clip-rule="evenodd"/><path d="M943.5,372.3 959.1,371.1 960.0,457.3 944.5,456.6Z" clip-rule="evenodd"/><path d="M978.2,372.8 994.3,372.4 991.7,456.8 977.6,457.2Z" clip-rule="evenodd"/><path d="M1011.6,371.6 1028.3,372.8 1028.0,456.7 1010.4,456.9Z" clip-rule="evenodd"/><path d="M944.4,499.2 960.2,497.9 960.2,586.6 944.5,589.0Z" clip-rule="evenodd"/><path d="M976.2,497.3 993.1,497.3 991.6,589.1 975.8,588.3Z" clip-rule="evenodd"/><path d="M1009.7,498.6 1026.8,498.1 1026.7,587.4 1011.4,589.0Z" clip-rule="evenodd"/><path d="M942.3,626.9 958.3,627.0 958.9,727.2 942.7,726.7Z" clip-rule="evenodd"/><path d="M976.6,626.7 992.5,628.2 991.7,729.0 975.9,726.6Z" clip-rule="evenodd"/><path d="M1011.8,628.8 1026.8,629.1 1026.1,727.1 1011.5,728.6Z" clip-rule="evenodd"/><path d="M956.9,130.1 969.5,129.5 969.9,155.3 957.4,156.8Z" clip-rule="evenodd"/><path d="M978.4,131.0 991.2,130.6 990.1,155.4 978.9,156.3Z" clip-rule="evenodd"/><path d="M1000.3,129.9 1013.7,129.3 1013.8,156.2 1000.0,155.8Z" clip-rule="evenodd"/></clipPath>
+</defs>
+<g clip-path="url(#whole)">
+<path d="M931.3,340.3 1036.0,337.8 1035.8,546.4 1039.3,751.6 933.5,749.1 935.2,543.3Z" data-color="bright 52 light" fill="#FFE19D"/>
+<path d="M920.8,216.3 1053.2,215.3 1052.0,350.0 917.1,350.8Z" data-color="bright 52 light" fill="#FFE19D"/>
+<path d="M915.0,214.7 935.5,159.9 1035.6,159.7 1056.4,216.7Z" data-color="dark" fill="#2A4596"/>
+<path d="M945.1,120.4 1025.8,123.3 1025.4,161.3 945.8,161.2Z" data-color="bright 52 light" fill="#FFE19D"/>
+<path d="M937.9,125.6 982.8,29.5 989.1,27.8 1031.4,124.6Z" data-color="dark" fill="#2A4596"/>
+<path d="M923.5,344.1 1048.4,344.1 1045.3,358.7 921.1,359.9Z" data-color="bright 66 warm" fill="#FCB957" filter="url(#glued)"/>
+<path d="M922.4,471.4 1048.9,468.0 1046.5,483.5 922.3,484.7Z" data-color="bright 66 warm" fill="#FCB957" filter="url(#glued)"/>
+<path d="M921.3,599.2 1048.4,600.5 1045.3,615.0 923.4,614.0Z" data-color="bright 66 warm" fill="#FCB957" filter="url(#glued)"/>
+<path d="M912.2,204.8 1055.6,204.1 1057.0,220.8 913.6,219.4Z" data-color="bright 66 warm" fill="#FCB957" filter="url(#glued)"/>
+<path d="M943.5,372.3 959.1,371.1 960.0,457.3 944.5,456.6Z" data-color="warm 50 light" fill="#FACAB0" filter="url(#glued)"/>
+<path d="M978.2,372.8 994.3,372.4 991.7,456.8 977.6,457.2Z" data-color="warm 50 light" fill="#FACAB0" filter="url(#glued)"/>
+<path d="M1011.6,371.6 1028.3,372.8 1028.0,456.7 1010.4,456.9Z" data-color="warm 50 light" fill="#FACAB0" filter="url(#glued)"/>
+<path d="M944.4,499.2 960.2,497.9 960.2,586.6 944.5,589.0Z" data-color="warm 50 light" fill="#FACAB0" filter="url(#glued)"/>
+<path d="M976.2,497.3 993.1,497.3 991.6,589.1 975.8,588.3Z" data-color="warm 50 light" fill="#FACAB0" filter="url(#glued)"/>
+<path d="M1009.7,498.6 1026.8,498.1 1026.7,587.4 1011.4,589.0Z" data-color="warm 50 light" fill="#FACAB0" filter="url(#glued)"/>
+<path d="M942.3,626.9 958.3,627.0 958.9,727.2 942.7,726.7Z" data-color="warm 50 light" fill="#FACAB0" filter="url(#glued)"/>
+<path d="M976.6,626.7 992.5,628.2 991.7,729.0 975.9,726.6Z" data-color="warm 50 light" fill="#FACAB0" filter="url(#glued)"/>
+<path d="M1011.8,628.8 1026.8,629.1 1026.1,727.1 1011.5,728.6Z" data-color="warm 50 light" fill="#FACAB0" filter="url(#glued)"/>
+<path d="M956.9,130.1 969.5,129.5 969.9,155.3 957.4,156.8Z" data-color="dark 80 cool" fill="#2F5BA2" filter="url(#glued)"/>
+<path d="M978.4,131.0 991.2,130.6 990.1,155.4 978.9,156.3Z" data-color="dark 80 cool" fill="#2F5BA2" filter="url(#glued)"/>
+<path d="M1000.3,129.9 1013.7,129.3 1013.8,156.2 1000.0,155.8Z" data-color="dark 80 cool" fill="#2F5BA2" filter="url(#glued)"/>
+</g>
+<rect x="875" y="10" width="220" height="750" fill="url(#grain)" clip-path="url(#whole)"/>
+</svg>

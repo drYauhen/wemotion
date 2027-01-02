@@ -39,7 +39,7 @@ struct TemplatesPlace: View {
     @State private var list: [TemplateInfo]?
 
     var body: some View {
-        let all = (list ?? []).filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }, own = all.filter { !$0.ready }, ready = all.filter(\.ready)
+        let all = (list ?? []).filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }, own = all.filter { !$0.ready }
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 8) {
@@ -52,7 +52,7 @@ struct TemplatesPlace: View {
                 if list != nil {
                     part("Yours", own)
                     if own.isEmpty, search.isEmpty { Text("None yet. In a project, right-click a slide or a single layer and choose Save as Template…").foregroundStyle(.secondary).padding(.vertical, 24) }
-                    part("Come with WeMotion", ready)
+                    ForEach(TemplateInfo.grouped(all.filter(\.ready)), id: \.title) { part($0.title, $0.list) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(24)

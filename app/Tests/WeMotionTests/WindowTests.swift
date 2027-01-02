@@ -257,11 +257,26 @@ final class WindowTests: XCTestCase {
         for t in ready {
             model.selected = []; await model.insertStaged(t, style: t.style, line: nil); let i = try XCTUnwrap(model.scene.layers.firstIndex { $0.title == t.name }, t.name)
             for p in model.scene.places(in: i) where p.layer.isMedia { model.fillPlace(p.path, with: pic) }
-            try await pause(3)
+            try await until(60) { self.model.scene.places(in: i).allSatisfy { !$0.layer.isMedia || !$0.layer.isEmptyPlace } }; try await pause(3)      // a figure is looked for first
         }
         let made = try XCTUnwrap(model.scene.layers.first { $0.title == "Paper Window" }), inside = model.scene.opened(made).layers
         XCTAssertEqual(inside.compactMap { $0.d["src"]?.string }.count, 3, "the people before the window came along"); XCTAssertEqual(inside.first { $0.placeWith != nil }?.d["crop"], inside[0].d["crop"])
         model.mode = .animate; model.time = 2; try await until(60) { self.model.warnings.isEmpty }; XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)"); try await pause(3); try shot("ready-in-a-project")
+    }
+    /// Scenery: the heading and the colors in the window of the templates, a place in a ready set, and colors of only one thing in it.
+    func testScenery() async throws {
+        let all = await model.allTemplates(), london = try XCTUnwrap(all.first { $0.name == "London" }); XCTAssertEqual(london.group, "Scenery"); XCTAssertEqual(london.drawn, "Paper Cutout"); XCTAssertEqual(london.colors.count, 6)
+        XCTAssertEqual(Set(london.colorThumbs.keys), Set(model.catalog.colorSets.map(\.name))); XCTAssertEqual(TemplateInfo.grouped(all.filter(\.ready)).map(\.title), ["Scenery", "More that comes with WeMotion"])
+        model.createProject(name: "Scenery \(UUID().uuidString.prefix(4))", kind: .blank, width: 1920, height: 1080); try await until { self.model.screen == .editor && self.model.projectDir != nil }; try await pause(1)
+        let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 720, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false; w.contentView = NSHostingView(rootView: TemplatePicker().environmentObject(model).background(Color.white)); w.orderFront(nil); try await pause(2)
+        let keep = window; window = w; try shot("scenery-picker"); window = keep; w.close()
+        await model.insertStaged(london, style: nil, line: nil, colors: "night"); let i = try XCTUnwrap(model.scene.layers.firstIndex { $0.title == "London" }); XCTAssertEqual(model.scene.opened(model.scene.layers[i]).props["colors"]?.object?["main"], .string("#5A4FCF"))
+        model.mode = .animate; model.time = 2; try await pause(3); try shot("scenery-night")
+        model.openSlide(model.scene.layers[i].id); let box = try XCTUnwrap(model.scene.layers.first { $0.title == "Phone box" }); model.selected = [box.id]
+        let add = try XCTUnwrap(AddOn.all.first { $0.id == "own_colors" }), s = Subject(model, layer: box.id); XCTAssertTrue(add.fits(s)); XCTAssertEqual(s.drawnRoles, ["main", "dark", "cool", "light"]); add.start(s); XCTAssertTrue(add.isShown(Subject(model, layer: box.id)))
+        XCTAssertEqual(model.scene.layers.first { $0.id == box.id }?.d["colors"]?.object?.count, 4); let k = try XCTUnwrap(model.scene.layers.firstIndex { $0.id == box.id }); var o = model.scene.layers[k].d["colors"]!.object!; o["main"] = .string("#E5484D"); model.scene.layers[k].d["colors"] = .object(o)
+        XCTAssertFalse(add.fits(Subject(model, layer: model.scene.layers.first { $0.title == "People" }!.id))); try await pause(4); try shot("scenery-own-colors"); XCTAssertTrue(model.warnings.isEmpty, "\(model.warnings)")
     }
     private func XCTUnwrapAsync<T>(_ v: T?) async throws -> T { try XCTUnwrap(v) }
 

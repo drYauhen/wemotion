@@ -25,7 +25,7 @@ Transform props (x, y, rotate, scale, sx, sy) act around the element's own box (
 right` or `[x, y]` in SVG units). Any other numeric prop (r, stroke-width, ...) sets that attribute;
 fill / stroke / stop-color interpolate colors. Elements are assumed to have no transformed ancestors (v1).
 """
-import copy, io, math, re
+import copy, functools, io, math, re
 import xml.etree.ElementTree as ET
 from PIL import Image
 from .graphics import FONT_DIRS, rgba
@@ -131,6 +131,13 @@ class SvgDoc:
                 if hit and n not in out: out.append(n)
         return out
 
+    def paint(self, colors):
+        """Elements that name a role of the project's colors get it (motion/palette.py); without colors they stay as the file has them."""
+        from . import palette
+        for n in self.nodes if colors else ():
+            for key, attr in (("data-color", "fill"), ("data-stroke", "stroke")):
+                if key in n.base and (c := palette.mixed(n.base[key], colors)): n.base[attr] = c; n.el.set(attr, c)
+
     def ids(self):
         return [n.base["id"] for n in self.nodes if "id" in n.base]
 
@@ -186,10 +193,16 @@ def _combine(acc, d):
 def _fmt(v): return ("%.3f" % v).rstrip("0").rstrip(".") if isinstance(v, float) else str(v)
 
 
+@functools.lru_cache(96)
+def _drawn(text, size, fonts):
+    """A drawing in which nothing moves. Kept for the next scene: in the editor one changed color builds the slide anew."""
+    return renderer().render(text, size, fonts=fonts)
+
+
 class SvgSource:
     """A time-varying RGBA source for the compositor: frame(t) renders the SVG as the tracks say at t."""
-    def __init__(self, text, width=None, scale=1.0, animate=None, render_scale=1.0):
-        self.doc = SvgDoc(text)
+    def __init__(self, text, width=None, scale=1.0, animate=None, render_scale=1.0, colors=None):
+        self.doc = SvgDoc(text); self.doc.paint(colors)
         w, h = self.doc.size
         k = (width / w) if width else scale
         self.size = (max(1, round(w * k)), max(1, round(h * k)))
@@ -198,6 +211,9 @@ class SvgSource:
                           if any(p in TRANSFORM_PROPS for p in self._props(tr))})
         self._cache = {}
         self.pushes = []      # (elements, fn(n, t) -> state of an effect or None, fn(element) -> its joint or None)
+
+    @property
+    def still(self): return not self.tracks and not self.pushes      # the same picture all the time
 
     def push(self, part, fn, nodes=None, joint=lambda n: None):
         """An effect of the layer moves a part: `#id`, `.class`, a tag, or an id or a class as a bare word. Whether there is such a part."""
@@ -257,9 +273,9 @@ class SvgSource:
         return ET.tostring(root, encoding="unicode")
 
     def frame(self, t):
-        key = round(t, 4)
+        key = 0.0 if self.still else round(t, 4)
         if key not in self._cache:
             if len(self._cache) > 8: self._cache.clear()
-            self._cache[key] = renderer().render(self.svg_at(t), self.size, fonts=self.doc.has_text)
+            self._cache[key] = _drawn(self.svg_at(t), self.size, self.doc.has_text) if self.still else renderer().render(self.svg_at(t), self.size, fonts=self.doc.has_text)
         return self._cache[key]
 

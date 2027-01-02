@@ -1,0 +1,406 @@
+# written by motion/drawings/cut_paper.py
+width: 1920
+height: 1080
+fps: 24
+layers:
+- type: slide
+  name: Paris
+  template:
+    about: The Eiffel Tower between roofs, a bridge with a boat, lamps on the quay. All of it is cut out of colored paper, every thing is a layer. In front of it people cut out of a clip with scissors
+    suits: 'Dancers or a singer filmed on a plain wall, a light and happy song: a verse, a chorus, an opening. 4-20 s'
+    beats: 16
+    group: Scenery
+    drawn: Paper Cutout
+  duration: 8
+  colors:
+    main: '#F2709C'
+    bright: '#FFD65C'
+    warm: '#FF8466'
+    dark: '#3F5BD0'
+    cool: '#2CBFBF'
+    light: '#FFFCF6'
+  layers:
+  - type: svg
+    name: Sky
+    src: ../../drawings/Paper Cutout/sky.svg
+    width: 2000
+    position:
+    - 960.0
+    - 540.0
+  - type: svg
+    name: Sun rays
+    src: ../../drawings/Paper Cutout/sun rays.svg
+    width: 386
+    position:
+    - 1706
+    - 196
+    ground_shadow: {}
+    effects:
+    - effect: spin
+      time: 60
+  - type: svg
+    name: Sun
+    src: ../../drawings/Paper Cutout/sun.svg
+    width: 239
+    position:
+    - 1706
+    - 196
+    ground_shadow: {}
+  - type: svg
+    name: Cloud left
+    src: ../../drawings/Paper Cutout/cloud pink.svg
+    width: 340
+    position:
+    - 215
+    - 205
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 7
+        smooth: 0.3
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 20
+      up: 0
+      turn: 0
+      side: 40
+  - type: svg
+    name: Cloud middle
+    src: ../../drawings/Paper Cutout/cloud pale.svg
+    width: 240
+    position:
+    - 800
+    - 130
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 7
+        smooth: 0.3
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 19
+      up: 0
+      turn: 0
+      side: 30
+  - type: svg
+    name: Cloud right
+    src: ../../drawings/Paper Cutout/cloud pink.svg
+    width: 250
+    position:
+    - 1560
+    - 428
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 7
+        smooth: 0.3
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 18
+      up: 0
+      turn: 0
+      side: 34
+  - type: svg
+    name: Far hill
+    src: ../../drawings/Paper Cutout/far hill.svg
+    width: 2040
+    position:
+    - 960.0
+    - 720.0
+    ground_shadow: {}
+  - type: svg
+    name: Tower
+    src: ../../drawings/Paper Cutout/eiffel tower.svg
+    width: 420
+    position:
+    - 985.0
+    - 390.0
+    edge:
+      kind: scissors
+      params:
+        rim: 11
+        snip: 6
+        smooth: 0.15
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 5
+      up: 0
+      turn: 0.5
+      side: 0
+      anchor: 1
+  - type: svg
+    name: Near hill
+    src: ../../drawings/Paper Cutout/near hill.svg
+    width: 2040
+    position:
+    - 960.0
+    - 800.0
+    ground_shadow: {}
+  - type: svg
+    name: House 1
+    src: ../../drawings/Paper Cutout/paris house 1.svg
+    width: 196
+    position:
+    - 196.0
+    - 682.0
+    ground_shadow: {}
+  - type: svg
+    name: House 2
+    src: ../../drawings/Paper Cutout/paris house 2.svg
+    width: 228
+    position:
+    - 42.0
+    - 654.0
+    ground_shadow: {}
+  - type: svg
+    name: House 3
+    src: ../../drawings/Paper Cutout/paris house 3.svg
+    width: 182
+    position:
+    - 329.0
+    - 665.0
+    ground_shadow: {}
+  - type: svg
+    name: House 4
+    src: ../../drawings/Paper Cutout/paris house 4.svg
+    width: 188
+    position:
+    - 1616.0
+    - 679.0
+    ground_shadow: {}
+  - type: svg
+    name: House 5
+    src: ../../drawings/Paper Cutout/paris house 5.svg
+    width: 200
+    position:
+    - 1916.0
+    - 675.0
+    ground_shadow: {}
+  - type: svg
+    name: House 6
+    src: ../../drawings/Paper Cutout/paris house 6.svg
+    width: 218
+    position:
+    - 1763.0
+    - 658.0
+    ground_shadow: {}
+  - type: svg
+    name: Tree 1
+    src: ../../drawings/Paper Cutout/tree light.svg
+    width: 184
+    position:
+    - 440
+    - 693
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 6
+        smooth: 0.25
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 3.4
+      up: 0
+      turn: 1.6
+      side: 0
+      anchor: 1
+  - type: svg
+    name: Tree 2
+    src: ../../drawings/Paper Cutout/tree.svg
+    width: 248
+    position:
+    - 532
+    - 670
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 6
+        smooth: 0.25
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 2
+    effects:
+    - effect: sway
+      time: 3.75
+      up: 0
+      turn: 1.6
+      side: 0
+      anchor: 1
+  - type: svg
+    name: Tree 3
+    src: ../../drawings/Paper Cutout/tree.svg
+    width: 233
+    position:
+    - 1412
+    - 674
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 6
+        smooth: 0.25
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 3
+    effects:
+    - effect: sway
+      time: 4.1
+      up: 0
+      turn: 1.6
+      side: 0
+      anchor: 1
+  - type: svg
+    name: Tree 4
+    src: ../../drawings/Paper Cutout/tree light.svg
+    width: 184
+    position:
+    - 1500
+    - 693
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 6
+        smooth: 0.25
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 4
+    effects:
+    - effect: sway
+      time: 4.449999999999999
+      up: 0
+      turn: 1.6
+      side: 0
+      anchor: 1
+  - type: svg
+    name: River
+    src: ../../drawings/Paper Cutout/river.svg
+    width: 2040
+    position:
+    - 960.0
+    - 880.0
+    ground_shadow: {}
+  - type: svg
+    name: Bridge
+    src: ../../drawings/Paper Cutout/stone bridge.svg
+    width: 2040
+    position:
+    - 960.0
+    - 810.0
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 8
+        smooth: 0.15
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+  - type: svg
+    name: Boat
+    src: ../../drawings/Paper Cutout/boat.svg
+    width: 220
+    position:
+    - 975
+    - 825
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 5
+        smooth: 0.1
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+    effects:
+    - effect: sway
+      time: 18
+      up: 0
+      turn: 0
+      side: 80
+    - effect: sway
+      time: 2.6
+      up: 4
+      turn: 2
+      side: 0
+  - type: svg
+    name: Quay
+    src: ../../drawings/Paper Cutout/quay.svg
+    width: 2040
+    position:
+    - 960.0
+    - 1005.0
+    ground_shadow: {}
+  - type: svg
+    name: Lamp left
+    src: ../../drawings/Paper Cutout/lamp.svg
+    width: 120
+    position:
+    - 112.0
+    - 650.0
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 5
+        smooth: 0.1
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 1
+  - type: svg
+    name: Lamp right
+    src: ../../drawings/Paper Cutout/lamp.svg
+    width: 120
+    position:
+    - 1808
+    - 650
+    edge:
+      kind: scissors
+      params:
+        rim: 9
+        snip: 5
+        smooth: 0.1
+        gaps: closed
+        paper: '#FFFFFF'
+      seed: 2
+  - type: video
+    name: People
+    place:
+      name: People
+      size:
+      - 1240
+      - 880
+      fit: figure
+    position:
+    - 960
+    - 590
+    end: bounce
+    outline:
+      mask: auto
+    edge:
+      kind: scissors
+      params:
+        rim: 30
+        snip: 14
+        smooth: 0.35
+        paper: '#FFFFFF'
+      hold: true

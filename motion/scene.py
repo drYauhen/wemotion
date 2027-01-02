@@ -596,7 +596,7 @@ class Layer:
             if not os.path.exists(p): raise OSError("file not found")
             with open(p, encoding="utf-8") as f: text = f.read()
             drawn = figure.parts(text)      # with named parts it can be dressed (motion/score.py)
-            self.drawing = src = (figure.Figure if drawn else SvgSource)(text, width=s.get("width"), scale=s.get("scale", 1.0), animate=s.get("animate"))
+            self.drawing = src = (figure.Figure if drawn else SvgSource)(text, width=s.get("width"), scale=s.get("scale", 1.0), animate=s.get("animate"), **({} if drawn else {"colors": s.get("colors")}))
             if drawn:
                 self.figure = src; src.rough = not edges.known(s.get("edge"))
                 if self.beat_poses: order = [int(k) for k in self.beat_poses.frames] or list(range(len(src.poses))); src.pose = lambda lt: order[self.beat_poses.at(lt + self.start)[0] % len(order)]

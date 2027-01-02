@@ -8,6 +8,8 @@
 A change of `colors` changes everything that names a role. A slide can have `colors` too: they hold for the slide and what is in it, a role
 it leaves out is that of the project. A role nobody gives is one of the usual set, so a name always means a color. The roles are those of
 the lyric looks (motion/looks, `palette`) and of the drawn girls.
+A drawing can take them, too: an element of an SVG says `data-color="main"`, or a mixture, `data-color="dark 45 light"`, 45 % of the one in the other (`data-stroke` for
+its line). `fill` beside it is what other programs show. An svg layer may have `colors` of its own: only this thing changes.
 The names are replaced before the scene is built, the rest of the engine only ever sees colors."""
 import re
 
@@ -16,7 +18,8 @@ ROLES = list(USUAL)
 SETS = {"sunset": USUAL}      # ready ones, the same as those of the girls and the ribbons of web pages
 SETS.update({n: dict(zip(ROLES, c.split())) for n, c in {
     "sea": "#1F7FA8 #7CC9C3 #F2A65A #17324F #E4586A #FBF3DF", "berries": "#C22E5B #F29CB2 #8E4A9E #3B1B3F #F2B134 #FFF1EA", "garden": "#4E8B4A #F2C53D #E9785B #24402F #8CB9D6 #FDF6E0",
-    "night": "#5A4FCF #F25F9C #F9B24E #1E1B45 #35B6C4 #F4EEFF", "coffee": "#A9643A #E3B47C #D9825B #3E2723 #7B8F6A #FAEFDC"}.items()})
+    "night": "#5A4FCF #F25F9C #F9B24E #1E1B45 #35B6C4 #F4EEFF", "coffee": "#A9643A #E3B47C #D9825B #3E2723 #7B8F6A #FAEFDC",
+    "candy": "#F2709C #FFD65C #FF8466 #3F5BD0 #2CBFBF #FFFCF6", "postcard": "#E5484D #FFC94D #F59A6B #2A4596 #45B4D0 #FFFBF4", "summer": "#FF6F61 #FFD24A #FF9E6B #2A62B8 #22BFC6 #FFFBF2"}.items()})
 KEYS = {"color", "colors", "gradient", "paper", "fg", "bg", "preview_bg", "middle", "second", "leaf", "leak_color", "tint_color"}      # settings that are colors (tests/test_ribbon.py holds them against the lists of the engine)
 OWN = {"layers", "shared", "text", "script", "music", "tracks", "name", "styled"}      # not looked into: what is in a slide gets its colors there
 _ROLE = re.compile(r"(?<![\w#-])(" + "|".join(ROLES) + r")(?![\w-])")
@@ -49,4 +52,16 @@ def painted(d, colors):
     return {**d, **new} if new else d
 
 
-def layer(l, colors): return painted(l, of(l, colors) if l.get("type") == "slide" else colors)
+def mixed(v, colors):
+    """`main`, `#AABBCC` or `dark 45 light` as a color; None when it is neither."""
+    w = str(v).split(); ends = [colors.get(x, x) for x in (w[:1] + w[2:])]
+    if len(w) not in (1, 3) or not all(re.fullmatch(r"#[0-9A-Fa-f]{6}", x) for x in ends): return None
+    if len(w) == 1: return ends[0]
+    try: k = min(max(float(w[1]) / 100, 0), 1)
+    except ValueError: return None
+    a, b = ([int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in ends); return "#" + "".join(f"{round(x * k + y * (1 - k)):02X}" for x, y in zip(a, b))
+
+
+def layer(l, colors):
+    if l.get("type") == "svg": return painted({**l, "colors": of(l, colors)}, colors)      # the drawing asks for them by name (motion/svg.py)
+    return painted(l, of(l, colors) if l.get("type") == "slide" else colors)

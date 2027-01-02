@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1816 500 200 350" width="200" height="350">
+<defs>
+<filter id="dark" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.3" numOctaves="3" seed="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -0.26 0 0 0 0.13"/></filter><filter id="light" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.3" numOctaves="3" seed="4" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.36 0 0 0 -0.18"/></filter>
+<pattern id="grain" width="240" height="240" patternUnits="userSpaceOnUse"><rect width="240" height="240" filter="url(#dark)"/><rect width="240" height="240" filter="url(#light)"/></pattern>
+<filter id="glued" x="-20%" y="-20%" width="140%" height="150%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#3C286E" flood-opacity="0.32"/></filter>
+<clipPath id="whole"><path d="M1844.6,578.4 1912.8,581.7 1986.9,580.8 1984.1,667.8 1989.0,758.0 1987.1,839.6 1919.6,839.7 1845.3,838.2 1844.8,754.9 1846.9,669.2Z" clip-rule="evenodd"/><path d="M1833.1,595.0 1859.7,530.8 1971.7,524.6 2000.8,597.2Z" clip-rule="evenodd"/><path d="M1870.8,546.7 1891.5,545.2 1893.5,570.9 1869.7,575.2Z" clip-rule="evenodd"/><path d="M1869.9,614.6 1890.8,616.9 1892.1,648.8 1868.6,645.8Z" clip-rule="evenodd"/><path d="M1868.9,664.2 1891.2,661.8 1890.0,694.0 1868.1,694.8Z" clip-rule="evenodd"/><path d="M1867.5,711.1 1889.8,713.9 1890.2,743.7 1868.8,742.2Z" clip-rule="evenodd"/><path d="M1868.8,759.0 1892.5,759.8 1893.2,789.5 1869.2,791.8Z" clip-rule="evenodd"/><path d="M1941.3,545.8 1964.0,547.7 1962.3,571.4 1938.2,571.4Z" clip-rule="evenodd"/><path d="M1938.5,615.1 1962.5,613.9 1962.7,649.2 1937.7,645.3Z" clip-rule="evenodd"/><path d="M1936.8,666.3 1960.2,662.9 1963.8,692.8 1937.8,695.1Z" clip-rule="evenodd"/><path d="M1938.1,713.4 1962.3,713.3 1961.6,744.3 1941.2,744.4Z" clip-rule="evenodd"/><path d="M1939.5,758.9 1959.7,760.1 1960.6,789.7 1936.6,790.6Z" clip-rule="evenodd"/></clipPath>
+</defs>
+<g clip-path="url(#whole)">
+<path d="M1844.6,578.4 1912.8,581.7 1986.9,580.8 1984.1,667.8 1989.0,758.0 1987.1,839.6 1919.6,839.7 1845.3,838.2 1844.8,754.9 1846.9,669.2Z" data-color="warm 55 light" fill="#FFBAA7"/>
+<path d="M1833.1,595.0 1859.7,530.8 1971.7,524.6 2000.8,597.2Z" data-color="cool" fill="#2CBFBF" filter="url(#glued)"/>
+<path d="M1870.8,546.7 1891.5,545.2 1893.5,570.9 1869.7,575.2Z" data-color="light" fill="#FFFCF6" filter="url(#glued)"/>
+<path d="M1869.9,614.6 1890.8,616.9 1892.1,648.8 1868.6,645.8Z" data-color="light" fill="#FFFCF6" filter="url(#glued)"/>
+<path d="M1868.9,664.2 1891.2,661.8 1890.0,694.0 1868.1,694.8Z" data-color="light" fill="#FFFCF6" filter="url(#glued)"/>
+<path d="M1867.5,711.1 1889.8,713.9 1890.2,743.7 1868.8,742.2Z" data-color="light" fill="#FFFCF6" filter="url(#glued)"/>
+<path d="M1868.8,759.0 1892.5,759.8 1893.2,789.5 1869.2,791.8Z" data-color="light" fill="#FFFCF6" filter="url(#glued)"/>
+<path d="M1941.3,545.8 1964.0,547.7 1962.3,571.4 1938.2,571.4Z" data-color="light" fill="#FFFCF6" filter="url(#glued)"/>
+<path d="M1938.5,615.1 1962.5,613.9 1962.7,649.2 1937.7,645.3Z" data-color="light" fill="#FFFCF6" filter="url(#glued)"/>
+<path d="M1936.8,666.3 1960.2,662.9 1963.8,692.8 1937.8,695.1Z" data-color="light" fill="#FFFCF6" filter="url(#glued)"/>
+<path d="M1938.1,713.4 1962.3,713.3 1961.6,744.3 1941.2,744.4Z" data-color="light" fill="#FFFCF6" filter="url(#glued)"/>
+<path d="M1939.5,758.9 1959.7,760.1 1960.6,789.7 1936.6,790.6Z" data-color="light" fill="#FFFCF6" filter="url(#glued)"/>
+</g>
+<rect x="1816" y="500" width="200" height="350" fill="url(#grain)" clip-path="url(#whole)"/>
+</svg>

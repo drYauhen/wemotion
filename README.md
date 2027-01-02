@@ -833,7 +833,10 @@ params: {from: around}}` lets the pieces fly together, `in: {preset: put_back, s
 **Colors by what they do** (`motion/palette.py`). A project can have six: `colors: {main: "#EE6B2D", bright: "#F3A92B", warm: "#E8567F", dark: "#5B2333", cool: "#2C8C8A", light: "#FFF6E2"}`.
 Any color of a layer, an edge, a transition or an effect can be the name of a role instead of a hex color: `color: main`, `colors: "light bright none dark"`. A change of `colors` changes them all.
 A role nobody gives is the one above, so a name works without `colors` too. A slide can have `colors` of its own, for itself and what is in it. The names are those of the lyric looks and the drawn girls;
-a web page has its own choice of colors, and the words of a lyric look keep their `palette`, which takes role names: `palette: {main: main}`. A template takes no colors along, it gets those of the project it comes to.
+a web page has its own choice of colors, and the words of a lyric look keep their `palette`, which takes role names: `palette: {main: main}`. A template takes no colors along, it gets those of the project it comes to, unless its slide has `colors` of its own (Scenery).
+
+**A drawing that takes the colors.** In an SVG an element says `data-color="main"`, or a mixture, `data-color="dark 45 light"` = 45 % of `dark` in `light` (`data-stroke` for its line); `fill` beside it is only for other programs.
+It gets the colors of the slide it lies in. An svg layer with `colors: {main: "#00AA88"}` has its own, in the app *+ Add → Its Own Colors*. A drawing in which nothing moves is drawn and cut out once, so a place of thirty things stays quick.
 
 **Ribbon** (`motion/ribbon.py`), a layer of its own:
 
@@ -890,7 +893,12 @@ A slide saved in the app has no such timing: it is put in as it was saved, with 
 `Paper Landscape` (people before hills of pastel clocks) and `Paper Window` (a dial is a window into a second clip) are made for 16:9 and use the ready page `Paper World`; what the hills and the window are made of is its setting `thing`.
 Code: `motion/restyle.py`, `motion/templates.py`; checks: `tests/test_templates.py`.
 
-**What comes with the program** lies beside its code: templates in `motion/templates/`, drawn pages (Girls, Paper World) in `motion/pages/`. Where it lies is the mark, there is no second list. Nothing in the app or the tools changes, renames or removes it;
+**Scenery** is a family of templates: places as a background, cut out of paper, `Paris`, `London`, `Beach`, with an empty place `People` for a clip that is cut out with the same scissors. A town and a landscape are the same kind of thing.
+Every thing in it is an svg layer. The slide has six `colors`; `use_template` takes `colors`: a ready set (`candy`, `night`...), six of your own (from the clothes of the people), or `project`. `--use-template London --colors night` in the command line.
+Keys in the `template` of the slide: `group: Scenery` puts it under this heading in the app, `drawn: Paper Cutout` names the one style its things are drawn in. They are made for 16:9. A style moves over as a rule, not as a drawing: another one needs its things drawn anew.
+The things lie once for all places in `motion/drawings/Paper Cutout/` and are copied into the project. They, the templates and their pictures are written by `motion/drawings/cut_paper.py`: change that and run it, its head says how a new place is made.
+
+**What comes with the program** lies beside its code: templates in `motion/templates/`, drawn pages (Girls, Paper World) in `motion/pages/`, drawings that templates share in `motion/drawings/`. Where it lies is the mark, there is no second list. Nothing in the app or the tools changes, renames or removes it;
 what a person opens or puts into a project is a copy, a page is brought along into `assets/`. A ready one keeps its name: one of the person's that is called the same is listed as `Go, mine`.
 Whoever changes the form of a scene, a setting or a page brings all of them along **in the same change**, and runs `tests/test_ready.py` before it goes to main: it finds them by itself, puts every template into a project in each style, shows every option of
 every page and fails on each word of the check. Projects of the person are not migrated, that is agreed.

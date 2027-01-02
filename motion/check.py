@@ -60,7 +60,7 @@ KINDS = {
     "image": {**FILE, "crop": BOX, "outline": DICT, "pieces": DICT, "figures": LIST, "poses": NUM, "pose_beats": DICT,
               "end": one("loop", "bounce", "hold", "hide")},
     "video": {**FILE, **HEARD, "speed": PACE, "crop": BOX, "outline": DICT, "end": one("loop", "bounce", "hold", "hide"), "poses": NUM, "pose_beats": DICT, "page": DICT},
-    "svg": {**FILE, "animate": LIST, "outfit": TEXT, "poses": NUM, "pose_beats": DICT},
+    "svg": {**FILE, "colors": DICT, "animate": LIST, "outfit": TEXT, "poses": NUM, "pose_beats": DICT},
     "shape": {"transition": DICT, "shape": TEXT, "empty": YES, "clear": YES, "line": ("a list of [x, y], parts of the size", lambda v: isinstance(v, list) and len(v) > 1 and all(map(_nums(2), v))), "size": XY, "radius": NUM, "color": COLOR, "gradient": COLORS, "stripes": DICT, "edge": EDGE},
     "ribbon": {"transition": DICT, "ribbon": DICT},
     "slide": {**CONTENT, "style": TEXT, "sound": YES, "outline": DICT, "from": NUM, "transition": DICT, "use": TEXT, "size": XY, "scale": NUM, "edge": EDGE,
@@ -385,7 +385,7 @@ class Reader:
         if kind == "bubble" and l.get("font") or kind == "text" and (l.get("font") or isinstance(l.get("text"), str)): self.font(l.get("font", "Inter-ExtraBold"), at)
         here = {**styles, **(l["styles"] if kind == "slide" and isinstance(l.get("styles"), dict) else {})}
         for k in ("in", "out", "transition"): self.anim(l.get(k), k, [*at, k], styles)
-        self.effects(l.get("effects"), at, sets); self.edge(l.get("edge"), [*at, "edge"], kind == "video" and isinstance(l.get("outline"), dict) and l["outline"].get("mask", "auto") == "auto")
+        self.effects(l.get("effects"), at, sets); self.edge(l.get("edge"), [*at, "edge"], kind == "video" and isinstance(l.get("outline"), dict) and l["outline"].get("mask", "auto") == "auto" or isinstance(l.get("place"), dict))      # the edge of a place waits for a clip
         o = l.get("outline")
         if isinstance(o, dict) and o.get("mask") == "form": self.named(o.get("form", "circle"), [*form.CUTS, *shapes.files()], [*at, "outline"], "form")
         elif isinstance(o, dict) and l["type"] == "slide": self.note(at, "a slide can be cut out only as a form: `outline: {mask: form, form: circle}`")
@@ -410,6 +410,7 @@ class Reader:
                 if text and not self.has_part(text, e["part"]): self.error(at, f"effect {e.get('effect')}: nothing in the drawing is `{e['part']}`")
         elif any(isinstance(e, dict) and e.get("part") for e in l.get("effects") or [] if isinstance(l.get("effects"), list)): self.error(at, "`part` is for a drawing (`type: svg`)")
         if kind == "svg":
+            self.colors(l, at)
             if l.get("outfit"): self.named(l["outfit"], self.spec.get("outfits") or {}, at, "outfit")
         if kind == "lyrics": self.lyrics(l, at)
         for k in ("ribbon", "stripes"):

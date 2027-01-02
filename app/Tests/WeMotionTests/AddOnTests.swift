@@ -10,7 +10,12 @@ final class AddOnTests: XCTestCase {
         let m = AppModel(); var s = SceneDoc.blank(); s.layers = layers
         m.loadDoc(s); m.screen = .editor; m.mouseDown = { false }; return m
     }
-    private func layer(_ type: String) -> Layer { type == "slide" ? .slide("S", duration: 4, layers: [.slide("A", duration: 2)]) : Layer(d: ["type": .string(type)]) }
+    private func layer(_ type: String) -> Layer { type == "slide" ? .slide("S", duration: 4, layers: [.slide("A", duration: 2)]) : Layer(d: ["type": .string(type)].merging(type == "svg" ? ["src": .string(Self.drawing)] : [:]) { $1 }) }
+    /// A drawing that takes two colors of the slide.
+    private static let drawing: String = {
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("two-roles.svg")
+        try? #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0,0 5,0 5,5Z" data-color="dark 40 light"/></svg>"#.write(to: u, atomically: true, encoding: .utf8); return u.path
+    }()
     private func addOn(_ id: String) -> AddOn { AddOn.all.first { $0.id == id }! }
     /// What the engine draws from: nothing of what is switched off.
     private func seen(_ m: AppModel) -> Dict {
@@ -29,7 +34,7 @@ final class AddOnTests: XCTestCase {
             XCTAssertEqual(a.state(s()), .on, name); XCTAssertTrue(a.isShown(s()), name)
             let on = m.project.json
             a.turn(false, s()); XCTAssertEqual(a.state(s()), .off, name); XCTAssertTrue(a.isShown(s()), name)
-            for k in a.keys { XCTAssertTrue(((AddOn.isContent(k) ? s().content : s().d)[k] ?? a.none) == a.none, "\(name) \(k)") }
+            for k in a.keys { XCTAssertTrue(((AddOn.isContent(k) && !a.ofTheThing ? s().content : s().d)[k] ?? a.none) == a.none, "\(name) \(k)") }
             a.turn(true, s()); XCTAssertEqual(m.project.json, on, name)
             a.turn(false, s()); a.remove(s()); XCTAssertEqual(a.state(s()), .absent, name)
             XCTAssertNil(s().d[AddOn.off], name); XCTAssertNil(s().content[AddOn.insideOff], name)

@@ -9,7 +9,8 @@ T = os.environ.setdefault("WEMOTION_TEST_READY", tempfile.mkdtemp()); sys.path.i
 os.environ.setdefault("WEMOTION_CACHE", os.path.join(tempfile.gettempdir(), "wemotion-test-ready"))
 import numpy as np
 from PIL import Image, ImageDraw
-from motion import check, page, templates
+from motion import check, page, palette, templates
+DRAWINGS = os.path.join(os.path.dirname(templates.BUILTIN), "drawings")
 from motion.agent import Work
 from motion.scene import Scene
 
@@ -21,7 +22,7 @@ def ok(name, cond, more=""):
 
 def state():
     """What lies in the folders of the program, without the clips that pages leave behind."""
-    return {p: hashlib.sha1(open(p, "rb").read()).hexdigest() for f in (templates.BUILTIN, page.PAGES) for p in glob.glob(os.path.join(f, "**"), recursive=True) if os.path.isfile(p) and f"{os.sep}clips{os.sep}" not in p and "__pycache__" not in p}
+    return {p: hashlib.sha1(open(p, "rb").read()).hexdigest() for f in (templates.BUILTIN, page.PAGES, DRAWINGS) for p in glob.glob(os.path.join(f, "**"), recursive=True) if os.path.isfile(p) and f"{os.sep}clips{os.sep}" not in p and "__pycache__" not in p}
 
 
 def figure(d):
@@ -42,9 +43,9 @@ def drawn(spec, folder, at):
     return wrong + list(s.warnings), pics
 
 
-def one_template(t, style, line):
+def one_template(t, style, line, colors=None):
     d = tempfile.mkdtemp(dir=T); spec = project(d, t["size"]); who = figure(d); files = {n: who for n in t["places"]}
-    l, styles, say = Work().use_template(spec, d, t["name"], files=files, **({"line": "I am the wild card tonight"} if line else {"start": 2.0}), **({"style": style} if style else {}))
+    l, styles, say = Work().use_template(spec, d, t["name"], files=files, **({"line": "I am the wild card tonight"} if line else {"start": 2.0}), **({"style": style} if style else {}), **({"colors": colors} if colors else {}))
     spec.update(layers=[l], styles=styles); a = l["start"]; wrong, pics = drawn(spec, d, [a + l["duration"] * k for k in (0.3, 0.6, 0.85)]); wrong += [x for x in say if "empty" in x]
     if '"template"' in json.dumps(l): wrong.append("`template` is still in the slide")
     if "../" in json.dumps(l): wrong.append("it points back into the program")
@@ -98,6 +99,11 @@ if __name__ == "__main__":
 
     # --- each of them in use, several at a time
     jobs = {f"{n}, {style or 'as it is'}, {'on a line' if line else 'by beats'}": (one_template, t, style, line) for n, t in every.items() for style in (t["styles"] or [None]) for line in (False, True)}
+    jobs.update({f"{n}, colors {c}": (one_template, t, None, False, c) for n, t in every.items() if t["colors"] for c in ("project", *palette.SETS)})
+    for n, t in every.items():
+        if t["colors"]: ok(f"{n}: has a picture in every set of colors, and its own are one of them", set(t["color_thumbs"]) == set(palette.SETS) and t["colors"] in palette.SETS.values())
+    named = {os.path.basename(l["src"]) for n in here for l in templates.read(n)[1]["layers"] if str(l.get("src", "")).startswith("../")}
+    lies = {os.path.basename(p) for p in glob.glob(os.path.join(DRAWINGS, "*", "*.svg"))}; ok("every drawing of the program is used, and none is missing", named == lies, named ^ lies)
     for n, home in page.ready().items():
         said, pics = page.about(n); ok(f"{n}: the page says what it is and has pictures", len(said) > 300 and pics and "{folder}" not in said)
         src = next(os.path.dirname(p) for p in glob.glob(os.path.join(glob.escape(home), "*", "asset.json")))

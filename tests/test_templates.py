@@ -49,6 +49,26 @@ made, _, _ = templates.make("Song Title", T0, T, keep, start=1.0); ok("without a
 T0["layers"] = [made]; ok("it passes the check", not [x for x in check.check(T0, T) if x["level"] == "error"], check.check(T0, T))
 made, _, _ = templates.make("Song Title", {"width": 1080, "height": 1920, "duration": 10, "layers": []}, T, keep); ok("without a song its own words", named(made, "Title")["text"].split() == ["Song", "Title"])
 
+# --- scenery: drawings of the program that take the colors of their slide
+import numpy as np
+from motion import palette
+P0 = {"width": 1920, "height": 1080, "fps": 12, "duration": 9, "layers": []}; D = os.path.join(T, "place"); os.makedirs(D)
+def place(**k): return Work().use_template(P0, D, "London", start=0, **k)[0]
+def seen(l, t=1.0, **own):
+    l = copy.deepcopy(l); l["layers"] = [x for x in l["layers"] if x["name"] != "People"]
+    for n, c in own.items(): next(x for x in l["layers"] if x["name"].replace(" ", "") == n)["colors"] = c
+    return np.asarray(Scene({**P0, "layers": [l]}, D).render(t, scale=0.2).convert("RGB")).astype(int)
+l = place(); ok("its drawings come into the project, each once", all(x["src"].startswith("assets/") and os.path.isfile(os.path.join(D, x["src"])) for x in l["layers"] if x["type"] == "svg") and len(os.listdir(os.path.join(D, "assets"))) == len({x["src"] for x in l["layers"] if x["type"] == "svg"}))
+ok("it has colors of its own", l["colors"] == palette.SETS["postcard"]); ok("or a ready set", place(colors="night")["colors"] == palette.SETS["night"]); ok("or those of the project", "colors" not in place(colors="project"))
+ok("or some that are given, the rest stays", place(colors={"main": "#123456"})["colors"] == {**palette.SETS["postcard"], "main": "#123456"})
+for c in ("nigth", {"mian": "#123456"}, {"main": "blue"}):
+    try: place(colors=c); ok(f"{c} is refused", False)
+    except Say: ok(f"{c} is refused", True)
+a = seen(l); b = seen({**l, "colors": palette.SETS["berries"]}); c = seen(l, Phonebox={"main": "#00FF00"}); box = (slice(96, 190), slice(9, 42))
+ok("the colors of the slide paint all of it", (abs(a - b).sum(2) > 30).mean() > 0.6); ok("colors of one thing only this thing", (abs(a - c).sum(2) > 30)[box].mean() > 0.3 and (abs(a - c).sum(2) > 30).mean() < 0.06)
+ok("a mixture", palette.mixed("dark 25 light", {"dark": "#000000", "light": "#FFFFFF"}) == "#BFBFBF" and palette.mixed("main", {"main": "#ABCDEF"}) == "#ABCDEF" and palette.mixed("puce", {}) is None)
+bad = {**P0, "layers": [{**l, "layers": [{**l["layers"][0], "colors": {"main": "no color"}}]}]}; ok("the check knows colors of a drawing", any("colors" in str(x.get("where")) + x["text"] for x in check.check(bad, D) if x["level"] == "error"), check.check(bad, D))
+
 # --- styles
 spec = scene(layers=[{"type": "slide", "name": "S", "start": 0, "duration": 4, "layers": [
     {"type": "shape", "name": "Wall", "role": "background", "size": [1080, 1920], "color": "#123456"},
