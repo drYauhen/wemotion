@@ -82,7 +82,9 @@ struct PageWish: Hashable {
     private var asked: Asked?, last: Asked?
     private var seen: Set<PageWish> = [], loop: Task<Void, Never>?
     private(set) var stamps: [URL: String] = [:]
-    lazy var engine = EngineServer(root: EnginePaths.defaultRoot)
+    lazy var engine = EngineServer(root: EnginePaths.defaultRoot, work: work)
+    private let work: Work
+    init(work: Work) { self.work = work }
 
     func watch(_ m: AppModel) {
         guard loop == nil else { return }

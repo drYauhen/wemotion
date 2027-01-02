@@ -36,13 +36,17 @@ enum SmallFilm {
     struct Place: Equatable { var time: Double; var at: CGPoint }      // seconds of the timeline; the pointer and the upper edge of the bar, in the window
     @Published private(set) var place: Place?
     @Published private(set) var image: CGImage?
+    private let work: Work?
+    init(work: Work? = nil) { self.work = work }
     private var film: URL?, small: AVAssetImageGenerator?, end = 0.0, busy = false, next: Double?
 
     /// Another film is shown, or none. The tiny one is made when it is not there yet.
     func watch(_ film: URL?) async {
         guard film != self.film || film != nil && small == nil else { return }
         self.film = film; small = nil; image = nil
-        guard let film, let u = await SmallFilm.make(film) else { return }
+        guard let film else { return }
+        let id = work?.begin(.small), made = await SmallFilm.make(film); work?.end(id)
+        guard let u = made else { return }
         let a = AVURLAsset(url: u); guard let d = try? await a.load(.duration).seconds, self.film == film else { return }
         let g = AVAssetImageGenerator(asset: a), half = CMTime(value: 1, timescale: CMTimeScale(2 * SmallFilm.fps))
         g.requestedTimeToleranceBefore = half; g.requestedTimeToleranceAfter = half; end = max(d - 1 / Double(SmallFilm.fps), 0)

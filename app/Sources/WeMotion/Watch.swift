@@ -100,6 +100,9 @@ extension AppModel {
         return 0...max(film?.scene?["duration"]?.double ?? zoneEnd, 0.01)
     }
 
+    /// What the time bar under the picture is as long as: the video, in every mode. The timeline is longer; while the playhead stands in what is kept aside there, the bar stands at its end.
+    var barSpan: ClosedRange<Double> { mode == .video ? videoSpan : 0...max(zoneEnd, 0.01) }
+
     /// There is one of this part of the timeline, though the scene may have changed since: enough to watch and to set marks.
     var canWatch: Bool { film != nil && videoRange == previewRange }
 

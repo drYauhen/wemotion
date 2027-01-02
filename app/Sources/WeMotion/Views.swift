@@ -399,7 +399,9 @@ struct TimelineBar: View {
                 .help("Size of the picture while you edit and play. Smaller is faster. When nothing moves, the frame is drawn at full size. The final render is always full size.")
             }
             Timed(playhead: model.playhead) { t in
-                Slider(value: Binding(get: { model.mode == .video ? t.clamped(model.videoSpan.lowerBound, model.videoSpan.upperBound) : t }, set: { model.time = $0; model.peek.hide() }), in: model.mode == .video ? model.videoSpan : 0...max(model.timelineLength, 0.01)).frame(minWidth: 60).modifier(Peeks(inset: 8))
+                let span = model.barSpan
+                Slider(value: Binding(get: { t.clamped(span.lowerBound, span.upperBound) }, set: { model.time = $0; model.peek.hide() }), in: span).frame(minWidth: 60).modifier(Peeks(inset: 8))
+                WorkSign(work: model.work)
                 Text("\(fmt(t)) / \(fmt(model.zoneEnd)) s").monospacedDigit().frame(width: 100, alignment: .trailing)
             }
             if !model.trail.isEmpty {

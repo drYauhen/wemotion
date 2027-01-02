@@ -985,7 +985,7 @@ their feet on one line (`figures` in `motion/video.py`).
 
 Frames and masks are unpacked by ffmpeg, only where needed, into `~/Library/Caches/WeMotion` (or `$WEMOTION_CACHE`;
 the oldest clips go above 8 GB). The figure finder needs macOS 14 and the Swift compiler (Xcode or its command line tools).
-While the app rests the engine unpacks the clips of the rest of the project ahead (`motion/ahead.py`, up to 3 GB a run), so a jump to a new place does not wait for them.
+While the app rests the engine unpacks the clips of the rest of the project ahead (`motion/ahead.py`, up to 3 GB a run), so a jump to a new place does not wait for them. The command `ahead` of `--serve` says whether it is still at it.
 What the engine found out about a slide by drawing it (`motion/keep.py`) and what ffprobe said about a clip lie there as small notes, too (`rest`, `probe`), so a long project opens
 without drawing all of its slides first. A new version of the program does not use the old notes of slides; notes that nobody asked for in 60 days go.
 

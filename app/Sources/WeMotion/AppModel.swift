@@ -15,7 +15,7 @@ final class AppModel: ObservableObject {
     @Published var agentNews: AgentChange?
     var agentUnseen = 0
     /// Works for agents, so that their frames do not hold up the previews.
-    lazy var agentEngine = EngineServer(root: root)
+    lazy var agentEngine = EngineServer(root: root, work: work)
     @Published private(set) var savedProject = SceneDoc.blank()
     /// The slides around the open one, from the root down. Empty = the root itself is open.
     @Published private(set) var trail: [Opened] = []
@@ -102,7 +102,7 @@ final class AppModel: ObservableObject {
     @Published var clipTime: Double = 0 { didSet { if !clipFromPlayer, clipOpen != nil { seekClip() } } }
     @Published var clipPlaying = false
     var clipPage: LivePage?        // a web page instead of a film (Page.swift)
-    let pages = PageClips()
+    lazy var pages = PageClips(work: work)
     var clipPlayer: AVPlayer?, clipWatch: Any?, clipFromPlayer = false, clipRest: Task<Void, Never>?
     var speedOrigin: (id: Layer.ID, scene: SceneDoc)?
     /// Steps to undo and redo (Undo.swift). They belong to the open project and are gone when it is closed.
@@ -137,7 +137,7 @@ final class AppModel: ObservableObject {
     /// Video mode: the video alone in the window.
     @Published var watching = false
     var seeking: AVPlayer?, seekAgain = false
-    @Published var videoRendering = false
+    @Published var videoRendering = false { didSet { if videoRendering != oldValue { work.end(videoWork); videoWork = videoRendering ? work.begin(.video) : nil } } }
     /// How far the video is that is being made, 0...1. Apart from the model like the playhead: it changes with every frame, the window does not.
     let videoProgress = Playhead()
     /// What the current preview video was rendered from.
@@ -153,7 +153,7 @@ final class AppModel: ObservableObject {
     @Published var heldLength: Double?      // how long the timeline stays while a piece is dragged on it (Whole.swift)
     let playhead = Playhead()
     /// The small picture above the time bar (Peek.swift).
-    let peek = Peek()
+    lazy var peek = Peek(work: work)
     /// Where the playhead is. Only what stands in `Timed` follows it at once: to draw the whole window anew takes longer than a frame. Composing at rest is another thing, nothing moves there.
     var time: Double {
         get { playhead.time }
@@ -208,7 +208,8 @@ final class AppModel: ObservableObject {
     // render
     @Published var outputDir: URL
     @Published var renderSettings = RenderSettings.kept() { didSet { renderSettings.keep() } }      // Render.swift
-    @Published var renderRun: RenderRun?
+    @Published var renderRun: RenderRun? { didSet { if rendering != (renderWork != nil) { work.end(renderWork); renderWork = rendering ? work.begin(.render) : nil } } }
+    private var videoWork: Int?, renderWork: Int?
     let renderProgress = Playhead()
     @Published var renderMessage: String?
     @Published var lastOutputs: [URL] = []
@@ -259,13 +260,15 @@ final class AppModel: ObservableObject {
     @Published var thumbsPending: Set<Layer.ID> = []
     var thumbTask: Task<Void, Never>?
 
+    /// What goes on inside (Work.swift).
+    let work = Work()
     let server: EngineServer
     /// A second engine for thumbnails, so that they never hold up the canvas.
     let helper: EngineServer
     var renderJob: RenderJob?
     private var previewBusy = false
     private var previewPending = false
-    private var drawingTask: Task<Void, Never>?
+    private var drawingTask: Task<Void, Never>?, aheadTask: Task<Void, Never>?
     /// Counts what is open: a frame asked for before the last change of project or slide is not shown.
     private var opened = 0
     /// False between closing one project and opening the next. The old one must not be drawn then: its folder is gone,
@@ -286,8 +289,8 @@ final class AppModel: ObservableObject {
     init() {
         let r = UserDefaults.standard.string(forKey: "engineRoot").map { URL(fileURLWithPath: $0) } ?? EnginePaths.defaultRoot
         root = r
-        server = EngineServer(root: r)
-        helper = EngineServer(root: r)
+        server = EngineServer(root: r, work: work)
+        helper = EngineServer(root: r, work: work)
         outputDir = UserDefaults.standard.string(forKey: "outputDir").map { URL(fileURLWithPath: $0) }
             ?? r.appendingPathComponent("out")
         useProjectRenders = UserDefaults.standard.object(forKey: "useProjectRenders") as? Bool ?? true
@@ -724,14 +727,12 @@ final class AppModel: ObservableObject {
     private func requestPreview(after done: Frame?, sharp: Bool = false) {
         sharpTask?.cancel()
         guard docOpen, screen == .editor else { return }
-        if previewBusy { previewPending = true; return }
+        if previewBusy { previewPending = true; sayDrawing(); return }      // also when it is the sharp one that is waited for: of a close shot it can take many seconds
         let f = Frame(scene: Self.forCanvas(time > scene.duration + 0.0005 ? wholeJSON : activeJSON), t: time, rest: mode == .edit, opened: opened)
         if f == done { return }
         previewBusy = true
         let percent = sharp ? 100 : previewPercent
-        if drawingTask == nil, !sharp {
-            drawingTask = Task { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled { drawing = true } }
-        }
+        if !sharp { sayDrawing() }
         let req: [String: Any] = ["cmd": "still", "scene": JSONValue.object(f.scene).any,
                                   "t": f.t, "path": previewPath.path, "preview": Double(percent) / 100,
                                   "rest": f.rest,
@@ -740,7 +741,8 @@ final class AppModel: ObservableObject {
         Task {
             var drawn: Frame?
             do {
-                let r = try await server.call(req)
+                let r = try await server.call(req, as: sharp ? .sharp : .picture)
+                if r["ahead"] as? Bool == true { watchAhead() }
                 if f.opened == opened {
                     // only what is another one: each of these draws the whole window anew
                     let w = r["warnings"] as? [String] ?? []; if w != warnings { warnings = w }
@@ -761,6 +763,24 @@ final class AppModel: ObservableObject {
                 sharpTask = Task { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled { requestPreview(after: nil, sharp: true) } }
             }
             if !previewBusy { drawingTask?.cancel(); drawingTask = nil; if drawing { drawing = false } }
+        }
+    }
+
+    private func sayDrawing() {
+        if drawingTask == nil { drawingTask = Task { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled { drawing = true } } }
+    }
+
+    /// The engine unpacks the clips of the project while nobody asks for anything (motion/ahead.py). It only answers, so it is asked now and then whether it is still at it.
+    private func watchAhead() {
+        guard aheadTask == nil else { return }
+        let id = work.begin(.clips)
+        aheadTask = Task {
+            var more = true
+            while more {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if !previewBusy { more = (try? await server.call(["cmd": "ahead"]))?["ahead"] as? Bool == true }
+            }
+            work.end(id); aheadTask = nil
         }
     }
 

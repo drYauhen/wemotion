@@ -1,5 +1,5 @@
 """The editor's preview: the same picture as the finished frame, and answers that follow every change."""
-import json, os, subprocess, sys, tempfile
+import json, os, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import numpy as np
 from PIL import Image
@@ -88,6 +88,22 @@ def test_the_answers_follow_every_change():
         new = ask([{"scene": s, "t": 1.0}])[0]
         for r in got[2 * i:2 * i + 2]: assert r["ok"] and {k: r[k] for k in keys} == {k: new[k] for k in keys}, (i, r)
     assert got[0]["inside_moments"] is None and got[2]["inside_moments"] and got[4]["inside_moments"] is None   # the list does change
+
+
+def test_it_says_whether_clips_are_still_made_ready():
+    """The wheel in the editor goes round until the clips ahead of the playhead are unpacked."""
+    with tempfile.TemporaryDirectory() as d:
+        clip = os.path.join(d, "a.mp4"); subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=24:duration=20", "-pix_fmt", "yuv420p", clip], check=True)
+        spec = {"width": 640, "height": 360, "duration": 20, "layers": [{"type": "video", "src": clip, "position": [320, 180]}]}
+        p = subprocess.Popen([sys.executable, "-m", "motion", "--serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, cwd=ROOT, env={**os.environ, "WEMOTION_CACHE": os.path.join(d, "cache")})
+        def say(**r): p.stdin.write(json.dumps({"id": 1, **r}) + "\n"); p.stdin.flush(); return json.loads(p.stdout.readline())
+        assert say(cmd="ahead")["ahead"] is False      # nothing is open
+        still = dict(cmd="still", scene=spec, path=os.path.join(d, "p"), preview=0.5)
+        assert say(**still, t=0, rest=True)["ahead"] is False and say(**still, t=0)["ahead"] is True      # at rest nothing is unpacked ahead
+        end = time.time() + 30
+        while say(cmd="ahead")["ahead"]: assert time.time() < end; time.sleep(0.1)
+        assert say(**still, t=15)["ahead"] is True     # from a new place it looks once more, all is there
+        p.stdin.close(); p.wait()
 
 
 if __name__ == "__main__":

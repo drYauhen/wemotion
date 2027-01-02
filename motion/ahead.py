@@ -91,6 +91,8 @@ class Ahead:
 
     def stop(self): self.of = self.run = None
 
+    def busy(self): return self.run is not None and self.left > 0 or any(not j.done() for j in self.jobs)
+
     def _look(self, sc, t):
         n = int(sc.duration / STEP) + 1; a = min(max(int(t / STEP), 0), n - 1)
         for k in (*range(a, n), *reversed(range(a))): yield needs(sc, min(k * STEP, sc.duration - 1e-3))

@@ -298,7 +298,9 @@ def serve():
                         img = img.resize((round(img.width * k), round(img.height * k)))
                     img.save(req["path"])
                 resp = {"ok": True, "path": req["path"], "size": img.size, "frames": scene.frames, "warnings": scene.warnings,
-                        "layout": boxes, "inside_moments": None if m is None else sorted(m), "inside_roles": roles, "duration": scene.duration, "slides": scene.slide_times()}
+                        "layout": boxes, "inside_moments": None if m is None else sorted(m), "inside_roles": roles, "duration": scene.duration, "slides": scene.slide_times(), "ahead": soon.busy()}
+            elif cmd == "ahead":     # whether clips are still unpacked while nothing is asked for
+                resp = {"ok": True, "ahead": soon.busy()}
             elif cmd == "sound":     # what is heard in all of the scene, for the editor; nothing is drawn
                 from . import sound
                 resp = {"ok": True, "heard": sound.wav(built(req), req["path"])}

@@ -976,6 +976,16 @@ final class WindowTests: XCTestCase {
         model.closeSlides(to: 0); XCTAssertFalse(model.isDirty)
     }
 
+    /// Needs "Paper from the Background": the full-size picture of a close shot takes seconds, the wheel and "Drawing…" say so; the bar ends with the video.
+    func testWorkInsideIsSeen() async throws {
+        let kept = model.previewPercent; defer { model.previewPercent = kept }
+        model.previewPercent = 25; try await open("Paper from the Background"); model.mode = .animate; model.time = 8
+        try await until(60) { self.model.work.shown.contains(.sharp) }; XCTAssertFalse(model.drawing); try shot("work-sharp")
+        model.time = 12; try await pause(0.6); XCTAssertTrue(model.drawing); try shot("work-drawing")
+        try await until(60) { !self.model.drawing && self.model.work.shown.isEmpty }; try shot("work-done")
+        model.time = 20.98; try await pause(1.5); try shot("work-aside")
+    }
+
     /// Needs both carousel demos: how many frames a second the preview shows at each size, and how soon a changed setting is seen.
     func testSpeedOfThePreview() async throws {
         let kept = model.previewPercent; defer { model.previewPercent = kept }

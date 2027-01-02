@@ -46,8 +46,10 @@ final class EngineServer: @unchecked Sendable {
     private var reader: LineReader?
     private var nextId = 0
     var root: URL
+    /// Told of every call, so that the person sees that something goes on (Work.swift).
+    let work: Work?
 
-    init(root: URL) { self.root = root }
+    init(root: URL, work: Work? = nil) { self.root = root; self.work = work }
 
     func restart() { queue.async { self.stopSync() } }
     func stop() { queue.sync { stopSync() } }
@@ -85,12 +87,14 @@ final class EngineServer: @unchecked Sendable {
         return obj
     }
 
-    func call(_ req: [String: Any]) async throws -> [String: Any] {
-        try await withCheckedThrowingContinuation { cont in
-            queue.async {
-                do { cont.resume(returning: try self.callSync(req)) } catch { cont.resume(throwing: error) }
-            }
+    func call(_ req: [String: Any], as kind: Work.Kind? = nil) async throws -> [String: Any] {
+        var id: Int?
+        if let work, let k = kind ?? Work.Kind(cmd: req["cmd"] as? String) { id = await work.begin(k) }
+        let r: Result<[String: Any], Error> = await withCheckedContinuation { cont in
+            queue.async { cont.resume(returning: Result { try self.callSync(req) }) }
         }
+        await work?.end(id)
+        return try r.get()
     }
 }
 
